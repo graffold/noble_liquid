@@ -4,14 +4,11 @@
 #
 # How it works:
 #   1. Player forklifts a pallet of empty 1/2 BBL or 1/6 BBL kegs into this zone.
-#   2. The station detects the pallet, snaps it into position, and rotates kegs 90°
-#      (lying on their side) for the loading-zone look.
-#   3. All available KegCouplers on any BBT parts pathway are auto-attached to the
-#      first batch of empty kegs (up to coupler count).
-#   4. Player opens BBT menu → "Fill Pallet Batch (N kegs)" → all batch kegs fill at once.
-#   5. Player walks to this zone, presses E (or clicks) → "Switch Keg Couplers".
-#   6. Couplers detach from full kegs and attach to the next batch of empties.
-#   7. Repeat until all kegs on the pallet are full.
+#   2. The station snaps the pallet and lays the kegs along the tank face.
+#   3. Couplers on this tank clamp onto the first empties and fill them.
+#   4. When that batch is full the couplers move to the next empties on their own.
+#   5. The pallet's label shows rate and time left. When every keg is full the
+#      cargo becomes kegs_half_full / kegs_sixth_full.
 #
 # Batch example:  6 couplers + 1/2 BBL pallet (8 kegs)
 #   Fill 1: couplers → kegs 1-6  (fill 6)
@@ -809,10 +806,13 @@ func _open_station_menu() -> void:
 		ms.push()
 
 	var bg := ColorRect.new()
-	bg.color         = Color(0.05, 0.04, 0.03, 1.0)
+	bg.color         = Color(0.05, 0.04, 0.03, 0.55)
 	bg.anchor_right  = 1.0
 	bg.anchor_bottom = 1.0
 	bg.mouse_filter  = Control.MOUSE_FILTER_STOP
+	bg.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_close_menu(layer))
 	layer.add_child(bg)
 
 	var panel := PanelContainer.new()
@@ -854,49 +854,13 @@ func _open_station_menu() -> void:
 
 	vbox.add_child(HSeparator.new())
 
-	# Switch Keg Couplers button
-	# Enabled when: current batch is all full (ready to switch), OR no batch
-	# was assigned yet (pallet placed before couplers) but couplers now exist.
-	var batch_done:       bool = s["batch_full"]
-	var no_batch_yet:     bool = s["in_batch"] == 0 and s["queued"] > 0 and s["coupler_count"] > 0
-	var can_switch:       bool = s["has_pallet"] and (batch_done or no_batch_yet)
-
-	var switch_btn := Button.new()
-	switch_btn.text                = "Switch Keg Couplers"
-	switch_btn.custom_minimum_size = Vector2(0, 44)
-	switch_btn.disabled            = not can_switch
-
-	if not s["has_pallet"]:
-		switch_btn.tooltip_text = "No pallet loaded"
-	elif s["coupler_count"] == 0:
-		switch_btn.tooltip_text = "Attach Keg Couplers to the BBT parts pathway first"
-	elif not batch_done and not no_batch_yet:
-		switch_btn.tooltip_text = "Wait for the current batch to finish filling"
-	elif s["queued"] == 0:
-		switch_btn.tooltip_text = "All kegs filled — click to finalise the pallet"
-	else:
-		switch_btn.tooltip_text = "Move couplers to next %d empty keg(s)" % s["queued"]
-
-	switch_btn.pressed.connect(func() -> void:
-		_close_menu(layer)
-		switch_couplers()
-	)
-	vbox.add_child(switch_btn)
-
-	# Hint
+	# Couplers move themselves. This menu only says which step you're on.
 	var hint := Label.new()
-	if s["has_pallet"] and batch_done and s["queued"] > 0:
-		hint.text = "Current batch is full — switch to fill the next %d keg(s)." % s["queued"]
-		hint.add_theme_color_override("font_color", Color(0.4, 0.85, 0.45))
-	elif s["has_pallet"] and batch_done and s["queued"] == 0:
-		hint.text = "All kegs filled! Press Switch to mark the pallet done."
-		hint.add_theme_color_override("font_color", Color(0.4, 0.85, 0.45))
-	else:
-		hint.text = "Fill kegs via the BBT menu, then return here to switch."
-		hint.add_theme_color_override("font_color", Color(0.55, 0.52, 0.45))
-	hint.add_theme_font_size_override("font_size", 11)
+	hint.text = _player_blurb(s)
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_color_override("font_color", Color(0.95, 0.9, 0.75))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.autowrap_mode        = TextServer.AUTOWRAP_WORD_SMART
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(hint)
 
 	var close_btn := Button.new()
@@ -906,6 +870,21 @@ func _open_station_menu() -> void:
 	vbox.add_child(close_btn)
 
 	get_tree().current_scene.add_child(layer)
+
+
+func _player_blurb(s: Dictionary) -> String:
+	if not s.get("has_pallet", false):
+		return "Forklift a pallet of empty kegs into this zone. Couplers on the tank fill them."
+	if int(s.get("coupler_count", 0)) == 0:
+		return "Add keg couplers on this tank (Build Parts). They fill the pallet on their own."
+	var total := int(s.get("total", 0))
+	var filled := int(s.get("filled", 0))
+	if total > 0 and filled >= total:
+		return "Pallet is full. Forklift it to the cold room."
+	var bbt := _find_linked_bbt()
+	if bbt != null and bbt.has_method("is_ready_to_package") and not bbt.is_ready_to_package():
+		return "Waiting on carbonated beer in the bright tank."
+	return "Filling %d / %d. Couplers move to the next empties when this batch is full." % [filled, total]
 
 
 func _close_menu(layer: CanvasLayer) -> void:
@@ -922,76 +901,14 @@ func _close_menu(layer: CanvasLayer) -> void:
 ## Show a small popup panel telling the player what just happened.
 ## more_left  = true  →  there are still empty kegs on the pallet
 ## pallet_done = true →  entire pallet is finished
-func _show_fill_popup(kegs_filled: int, more_left: bool, pallet_done: bool = false) -> void:
-	# Dismiss any previous fill popup
-	var old := get_tree().current_scene.get_node_or_null("KegFillPopup")
-	if old:
-		old.queue_free()
-
-	var layer := CanvasLayer.new()
-	layer.name         = "KegFillPopup"
-	layer.layer        = 88
-	layer.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
-
-	# Dim background — lighter than a full menu so it feels like a toast, not a blocker
-	var bg := ColorRect.new()
-	bg.color         = Color(0.0, 0.0, 0.0, 0.55)
-	bg.anchor_right  = 1.0
-	bg.anchor_bottom = 1.0
-	bg.mouse_filter  = Control.MOUSE_FILTER_IGNORE   # click-through — player can still move
-	layer.add_child(bg)
-
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(320, 0)
-	panel.anchor_left   = 0.5
-	panel.anchor_top    = 0.5
-	panel.anchor_right  = 0.5
-	panel.anchor_bottom = 0.5
-	panel.offset_left   = -160
-	panel.offset_right  = 160
-	panel.offset_top    = -80
-	panel.offset_bottom = 80
-	layer.add_child(panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
-	panel.add_child(vbox)
-
-	# Title
-	var title := Label.new()
-	if pallet_done:
-		title.text = "Pallet Complete!"
-	else:
-		title.text = "Kegs Filled!"
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", Color(0.3, 0.95, 0.45))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title)
-
-	vbox.add_child(HSeparator.new())
-
-	# Body text
-	var body := Label.new()
-	if pallet_done:
-		body.text = "%d keg(s) filled.\nPallet is ready to move." % kegs_filled
-	elif more_left:
-		body.text = "%d keg(s) filled.\nPress E → Switch Keg Couplers\nto move couplers to the next batch." % kegs_filled
-	else:
-		body.text = "%d keg(s) filled.\nAll kegs done!\nPress E → Switch Keg Couplers to finalise." % kegs_filled
-	body.add_theme_font_size_override("font_size", 13)
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.autowrap_mode         = TextServer.AUTOWRAP_WORD_SMART
-	vbox.add_child(body)
-
-	vbox.add_child(HSeparator.new())
-
-	var close_btn := Button.new()
-	close_btn.text                = "Got It"
-	close_btn.custom_minimum_size = Vector2(0, 34)
-	close_btn.pressed.connect(func() -> void: layer.queue_free())
-	vbox.add_child(close_btn)
-
-	get_tree().current_scene.add_child(layer)
+func _show_fill_popup(kegs_filled: int, _more_left: bool, pallet_done: bool = false) -> void:
+	# A modal here used to cover the floor and tell you to switch couplers by
+	# hand. The pallet label already shows the fill. A toast is enough.
+	var gm := get_node_or_null("/root/GameManager")
+	if gm and gm.has_method("show_toast"):
+		var msg := "%d kegs filled — pallet's ready for the cold room." % kegs_filled if pallet_done \
+				else "%d kegs filled." % kegs_filled
+		gm.show_toast(msg, 3.5)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

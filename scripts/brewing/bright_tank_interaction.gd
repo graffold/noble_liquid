@@ -51,6 +51,10 @@ func _auto_keg_flow() -> void:
 	for keg in _find_all_keg_targets():
 		if not is_instance_valid(keg) or not (keg is BeerKeg):
 			continue
+		# Pallet kegs belong to the keg zone. Filling them here as well starts a
+		# second batch and fights the coupler hand-off.
+		if bool(keg.get_meta("on_pallet", false)):
+			continue
 		if (keg as BeerKeg).can_receive():
 			_do_keg_out(keg as BeerKeg)
 		if _tank.pints_remaining <= 0.0:
@@ -91,6 +95,9 @@ func _update_tank_label() -> void:
 			else:
 				carb_tag = "\nReady to package"
 			lbl.text = "%s\n%s%s" % [name_str, recipe, carb_tag]
+			var zone_line := _keg_zone_line()
+			if zone_line != "":
+				lbl.text += "\n" + zone_line
 		2:  # SERVING (legacy saves) — same as carbonated conditioning beer
 			fill_frac = _tank.pints_remaining / maxf(_tank.pints_total, 1.0)
 			var recipe: String = _tank.batch_data.get("recipe_name", "Beer")
@@ -276,10 +283,13 @@ func _open_tank_menu() -> void:
 		ms.push()
 
 	var bg := ColorRect.new()
-	bg.color = Color(0.05, 0.04, 0.03, 1.0)
+	bg.color = Color(0.05, 0.04, 0.03, 0.55)
 	bg.anchor_right = 1.0
 	bg.anchor_bottom = 1.0
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	bg.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_close_menu(layer))
 	layer.add_child(bg)
 
 	var panel := PanelContainer.new()
@@ -328,6 +338,10 @@ func _open_tank_menu() -> void:
 	scroll.add_child(vbox)
 
 	for action in actions:
+		# Progress ("Carbonating 40%", "Keg zone: …") belongs on the status
+		# line. A grey button you can't press is how those rows got lost.
+		if not action.get("enabled", true) and not action.has("callback"):
+			continue
 		var btn := Button.new()
 		btn.text = action["label"]
 		btn.custom_minimum_size = Vector2(0, 38)
@@ -430,21 +444,45 @@ func _open_rename_popup() -> void:
 	line_edit.grab_focus()
 
 func _get_status_text() -> String:
+	var base := "Unknown"
 	match _tank.state:
 		0:  # EMPTY
-			return "Empty"
+			base = "Empty"
 		1:  # CONDITIONING
 			var carb_pct: int = int(round(_tank.get_carb_progress() * 100.0))
 			if _tank.carb_active:
-				return "Carbonating (%d%%) — Day %d" % [carb_pct, _tank.days_since_packaged]
-			if not _tank.is_carbonated:
-				return "Conditioning — Day %d (flat, needs carbonation)" % _tank.days_since_packaged
-			return "Conditioning — Day %d (carbonated, ready to tap)" % _tank.days_since_packaged
+				base = "Carbonating (%d%%) — Day %d" % [carb_pct, _tank.days_since_packaged]
+			elif not _tank.is_carbonated:
+				base = "Conditioning — Day %d (flat, needs carbonation)" % _tank.days_since_packaged
+			else:
+				base = "Conditioning — Day %d (carbonated, ready to package)" % _tank.days_since_packaged
 		2:  # SERVING
-			return "Serving — %.0f / %.0f pints" % [_tank.pints_remaining, _tank.pints_total]
+			base = "Serving — %.0f / %.0f pints" % [_tank.pints_remaining, _tank.pints_total]
 		3:  # KICKED
-			return "Kicked (Empty)"
-	return "Unknown"
+			base = "Kicked (Empty)"
+	var zone := _keg_zone_line()
+	if zone != "":
+		base += "\n" + zone
+	return base
+
+## One line for the docked pallet. Empty when nothing is in the zone.
+func _keg_zone_line() -> String:
+	var linked_zone: Node = _find_linked_kegging_zone()
+	if linked_zone == null or not linked_zone.has_method("get_status_summary"):
+		return ""
+	var ks: Dictionary = linked_zone.get_status_summary()
+	if not ks.get("has_pallet", false):
+		return ""
+	var total: int = int(ks.get("total", 0))
+	var filled: int = int(ks.get("filled", 0))
+	var couplers: int = int(ks.get("coupler_count", 0))
+	if couplers == 0:
+		return "Keg zone: %d empty kegs — add keg couplers on this tank" % maxi(total - filled, 0)
+	if total > 0 and filled >= total:
+		return "Keg zone: pallet full (%d / %d) — forklift it to the cold room" % [filled, total]
+	if not _tank.is_ready_to_package():
+		return "Keg zone: %d / %d full — waits for carbonated beer" % [filled, total]
+	return "Keg zone: kegging %d / %d full — couplers move on their own" % [filled, total]
 
 func _get_available_actions() -> Array:
 	var actions: Array = []
@@ -565,32 +603,15 @@ func _get_available_actions() -> Array:
 				_open_enzyme_panel()
 		})
 
-		if tank_state == 1:
-			if _tank.carb_active:
-				var carb_pct: int = int(round(_tank.get_carb_progress() * 100.0))
-				actions.append({
-					"label": "Carbonating... %d%%" % carb_pct,
-					"enabled": false,
-					"tooltip": "CO2 dissolving into the beer — %.2f / %.2f volumes so far" %
-						[_tank.carb_level, _tank.carb_target],
-				})
-			elif not _tank.is_carbonated:
-				actions.append({
-					"label": "Force Carbonate",
-					"enabled": true,
-					"tooltip": "Push CO2 into the tank until the beer reaches its target carbonation — " +
-						"takes a while, and uses CO2",
-					"callback": func():
-						_do_start_carbonation()
-				})
-			else:
-				# No "Start Serving" step any more (user 12-17) — carbonated beer
-				# kegs / cans / bottles straight from here. Just say so.
-				actions.append({
-					"label": "✓ Carbonated (%.2f vol) — ready to package" % _tank.carb_level,
-					"enabled": false,
-					"tooltip": "Hook up keg couplers or a hose to the can / bottle line",
-				})
+		if tank_state == 1 and not _tank.carb_active and not _tank.is_carbonated:
+			actions.append({
+				"label": "Force Carbonate",
+				"enabled": true,
+				"tooltip": "Push CO2 into the tank until the beer reaches its target carbonation — " +
+					"takes a while, and uses CO2",
+				"callback": func():
+					_do_start_carbonation()
+			})
 
 		# ── Kegging — via keg couplers on parts pathway ──
 		_append_keg_out_actions(actions)
@@ -620,26 +641,7 @@ func _get_available_actions() -> Array:
 					_start_hose_drag_from_bbt()
 			})
 
-	# ── Kegging Zone ──────────────────────────────────────────────────────
-	# Auto kegging (user 12-18): a docked pallet of empties fills itself through
-	# the couplers, batch after batch — just say where it's at.
-	var linked_zone: Node = _find_linked_kegging_zone()
-	if linked_zone != null and linked_zone.has_method("get_status_summary"):
-		var ks: Dictionary = linked_zone.get_status_summary()
-		if ks.get("has_pallet", false):
-			var total: int = int(ks.get("total", 0))
-			var filled: int = int(ks.get("filled", 0))
-			var line: String
-			if int(ks.get("coupler_count", 0)) == 0:
-				line = "Keg zone: %d empty kegs — add keg couplers (Build Parts) to fill them" % (total - filled)
-			elif filled >= total and total > 0:
-				line = "Keg zone: pallet full (%d / %d) — forklift it to the cold room" % [filled, total]
-			elif not _tank.is_ready_to_package():
-				line = "Keg zone: %d / %d full — waits for carbonated beer" % [filled, total]
-			else:
-				line = "Keg zone: kegging %d / %d full — couplers move on their own" % [filled, total]
-			actions.append({ "label": line, "enabled": false,
-				"tooltip": "Dock a pallet of empty kegs in the zone at the tank's front; the couplers fill every keg on it." })
+	# Keg-zone progress lives on the status line (_keg_zone_line), not as a button.
 
 	# ── Rotate Front ──────────────────────────────────────────────────────
 	# The keg loading zone is welded to the tank's front. Rotating the front 90°
@@ -1156,14 +1158,51 @@ func _bfs_enqueue_part(node, visited: Dictionary, queue: Array) -> void:
 	visited[node.get_instance_id()] = true
 	queue.append(node)
 
-## Public: returns every KegCoupler on this BBT's parts pathway.
-## Called by KegPalletStation to scope coupler lookup to the correct tank.
+## Couplers that can fill from this tank: the hose-graph pathway, plus any
+## coupler (or the chain it's on) standing at this tank. The graph miss is
+## why a coupler hooked up at the tank sat there and never filled.
 func get_keg_couplers() -> Array:
 	var couplers: Array = []
+	var seen := {}
+	var queue: Array = []
 	for part in _find_all_parts_on_bbt():
-		if part is KegCoupler:
-			couplers.append(part as KegCoupler)
+		if is_instance_valid(part) and not seen.has(part.get_instance_id()):
+			seen[part.get_instance_id()] = true
+			queue.append(part)
+	for part in get_tree().get_nodes_in_group("connectable_parts"):
+		if part is Node2D and _part_is_at_this_tank(part) and not seen.has(part.get_instance_id()):
+			seen[part.get_instance_id()] = true
+			queue.append(part)
+	var i := 0
+	while i < queue.size():
+		var current = queue[i]
+		i += 1
+		if current is KegCoupler:
+			couplers.append(current)
+		if current is ConnectablePart:
+			for port_data in current.ports:
+				var nxt = port_data.get("connected_to_part")
+				if nxt != null and is_instance_valid(nxt) and nxt is ConnectablePart \
+						and not seen.has(nxt.get_instance_id()):
+					seen[nxt.get_instance_id()] = true
+					queue.append(nxt)
 	return couplers
+
+## Nearer to this tank than to any other bright tank, and within arm's reach
+## of it. Stops BBT2 from claiming a coupler standing on BBT1.
+func _part_is_at_this_tank(part: Node2D) -> bool:
+	if _tank == null:
+		return false
+	var here: float = _tank.global_position.distance_to(part.global_position)
+	if here > 240.0:
+		return false
+	for other in get_tree().get_nodes_in_group("bright_tanks"):
+		if other == _tank or not (other is Node2D):
+			continue
+		var there: float = (other as Node2D).global_position.distance_to(part.global_position)
+		if there + 8.0 < here:
+			return false
+	return true
 
 
 ## Remove all parts connected to this BBT.
@@ -1622,38 +1661,20 @@ func _start_packaging_run(pkg_line) -> void:
 ## Add "Keg Out" buttons for every connected keg to the actions array.
 ## If multiple kegs are on couplers, each gets its own button.
 func _append_keg_out_actions(actions: Array) -> void:
-	# Flat beer can't leave the tank any more than it can be tapped — kegging
-	# it would carry "never carbonated" straight to the keg (and on to the
-	# pour and the customer), skipping the whole carbonation system. Same
-	# rule as "Tap (Start Serving)" above.
+	# Flat beer can't leave the tank. Force Carbonate is the button for that;
+	# the status line already says the beer is flat.
 	if not _tank.is_carbonated:
-		actions.append({
-			"label": "Keg Out",
-			"enabled": false,
-			"tooltip": "Beer is still flat — force carbonate it first",
-		})
 		return
+	# A docked pallet is filled by the keg zone. Per-keg buttons here used to
+	# replace that with a dead "kegging automatically" row.
+	var linked_zone: Node = _find_linked_kegging_zone()
+	if linked_zone != null and linked_zone.has_method("get_status_summary"):
+		var ks: Dictionary = linked_zone.get_status_summary()
+		if ks.get("has_pallet", false):
+			return
 
-	# ── Pallet Station: fills itself (user 12-18) ──────────────────────────
-	# A docked pallet of empties is kegged automatically through the couplers
-	# (no "Fill Pallet Batch" click, no moving couplers by hand).
-	var station = _find_active_keg_pallet_station()
-	if station != null and station.has_active_batch():
-		actions.append({
-			"label": "Kegging the keg-zone pallet (automatic)",
-			"enabled": false,
-			"tooltip": "The couplers fill the kegs on the docked pallet, then move on to the next empties by themselves.",
-		})
-		return
-
-	# ── Individual Keg Buttons (no pallet station active) ──────────────────
 	var all_kegs = _find_all_keg_targets()
 	if all_kegs.is_empty():
-		actions.append({
-			"label": "Keg Out",
-			"enabled": false,
-			"tooltip": "Build a parts pathway with a Keg Coupler and attach a clean Beer Keg to fill",
-		})
 		return
 	for keg in all_kegs:
 		if not is_instance_valid(keg):

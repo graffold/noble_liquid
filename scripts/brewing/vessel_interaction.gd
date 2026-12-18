@@ -221,25 +221,30 @@ func _build_menu() -> CanvasLayer:
 	if ms:
 		ms.push()
 
-	# Dim background
+	# Dim background — the floor stays visible, and a click outside closes.
 	var bg := ColorRect.new()
-	bg.color = Color(0.05, 0.04, 0.03, 1.0)
+	bg.color = Color(0.05, 0.04, 0.03, 0.55)
 	bg.anchor_right = 1.0
 	bg.anchor_bottom = 1.0
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	bg.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_close_menu(layer))
 	layer.add_child(bg)
 
-	# Panel
+	# Panel capped to the viewport. Buttons scroll instead of running off the bottom.
+	var vp_y: float = _vessel.get_viewport_rect().size.y
+	var half_h: float = clampf(vp_y * 0.36, 150.0, 280.0)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(360, 240)
+	panel.custom_minimum_size = Vector2(360, 0)
 	panel.anchor_left = 0.5
 	panel.anchor_top = 0.5
 	panel.anchor_right = 0.5
 	panel.anchor_bottom = 0.5
 	panel.offset_left = -180
-	panel.offset_top = -120
+	panel.offset_top = -half_h
 	panel.offset_right = 180
-	panel.offset_bottom = 120
+	panel.offset_bottom = half_h
 	layer.add_child(panel)
 
 	var vbox := VBoxContainer.new()
@@ -283,6 +288,16 @@ func _build_menu() -> CanvasLayer:
 		vbox.add_child(hint)
 		_flash(hint)
 
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	vbox.add_child(scroll)
+	var buttons := VBoxContainer.new()
+	buttons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buttons.add_theme_constant_override("separation", 8)
+	scroll.add_child(buttons)
+
 	# Action buttons
 	for ai in actions.size():
 		var action: Dictionary = actions[ai]
@@ -309,7 +324,7 @@ func _build_menu() -> CanvasLayer:
 		else:
 			# No callback — just close the menu if somehow pressed
 			btn.pressed.connect(func(): _close_menu(layer))
-		vbox.add_child(btn)
+		buttons.add_child(btn)
 
 	# Close button
 	var close_btn := Button.new()

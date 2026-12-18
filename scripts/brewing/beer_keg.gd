@@ -134,6 +134,9 @@ var _art_active: bool = false   # true once the baked keg art replaces the flat 
 const ART_PX_PER_IN: float = 64.0 / 48.0
 
 func _ready() -> void:
+	# Menus pause the tree. A fill that pauses with them looks stuck the moment
+	# you open the tank to check on it.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("beer_kegs")
 	_update_visual()
 	# Connect to daily tick for cooler penalty
