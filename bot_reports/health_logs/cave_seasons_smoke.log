@@ -1,0 +1,40 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[SEASONS] ok   every cavern's strain has a peak + a 1-3 week window (tastes: ["cold", "steady", "heat", "rain"])
+[SEASONS] ok   a strain peaks in its weeks (1.00) and sleeps half a year away (0.08)
+[SEASONS] ok   the walls read PEAK / Dormant
+[SEASONS] ok   a damp-loving strain wakes after rain and sulks in heat (x1.31 on 20 rainy days vs x0.81 on 40 hot days)
+[SEASONS] ok   damp-lovers peak in summer humidity (August)
+[SEASONS] ok   10 days of peak air count for far more than 10 dormant days (9.5 vs 0.8)
+[SEASONS] ok   peak days carry the strain's bonus note ('moss'); dormant days don't
+[SEASONS] ok   a sour on peak air gets the note + the bonus: { "green_apple": 0.13417019734064, "moss": 0.04464631858463 }
+[SEASONS] ok   plates are made at the glass station
+[SEASONS] ok   no plate in your pack, no sample
+[SEASONS] ok   set a plain plate out for 30 min (summer)
+[SEASONS] ok   it develops for 3 days before you can read it
+[SEASONS] ok   left out 2 hours the agar dries and reads LOW (7 vs 11)
+[SEASONS] ok   Lin's copper agar: 2 days, only wild yeast shows (6 wild-yeast colonies — a clean count.)
+[SEASONS] ok   summer air is far dirtier than winter air on a plate (54% vs 20% junk)
+[SEASONS] ok   three days on, the summer plate is ready
+[SEASONS] ok   …read and logged
+[SEASONS] ok   plates + sightings survive save/load
+[SEASONS] ok   plates set every week before the peak read RISING ([11, 15, 28])
+[SEASONS] ok   …and FALLING after it
+[SEASONS] ok   counts are scaled to 30 min (a dried plate still reads low)
+[SEASONS] ok   the cave has natural channels (293 squares) + mud seams (37)
+[SEASONS] ok   a rainy spell in spring makes it wet
+[SEASONS] ok   …the channel floods
+[SEASONS] ok   …and the mud seam into a cavern goes soft
+[SEASONS] ok   in summer the channel is a dry passage
+[SEASONS] ok   …and the mud seam is hard rock again
+[SEASONS] ok   there's a waterfall down to an ice grotto (Lower Level 4)
+[SEASONS] ok   its strain is a winter one
+[SEASONS] ok   the grotto is sealed — the waterfall is the only way in
+[SEASONS] ok   out of winter you can't climb down the falling water (but can always climb out)
+[SEASONS] ok   in winter it's frozen — an ice climb down
+[SEASONS] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

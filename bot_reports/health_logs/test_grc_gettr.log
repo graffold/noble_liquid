@@ -1,0 +1,71 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[TEST] lookup -> GRC-GETTR | index 10 = GRC-GETTR | types = 11
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[DeliveryVan3D] look: 5 surfaces, hid 0, coloured 5
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 8 surfaces, hid 0, coloured 8
+[DeliveryVan3D] look: 7 surfaces, hid 0, coloured 7
+[DeliveryVan3D] look: 7 surfaces, hid 0, coloured 7
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 5 surfaces, hid 0, coloured 5
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 8 surfaces, hid 0, coloured 8
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 8 surfaces, hid 0, coloured 8
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 8 surfaces, hid 0, coloured 8
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 8 surfaces, hid 0, coloured 8
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] GLB 'GRC-GETTR' mounted scale=0.998 size=(2.024737, 1.48821, 5.386) wheels_found=4
+[TEST] name: GRC-GETTR  drive=RWD  hp=425.0  top=130.0
+[TEST] steer pivots: FL=true FR=true  spin wheels: 4
+[TEST] front pivot z: -1.52
+[TEST] caliper Caliper_RL steers=false
+[TEST] caliper Caliper_RR steers=false
+[TEST] caliper Caliper_FL steers=true
+[TEST] caliper Caliper_FR steers=true
+[TEST] wheel Wheel_FL axle=(0.0, 0.0, 1.0) camber_deg=0.0 / 0.0
+[TEST] wheel Wheel_FR axle=(0.0, 0.0, 1.0) camber_deg=0.0 / 0.0
+[TEST] wheel Wheel_RL axle=(0.0, 0.0, 1.0) camber_deg=0.0 / 0.0
+[TEST] wheel Wheel_RR axle=(0.0, 0.0, 1.0) camber_deg=0.0 / 0.0
+[TEST] model aabb(body): [P: (-1.012369, -0.15, -2.750004), S: (2.024737, 1.48821, 5.386)]
+[TEST] pallet floor(world)=0.52 cargo_z=1.5 load top(world)=1.75
+[TEST] Body mat0: mag_paint_black diffuse_mode=0
+[TEST] brake-light surfaces (glow on braking): 5
+[TEST] LampCover found=true  TailCover found=true
+[TEST] LampDetail found=true surfaces=7
+[TEST] finish=satin
+[TEST]   Body / mag_paint_black  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   CabFrame_L / mag_paint_black  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   SideGlass_L / mag_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0
+[TEST]   CabFrame_R / mag_paint_black  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   SideGlass_R / mag_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0
+[TEST]   Roof / mag_paint_black  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   RearPosts / mag_paint_black  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   Windshield / mag_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0
+[TEST]   FrontDetails / mag_paint_black  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   LampDetail / mag_headlight_purple  clearcoat=false rough=0.2 transp=0 alpha=1.0 diffuse=0
+[TEST]   LampCover / mag_lens_cover  clearcoat=false rough=0.05 transp=1 alpha=0.2 diffuse=0
+[TEST]   SideDetails / mag_paint_black  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   RearDetails / mag_paint_black  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   TailCover / mag_lens_cover_rear  clearcoat=false rough=0.05 transp=1 alpha=0.2 diffuse=0
+[TEST]   GlassShine / mag_glass_shine  clearcoat=false rough=1.0 transp=1 alpha=0.55 diffuse=0
+[TEST] DONE
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

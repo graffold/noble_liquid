@@ -1,0 +1,166 @@
+# forage_node.gd — trivial undergrowth pickup (wild herbs, foraged fruit).
+#
+# Always-there, single pick per visit, respawns on a short timer. Cosmetic-scale
+# resource — deliberately NOT saved (nothing worth persisting for a wildflower
+# patch).
+#
+# Standing on an unpicked spot shows a prompt above it (PadUI turns [E] into
+# [A] and [Q] into [X] on a controller) — user 11-26.
+# Fruit + potatoes (Carry.CARRY_ITEMS) go into what you're CARRYING (CarryState:
+# basket / backpack / wheelbarrow), not the inventory — put them away at the
+# brewery or the OG's pantry. Fruit can be picked RIPE ([E]) or GREEN ([Q]):
+# green keeps far longer but has to ripen before the still can use it. If the
+# carrier's nearly full you take what fits and the rest stays on the spot.
+# Light things (herbs, yeast) still go straight to the inventory.
+extends Area2D
+class_name ForageNode
+
+@export var yield_var: String = "wild_herbs"
+@export var yield_amount: int = 1
+@export var respawn_sec: float = 30.0
+@export var display_name_label: String = "Wild Herbs"
+
+var _picked: bool = false
+var _respawn_left: float = 0.0
+var _remaining: float = -1.0      # lbs still on a part-picked spot (-1 = full)
+var _player_here: bool = false
+var _prompt: Label = null
+
+@onready var _visual: ColorRect = get_node_or_null("Visual")
+@onready var _label: Label = get_node_or_null("Label")
+
+func _carry():
+	return get_node_or_null("/root/CarryState")
+
+func _ready() -> void:
+	body_entered.connect(_on_body_entered)
+	body_exited.connect(_on_body_exited)
+	_prompt = Label.new()
+	_prompt.name = "PickPrompt"
+	_prompt.add_theme_font_size_override("font_size", 13)
+	_prompt.add_theme_color_override("font_color", Color(1.0, 0.95, 0.75))
+	_prompt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_prompt.add_theme_constant_override("outline_size", 4)
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.size = Vector2(420, 20)
+	_prompt.position = Vector2(-210, -60)
+	_prompt.z_index = 50
+	_prompt.visible = false
+	add_child(_prompt)
+	var c = _carry()
+	if c:
+		c.changed.connect(_refresh_prompt)
+	_refresh_prompt()
+
+static func _is_player(body: Node) -> bool:
+	return body is CharacterBody2D and (body.name == "Player" or body.is_in_group("player"))
+
+func _on_body_entered(body: Node2D) -> void:
+	if body is CharacterBody2D:
+		var vim = get_node_or_null("/root/VesselInteractionManager")
+		if vim:
+			vim.register(self, self, display_name_label)
+	if _is_player(body):
+		_player_here = true
+		_refresh_prompt()
+
+func _on_body_exited(body: Node2D) -> void:
+	if body is CharacterBody2D:
+		var vim = get_node_or_null("/root/VesselInteractionManager")
+		if vim:
+			vim.unregister(self)
+	if _is_player(body):
+		_player_here = false
+		_refresh_prompt()
+
+func _is_carried() -> bool:
+	return Carry.carries(yield_var)
+
+func _is_fruit() -> bool:
+	return yield_var in Carry.FRUIT_ITEMS
+
+func _amount_here() -> float:
+	return float(yield_amount) if _remaining < 0.0 else _remaining
+
+func prompt_text() -> String:
+	var amt := _amount_here()
+	var amt_txt := ""
+	if amt > 1.0:
+		amt_txt = (" (%d lb)" if yield_amount >= 10 else " (×%d)") % int(round(amt))
+	var c = _carry()
+	if not _is_carried() or c == null:
+		return "Press [E] to pick up %s%s" % [display_name_label, amt_txt]
+	if c.space_left() < 0.5:
+		return "%s full (%.0f/%.0f lb) — unload at the brewery or the OG's pantry" % [c.tier_name(), c.load_lbs(), c.capacity()]
+	var green_txt := "  ·  [Q] pick green (keeps longer)" if _is_fruit() else ""
+	return "Press [E] to pick up %s%s%s  ·  %s" % [display_name_label, amt_txt, green_txt, c.hud_text()]
+
+func interact_from_manager() -> void:
+	_pick(false)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _player_here and not _picked and _is_fruit() and event.is_action_pressed("alt_action"):
+		var ms = get_node_or_null("/root/MenuStack")
+		if ms and ms.has_method("is_open") and ms.is_open():
+			return
+		get_viewport().set_input_as_handled()
+		_pick(true)
+
+## Pick the spot (green = unripe fruit). Returns the amount taken.
+func _pick(green: bool) -> float:
+	if _picked:
+		return 0.0
+	var gm = get_node_or_null("/root/GameManager")
+	var amt := _amount_here()
+	var took := amt
+	if _is_carried() and _carry() != null:
+		var c = _carry()
+		took = c.add(yield_var, amt, green)
+		if took < 0.5:
+			if gm and gm.has_method("show_toast"):
+				gm.show_toast("Your %s is full — unload at the brewery or the OG's pantry." % c.tier_name().to_lower(), 2.5)
+			return 0.0
+	else:
+		var inv = get_node_or_null("/root/CraftingInventory")
+		if inv:
+			inv.add(yield_var, yield_amount)
+	if took + 0.5 < amt:
+		_remaining = amt - took            # the rest waits on the spot
+	else:
+		_picked = true
+		_remaining = -1.0
+		_respawn_left = respawn_sec
+	if gm and gm.has_method("show_toast"):
+		var what := ("%d lb" % int(round(took))) if yield_amount >= 10 else ("×%d" % int(round(took)))
+		gm.show_toast("Picked %s%s %s%s" % ["green " if green else "", display_name_label, what,
+				(" — %.0f lb left on it" % _remaining) if _remaining > 0.0 else ""], 1.8)
+	_refresh_visual()
+	return took
+
+func _process(delta: float) -> void:
+	if _picked:
+		_respawn_left -= delta
+		if _respawn_left <= 0.0:
+			_picked = false
+		_refresh_visual()
+
+func _refresh_visual() -> void:
+	# the forest adds Visual / Label AFTER add_child, so @onready missed them
+	if _visual == null:
+		_visual = get_node_or_null("Visual")
+	if _label == null:
+		_label = get_node_or_null("Label")
+	if _visual:
+		_visual.visible = not _picked
+	if _label:
+		_label.text = "(picked)" if _picked else display_name_label
+	_refresh_prompt()
+
+func _refresh_prompt() -> void:
+	if _prompt == null:
+		return
+	_prompt.visible = _player_here and not _picked
+	if _prompt.visible:
+		var t := prompt_text()
+		if _prompt.get_meta("_kb_text", "") != t:
+			_prompt.text = t

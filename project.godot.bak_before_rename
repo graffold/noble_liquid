@@ -1,0 +1,330 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[animation]
+
+compatibility/default_parent_skeleton_in_mesh_instance_3d=true
+
+[application]
+
+config/name="Liquid Bliss by Tipsy Waffles (4.3)"
+config/description="A cozy 2D brewing simulator by Tipsy Waffles"
+run/main_scene="res://scenes/title_screen.tscn"
+config/features=PackedStringArray("4.6", "GL Compatibility")
+boot_splash/bg_color=Color(0.243, 0.525, 0.659, 1)
+boot_splash/stretch_mode=0
+boot_splash/image="res://assets/branding/logo.svg"
+config/icon="res://assets/branding/logo.svg"
+
+[autoload]
+
+InputSetup="*res://scripts/core/input_setup.gd"
+TimeManager="*res://scripts/core/time_manager.gd"
+WeatherManager="*res://scripts/core/weather_manager.gd"
+MenuStack="*res://scripts/core/menu_stack.gd"
+PadUI="*res://scripts/core/pad_ui.gd"
+EconomyManager="*res://scripts/core/economy_manager.gd"
+SaveSystem="*res://scripts/core/save_system.gd"
+IngredientInventory="*res://scripts/ingredients/ingredient_inventory.gd"
+MaltSupplyState="*res://scripts/ingredients/malt_supply_state.gd"
+HopSupplyState="*res://scripts/ingredients/hop_supply_state.gd"
+XPSystem="*res://scripts/progression/xp_system.gd"
+LearnedStyles="*res://scripts/progression/learned_styles.gd"
+RecipeLibrary="*res://scripts/progression/recipe_library.gd"
+CalendarEvents="*res://scripts/progression/calendar_events.gd"
+FarmingPlan="*res://scripts/progression/farming_plan.gd"
+FarmState="*res://scripts/farming/farm_state.gd"
+NurseryState="*res://scripts/farming/nursery_state.gd"
+FarmWatering="*res://scripts/farming/farm_watering.gd"
+WatershedManager="*res://scripts/farming/watershed_manager.gd"
+HopHarvestSOP="*res://scripts/farming/hop_harvest_sop.gd"
+BrewingHabits="*res://scripts/progression/brewing_habits.gd"
+ResourcePriority="*res://scripts/progression/resource_priority.gd"
+MaltHouseState="*res://scripts/malting/malt_house_state.gd"
+FlakingState="*res://scripts/malting/flaking_state.gd"
+FlakingPriority="*res://scripts/progression/flaking_priority.gd"
+FlakingAutomation="*res://scripts/malting/flaking_automation.gd"
+PelletizerState="*res://scripts/malting/pelletizer_state.gd"
+PelletPressState="*res://scripts/malting/pellet_press_state.gd"
+HopExtractState="*res://scripts/malting/hop_extract_state.gd"
+HopExtractPriority="*res://scripts/progression/hop_extract_priority.gd"
+HopExtractAutomation="*res://scripts/malting/hop_extract_automation.gd"
+SiloManager="*res://scripts/malting/silo_manager.gd"
+MaltingPriority="*res://scripts/progression/malting_priority.gd"
+MaltingAutomation="*res://scripts/malting/malting_automation.gd"
+HopPelletizingPriority="*res://scripts/progression/hop_pelletizing_priority.gd"
+PelletizingAutomation="*res://scripts/malting/pelletizing_automation.gd"
+SourTransfer="*res://scripts/brewing/sour_transfer.gd"
+CraftingInventory="*res://scripts/progression/crafting_inventory.gd"
+PackagedBeerInventory="*res://scripts/progression/packaged_beer_inventory.gd"
+FloorInventory="*res://scripts/progression/floor_inventory.gd"
+BrewhouseLoadout="*res://scripts/progression/brewhouse_loadout.gd"
+GameManager="*res://scripts/core/game_manager.gd"
+PlayerLook="*res://scripts/core/player_look.gd"
+PlayerMover="*res://scripts/player/player_mover.gd"
+WeighedBatches="*res://scripts/brewing/weighed_batches.gd"
+BrewLog="*res://scripts/beer/brew_log.gd"
+YeastInventory="*res://scripts/brewing/yeast_inventory.gd"
+YeastPropagation="*res://scripts/brewing/yeast_propagation.gd"
+DayNightCycle="*res://scripts/core/day_night_cycle.gd"
+EndDayHud="*res://scripts/ui/end_day_hud.gd"
+YeastHud="*res://scripts/ui/yeast_hud.gd"
+CipHud="*res://scripts/ui/cip_hud.gd"
+TaproomReputation="*res://scripts/taproom/taproom_reputation.gd"
+TaproomView="*res://scripts/taproom/taproom_view.gd"
+PatioState="*res://scripts/taproom/patio_state.gd"
+BreweryReputation="*res://scripts/taproom/brewery_reputation.gd"
+FlagshipTracker="*res://scripts/beer/flagship_tracker.gd"
+CupTracker="*res://scripts/beer/cup_tracker.gd"
+SalesDemand="*res://scripts/sales/sales_demand.gd"
+VenueAccounts="*res://scripts/sales/venue_accounts.gd"
+DeliveryRoutes="*res://scripts/sales/delivery_routes.gd"
+SkuLineup="*res://scripts/sales/sku_lineup.gd"
+BeerStats="*res://scripts/beer/beer_stats.gd"
+MessManager="*res://scripts/cleaning/mess_manager.gd"
+PartsInventory="*res://scripts/brewing/parts_inventory.gd"
+CipSupplies="*res://scripts/brewing/cip_supplies.gd"
+Co2Supply="*res://scripts/brewing/co2_supply.gd"
+HoseSystem="*res://scripts/brewing/hose_system.gd"
+FlowVisualizer="*res://scripts/brewing/flow_visualizer.gd"
+YeastKnowledge="*res://scripts/progression/yeast_knowledge.gd"
+FlavorKnowledge="*res://scripts/progression/flavor_knowledge.gd"
+FarmKnowledge="*res://scripts/progression/farm_knowledge.gd"
+HopKnowledge="*res://scripts/progression/hop_knowledge.gd"
+PartsBuildLibrary="*res://scripts/brewing/parts_build_library.gd"
+VesselInteractionManager="*res://scripts/core/vessel_interaction_manager.gd"
+VesselMoveManager="*res://scripts/core/vessel_move_manager.gd"
+FixtureMover="*res://scripts/core/fixture_mover.gd"
+SiteGrid="*res://scripts/core/site_grid.gd"
+BuildGuide="*res://scripts/core/build_guide.gd"
+BrewersNotebook="*res://scripts/progression/brewers_notebook.gd"
+SwingPanelPlacer="*res://scripts/brewing/swing_panel_placer.gd"
+ForestState="*res://scripts/forest/forest_state.gd"
+CharringPitState="*res://scripts/forest/charring_pit_state.gd"
+CharringAutomation="*res://scripts/forest/charring_automation.gd"
+CaveState="*res://scripts/cave/cave_state.gd"
+CaveAirline="*res://scripts/brewing/cave_airline.gd"
+GlassblowingSkill="*res://scripts/progression/glassblowing_skill.gd"
+ChoppingSkill="*res://scripts/progression/chopping_skill.gd"
+WoodworkingState="*res://scripts/crafting/woodworking_state.gd"
+MetalShopState="*res://scripts/crafting/metal_shop_state.gd"
+GlassStationState="*res://scripts/crafting/glass_station_state.gd"
+GlassAutoShapeState="*res://scripts/crafting/glass_auto_shape_state.gd"
+CraftingAutomation="*res://scripts/crafting/crafting_automation.gd"
+LearningSystem="*res://scripts/progression/learning_system.gd"
+ResearchState="*res://scripts/progression/research_state.gd"
+StaffRoster="*res://scripts/employees/staff_roster.gd"
+HiringState="*res://scripts/employees/hiring_state.gd"
+WeeklyPlan="*res://scripts/progression/weekly_plan.gd"
+StaffLens="*res://scripts/employees/staff_lens.gd"
+SocialMediaState="*res://scripts/social/social_media_state.gd"
+BrewerRelations="*res://scripts/progression/brewer_relations.gd"
+CollaborationState="*res://scripts/progression/collaboration_state.gd"
+PortraitDialogue="*res://scripts/ui/portrait_dialogue.gd"
+LessonRunner="*res://scripts/lessons/lesson_runner.gd"
+BrewTownUSA="*res://scripts/brewtown/brew_town_usa.gd"
+SkillTreeDatabase="*res://scripts/data/skill_tree_database.gd"
+SkillTreeProgress="*res://scripts/progression/skill_tree_progress.gd"
+TaproomEventsState="*res://scripts/taproom/taproom_events_state.gd"
+BookkeepingState="*res://scripts/core/bookkeeping_state.gd"
+AuctionsState="*res://scripts/core/auctions_state.gd"
+TapLineState="*res://scripts/taproom/tap_line_state.gd"
+InspectionState="*res://scripts/core/inspection_state.gd"
+PumpState="*res://scripts/brewing/pump_state.gd"
+MoonshineState="*res://scripts/forest/moonshine_state.gd"
+WaterState="*res://scripts/brewing/water_state.gd"
+TrailState="*res://scripts/forest/trail_state.gd"
+ForestLife="*res://scripts/forest/forest_life.gd"
+ForestPlants="*res://scripts/forest/forest_plants.gd"
+CaveCellarState="*res://scripts/cave/cave_cellar_state.gd"
+CarryState="*res://scripts/forest/carry_state.gd"
+GreenhouseState="*res://scripts/farming/greenhouse_state.gd"
+PantryState="*res://scripts/cave/pantry_state.gd"
+CaveFreight="*res://scripts/cave/cave_freight.gd"
+CaveSeasons="*res://scripts/cave/cave_seasons.gd"
+PaintState="*res://scripts/cave/paint_state.gd"
+HeadlampState="*res://scripts/cave/headlamp_state.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+
+[input]
+
+ui_accept={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":69,"key_label":0,"unicode":101,"location":0,"echo":false,"script":null)
+, Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194309,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+, Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":32,"key_label":0,"unicode":32,"location":0,"echo":false,"script":null)
+]
+}
+ui_cancel={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":4194305,"physical_keycode":0,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+]
+}
+ui_left={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":65,"key_label":0,"unicode":97,"location":0,"echo":false,"script":null)
+, Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194319,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+]
+}
+ui_right={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":68,"key_label":0,"unicode":100,"location":0,"echo":false,"script":null)
+, Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194321,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+]
+}
+ui_up={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":87,"key_label":0,"unicode":119,"location":0,"echo":false,"script":null)
+, Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194320,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+]
+}
+ui_down={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":83,"key_label":0,"unicode":115,"location":0,"echo":false,"script":null)
+, Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194322,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+]
+}
+move_up={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":87,"key_label":0,"unicode":119,"location":0,"echo":false,"script":null)
+, Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194320,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+, Object(InputEventJoypadMotion,"resource_local_to_scene":false,"resource_name":"","device":-1,"axis":1,"axis_value":-1.0,"script":null)
+]
+}
+move_down={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":83,"key_label":0,"unicode":115,"location":0,"echo":false,"script":null)
+, Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194322,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+, Object(InputEventJoypadMotion,"resource_local_to_scene":false,"resource_name":"","device":-1,"axis":1,"axis_value":1.0,"script":null)
+]
+}
+move_left={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":65,"key_label":0,"unicode":97,"location":0,"echo":false,"script":null)
+, Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194319,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+, Object(InputEventJoypadMotion,"resource_local_to_scene":false,"resource_name":"","device":-1,"axis":0,"axis_value":-1.0,"script":null)
+]
+}
+move_right={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":68,"key_label":0,"unicode":100,"location":0,"echo":false,"script":null)
+, Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194321,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+, Object(InputEventJoypadMotion,"resource_local_to_scene":false,"resource_name":"","device":-1,"axis":0,"axis_value":1.0,"script":null)
+]
+}
+interact={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":69,"key_label":0,"unicode":101,"location":0,"echo":false,"script":null)
+, Object(InputEventJoypadButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"button_index":0,"pressure":0.0,"pressed":false,"script":null)
+]
+}
+place_support={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":70,"key_label":0,"unicode":102,"location":0,"echo":false,"script":null)
+]
+}
+switch_view={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":81,"key_label":0,"unicode":113,"location":0,"echo":false,"script":null)
+]
+}
+use_air_keg={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":71,"key_label":0,"unicode":103,"location":0,"echo":false,"script":null)
+]
+}
+place_pipe={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":80,"key_label":0,"unicode":112,"location":0,"echo":false,"script":null)
+]
+}
+place_air_keg={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":72,"key_label":0,"unicode":104,"location":0,"echo":false,"script":null)
+]
+}
+pipe_mode_straight={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":49,"key_label":0,"unicode":49,"location":0,"echo":false,"script":null)
+]
+}
+pipe_mode_t={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":50,"key_label":0,"unicode":50,"location":0,"echo":false,"script":null)
+]
+}
+pipe_mode_cross={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":51,"key_label":0,"unicode":51,"location":0,"echo":false,"script":null)
+]
+}
+pipe_mode_valve={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":52,"key_label":0,"unicode":52,"location":0,"echo":false,"script":null)
+]
+}
+pipe_mode_elbow={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":53,"key_label":0,"unicode":53,"location":0,"echo":false,"script":null)
+]
+}
+toggle_pipe_valve={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":86,"key_label":0,"unicode":118,"location":0,"echo":false,"script":null)
+]
+}
+rotate_pipe_part={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":82,"key_label":0,"unicode":114,"location":0,"echo":false,"script":null)
+]
+}
+toggle_cave_map={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194306,"key_label":0,"unicode":9,"location":0,"echo":false,"script":null)
+]
+}
+toggle_pipe_builder={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":66,"key_label":0,"unicode":98,"location":0,"echo":false,"script":null)
+]
+}
+show_path_to_exit={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":77,"key_label":0,"unicode":109,"location":0,"echo":false,"script":null)
+]
+}
+run={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":4194325,"key_label":0,"unicode":0,"location":1,"echo":false,"script":null)
+]
+}
+pause={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":4194305,"physical_keycode":0,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)
+]
+}
+handbrake={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":32,"key_label":0,"unicode":32,"location":0,"echo":false,"script":null)
+, Object(InputEventJoypadButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"button_index":0,"pressure":0.0,"pressed":false,"script":null)
+]
+}
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+2d/snap/snap_2d_transforms_to_pixel=true
+2d/snap/snap_2d_vertices_to_pixel=true

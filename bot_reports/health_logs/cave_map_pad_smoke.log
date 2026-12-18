@@ -1,0 +1,36 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+[CAVEMAPPAD] ok   the cave controller is up
+[CAVEMAPPAD] ok   the cave has its cube map
+[CAVEMAPPAD] ok   before it is found: ONLY the spring shows on the map (no pipe, no exit) — ["spring"]
+[CAVEMAPPAD] ok   status text says where the spring is
+[CAVEMAPPAD] ok   the spring shows on the map once found
+[CAVEMAPPAD] ok   the back exit shows on the map once found
+[CAVEMAPPAD] ok   the old pipe is drawn cell by cell (77 pieces)
+[CAVEMAPPAD] ok   the spring marker sits at the spring cell
+[CAVEMAPPAD] ok   the cave claims the right stick
+[CAVEMAPPAD] ok   PadUI's pointer stays off the right stick in the cave
+[CAVEMAPPAD] ok   right stick swings the map round (yaw 0.0 → -13.8)
+[CAVEMAPPAD] ok   right stick tilts the map (pitch -25.0 → -16.1)
+[CAVEMAPPAD] ok   map holds still when the stick is let go
+[CAVEMAPPAD] ok   RT zooms the map in (1.80 → 1.64)
+[CAVEMAPPAD] ok   LT zooms the map out (1.64 → 1.97)
+[CAVEMAPPAD] ok   air kegs moved to LB (crack) / L3 (place)
+[CAVEMAPPAD] ok   L3 no longer also switches view
+PLAYER READY - MOVER CONNECTED!
+[CAVEMAPPAD] ok   tapping B climbs DOWN the shaft (floor 2 -> 3)
+PLAYER READY - MOVER CONNECTED!
+[CAVEMAPPAD] ok   holding B climbs back UP (floor 2)
+[CAVEMAPPAD] ok   pad hint says tap B = down, hold B = up
+[CAVEMAPPAD] ok   pad hint says the right stick turns the map
+[CAVEMAPPAD] ok   keyboard hints say Q down, Z up, Tab map
+[CAVEMAPPAD] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

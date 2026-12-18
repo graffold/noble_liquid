@@ -1,0 +1,65 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+— a new brewery: 2 empty slots —
+  ok   starts with 2 slots, both empty
+  ok   the first beer you package becomes your main beer (slot 1): Pale One joined your Beer Line Up (main beer slot).
+  ok   slot 1 is tagged Main beer until a flagship is earned
+  ok   the next beer takes the free slot
+  ok   a beer new to the lineup is tagged New
+  ok   a third beer can't be canned — lineup full
+  ok   re-packaging a lineup beer is fine
+— stores —
+  ok   a market won't take a beer that isn't in the lineup
+  ok   …but takes a lineup beer
+  ok   a bottle shop wants 3+ SKUs (wants at least 3 beers in your Beer Line Up (you have 2))
+  ok   a draft venue takes ANY beer (kegs aren't limited)
+  ok   the non-SKU beer goes to the pub in kegs only ({ "cases": 0, "bbl": 0.66 })
+  ok   the market orders cases of its SKU beer ({ "cases": 4, "bbl": 0.0 })
+— swapping a beer out —
+  ok   swap Hazy Two → Stout Three
+  ok   Hazy Two retired; leftovers taproom & to-go only
+  ok   its 30 leftover cases are still there (for the taproom)
+  ok   the market that carried it switched to the replacement
+  ok   can't swap the same slot again for a week
+  ok   the retired beer can't be canned any more (lineup full)
+  ok   a week later the slot can change again
+  ok   swap back, dumping Stout Three's leftovers
+  ok   nothing of Stout Three was packaged, so nothing dumped
+  ok   dumping Hazy Two throws away its 30 cases (and counts against freshness)
+— the flagship slot —
+  ok   before a flagship is earned you pick the main beer
+  ok   an earned flagship takes slot 1 (🏅 Stout Three is your flagship now — it holds slot 1 of your Beer Line Up., Pale Four moved from main beer to slot 2.)
+  ok   the old main beer moved into the free slot
+  ok   slot 1 is locked once a flagship is earned
+— seasons —
+  ok   styles map to seasons (IPA: none)
+  ok   Märzen in the fall sells faster (x1.20)
+  ok   just after its season it sags (x0.75)
+  ok   way out of season, slower still (x0.60)
+  ok   a non-seasonal style doesn't care
+— the weekly score: earning a slot —
+  ok   stocked shop + fresh stock + rep 30 = a good week (90)
+  ok   4 good weeks in a row (rep 25+) earn slot 3 → 3 slots
+  ok   slot 4 needs reputation 35 — not yet at 30
+— the weekly score: losing a slot —
+  ok   stock-outs + stale stock + low rep = a bad week (1)
+  ok   a warning comes first
+  ok   4 bad weeks lose the newest slot; its beer retires
+— facings —
+  ok   5 SKUs = 2 above a bottle shop's 3 → x1.16 cases
+  ok   draft venues don't care about facings
+— beer stats (Beer Line Up page) —
+  ok   taproom rating = all serves (4.5★ + 3.5★ → 4.0★ from 2)
+  ok   online rating = reviewer serves only (3.5★)
+  ok   best store + best borough
+  ok   selling 0.75 bbl/week (3 bbl over 4 weeks)
+  ok   awards recorded
+  ok   beer stats survive save/load
+— save / load —
+  ok   lineup survives save/load
+RESULT: PASS (0 fails)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

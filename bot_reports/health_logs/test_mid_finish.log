@@ -1,0 +1,95 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[TEST] lookup -> Mid-Knight Hauler | index 4 = All Purpose | types = 11
+[TEST] legacy Fjord F-6 Stubby Dually -> All Purpose
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[DeliveryVan3D] look: 6 surfaces, hid 0, coloured 6
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 5 surfaces, hid 0, coloured 5
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 5 surfaces, hid 0, coloured 5
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 9 surfaces, hid 0, coloured 9
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 6 surfaces, hid 0, coloured 6
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 5 surfaces, hid 0, coloured 5
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 9 surfaces, hid 0, coloured 9
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 9 surfaces, hid 0, coloured 9
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 9 surfaces, hid 0, coloured 9
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 9 surfaces, hid 0, coloured 9
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] engine bay: 8 spinning parts, 3 belts, 0 throttle valves
+[DeliveryVan3D] GLB 'Mid-Knight Hauler' mounted scale=0.995 size=(2.331734, 1.996201, 5.495) wheels_found=4
+[TEST] name: Mid-Knight Hauler  drive=RWD  hp=210.0  top=100.0
+[TEST] steer pivots: FL=true FR=true  spin wheels: 4
+[TEST] front pivot z: -1.54
+[TEST] caliper Caliper_RL steers=false
+[TEST] caliper Caliper_RR steers=false
+[TEST] caliper Caliper_FL steers=true
+[TEST] caliper Caliper_FR steers=true
+[TEST] model aabb(body): [P: (-1.165867, -0.3, -2.466269), S: (2.331734, 1.996201, 5.495)]
+[TEST] pallet floor(world)=0.62 cargo_z=-1.6 load top(world)=1.85
+[TEST] Body mat0: f15_paint_red diffuse_mode=0
+[TEST] finish=satin
+[TEST]   Body / f15_paint_red  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0 vcol=false
+[TEST]   Body / f15_paint_white  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0 vcol=false
+[TEST]   DeckHumps / f15_paint_red  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0 vcol=false
+[TEST]   CabFrame_L / f15_paint_red  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0 vcol=false
+[TEST]   SideGlass_L / f15_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0 vcol=false
+[TEST]   CabFrame_R / f15_paint_red  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0 vcol=false
+[TEST]   SideGlass_R / f15_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0 vcol=false
+[TEST]   Roof / f15_paint_red  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0 vcol=false
+[TEST]   Windshield / f15_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0 vcol=false
+[TEST]   CabBackWall / f15_paint_red  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0 vcol=false
+[TEST]   BackGlass / f15_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0 vcol=false
+[TEST]   Tailgate / f15_paint_red  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0 vcol=false
+[TEST]   Tailgate / f15_paint_white  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0 vcol=false
+[TEST]   TailgateDetail / f15_paint_red  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0 vcol=false
+[TEST]   TailgateDetail / f15_paint_white  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0 vcol=false
+[TEST]   Engine / f15_engine_red  clearcoat=false rough=0.6 transp=0 alpha=1.0 diffuse=3 vcol=true
+[TEST]   Engine / f15_ti_chrome_heat  clearcoat=false rough=0.2 transp=0 alpha=1.0 diffuse=0 vcol=true
+[TEST]   Wheel_RL / f15_engine_red  clearcoat=false rough=0.6 transp=0 alpha=1.0 diffuse=3 vcol=true
+[TEST]   Caliper_RL / f15_engine_red  clearcoat=false rough=0.6 transp=0 alpha=1.0 diffuse=3 vcol=true
+[TEST]   Wheel_RR / f15_engine_red  clearcoat=false rough=0.6 transp=0 alpha=1.0 diffuse=3 vcol=true
+[TEST]   Caliper_RR / f15_engine_red  clearcoat=false rough=0.6 transp=0 alpha=1.0 diffuse=3 vcol=true
+[TEST]   GlassShine / f15_glass_shine  clearcoat=false rough=1.0 transp=1 alpha=0.55 diffuse=0 vcol=false
+[TEST]   Wheel_FL / f15_engine_red  clearcoat=false rough=0.6 transp=0 alpha=1.0 diffuse=3 vcol=true
+[TEST]   Caliper_FL / f15_engine_red  clearcoat=false rough=0.6 transp=0 alpha=1.0 diffuse=3 vcol=true
+[TEST]   Wheel_FR / f15_engine_red  clearcoat=false rough=0.6 transp=0 alpha=1.0 diffuse=3 vcol=true
+[TEST]   Caliper_FR / f15_engine_red  clearcoat=false rough=0.6 transp=0 alpha=1.0 diffuse=3 vcol=true
+[TEST] DONE
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

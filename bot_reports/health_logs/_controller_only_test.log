@@ -1,0 +1,31 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+WARNING: Player node not found in scene
+WARNING: Player node not found in scene
+pause open=true depth=1 focus=Resume
+pause closed=true depth=0
+pause reopens later=true
+pause closed by Start=true
+WARNING: Player node not found in scene
+popup focused=true
+popup closed by B=true
+WARNING: Player node not found in scene
+dialog open=true depth=1 hue slider focused=true
+hue moved=0.15 (from 0.00)
+applied=true swatch=true depth=0 live updates=31
+WARNING: Player node not found in scene
+cancel reverted=true depth=0
+diagram focused=true
+valves top -> cip_sprayball -> racking_arm, A picked=racking_arm
+cursor off in 3D w/o menu=true
+packer depth=1 cursor on=false
+  after drop: items=1 armed=true brand=Test Pale avail=9 note= sp=(618.8602, 381.1169)
+  after drop: items=2 armed=true brand=Test Pale avail=8 note= sp=(665.1534, 484.9397)
+B with a pick: disarmed=true packer still open=true
+packer cancelled by B=true depth=0 paused=false
+Y used closer=1 near=0 far=0
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

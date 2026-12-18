@@ -1,0 +1,40 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" uid="uid://224mksx8rx3m" path="res://scripts/player/player_controller.gd" id="1_ctrl"]
+[ext_resource type="Script" uid="uid://dx7v8tmsu8ic2" path="res://scripts/player/player_animator.gd" id="2_anim"]
+[ext_resource type="SpriteFrames" path="res://art/player/player_frames.tres" id="3_frames"]
+[ext_resource type="Shader" path="res://art/player/bg_key.gdshader" id="4_shader"]
+
+[sub_resource type="RectangleShape2D" id="CS_player"]
+size = Vector2(28, 56)
+
+[sub_resource type="ShaderMaterial" id="mat_key"]
+shader = ExtResource("4_shader")
+shader_parameter/key_color = Color(0.7, 0.7, 0.7, 1)
+shader_parameter/threshold = 0.18
+shader_parameter/softness = 0.06
+
+[node name="Player" type="CharacterBody2D"]
+motion_mode = 1
+script = ExtResource("1_ctrl")
+
+[node name="Visual" type="AnimatedSprite2D" parent="."]
+texture_filter = 1
+material = SubResource("mat_key")
+scale = Vector2(3, 3)
+offset = Vector2(0, -2)
+sprite_frames = ExtResource("3_frames")
+animation = &"idle_s"
+autoplay = "idle_s"
+script = ExtResource("2_anim")
+
+[node name="Col" type="CollisionShape2D" parent="."]
+shape = SubResource("CS_player")
+
+[node name="Label" type="Label" parent="."]
+offset_left = -40.0
+offset_top = -60.0
+offset_right = 40.0
+offset_bottom = -44.0
+text = "You"
+horizontal_alignment = 1

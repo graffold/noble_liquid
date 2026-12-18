@@ -1,0 +1,750 @@
+[gd_scene format=3 load_steps=26]
+
+[ext_resource type="Script" path="res://scripts/player/door.gd" id="1_door"]
+[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/malting/malting_line.gd" id="3_line"]
+[ext_resource type="Script" path="res://scripts/malting/malt_house_scene.gd" id="4_scene"]
+[ext_resource type="Script" path="res://scripts/malting/flaking_line.gd" id="5_flakeline"]
+[ext_resource type="Script" path="res://scripts/malting/malt_machine_art.gd" id="9_art"]
+
+[sub_resource type="RectangleShape2D" id="RS_player"]
+size = Vector2(28, 56)
+
+[sub_resource type="RectangleShape2D" id="RS_wtop"]
+size = Vector2(1420, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_wside"]
+size = Vector2(16, 920)
+
+[sub_resource type="RectangleShape2D" id="RS_wbot"]
+size = Vector2(630, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_door"]
+size = Vector2(140, 30)
+
+[sub_resource type="RectangleShape2D" id="RS_doorv"]
+size = Vector2(34, 150)
+
+[sub_resource type="RectangleShape2D" id="RS_wsidehalf"]
+size = Vector2(16, 390)
+
+[sub_resource type="RectangleShape2D" id="RS_mpallet"]
+size = Vector2(150, 92)
+
+[sub_resource type="RectangleShape2D" id="RS_wbotL"]
+size = Vector2(170, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_wbotR"]
+size = Vector2(1090, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_steep"]
+size = Vector2(150, 170)
+
+[sub_resource type="RectangleShape2D" id="RS_interact"]
+size = Vector2(210, 230)
+
+[sub_resource type="RectangleShape2D" id="RS_germ"]
+size = Vector2(300, 110)
+
+[sub_resource type="RectangleShape2D" id="RS_dry"]
+size = Vector2(200, 150)
+
+[sub_resource type="RectangleShape2D" id="RS_kiln"]
+size = Vector2(160, 180)
+
+[sub_resource type="RectangleShape2D" id="RS_flake"]
+size = Vector2(470, 210)
+
+[sub_resource type="RectangleShape2D" id="RS_ftall"]
+size = Vector2(64, 80)
+
+[sub_resource type="RectangleShape2D" id="RS_ftank"]
+size = Vector2(80, 76)
+
+[sub_resource type="RectangleShape2D" id="RS_fwide"]
+size = Vector2(92, 64)
+
+[node name="MaltHouse" type="Node2D"]
+script = ExtResource("4_scene")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Floor" type="ColorRect" parent="World"]
+offset_left = 100.0
+offset_top = 100.0
+offset_right = 1500.0
+offset_bottom = 1000.0
+color = Color(0.2, 0.17, 0.12, 1)
+
+[node name="Title" type="Label" parent="World"]
+offset_left = 500.0
+offset_top = 40.0
+offset_right = 1100.0
+offset_bottom = 70.0
+theme_override_colors/font_color = Color(0.9, 0.78, 0.5, 1)
+theme_override_font_sizes/font_size = 22
+text = "MALT HOUSE"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="World"]
+offset_left = 500.0
+offset_top = 70.0
+offset_right = 1100.0
+offset_bottom = 90.0
+theme_override_colors/font_color = Color(0.6, 0.55, 0.4, 1)
+theme_override_font_sizes/font_size = 11
+text = "Raw grain in → finished malt out. Steep · Germinate · Dry · Kiln."
+horizontal_alignment = 1
+
+[node name="WallTop" type="StaticBody2D" parent="World"]
+position = Vector2(800, 108)
+
+[node name="V" type="ColorRect" parent="World/WallTop"]
+offset_left = -710.0
+offset_top = -8.0
+offset_right = 710.0
+offset_bottom = 8.0
+color = Color(0.13, 0.11, 0.08, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallTop"]
+shape = SubResource("RS_wtop")
+
+[node name="WallFull" type="StaticBody2D" parent="World"]
+position = Vector2(108, 550)
+
+[node name="V" type="ColorRect" parent="World/WallFull"]
+offset_left = -8.0
+offset_top = -460.0
+offset_right = 8.0
+offset_bottom = 460.0
+color = Color(0.13, 0.11, 0.08, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallFull"]
+shape = SubResource("RS_wside")
+
+[node name="WallConnTop" type="StaticBody2D" parent="World"]
+position = Vector2(1492, 285)
+
+[node name="V" type="ColorRect" parent="World/WallConnTop"]
+offset_left = -8.0
+offset_top = -195.0
+offset_right = 8.0
+offset_bottom = 195.0
+color = Color(0.13, 0.11, 0.08, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallConnTop"]
+shape = SubResource("RS_wsidehalf")
+
+[node name="WallConnBot" type="StaticBody2D" parent="World"]
+position = Vector2(1492, 815)
+
+[node name="V" type="ColorRect" parent="World/WallConnBot"]
+offset_left = -8.0
+offset_top = -195.0
+offset_right = 8.0
+offset_bottom = 195.0
+color = Color(0.13, 0.11, 0.08, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallConnBot"]
+shape = SubResource("RS_wsidehalf")
+
+[node name="WallBotL" type="StaticBody2D" parent="World"]
+position = Vector2(185, 1008)
+
+[node name="V" type="ColorRect" parent="World/WallBotL"]
+offset_left = -85.0
+offset_top = -8.0
+offset_right = 85.0
+offset_bottom = 8.0
+color = Color(0.13, 0.11, 0.08, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallBotL"]
+shape = SubResource("RS_wbotL")
+
+[node name="WallBotR" type="StaticBody2D" parent="World"]
+position = Vector2(955, 1008)
+
+[node name="V" type="ColorRect" parent="World/WallBotR"]
+offset_left = -545.0
+offset_top = -8.0
+offset_right = 545.0
+offset_bottom = 8.0
+color = Color(0.13, 0.11, 0.08, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallBotR"]
+shape = SubResource("RS_wbotR")
+
+[node name="DoorVisual" type="ColorRect" parent="World"]
+offset_left = 270.0
+offset_top = 992.0
+offset_right = 410.0
+offset_bottom = 1008.0
+color = Color(0.6, 0.45, 0.2, 1)
+
+[node name="DoorToOutside" type="Area2D" parent="World"]
+position = Vector2(340, 990)
+script = ExtResource("1_door")
+target_scene = "res://scenes/outside.tscn"
+spawn_position = Vector2(3031, 710)
+
+[node name="C" type="CollisionShape2D" parent="World/DoorToOutside"]
+shape = SubResource("RS_door")
+
+[node name="ExitLbl" type="Label" parent="World"]
+offset_left = 280.0
+offset_top = 955.0
+offset_right = 400.0
+offset_bottom = 975.0
+theme_override_colors/font_color = Color(0.9, 0.7, 0.3, 1)
+theme_override_font_sizes/font_size = 13
+text = "EXIT ↓"
+horizontal_alignment = 1
+
+[node name="ConnVisual" type="ColorRect" parent="World"]
+offset_left = 1482.0
+offset_top = 480.0
+offset_right = 1500.0
+offset_bottom = 620.0
+color = Color(0.6, 0.45, 0.2, 1)
+
+[node name="DoorToNext" type="Area2D" parent="World"]
+position = Vector2(1472, 550)
+script = ExtResource("1_door")
+target_scene = "res://scenes/pelletizer.tscn"
+spawn_position = Vector2(190, 550)
+
+[node name="C" type="CollisionShape2D" parent="World/DoorToNext"]
+shape = SubResource("RS_doorv")
+
+[node name="ConnLbl" type="Label" parent="World"]
+offset_left = 1290.0
+offset_top = 455.0
+offset_right = 1460.0
+offset_bottom = 475.0
+theme_override_colors/font_color = Color(0.9, 0.7, 0.3, 1)
+theme_override_font_sizes/font_size = 13
+text = "PELLETIZER →"
+horizontal_alignment = 2
+
+[node name="Stage1Lbl" type="Label" parent="World"]
+z_index = 2
+offset_left = 220.0
+offset_top = 200.0
+offset_right = 420.0
+offset_bottom = 218.0
+theme_override_colors/font_color = Color(0.55, 0.7, 0.85, 1)
+theme_override_font_sizes/font_size = 11
+text = "1 — STEEPING"
+horizontal_alignment = 1
+
+[node name="SteepTank" type="StaticBody2D" parent="World"]
+position = Vector2(320, 360)
+
+[node name="V" type="ColorRect" parent="World/SteepTank"]
+offset_left = -75.0
+offset_top = -85.0
+offset_right = 75.0
+offset_bottom = 85.0
+color = Color(0.35, 0.45, 0.55, 1)
+
+[node name="Water" type="ColorRect" parent="World/SteepTank"]
+offset_left = -60.0
+offset_top = 0.0
+offset_right = 60.0
+offset_bottom = 70.0
+color = Color(0.3, 0.55, 0.7, 0.8)
+
+[node name="C" type="CollisionShape2D" parent="World/SteepTank"]
+shape = SubResource("RS_steep")
+
+[node name="L" type="Label" parent="World/SteepTank"]
+offset_left = -75.0
+offset_top = -12.0
+offset_right = 75.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.95, 0.95, 0.95, 1)
+theme_override_font_sizes/font_size = 12
+text = "Steep Tank"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="World/SteepTank"]
+offset_left = -90.0
+offset_top = 90.0
+offset_right = 90.0
+offset_bottom = 110.0
+theme_override_colors/font_color = Color(0.9, 0.8, 0.4, 1)
+theme_override_font_sizes/font_size = 11
+text = "[E] Load a batch"
+horizontal_alignment = 1
+
+[node name="MaltingLine" type="Area2D" parent="World/SteepTank"]
+script = ExtResource("3_line")
+
+[node name="C" type="CollisionShape2D" parent="World/SteepTank/MaltingLine"]
+shape = SubResource("RS_interact")
+
+[node name="Stage2Lbl" type="Label" parent="World"]
+z_index = 2
+offset_left = 500.0
+offset_top = 220.0
+offset_right = 800.0
+offset_bottom = 238.0
+theme_override_colors/font_color = Color(0.6, 0.8, 0.55, 1)
+theme_override_font_sizes/font_size = 11
+text = "2 — GERMINATION"
+horizontal_alignment = 1
+
+[node name="GerminationBed" type="StaticBody2D" parent="World"]
+position = Vector2(650, 360)
+
+[node name="V" type="ColorRect" parent="World/GerminationBed"]
+offset_left = -150.0
+offset_top = -55.0
+offset_right = 150.0
+offset_bottom = 55.0
+color = Color(0.45, 0.5, 0.32, 1)
+
+[node name="Bed" type="ColorRect" parent="World/GerminationBed"]
+offset_left = -140.0
+offset_top = -42.0
+offset_right = 140.0
+offset_bottom = 42.0
+color = Color(0.55, 0.62, 0.38, 1)
+
+[node name="Agit1" type="ColorRect" parent="World/GerminationBed"]
+offset_left = -120.0
+offset_top = -48.0
+offset_right = -110.0
+offset_bottom = 48.0
+color = Color(0.3, 0.3, 0.3, 1)
+
+[node name="Agit2" type="ColorRect" parent="World/GerminationBed"]
+offset_left = -50.0
+offset_top = -48.0
+offset_right = -40.0
+offset_bottom = 48.0
+color = Color(0.3, 0.3, 0.3, 1)
+
+[node name="Agit3" type="ColorRect" parent="World/GerminationBed"]
+offset_left = 40.0
+offset_top = -48.0
+offset_right = 50.0
+offset_bottom = 48.0
+color = Color(0.3, 0.3, 0.3, 1)
+
+[node name="Agit4" type="ColorRect" parent="World/GerminationBed"]
+offset_left = 110.0
+offset_top = -48.0
+offset_right = 120.0
+offset_bottom = 48.0
+color = Color(0.3, 0.3, 0.3, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/GerminationBed"]
+shape = SubResource("RS_germ")
+
+[node name="L" type="Label" parent="World/GerminationBed"]
+offset_left = -150.0
+offset_top = -10.0
+offset_right = 150.0
+offset_bottom = 10.0
+theme_override_colors/font_color = Color(0.15, 0.15, 0.12, 1)
+theme_override_font_sizes/font_size = 12
+text = "Germination Bed — agitators"
+horizontal_alignment = 1
+
+[node name="Stage3Lbl" type="Label" parent="World"]
+z_index = 2
+offset_left = 900.0
+offset_top = 210.0
+offset_right = 1100.0
+offset_bottom = 228.0
+theme_override_colors/font_color = Color(0.85, 0.7, 0.5, 1)
+theme_override_font_sizes/font_size = 11
+text = "3 — DRYING"
+horizontal_alignment = 1
+
+[node name="DryingFloor" type="StaticBody2D" parent="World"]
+position = Vector2(1000, 360)
+
+[node name="V" type="ColorRect" parent="World/DryingFloor"]
+offset_left = -100.0
+offset_top = -75.0
+offset_right = 100.0
+offset_bottom = 75.0
+color = Color(0.5, 0.42, 0.3, 1)
+
+[node name="Grate" type="ColorRect" parent="World/DryingFloor"]
+offset_left = -85.0
+offset_top = -60.0
+offset_right = 85.0
+offset_bottom = 60.0
+color = Color(0.62, 0.52, 0.35, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/DryingFloor"]
+shape = SubResource("RS_dry")
+
+[node name="L" type="Label" parent="World/DryingFloor"]
+offset_left = -100.0
+offset_top = -10.0
+offset_right = 100.0
+offset_bottom = 10.0
+theme_override_colors/font_color = Color(0.15, 0.13, 0.1, 1)
+theme_override_font_sizes/font_size = 12
+text = "Drying Floor"
+horizontal_alignment = 1
+
+[node name="Stage4Lbl" type="Label" parent="World"]
+z_index = 2
+offset_left = 1140.0
+offset_top = 200.0
+offset_right = 1340.0
+offset_bottom = 218.0
+theme_override_colors/font_color = Color(0.9, 0.55, 0.35, 1)
+theme_override_font_sizes/font_size = 11
+text = "4 — KILNING"
+horizontal_alignment = 1
+
+[node name="Kiln" type="StaticBody2D" parent="World"]
+position = Vector2(1240, 360)
+
+[node name="V" type="ColorRect" parent="World/Kiln"]
+offset_left = -80.0
+offset_top = -90.0
+offset_right = 80.0
+offset_bottom = 90.0
+color = Color(0.4, 0.25, 0.18, 1)
+
+[node name="Fire" type="ColorRect" parent="World/Kiln"]
+offset_left = -55.0
+offset_top = 30.0
+offset_right = 55.0
+offset_bottom = 75.0
+color = Color(0.9, 0.45, 0.15, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Kiln"]
+shape = SubResource("RS_kiln")
+
+[node name="L" type="Label" parent="World/Kiln"]
+offset_left = -80.0
+offset_top = -12.0
+offset_right = 80.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.95, 0.85, 0.6, 1)
+theme_override_font_sizes/font_size = 12
+text = "Kiln"
+horizontal_alignment = 1
+
+[node name="KilnHint" type="Label" parent="World/Kiln"]
+offset_left = -100.0
+offset_top = 95.0
+offset_right = 100.0
+offset_bottom = 130.0
+theme_override_colors/font_color = Color(0.7, 0.6, 0.45, 1)
+theme_override_font_sizes/font_size = 10
+text = "Low heat → pale malt
+High heat → chocolate / black"
+horizontal_alignment = 1
+
+[node name="CollectHint" type="Label" parent="World/Kiln"]
+offset_left = -100.0
+offset_top = -116.0
+offset_right = 100.0
+offset_bottom = -98.0
+theme_override_colors/font_color = Color(0.9, 0.8, 0.4, 1)
+theme_override_font_sizes/font_size = 11
+text = "[E] Collect / Package"
+horizontal_alignment = 1
+
+[node name="MaltingLineKiln" type="Area2D" parent="World/Kiln"]
+script = ExtResource("3_line")
+
+[node name="C" type="CollisionShape2D" parent="World/Kiln/MaltingLineKiln"]
+shape = SubResource("RS_interact")
+
+[node name="FinishedMaltLbl" type="Label" parent="World"]
+offset_left = 250.0
+offset_top = 640.0
+offset_right = 550.0
+offset_bottom = 658.0
+theme_override_colors/font_color = Color(0.85, 0.75, 0.5, 1)
+theme_override_font_sizes/font_size = 12
+text = "FINISHED MALT → brewery storage"
+horizontal_alignment = 1
+
+[node name="MaltBags" type="ColorRect" parent="World"]
+visible = false
+offset_left = 320.0
+offset_top = 690.0
+offset_right = 480.0
+offset_bottom = 790.0
+color = Color(0.7, 0.62, 0.42, 1)
+
+[node name="FlakeHeader" type="Label" parent="World"]
+offset_left = 1010.0
+offset_top = 700.0
+offset_right = 1452.0
+offset_bottom = 720.0
+theme_override_colors/font_color = Color(0.6, 0.8, 0.72, 1)
+theme_override_font_sizes/font_size = 13
+text = "GELATINIZATION · FLAKING  (wheat / oats / corn)"
+horizontal_alignment = 1
+
+[node name="FlakeArea" type="Node2D" parent="World"]
+position = Vector2(1230, 790)
+
+[node name="FlakeHint" type="Label" parent="World/FlakeArea"]
+offset_left = -190.0
+offset_top = 60.0
+offset_right = 190.0
+offset_bottom = 80.0
+theme_override_colors/font_color = Color(0.85, 0.9, 0.4, 1)
+theme_override_font_sizes/font_size = 11
+text = "[E] Flake wheat / oats / corn"
+horizontal_alignment = 1
+
+[node name="Dehuller" type="StaticBody2D" parent="World/FlakeArea"]
+position = Vector2(-168, 4)
+
+[node name="V" type="ColorRect" parent="World/FlakeArea/Dehuller"]
+offset_left = -32.0
+offset_top = -40.0
+offset_right = 32.0
+offset_bottom = 40.0
+color = Color(0.42, 0.44, 0.48, 1)
+
+[node name="Cap" type="ColorRect" parent="World/FlakeArea/Dehuller"]
+offset_left = -20.0
+offset_top = -52.0
+offset_right = 20.0
+offset_bottom = -40.0
+color = Color(0.55, 0.57, 0.6, 1)
+
+[node name="Chute" type="ColorRect" parent="World/FlakeArea/Dehuller"]
+offset_left = -9.0
+offset_top = 40.0
+offset_right = 9.0
+offset_bottom = 52.0
+color = Color(0.28, 0.29, 0.32, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/FlakeArea/Dehuller"]
+shape = SubResource("RS_ftall")
+
+[node name="L" type="Label" parent="World/FlakeArea/Dehuller"]
+offset_left = -46.0
+offset_top = 44.0
+offset_right = 46.0
+offset_bottom = 58.0
+theme_override_colors/font_color = Color(0.82, 0.82, 0.78, 1)
+theme_override_font_sizes/font_size = 9
+text = "De-huller"
+horizontal_alignment = 1
+
+[node name="Gelatinizer" type="StaticBody2D" parent="World/FlakeArea"]
+position = Vector2(-58, 6)
+
+[node name="V" type="ColorRect" parent="World/FlakeArea/Gelatinizer"]
+offset_left = -40.0
+offset_top = -38.0
+offset_right = 40.0
+offset_bottom = 38.0
+color = Color(0.5, 0.56, 0.6, 1)
+
+[node name="Dome" type="ColorRect" parent="World/FlakeArea/Gelatinizer"]
+offset_left = -26.0
+offset_top = -48.0
+offset_right = 26.0
+offset_bottom = -38.0
+color = Color(0.6, 0.66, 0.7, 1)
+
+[node name="Steam" type="ColorRect" parent="World/FlakeArea/Gelatinizer"]
+offset_left = -32.0
+offset_top = -30.0
+offset_right = 32.0
+offset_bottom = -8.0
+color = Color(0.82, 0.87, 0.88, 1)
+
+[node name="Pipe" type="ColorRect" parent="World/FlakeArea/Gelatinizer"]
+offset_left = 30.0
+offset_top = -22.0
+offset_right = 44.0
+offset_bottom = -8.0
+color = Color(0.45, 0.47, 0.5, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/FlakeArea/Gelatinizer"]
+shape = SubResource("RS_ftank")
+
+[node name="L" type="Label" parent="World/FlakeArea/Gelatinizer"]
+offset_left = -54.0
+offset_top = 42.0
+offset_right = 54.0
+offset_bottom = 56.0
+theme_override_colors/font_color = Color(0.85, 0.9, 0.9, 1)
+theme_override_font_sizes/font_size = 9
+text = "Steam Gelatinizer"
+horizontal_alignment = 1
+
+[node name="RollerMill" type="StaticBody2D" parent="World/FlakeArea"]
+position = Vector2(56, 12)
+
+[node name="V" type="ColorRect" parent="World/FlakeArea/RollerMill"]
+offset_left = -46.0
+offset_top = -32.0
+offset_right = 46.0
+offset_bottom = 32.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="R1" type="ColorRect" parent="World/FlakeArea/RollerMill"]
+offset_left = -40.0
+offset_top = -15.0
+offset_right = 40.0
+offset_bottom = -5.0
+color = Color(0.3, 0.3, 0.34, 1)
+
+[node name="R2" type="ColorRect" parent="World/FlakeArea/RollerMill"]
+offset_left = -40.0
+offset_top = 5.0
+offset_right = 40.0
+offset_bottom = 15.0
+color = Color(0.3, 0.3, 0.34, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/FlakeArea/RollerMill"]
+shape = SubResource("RS_fwide")
+
+[node name="L" type="Label" parent="World/FlakeArea/RollerMill"]
+offset_left = -50.0
+offset_top = 36.0
+offset_right = 50.0
+offset_bottom = 50.0
+theme_override_colors/font_color = Color(0.82, 0.82, 0.86, 1)
+theme_override_font_sizes/font_size = 9
+text = "Roller Mill"
+horizontal_alignment = 1
+
+[node name="DryBed" type="StaticBody2D" parent="World/FlakeArea"]
+position = Vector2(166, 12)
+
+[node name="V" type="ColorRect" parent="World/FlakeArea/DryBed"]
+offset_left = -46.0
+offset_top = -32.0
+offset_right = 46.0
+offset_bottom = 32.0
+color = Color(0.62, 0.54, 0.4, 1)
+
+[node name="Grate" type="ColorRect" parent="World/FlakeArea/DryBed"]
+offset_left = -40.0
+offset_top = -22.0
+offset_right = 40.0
+offset_bottom = 22.0
+color = Color(0.5, 0.44, 0.32, 1)
+
+[node name="Slot" type="ColorRect" parent="World/FlakeArea/DryBed"]
+offset_left = -40.0
+offset_top = -2.0
+offset_right = 40.0
+offset_bottom = 2.0
+color = Color(0.66, 0.6, 0.46, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/FlakeArea/DryBed"]
+shape = SubResource("RS_fwide")
+
+[node name="L" type="Label" parent="World/FlakeArea/DryBed"]
+offset_left = -50.0
+offset_top = 36.0
+offset_right = 50.0
+offset_bottom = 50.0
+theme_override_colors/font_color = Color(0.85, 0.78, 0.6, 1)
+theme_override_font_sizes/font_size = 9
+text = "Dry / Cool Bed"
+horizontal_alignment = 1
+
+[node name="FlakingLine" type="Area2D" parent="World/FlakeArea"]
+position = Vector2(6, 40)
+script = ExtResource("5_flakeline")
+
+[node name="C" type="CollisionShape2D" parent="World/FlakeArea/FlakingLine"]
+shape = SubResource("RS_flake")
+
+[node name="Player" type="CharacterBody2D" parent="World"]
+position = Vector2(340.0, 935.0)
+script = ExtResource("2_player")
+
+[node name="Visual" type="ColorRect" parent="World/Player"]
+offset_left = -14.0
+offset_top = -28.0
+offset_right = 14.0
+offset_bottom = 28.0
+color = Color(0.2, 0.6, 0.9, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Player"]
+shape = SubResource("RS_player")
+
+[node name="Label" type="Label" parent="World/Player"]
+offset_left = -40.0
+offset_top = -44.0
+offset_right = 40.0
+offset_bottom = -28.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "You"
+horizontal_alignment = 1
+
+[node name="Art" type="Node2D" parent="World/SteepTank"]
+script = ExtResource("9_art")
+kind = "steep"
+source = "malt"
+stage = 0
+
+[node name="Art" type="Node2D" parent="World/GerminationBed"]
+script = ExtResource("9_art")
+kind = "germ"
+source = "malt"
+stage = 1
+
+[node name="Art" type="Node2D" parent="World/DryingFloor"]
+script = ExtResource("9_art")
+kind = "dry"
+source = "malt"
+stage = 2
+
+[node name="Art" type="Node2D" parent="World/Kiln"]
+script = ExtResource("9_art")
+kind = "kiln"
+source = "malt"
+stage = 3
+shows_ready = true
+
+[node name="Art" type="Node2D" parent="World/FlakeArea/Dehuller"]
+script = ExtResource("9_art")
+kind = "dehuller"
+source = "flake"
+stage = 0
+
+[node name="Art" type="Node2D" parent="World/FlakeArea/Gelatinizer"]
+script = ExtResource("9_art")
+kind = "gelat"
+source = "flake"
+stage = 1
+
+[node name="Art" type="Node2D" parent="World/FlakeArea/RollerMill"]
+script = ExtResource("9_art")
+kind = "mill"
+source = "flake"
+stage = 2
+
+[node name="Art" type="Node2D" parent="World/FlakeArea/DryBed"]
+script = ExtResource("9_art")
+kind = "drybed"
+source = "flake"
+stage = 3
+
+[node name="FinishedPallet" type="StaticBody2D" parent="World"]
+position = Vector2(400, 745)
+
+[node name="C" type="CollisionShape2D" parent="World/FinishedPallet"]
+shape = SubResource("RS_mpallet")
+
+[node name="Art" type="Node2D" parent="World/FinishedPallet"]
+script = ExtResource("9_art")
+kind = "malt_pallet"
+source = "malt"
+stage = 99

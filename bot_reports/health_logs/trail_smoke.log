@@ -1,0 +1,114 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[TRAIL] ok   hikers: 22 on a clear day, 9 in the rain
+[TRAIL] ok   can't build the path without wood + gravel
+[TRAIL] ok   path built to the farm trail
+[TRAIL] ok   path used the materials
+[TRAIL] ok   no spots on a trail you can't reach yet
+[TRAIL] ok   stump seats need oak logs
+[TRAIL] ok   solar fridge hidden at the creek bend
+[TRAIL] ok   fridge cost $350
+[TRAIL] ok   carry 2 cases (48 cans)
+[TRAIL] ok   only 2 cases on foot
+[TRAIL] ok   rounds: stocked the fridge
+[TRAIL] ok   hikers took 8 cans
+[TRAIL] ok   cash left in the jar ($4.94)
+[TRAIL] ok   no trash can → empties on the ground (6)
+[TRAIL] ok   rounds: picked up litter + collected the jar
+[TRAIL] ok   set out a trash can
+[TRAIL] ok   with a trash can, empties go in it (6 binned)
+[TRAIL] ok   a full trash can overflows onto the ground
+[TRAIL] ok   an extra trash can adds room
+[TRAIL] ok   an empty fridge disappoints hikers
+[TRAIL] ok   2 grey days → fridge runs warm, fewer tips
+[TRAIL] ok   clean spot: the ranger lets it be, but knows it's there
+[TRAIL] ok   check-in on a tidy spot: still fine
+[TRAIL] ok   litter at a check-in: reported, fridge taken, warning (no fine)
+[TRAIL] ok   second report: fined $150
+[TRAIL] ok   trail news logged
+[TRAIL] ok   need pipe to pipe the spring back
+[TRAIL] ok   Haze Hollow falls piped → Water Station inlet open
+[TRAIL] ok   pick Haze Hollow on the manifold
+[TRAIL] ok   no pump at the spring → can't fill from it
+[TRAIL] FAIL battery pump installed ($300)
+[TRAIL] ok   pump off → can't fill
+[TRAIL] ok   pump on → HLT fills with Haze Hollow water
+[TRAIL] ok   4 hours switched on drains the battery to half
+[TRAIL] ok   switched off: no drain
+[TRAIL] ok   flat battery won't run
+[TRAIL] ok   swapped in a charged battery ($20)
+[TRAIL] ok   no timer without the upgrade
+[TRAIL] ok   bought the Pump Timer
+[TRAIL] ok   timer window covers now → pump running
+[TRAIL] ok   outside the timer window → pump off
+[TRAIL] ok   sandstone well piped + solar pump ($900)
+[TRAIL] ok   solar pump is always ready
+[TRAIL] ok   a fill uses a little of the solar bank
+[TRAIL] ok   solar bank charges the battery pump's battery for free
+[TRAIL] ok   a sunny day charges the solar bank
+[TRAIL] ok   sandstone well + gypsum spring placed
+[TRAIL] ok   one walk-through: bent grass
+[TRAIL] ok   a few more: trampled
+[TRAIL] ok   keep walking it: a worn dirt track
+[TRAIL] ok   dirt track: a little faster
+[TRAIL] ok   after rain the dirt track is muddy + slow
+[TRAIL] ok   a worn track makes the spot easier to find (0.75)
+[TRAIL] ok   gravelling needs gravel
+[TRAIL] ok   gravelled the track you walked (12 steps, 12 gravel)
+[TRAIL] ok   gravel: fast
+[TRAIL] ok   a laid path reaches the spot
+[TRAIL] ok   rounds take half the time with a path
+[TRAIL] ok   carrying something wears the ground twice as fast
+[TRAIL] ok   a bent patch
+[TRAIL] ok   bent grass springs back overnight
+[TRAIL] ok   a track you walked today holds overnight
+[TRAIL] ok   left alone 3+ days, it starts growing back (100 → 86)
+[TRAIL] ok   gravel nobody uses for 14 days gets weedy
+[TRAIL] ok   after 28 days abandoned the gravel's reclaimed — back to dirt, then grass
+[TRAIL] ok   cover your tracks: dirt back to bent grass
+[TRAIL] ok   a worn track to the still raises suspicion (0 → 2)
+[TRAIL] ok   footprints in the snow lead to the still: suspicion
+[TRAIL] ok   the snow melts — prints gone
+[TRAIL] ok   hikers start wearing a track from the trail to a busy fridge
+[TRAIL] ok   or lay a boardwalk on it (oak)
+[TRAIL] ok   pull a path up — back to dirt
+[TRAIL] ok   helper sanity
+[TRAIL] ok   trails, spots, carried cans, pipes, pumps, worn + gravel tracks survive save/load
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+[TRAIL] ok   both trails drawn
+[TRAIL] ok   trailhead signs
+[TRAIL] ok   spots + spring placed
+[TRAIL] ok   trailhead is walk-up
+[TRAIL] ok   no trees / forage left standing on the trails
+[TRAIL] ok   the still is a good distance from the National Trail (4437 px)
+[TRAIL] ok   connector paths (2) + spring pipes (2) drawn
+[TRAIL] ok   worn ground is drawn in the forest
+[TRAIL] ok   T opens the track menu
+[TRAIL] ok   farm trail = dirt, National Trail = single-track
+[TRAIL] ok   borough trails: paved Oasis, rail Clonewood, bike Heights, rocky Vista
+[TRAIL] ok   the sandstone well + gypsum spring are in the forest
+[TRAIL] ok   the forest is 3× bigger (9660 × 5880)
+[TRAIL] ok   overgrown paths saved for the other borough trails
+[TRAIL] ok   the bigger forest is filled in (461 trees + forage spots)
+[TRAIL] ok   trees are drawn with real tree art
+[TRAIL] ok   standing behind a tree fades its canopy
+[TRAIL] ok   a tree's name shows when you're close
+[TRAIL] ok   walk away: canopy solid again, name hidden
+[TRAIL] ok   hikers walking the trails (3)
+[TRAIL] FAIL (1 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+ERROR: battery pump installed ($300)
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _check (res://scripts/tests/trail_smoke.gd:20)
+       [1] _run (res://scripts/tests/trail_smoke.gd:140)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

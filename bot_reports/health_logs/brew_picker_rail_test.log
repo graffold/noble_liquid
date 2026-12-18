@@ -1,0 +1,20 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+ok    opens on Newest (cat=newest)
+ok    never-brewed 'Fresh Rye' highlighted (Fresh Rye — Rye IPA)
+ok    RB -> Seasonal (cat=seasonal)
+ok    Seasonal holds Pumpkin Kick
+ok    LB -> back to Newest
+ok    Retire button present
+ok    Fresh Rye flagged retired
+ok    gone from All
+ok    in Retired
+ok    all brewed -> falls back to a valid pick (0)
+RESULT: PASS (0 fail)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

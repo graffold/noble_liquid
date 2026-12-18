@@ -1,0 +1,93 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[MOON] ok   mash ingredients: grains, beets, potatoes + every FruitDB fruit
+[MOON] ok   beets need no malt; 100 lb corn needs 12 lb
+[MOON] ok   a bad mash loses starch sugar, not beet sugar (81.0 vs 51.8 lb)
+[MOON] ok   not enough wheat → says so
+[MOON] ok   brewery 2-row is NOT used: needs off-books malt
+[MOON] ok   barley + rye + beets + potatoes can mash
+[MOON] ok   mash in
+[MOON] ok   off-books barley used first (30), then 70 from the books
+[MOON] ok   ingredients used
+[MOON] ok   off-books malt converts the starch; brewery 2-row untouched
+[MOON] ok   wash ferments overnight
+[MOON] ok   next day: wash is ready
+[MOON] ok   needs charred wood to fire the still
+[MOON] ok   tight cut 12 jars 5★ · wide cut 36 jars 1★
+[MOON] ok   run the still: 8 jars of 5★
+[MOON] ok   fermenter emptied, 1 charred wood burned
+[MOON] ok   daytime smoke: +8 suspicion
+[MOON] ok   tree cut near the still: +5
+[MOON] ok   tree cut far away: no change
+[MOON] ok   the night after a run: no drop
+[MOON] ok   a quiet day: −4
+[MOON] ok   caps at 100 and signals the agent
+[MOON] ok   buyer only comes Fri/Sat
+[MOON] ok   takes 12 jars a day max
+[MOON] ok   4★ bourbon = $37 (plain moonshine $26)
+[MOON] ok   done for the day
+[MOON] ok   Feed Co-op: 2 sacks = 100 lb corn
+[MOON] ok   sugar beets plant on the farm, harvest to sugar_beet
+[MOON] ok   not in winter
+WARNING: Player node not found in scene
+WARNING: Player node not found in scene
+[MOON] ok   mash minigame: steady player scores 99%
+[MOON] ok   flailing scores low (0%)
+[MOON] ok   cuts minigame: press to start + stop jarring
+[MOON] ok   a hearts-only cut grades 4–5★
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+[MOON] ok   the still sits in its forest clearing
+[MOON] ok   the buyer's spot is next to it
+[MOON] ok   nothing else in the clearing
+[MOON] ok   potatoes to dig in the forest (8 spots)
+[MOON] ok   every wild fruit has patches in the forest (missing: [])
+[MOON] ok   60% corn = bourbon
+[MOON] ok   85% corn = corn whiskey
+[MOON] ok   50/50 corn-rye = moonshine (nothing over 51%)
+[MOON] ok   60% rye = rye whiskey
+[MOON] ok   70% wheat = wheat whiskey
+[MOON] ok   all barley = malt whiskey
+[MOON] ok   60% fruit, mostly apples = applejack
+[MOON] ok   cherries = kirsch, pears = poire, peaches = peach brandy
+[MOON] ok   beets = sugar shine
+[MOON] ok   a clean 4★ potato run as vodka = vodka
+[MOON] ok   a 3★ cut isn't clean enough: moonshine
+[MOON] ok   gin from any clean run
+[MOON] ok   gin needs 3 wild herbs
+[MOON] ok   clean gin run: 2 jars of 5★ gin, herbs used
+[MOON] ok   jar list: best styles first, kirsch pays more
+[MOON] ok   all-grain won't touch logged corn
+[MOON] ok   all-grain refuses fruit
+[MOON] ok   all-grain sees only off-books grain (60 lb corn)
+[MOON] ok   all-grain mash used only the stash
+[MOON] ok   wash remembers its recipe
+[MOON] ok   mixed takes grain + fruit
+[MOON] ok   need seed potatoes to plant
+[MOON] ok   planted potatoes (5 lb used as seed)
+[MOON] ok   one crop per patch
+[MOON] ok   not ready yet
+[MOON] ok   5 days → 60 lb potatoes, patch empty again
+[MOON] ok   cherry tree fruits and stays
+[MOON] ok   fruits again in 3 days
+[MOON] ok   patches survive save/load
+[MOON] ok   4 hidden patches in the forest
+[MOON] ok   log the usual 100 lb, skim the extra 10 lb
+[MOON] ok   skimming only the extra isn't an under-report
+[MOON] ok   no extra → nothing skimmed
+[MOON] ok   skim 5% = logged below normal (risky, tallied)
+[MOON] ok   malt house lists the skimmed barley (off the books)
+[MOON] ok   off-books malting batch started from the stash
+[MOON] ok   finished malt goes to the still's stash: Stashed 14 lbs of malt off the books (for the still).
+[MOON] ok   normal batch
+[MOON] ok   bag it + log 5% shrink → stashed off the books
+[MOON] ok   old star-only jars load as moonshine; suspicion saved
+[MOON] ok   off-books stash + paper-trail tallies survive save/load
+[MOON] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

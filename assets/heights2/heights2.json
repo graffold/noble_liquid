@@ -1,0 +1,1442 @@
+{
+ "note": "The Heights 2.0 export (run_heights2.py). Godot axes, metres, world origin = campus centre.",
+ "files": [
+  {
+   "group": "H2_TapRundown",
+   "glb": "res://assets/heights2/h2_taprundown.glb",
+   "kb": 1046,
+   "faces": 14179
+  },
+  {
+   "group": "H2_TapFixed",
+   "glb": "res://assets/heights2/h2_tapfixed.glb",
+   "kb": 2225,
+   "faces": 32759
+  },
+  {
+   "group": "H2_Roads",
+   "glb": "res://assets/heights2/h2_roads.glb",
+   "kb": 66,
+   "faces": 705
+  },
+  {
+   "group": "H2_Areas",
+   "glb": "res://assets/heights2/h2_areas.glb",
+   "kb": 12,
+   "faces": 88
+  },
+  {
+   "group": "H2_Campus",
+   "glb": "res://assets/heights2/h2_campus.glb",
+   "kb": 1175,
+   "faces": 37655
+  },
+  {
+   "group": "H2_ParkRail",
+   "glb": "res://assets/heights2/h2_parkrail.glb",
+   "kb": 30298,
+   "faces": 376161
+  },
+  {
+   "group": "H2_Stadium",
+   "glb": "res://assets/heights2/h2_stadium.glb",
+   "kb": 3098,
+   "faces": 58178
+  },
+  {
+   "group": "H2_Churchyard",
+   "glb": "res://assets/heights2/h2_churchyard.glb",
+   "kb": 1049,
+   "faces": 23914
+  },
+  {
+   "group": "H2_Scotts",
+   "glb": "res://assets/heights2/h2_scotts.glb",
+   "kb": 45962,
+   "faces": 567101
+  },
+  {
+   "group": "H2_MainSt",
+   "glb": "res://assets/heights2/h2_mainst.glb",
+   "kb": 39779,
+   "faces": 571225
+  },
+  {
+   "group": "H2_ChurchHill",
+   "glb": "res://assets/heights2/h2_churchhill.glb",
+   "kb": 74065,
+   "faces": 704303
+  }
+ ],
+ "stops": [
+  {
+   "name": "The Lot",
+   "area": "Scott's Addition",
+   "pos": [
+    -53.4,
+    -225.6
+   ],
+   "out": [
+    -0.52,
+    -0.85
+   ]
+  },
+  {
+   "name": "The Rooftop",
+   "area": "Scott's Addition",
+   "pos": [
+    10.4,
+    -173.1
+   ],
+   "out": [
+    -0.52,
+    -0.85
+   ]
+  },
+  {
+   "name": "Pit Stop BBQ",
+   "area": "Scott's Addition",
+   "pos": [
+    35.4,
+    -279.7
+   ],
+   "out": [
+    -0.52,
+    -0.85
+   ]
+  },
+  {
+   "name": "The Tap List",
+   "area": "Scott's Addition",
+   "pos": [
+    124.2,
+    -333.7
+   ],
+   "out": [
+    -0.52,
+    -0.85
+   ]
+  },
+  {
+   "name": "Neon Bee Brewing",
+   "area": "Scott's Addition",
+   "pos": [
+    28.7,
+    -290.7
+   ],
+   "out": [
+    0.52,
+    0.85
+   ]
+  },
+  {
+   "name": "The Foundry",
+   "area": "Scott's Addition",
+   "pos": [
+    -149.0,
+    -182.6
+   ],
+   "out": [
+    0.52,
+    0.85
+   ]
+  },
+  {
+   "name": "The Millworks",
+   "area": "Scott's Addition",
+   "pos": [
+    -60.2,
+    -236.7
+   ],
+   "out": [
+    0.52,
+    0.85
+   ]
+  },
+  {
+   "name": "Extra Life",
+   "area": "Scott's Addition",
+   "pos": [
+    -100.7,
+    -303.3
+   ],
+   "out": [
+    0.52,
+    0.85
+   ]
+  },
+  {
+   "name": "Single Cell Sharks",
+   "area": "Scott's Addition",
+   "pos": [
+    -189.5,
+    -249.2
+   ],
+   "out": [
+    0.52,
+    0.85
+   ]
+  },
+  {
+   "name": "The Spark Plug",
+   "area": "Scott's Addition",
+   "pos": [
+    342.4,
+    -375.3
+   ],
+   "out": [
+    -0.52,
+    -0.85
+   ]
+  },
+  {
+   "name": "The Warehouse",
+   "area": "Scott's Addition",
+   "pos": [
+    253.6,
+    -321.2
+   ],
+   "out": [
+    -0.52,
+    -0.85
+   ]
+  },
+  {
+   "name": "Main St Market",
+   "area": "Main Street",
+   "pos": [
+    -520.0,
+    293.5
+   ],
+   "out": [
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Rexford Drug",
+   "area": "Main Street",
+   "pos": [
+    -300.0,
+    306.5
+   ],
+   "out": [
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "name": "The Vault",
+   "area": "Main Street",
+   "pos": [
+    -300.0,
+    293.5
+   ],
+   "out": [
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Mama Rosa's",
+   "area": "Main Street",
+   "pos": [
+    8.0,
+    293.5
+   ],
+   "out": [
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Campus Pub",
+   "area": "Main Street",
+   "pos": [
+    93.6,
+    293.5
+   ],
+   "out": [
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "The Bluffside",
+   "area": "Main Street",
+   "pos": [
+    220.0,
+    293.5
+   ],
+   "out": [
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Stadium Beer Depot",
+   "area": "Main Street",
+   "pos": [
+    390.0,
+    306.5
+   ],
+   "out": [
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "name": "Olson's Corner Market",
+   "area": "Main Street",
+   "pos": [
+    200.0,
+    306.5
+   ],
+   "out": [
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "name": "Parkside Bakehouse",
+   "area": "Church Hill",
+   "pos": [
+    -585.0,
+    -137.8
+   ],
+   "out": [
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "name": "The Steeple Tavern",
+   "area": "Church Hill",
+   "pos": [
+    -245.0,
+    -26.2
+   ],
+   "out": [
+    -0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Circle Market",
+   "area": "Church Hill",
+   "pos": [
+    -431.7,
+    11.5
+   ],
+   "out": [
+    -0.52,
+    -0.85
+   ]
+  },
+  {
+   "name": "Rowhouse Kitchen",
+   "area": "Church Hill",
+   "pos": [
+    -577.8,
+    71.8
+   ],
+   "out": [
+    0.52,
+    0.85
+   ]
+  },
+  {
+   "name": "Hill Park Farmers' Market",
+   "area": "Park & Rail Yard",
+   "pos": [
+    -316.0,
+    -190.0
+   ],
+   "out": [
+    1.0,
+    0.0
+   ]
+  },
+  {
+   "name": "Bluffside Freight Depot",
+   "area": "Park & Rail Yard",
+   "pos": [
+    -525.0,
+    -345.0
+   ],
+   "out": [
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "name": "Student Union Dock",
+   "area": "Campus",
+   "pos": [
+    -178.1,
+    -72.0
+   ],
+   "out": [
+    -1,
+    0
+   ]
+  },
+  {
+   "name": "Campus Farmers' Market",
+   "area": "Campus",
+   "pos": [
+    262.0,
+    173.5
+   ],
+   "out": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "Bluffside Stadium Concessions",
+   "area": "Stadium",
+   "pos": [
+    527.3,
+    138.5
+   ],
+   "out": [
+    1.0,
+    -0.0
+   ]
+  }
+ ],
+ "taprooms": [
+  {
+   "name": "Scott's Taproom",
+   "area": "Scott's Addition",
+   "pos": [
+    164.8,
+    -267.1
+   ],
+   "out": [
+    -0.52,
+    -0.85
+   ]
+  },
+  {
+   "name": "Church Hill Taproom",
+   "area": "Church Hill",
+   "pos": [
+    -498.0,
+    -83.8
+   ],
+   "out": [
+    0.68,
+    -0.73
+   ]
+  }
+ ],
+ "ring": [
+  [
+   500.0,
+   -480.0
+  ],
+  [
+   515.68,
+   -479.12
+  ],
+  [
+   531.15,
+   -476.49
+  ],
+  [
+   546.24,
+   -472.14
+  ],
+  [
+   560.74,
+   -466.14
+  ],
+  [
+   574.48,
+   -458.54
+  ],
+  [
+   587.29,
+   -449.46
+  ],
+  [
+   598.99,
+   -438.99
+  ],
+  [
+   609.46,
+   -427.29
+  ],
+  [
+   618.54,
+   -414.48
+  ],
+  [
+   626.14,
+   -400.74
+  ],
+  [
+   632.14,
+   -386.24
+  ],
+  [
+   636.49,
+   -371.15
+  ],
+  [
+   639.12,
+   -355.68
+  ],
+  [
+   640.0,
+   -340.0
+  ],
+  [
+   640.0,
+   340.0
+  ],
+  [
+   639.12,
+   355.68
+  ],
+  [
+   636.49,
+   371.15
+  ],
+  [
+   632.14,
+   386.24
+  ],
+  [
+   626.14,
+   400.74
+  ],
+  [
+   618.54,
+   414.48
+  ],
+  [
+   609.46,
+   427.29
+  ],
+  [
+   598.99,
+   438.99
+  ],
+  [
+   587.29,
+   449.46
+  ],
+  [
+   574.48,
+   458.54
+  ],
+  [
+   560.74,
+   466.14
+  ],
+  [
+   546.24,
+   472.14
+  ],
+  [
+   531.15,
+   476.49
+  ],
+  [
+   515.68,
+   479.12
+  ],
+  [
+   500.0,
+   480.0
+  ],
+  [
+   -500.0,
+   480.0
+  ],
+  [
+   -515.68,
+   479.12
+  ],
+  [
+   -531.15,
+   476.49
+  ],
+  [
+   -546.24,
+   472.14
+  ],
+  [
+   -560.74,
+   466.14
+  ],
+  [
+   -574.48,
+   458.54
+  ],
+  [
+   -587.29,
+   449.46
+  ],
+  [
+   -598.99,
+   438.99
+  ],
+  [
+   -609.46,
+   427.29
+  ],
+  [
+   -618.54,
+   414.48
+  ],
+  [
+   -626.14,
+   400.74
+  ],
+  [
+   -632.14,
+   386.24
+  ],
+  [
+   -636.49,
+   371.15
+  ],
+  [
+   -639.12,
+   355.68
+  ],
+  [
+   -640.0,
+   340.0
+  ],
+  [
+   -640.0,
+   -340.0
+  ],
+  [
+   -639.12,
+   -355.68
+  ],
+  [
+   -636.49,
+   -371.15
+  ],
+  [
+   -632.14,
+   -386.24
+  ],
+  [
+   -626.14,
+   -400.74
+  ],
+  [
+   -618.54,
+   -414.48
+  ],
+  [
+   -609.46,
+   -427.29
+  ],
+  [
+   -598.99,
+   -438.99
+  ],
+  [
+   -587.29,
+   -449.46
+  ],
+  [
+   -574.48,
+   -458.54
+  ],
+  [
+   -560.74,
+   -466.14
+  ],
+  [
+   -546.24,
+   -472.14
+  ],
+  [
+   -531.15,
+   -476.49
+  ],
+  [
+   -515.68,
+   -479.12
+  ],
+  [
+   -500.0,
+   -480.0
+  ]
+ ],
+ "roads": {
+  "main": [
+   [
+    [
+     -640.0,
+     -150.0
+    ],
+    [
+     640.0,
+     -150.0
+    ]
+   ],
+   [
+    [
+     -640.0,
+     300.0
+    ],
+    [
+     640.0,
+     300.0
+    ]
+   ],
+   [
+    [
+     310.0,
+     -150.0
+    ],
+    [
+     310.0,
+     480.0
+    ]
+   ],
+   [
+    [
+     -190.0,
+     -150.0
+    ],
+    [
+     -190.0,
+     480.0
+    ]
+   ],
+   [
+    [
+     -640.0,
+     124.0
+    ],
+    [
+     -410.0,
+     -16.02
+    ],
+    [
+     -190.0,
+     -150.0
+    ],
+    [
+     351.96,
+     -480.0
+    ]
+   ]
+  ],
+  "local": [
+   [
+    [
+     -280.0,
+     -480.0
+    ],
+    [
+     -280.0,
+     -150.0
+    ]
+   ],
+   [
+    [
+     -640.0,
+     190.0
+    ],
+    [
+     310.0,
+     190.0
+    ]
+   ],
+   [
+    [
+     -640.0,
+     -16.0
+    ],
+    [
+     -410.0,
+     -16.02
+    ],
+    [
+     -190.0,
+     -16.0
+    ]
+   ],
+   [
+    [
+     310.0,
+     -16.0
+    ],
+    [
+     640.0,
+     -16.0
+    ]
+   ],
+   [
+    [
+     -553.07,
+     -150.0
+    ],
+    [
+     -410.0,
+     -16.02
+    ],
+    [
+     -190.0,
+     190.0
+    ],
+    [
+     -72.54,
+     300.0
+    ]
+   ],
+   [
+    [
+     -300.0,
+     -150.0
+    ],
+    [
+     -300.0,
+     190.0
+    ]
+   ],
+   [
+    [
+     -525.0,
+     -150.0
+    ],
+    [
+     -525.0,
+     190.0
+    ]
+   ],
+   [
+    [
+     -640.0,
+     385.0
+    ],
+    [
+     640.0,
+     385.0
+    ]
+   ],
+   [
+    [
+     -410.0,
+     190.0
+    ],
+    [
+     -410.0,
+     480.0
+    ]
+   ],
+   [
+    [
+     53.56,
+     190.0
+    ],
+    [
+     53.56,
+     480.0
+    ]
+   ],
+   [
+    [
+     470.0,
+     300.0
+    ],
+    [
+     470.0,
+     480.0
+    ]
+   ],
+   [
+    [
+     -280.0,
+     -376.15
+    ],
+    [
+     -109.45,
+     -480.0
+    ]
+   ],
+   [
+    [
+     -280.0,
+     -282.5
+    ],
+    [
+     44.36,
+     -480.0
+    ]
+   ],
+   [
+    [
+     -280.0,
+     -188.85
+    ],
+    [
+     198.16,
+     -480.0
+    ]
+   ],
+   [
+    [
+     -36.2,
+     -150.0
+    ],
+    [
+     505.28,
+     -479.7
+    ]
+   ],
+   [
+    [
+     117.6,
+     -150.0
+    ],
+    [
+     596.25,
+     -441.45
+    ]
+   ],
+   [
+    [
+     271.41,
+     -150.0
+    ],
+    [
+     636.21,
+     -372.13
+    ]
+   ],
+   [
+    [
+     425.21,
+     -150.0
+    ],
+    [
+     640.0,
+     -280.79
+    ]
+   ],
+   [
+    [
+     579.01,
+     -150.0
+    ],
+    [
+     640.0,
+     -187.14
+    ]
+   ],
+   [
+    [
+     -280.0,
+     -297.81
+    ],
+    [
+     -190.0,
+     -150.0
+    ]
+   ],
+   [
+    [
+     -269.19,
+     -480.0
+    ],
+    [
+     -68.25,
+     -150.0
+    ]
+   ],
+   [
+    [
+     -147.45,
+     -480.0
+    ],
+    [
+     53.49,
+     -150.0
+    ]
+   ],
+   [
+    [
+     -25.7,
+     -480.0
+    ],
+    [
+     175.24,
+     -150.0
+    ]
+   ],
+   [
+    [
+     96.04,
+     -480.0
+    ],
+    [
+     296.98,
+     -150.0
+    ]
+   ],
+   [
+    [
+     217.79,
+     -480.0
+    ],
+    [
+     418.73,
+     -150.0
+    ]
+   ],
+   [
+    [
+     339.53,
+     -480.0
+    ],
+    [
+     540.47,
+     -150.0
+    ]
+   ],
+   [
+    [
+     461.28,
+     -480.0
+    ],
+    [
+     640.0,
+     -186.49
+    ]
+   ],
+   [
+    [
+     -640.0,
+     -335.0
+    ],
+    [
+     -460.0,
+     -330.0
+    ],
+    [
+     -280.0,
+     -282.5
+    ]
+   ]
+  ],
+  "shortcut": [],
+  "gravel": []
+ },
+ "road_names": {
+  "Broad Street": [
+   "main",
+   0
+  ],
+  "Main Street": [
+   "main",
+   1
+  ],
+  "Stadium Drive": [
+   "main",
+   2
+  ],
+  "Hill Street": [
+   "main",
+   3
+  ],
+  "Union Avenue": [
+   "main",
+   4
+  ],
+  "Park Road": [
+   "local",
+   0
+  ],
+  "Back Street": [
+   "local",
+   1
+  ],
+  "Cross Street W": [
+   "local",
+   2
+  ],
+  "Cross Street E": [
+   "local",
+   3
+  ],
+  "Jefferson Street": [
+   "local",
+   4
+  ],
+  "Main Alley": [
+   "local",
+   7
+  ],
+  "Depot Road": [
+   "local",
+   27
+  ]
+ },
+ "ramps": [
+  {
+   "name": "Pond Jump (south-bound)",
+   "pos": [
+    -540.0,
+    -270.0
+   ],
+   "dir": [
+    0.0,
+    1.0
+   ],
+   "width": 6.0
+  },
+  {
+   "name": "Pond Jump (north-bound)",
+   "pos": [
+    -540.0,
+    -220.0
+   ],
+   "dir": [
+    0.0,
+    -1.0
+   ],
+   "width": 6.0
+  },
+  {
+   "name": "Lot Jump (campus to stadium lot)",
+   "pos": [
+    291.0,
+    -64.0
+   ],
+   "dir": [
+    1.0,
+    0.0
+   ],
+   "width": 6.0
+  },
+  {
+   "name": "Lot Jump (stadium lot to campus)",
+   "pos": [
+    338.0,
+    -64.0
+   ],
+   "dir": [
+    -1.0,
+    0.0
+   ],
+   "width": 6.0
+  }
+ ],
+ "models": [
+  {
+   "name": "central_quad",
+   "label": "central_quad",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/central_quad.glb",
+   "pos": [
+    60.0,
+    20.0
+   ],
+   "yaw": 0.0,
+   "keep": null
+  },
+  {
+   "name": "university_hall",
+   "label": "university_hall",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/university_hall.glb",
+   "pos": [
+    55.5,
+    -42.0
+   ],
+   "yaw": 0.0,
+   "keep": [
+    -38.1,
+    -34.1,
+    27.1,
+    -1.9
+   ]
+  },
+  {
+   "name": "library",
+   "label": "library",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/library.glb",
+   "pos": [
+    75.0,
+    63.65
+   ],
+   "yaw": 3.1416,
+   "keep": [
+    -89.6,
+    -110.0,
+    89.6,
+    -12.7
+   ]
+  },
+  {
+   "name": "science_center",
+   "label": "science_center",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/science_center.glb",
+   "pos": [
+    240.6,
+    28.65
+   ],
+   "yaw": -1.5708,
+   "keep": [
+    -71.3,
+    -57.8,
+    54.0,
+    55.0
+   ]
+  },
+  {
+   "name": "student_union",
+   "label": "student_union",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/student_union.glb",
+   "pos": [
+    -112.25,
+    40.0
+   ],
+   "yaw": 1.5708,
+   "keep": [
+    -47.1,
+    -60.1,
+    47.1,
+    74.6
+   ]
+  },
+  {
+   "name": "theatre_music_hall",
+   "label": "theatre_music_hall",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/theatre_music_hall.glb",
+   "pos": [
+    231.75,
+    -102.25
+   ],
+   "yaw": 0.0,
+   "keep": [
+    -44.5,
+    -28.5,
+    45.0,
+    29.0
+   ]
+  },
+  {
+   "name": "arts_humanities",
+   "label": "arts_humanities",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/arts_humanities.glb",
+   "pos": [
+    -40.0,
+    -98.3
+   ],
+   "yaw": 0.0,
+   "keep": [
+    -41.3,
+    -25.4,
+    41.3,
+    22.0
+   ]
+  },
+  {
+   "name": "history_hall",
+   "label": "history_hall",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/history_hall.glb",
+   "pos": [
+    131.05,
+    -43.0
+   ],
+   "yaw": 0.0,
+   "keep": [
+    -39.1,
+    -30.3,
+    37.0,
+    20.3
+   ]
+  },
+  {
+   "name": "welcome_center",
+   "label": "welcome_center",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/welcome_center.glb",
+   "pos": [
+    114.35,
+    -120.1
+   ],
+   "yaw": 3.1416,
+   "keep": [
+    -50.0,
+    -15.1,
+    42.7,
+    18.9
+   ]
+  },
+  {
+   "name": "dining_commons",
+   "label": "dining_commons",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/dining_commons.glb",
+   "pos": [
+    -97.5,
+    144.25
+   ],
+   "yaw": 3.1416,
+   "keep": [
+    -38.1,
+    -29.9,
+    43.1,
+    34.4
+   ]
+  },
+  {
+   "name": "chapel",
+   "label": "chapel",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/chapel.glb",
+   "pos": [
+    203.1,
+    127.0
+   ],
+   "yaw": -1.5708,
+   "keep": [
+    -10.2,
+    -31.1,
+    10.2,
+    7.3
+   ]
+  },
+  {
+   "name": "fm_market",
+   "label": "fm_market",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/new/fm_market.glb",
+   "pos": [
+    262.0,
+    171.5
+   ],
+   "yaw": 0.0,
+   "keep": [
+    -12.3,
+    -17.5,
+    12.3,
+    -1.5
+   ]
+  },
+  {
+   "name": "su_dock",
+   "label": "su_dock",
+   "area": "Campus",
+   "glb": "res://assets/heights_campus/new/su_dock.glb",
+   "pos": [
+    -175.1,
+    -72.0
+   ],
+   "yaw": -1.5708,
+   "keep": [
+    -10.7,
+    -17.7,
+    10.7,
+    -0.5
+   ]
+  },
+  {
+   "name": "observatory",
+   "label": "observatory",
+   "area": "Park",
+   "glb": "res://assets/heights_campus/observatory.glb",
+   "pos": [
+    -428.95,
+    -288.75
+   ],
+   "yaw": 0.0,
+   "keep": [
+    -12.7,
+    -14.7,
+    10.6,
+    22.2
+   ]
+  },
+  {
+   "name": "boathouse_cafe",
+   "label": "boathouse_cafe",
+   "area": "Park",
+   "glb": "res://assets/heights_campus/boathouse_cafe.glb",
+   "pos": [
+    -515.7,
+    -201.55
+   ],
+   "yaw": 0.0,
+   "keep": [
+    -20.7,
+    -11.7,
+    22.1,
+    14.8
+   ]
+  },
+  {
+   "name": "fieldhouse",
+   "label": "fieldhouse",
+   "area": "Stadium",
+   "glb": "res://assets/heights_campus/fieldhouse.glb",
+   "pos": [
+    589.15,
+    151.0
+   ],
+   "yaw": -1.5708,
+   "keep": [
+    -64.8,
+    -30.1,
+    59.8,
+    30.4
+   ]
+  },
+  {
+   "name": "north_residence_hall",
+   "label": "Alley Flats (apartments)",
+   "area": "South",
+   "glb": "res://assets/heights_campus/north_residence_hall.glb",
+   "pos": [
+    -77.0,
+    430.95
+   ],
+   "yaw": 3.1416,
+   "keep": [
+    -64.5,
+    -12.0,
+    50.5,
+    13.9
+   ]
+  },
+  {
+   "name": "engineering_labs",
+   "label": "Bluffside Works (company)",
+   "area": "South",
+   "glb": "res://assets/heights_campus/engineering_labs.glb",
+   "pos": [
+    220.0,
+    443.3
+   ],
+   "yaw": 3.1416,
+   "keep": [
+    -19.7,
+    -10.5,
+    89.7,
+    33.1
+   ]
+  }
+ ]
+}

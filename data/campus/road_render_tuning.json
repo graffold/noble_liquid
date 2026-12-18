@@ -1,0 +1,12 @@
+{
+  "aerial_pct": 99.88,
+  "cam_far": 4000.0,
+  "cam_near": 0.5,
+  "chase_pct": 100.0,
+  "decal_lift": 0.0,
+  "far_pct": 100.0,
+  "ground_drop": 0.01,
+  "mid_pct": 100.0,
+  "road_lift": 0.06,
+  "written_by": "tools/road_vis_bot.gd"
+}

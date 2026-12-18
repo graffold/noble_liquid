@@ -1,0 +1,21 @@
+[gd_scene format=3 uid="uid://swing_panel_scene" load_steps=2]
+
+[ext_resource type="Script" path="res://scripts/brewing/swing_panel.gd" id="1_swingpanel"]
+
+; SwingPanel scene — place this in the brewery floor scene.
+; Set exports in the Inspector:
+;   panel_name    — display name shown in the UI  (e.g. "BBT Transfer A")
+;   pathway_count — 1..8  (how many valve ports on each face)
+;   orientation   — 0 = North/South,  1 = East/West
+;   pair_id       — same string on both endpoints links them overhead
+;                   (e.g. "bbt_to_can_line")
+;
+; The script spawns Visual, Col, valves, and the proximity Area2D at runtime,
+; so no child nodes are needed here.
+
+[node name="SwingPanel" type="StaticBody2D"]
+script = ExtResource("1_swingpanel")
+panel_name = "Swing Panel"
+pathway_count = 2
+orientation = 0
+pair_id = ""

@@ -1,0 +1,144 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[PKG] ok   5 tiers for line 0
+[PKG] ok   line 0 tier 0 packs its batch in 3.4 h
+[PKG] ok   line 0 tier 0 is longer than the last
+[PKG] ok   can tier 0 has no labeler (cans come pre-printed)
+[PKG] ok   line 0 tier 1 packs its batch in 4.1 h
+[PKG] ok   line 0 tier 1 is longer than the last
+[PKG] ok   can tier 1 has no labeler (cans come pre-printed)
+[PKG] ok   line 0 tier 2 packs its batch in 3.9 h
+[PKG] ok   line 0 tier 2 is longer than the last
+[PKG] ok   can tier 2 has no labeler (cans come pre-printed)
+[PKG] ok   line 0 tier 3 packs its batch in 3.7 h
+[PKG] ok   line 0 tier 3 is longer than the last
+[PKG] ok   can tier 3 has no labeler (cans come pre-printed)
+[PKG] ok   line 0 tier 4 packs its batch in 4.6 h
+[PKG] ok   line 0 tier 4 is longer than the last
+[PKG] ok   can tier 4 has no labeler (cans come pre-printed)
+[PKG] ok   5 tiers for line 1
+[PKG] ok   line 1 tier 0 packs its batch in 4.1 h
+[PKG] ok   line 1 tier 0 is longer than the last
+[PKG] ok   bottling tier 0 has a labeler
+[PKG] ok   line 1 tier 1 packs its batch in 4.6 h
+[PKG] ok   line 1 tier 1 is longer than the last
+[PKG] ok   bottling tier 1 has a labeler
+[PKG] ok   line 1 tier 2 packs its batch in 4.6 h
+[PKG] ok   line 1 tier 2 is longer than the last
+[PKG] ok   bottling tier 2 has a labeler
+[PKG] ok   line 1 tier 3 packs its batch in 4.6 h
+[PKG] ok   line 1 tier 3 is longer than the last
+[PKG] ok   bottling tier 3 has a labeler
+[PKG] ok   line 1 tier 4 packs its batch in 5.3 h
+[PKG] ok   line 1 tier 4 is longer than the last
+[PKG] ok   bottling tier 4 has a labeler
+[PKG] ok   starter can line keeps 1 case/min
+[PKG] ok   tier 0: cans run faster than bottles
+[PKG] ok   tier 1: cans run faster than bottles
+[PKG] ok   tier 2: cans run faster than bottles
+[PKG] ok   tier 3: cans run faster than bottles
+[PKG] ok   tier 4: cans run faster than bottles
+[PKG] ok   starter heads: 6 bottle / 4 can
+[PKG] ok   5 BBL pilot → starter line only
+[PKG] ok   30 BBL → tier 1
+[PKG] ok   250 BBL → top tier
+[PKG] ok   15 BBL: next upgrades locked
+[PKG] ok   maxed bottling shows as owned
+[PKG] ok   30 BBL: can upgrade to tier 1 available
+[TankValve] Ready: bottom_drain at offset (-112.5, 0.0)
+[TankValve] Ready: bottom_drain at offset (-100.0, 0.0)
+[PKG] ok   bottler collision = tier-0 footprint (225.0, 100.0)
+[PKG] ok   lines no longer share one collision shape
+[PKG] ok   bottler Visual resized
+[PKG] ok   empties pallet at the START of the line, in line with the belt
+[PKG] ok   cases pallet at the END of the line, in line with the belt
+[PKG] ok   line art spawned
+[PKG] ok   bottler speed from tier 0
+[PKG] ok   owned tiers read from the tree
+[PKG] ok   line 0 tier 0: empties pads before the start, 1 cases pads past the end
+[PKG] ok   line 0 tier 0 ends in a pack that loads the pallet
+[PKG] ok   line 0 tier 1: empties pads before the start, 1 cases pads past the end
+[PKG] ok   line 0 tier 1 ends in a pack that loads the pallet
+[PKG] ok   line 0 tier 2: empties pads before the start, 2 cases pads past the end
+[PKG] ok   line 0 tier 2 ends in a palletizer that loads the pallet
+[PKG] ok   line 0 tier 3: empties pads before the start, 2 cases pads past the end
+[PKG] ok   line 0 tier 3 ends in a palletizer that loads the pallet
+[PKG] ok   line 0 tier 4: empties pads before the start, 2 cases pads past the end
+[PKG] ok   line 0 tier 4 ends in a palletizer that loads the pallet
+[PKG] ok   line 1 tier 0: empties pads before the start, 2 cases pads past the end
+[PKG] ok   line 1 tier 0 ends in a pack that loads the pallet
+[PKG] ok   line 1 tier 1: empties pads before the start, 2 cases pads past the end
+[PKG] ok   line 1 tier 1 ends in a pack that loads the pallet
+[PKG] ok   line 1 tier 2: empties pads before the start, 2 cases pads past the end
+[PKG] ok   line 1 tier 2 ends in a palletizer that loads the pallet
+[PKG] ok   line 1 tier 3: empties pads before the start, 2 cases pads past the end
+[PKG] ok   line 1 tier 3 ends in a palletizer that loads the pallet
+[PKG] ok   line 1 tier 4: empties pads before the start, 2 cases pads past the end
+[PKG] ok   line 1 tier 4 ends in a palletizer that loads the pallet
+[PKG] ok   starter cells stay compact (fit the original room)
+[PKG] ok   starter bottler: 1 empties + 2 cases pads (3)
+[PKG] ok   starter can line: 1 empties + 1 cases pad
+[PKG] ok   reserved floor covers machine + start + end pads
+[PKG] ok   move manager treats the pads as occupied floor
+[PKG] ok   pad at (-154.5, 0.0) inside the reserved floor
+[PKG] ok   pad at (154.5, 0.0) inside the reserved floor
+[PKG] ok   pad at (234.5, 0.0) inside the reserved floor
+[PKG] ok   pallet of empty bottles: START pad only
+[PKG] ok   bare pallet: END pad only
+[PKG] ok   a pallet mostly OFF the pad does not snap
+[PackagingLine] Bottler: snapped @AnimatableBody2D@76 → empties pad
+[PackagingLine] Bottler: snapped @AnimatableBody2D@81 → cases pad
+[PackagingLine] Bottler: snapped @AnimatableBody2D@86 → cases pad
+[PKG] ok   half-on drops snap onto all three pads
+[PKG] ok   snapped pallets are pulled to the pad centre
+[PKG] ok   second cases pallet is staged
+[PKG] ok   line starts with pads loaded ()
+[PKG] ok   first pallet filled (50), line rolled onto the staged one (10)
+[PKG] ok   line kept running through the pallet change
+[PKG] ok   packed cases reach the end-of-line queue the packer loads (0 waiting, 60 in hand)
+[PKG] ok   line's active cases pallet follows the run
+[CanningRun] Stopped: test
+[PKG] ok   bottler upgradable when stopped
+[PackagingLine] Bottler upgraded to tier 2 (18-Valve Rotary Bottling Line).
+[PKG] ok   upgraded collision = tier-2 footprint (650.0, 175.0)
+[PKG] ok   input slot marker moved to the new end
+[PKG] ok   tier-2 bottler rebuilt with 2 cases pads
+[PKG] ok   upgraded speed 5.00 cases/min
+[PKG] ok   art redrawn for tier 2
+[PKG] ok   tier saved in FixtureMover (:Bottler)
+[PKG] ok   FixtureMover save includes packaging_lines
+[PKG] ok   owned bottling tier = 2
+[TankValve] Ready: bottom_drain at offset (-325.0, 0.0)
+[PackagingLine] Bottler: snapped AutoPallet_4703016_4256 → cases pad
+[PKG] ok   re-created bottler restores tier 2
+[PKG] ok   auto pallet cell from the 50 BBL tier up
+[TankValve] Ready: bottom_drain at offset (-112.5, 0.0)
+[PackagingLine] Bottler upgraded to tier 2 (18-Valve Rotary Bottling Line).
+[PKG] ok   auto bottler has its conveyor lanes
+[PKG] ok   lanes widen the reserved floor
+[PackagingLine] AutoBottler: snapped @AnimatableBody2D@166 → empties pad
+[PKG] ok   dispenser put an empty pallet on every cases pad (2)
+[PKG] ok   staged empties pallet sits on the infeed conveyor
+[PKG] ok   auto line starts
+[CanningRun] Stopped: Empties pallet is empty — add more cans/bottles.
+[PackagingLine] Scored sour at packaging: [Good] Total:69.8 | Style:0.0 Process:29.8 Fresh:20.0 Ingr:20.0 Flavor:+0.0 (judge +0.0)
+[PackagingLine] Stamped beer data onto AutoPallet_4804950_9637 (50 cases, score=69.8 Good)
+[PackagingLine] Bottler auto-restarted — pallets fed.
+[PKG] ok   full cases pallet rode onto the outfeed conveyor
+[PKG] ok   it carries 50 cases + the beer's data (counts as stock)
+[PKG] ok   dispenser refilled the freed cases pad
+[PKG] ok   depalletizer took the emptied pallet
+[PKG] ok   infeed fed the staged empties pallet onto the pad
+[PKG] ok   auto line kept / resumed running through the empties change
+[PKG] ok   menu shows the auto cell status: Auto pallet cell: infeed 0/1 staged · outfeed 1/4 full · dispenser 0 recycled pallets
+No auto forklift — buy one (Equipment → Packaging Lines) to run pallets to the cooler and fetch empties.
+[CanningRun] Stopped: test
+[TankValve] Ready: bottom_drain at offset (-85.0, 0.0)
+[PKG] ok   750ml sour bottler keeps its old machine
+[PKG] ok   sour bottler slots unchanged
+[PKG] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

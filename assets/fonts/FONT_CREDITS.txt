@@ -1,0 +1,15 @@
+Noble Liquid — font credits
+===========================
+
+These fonts ship inside the game. Each one is free for commercial use.
+Its full license text is in this folder, next to the font file.
+
+Fredericka the Great — Copyright 2011 Tart Workshop (Font Diner, Inc). SIL Open Font License 1.1 (FrederickaTheGreat_OFL.txt)
+Londrina Sketch      — Copyright 2011 The Londrina Sketch Authors. SIL Open Font License 1.1 (LondrinaSketch_OFL.txt)
+Gochi Hand           — Copyright 2011 Juan Pablo del Peral. SIL Open Font License 1.1 (GochiHand_OFL.txt)
+Caveat               — Copyright 2014 The Caveat Project Authors. SIL Open Font License 1.1 (Caveat_OFL.txt)
+Nunito               — Copyright 2014 The Nunito Project Authors. SIL Open Font License 1.1 (Nunito_OFL.txt)
+Rock Salt            — Apache License 2.0 (RockSalt_Apache-2.0_LICENSE.txt)
+
+Source: the official Google Fonts collection (github.com/google/fonts).
+The fonts may be bundled in the game. They may not be sold on their own.

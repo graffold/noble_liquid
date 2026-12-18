@@ -1,0 +1,892 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[FREIGHT] ok   Manganese Steel is smelted at the metal shop
+[FREIGHT] ok   the bridge upgrade needs Manganese Steel + beams
+[TankValve] Ready: transfer_inlet at offset (0.0, 0.0)
+[BrewhouseManager] Tank lists refreshed. Fermentors: 4  Brights: 2
+[FermentorInteraction] Ready on FMT #1
+[FermentorInteraction] Ready on FMT #2
+[FermentorInteraction] Ready on FMT #3
+[FermentorInteraction] Ready on FMT #4
+[BrightTankInteraction] Ready on BT #1
+[BrightTankInteraction] Ready on BT #2
+[DEFilterInteraction] Ready on DE Filter #1
+[DEFilter] Ready — DE Filter #1 (5 BBL)
+[SwingPanel] 'Transfer Panel A' ready — 2 pathways, pair_id='main_bbt_to_pkg'
+[SwingPanel] 'Transfer Panel B' ready — 2 pathways, pair_id='main_bbt_to_pkg'
+[YeastKegInteraction] Ready on Yeast Keg #1
+PLAYER READY!
+[SaveSystem] load_scene_data() — no pending data (new game or nothing to load).
+[GameManager] Game started. Borough: VISTA_POINT
+[VesselInteraction] Ready on 'mash_tun'
+[VesselInteraction] Ready on 'boil_kettle'
+[TankValve] Ready: bottom_cone at offset (0.0, 30.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: filter_inlet at offset (42.0, 5.0)
+[TankValve] Ready: filter_outlet at offset (-42.0, 5.0)
+[TankValve] Ready: bottom_drain at offset (-112.5, 0.0)
+[TankValve] Ready: bottom_drain at offset (-100.0, 0.0)
+[TankValve] Ready: pathway_1 at offset (-5.0, 21.5)
+[TankValve] Ready: pathway_2 at offset (5.0, 21.5)
+[SwingPanel] Paired 'Transfer Panel A' ↔ 'Transfer Panel B'
+[TankValve] Ready: pathway_1 at offset (-5.0, 21.5)
+[TankValve] Ready: pathway_2 at offset (5.0, 21.5)
+[SwingPanel] Paired 'Transfer Panel B' ↔ 'Transfer Panel A'
+[BeerKegInteraction] Ready on Beer Keg #1 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #2 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #3 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #4 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #5 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #6 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #7 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #8 (1/2 BBL)
+[KegStorageManager] Spawned HalfBBLPallet with 8 kegs at (830.0, 1155.0)
+[BeerKegInteraction] Ready on Beer Keg #9 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #10 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #11 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #12 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #13 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #14 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #15 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #16 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #17 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #18 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #19 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #20 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #21 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #22 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #23 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #24 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #25 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #26 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #27 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #28 (1/6 BBL)
+[KegStorageManager] Spawned SixtelPallet with 20 kegs at (740.0, 1155.0)
+[RecipeLibrary] Added: Pale Never Fails
+[RecipeLibrary] Added: Saison Tonight
+[BeerKegInteraction] Ready on Beer Keg #29 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #30 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #31 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #32 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #33 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #34 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #35 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #36 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #37 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #38 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #39 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #40 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #41 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #42 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #43 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #44 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #45 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #46 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #47 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #48 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #49 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #50 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #51 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #52 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #53 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #54 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #55 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #56 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #57 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #58 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #59 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #60 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #61 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #62 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #63 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #64 (1/6 BBL)
+[KegStorageManager] Spawned 8 half-BBL kegs, 20 sixtel kegs, + can & bottle pallets
+[KegStorageManager] Cooler zone created
+[KegStorageManager] Competition entry zone at (1050.0, 70.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[BeerKeg] Keg #29 (1/2 BBL) filled with 124 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #30 (1/2 BBL) filled with 124 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #31 (1/2 BBL) filled with 124 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #32 (1/2 BBL) filled with 124 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #33 (1/2 BBL) filled with 124 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #34 (1/2 BBL) filled with 124 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #35 (1/2 BBL) filled with 124 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #36 (1/2 BBL) filled with 124 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #37 (1/2 BBL) filled with 124 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #38 (1/2 BBL) filled with 124 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #39 (1/2 BBL) filled with 124 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #40 (1/2 BBL) filled with 124 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #41 (1/2 BBL) filled with 124 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #42 (1/2 BBL) filled with 124 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #43 (1/2 BBL) filled with 124 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #44 (1/2 BBL) filled with 124 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #45 (1/6 BBL) filled with 41 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #46 (1/6 BBL) filled with 41 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #47 (1/6 BBL) filled with 41 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #48 (1/6 BBL) filled with 41 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #49 (1/6 BBL) filled with 41 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #50 (1/6 BBL) filled with 41 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #51 (1/6 BBL) filled with 41 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #52 (1/6 BBL) filled with 41 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #53 (1/6 BBL) filled with 41 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #54 (1/6 BBL) filled with 41 pints of Pale Never Fails (quality: 84, TTB: 86)
+[BeerKeg] Keg #55 (1/6 BBL) filled with 41 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #56 (1/6 BBL) filled with 41 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #57 (1/6 BBL) filled with 41 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #58 (1/6 BBL) filled with 41 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #59 (1/6 BBL) filled with 41 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #60 (1/6 BBL) filled with 41 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #61 (1/6 BBL) filled with 41 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #62 (1/6 BBL) filled with 41 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #63 (1/6 BBL) filled with 41 pints of Saison Tonight (quality: 85, TTB: 87)
+[BeerKeg] Keg #64 (1/6 BBL) filled with 41 pints of Saison Tonight (quality: 85, TTB: 87)
+[StarterBrands] 36 kegs of Pale Never Fails + Saison Tonight, 50 can cases, 25 bottle cases in the cold room
+PLAYER READY - MOVER CONNECTED!
+[FREIGHT] ok   brewery has its forklift and the half-barrel keg pallet
+Forklift: MOUNTED
+PlayerMover: entered forklift → FORKLIFT
+Forklift: picked up 'HalfBBLPallet'
+[FREIGHT] ok   picked up the keg pallet (8 kegs)
+[SaveSystem] Found 4 fermentor tanks in group.
+[SaveSystem]   FMT #1: state=0, recipe='', bbl=0.0
+[SaveSystem]   FMT #2: state=0, recipe='', bbl=0.0
+[SaveSystem]   FMT #3: state=0, recipe='', bbl=0.0
+[SaveSystem]   FMT #4: state=0, recipe='', bbl=0.0
+[SaveSystem] Found 2 bright tanks in group.
+[SaveSystem]   BBT #1: state=0, pints=0
+[SaveSystem]   BBT #2: state=0, pints=0
+[SaveSystem] Found 2 vessels in group.
+[SaveSystem] Found 0 connectable parts in group.
+[SaveSystem] Found 64 beer kegs in group.
+[SaveSystem]   BeerKeg #29: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #30: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #31: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #32: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #33: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #34: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #35: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #36: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #37: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #38: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #39: state=2, pints=124, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #40: state=2, pints=124, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #41: state=2, pints=124, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #42: state=2, pints=124, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #43: state=2, pints=124, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #44: state=2, pints=124, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #45: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #46: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #47: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #48: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #49: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #50: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #51: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #52: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #53: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #54: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #55: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #56: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #57: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #58: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #59: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #60: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #61: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #62: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #63: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #64: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem] Found 1 yeast kegs in group.
+[SaveSystem] Found 14 pallets in group.
+[SaveSystem] Brewery snapshot captured (4 FMTs, 2 BBTs).
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+Forklift: picked up 'FreightPallet'
+Forklift: MOUNTED
+PlayerMover: entered forklift → FORKLIFT
+[FREIGHT] ok   out the front door, still driving the forklift
+[FREIGHT] ok   the pallet + its 8 kegs came along
+[FREIGHT] ok   …on the forks
+[FREIGHT] ok   the old bridge stops a forklift (gate up)
+Forklift: DISMOUNTED
+PlayerMover: exited forklift → WALKING
+[FREIGHT] ok   climbed out — the pallet stays on the parked forklift
+[TankValve] Ready: transfer_inlet at offset (0.0, 0.0)
+[BrewhouseManager] Tank lists refreshed. Fermentors: 4  Brights: 2
+[FermentorInteraction] Ready on FMT #1
+[FermentorInteraction] Ready on FMT #2
+[FermentorInteraction] Ready on FMT #3
+[FermentorInteraction] Ready on FMT #4
+[BrightTankInteraction] Ready on BT #1
+[BrightTankInteraction] Ready on BT #2
+[DEFilterInteraction] Ready on DE Filter #1
+[DEFilter] Ready — DE Filter #1 (5 BBL)
+[SwingPanel] 'Transfer Panel A' ready — 2 pathways, pair_id='main_bbt_to_pkg'
+[SwingPanel] 'Transfer Panel B' ready — 2 pathways, pair_id='main_bbt_to_pkg'
+[YeastKegInteraction] Ready on Yeast Keg #1
+PLAYER READY!
+[SaveSystem] load_scene_data() — restoring scene data. Keys: ["fermentor_tanks", "bright_tanks", "vessels", "filters", "brewhouse_primary_pos", "brewhouse_primary_mill", "brewhouses", "connectable_parts", "damageable_equipment", "beer_kegs", "yeast_kegs", "pallets"]
+[VesselInteraction] Ready on 'mash_tun'
+[VesselInteraction] Ready on 'boil_kettle'
+[TankValve] Ready: bottom_cone at offset (0.0, 30.0)
+[SaveSystem]   4 fermentor tanks in save data.
+[SaveSystem]   4 fermentor tanks found in scene (group).
+[SaveSystem]   Restored FMT #1 (state=0)
+[SaveSystem]   Restored FMT #2 (state=0)
+[SaveSystem]   Restored FMT #3 (state=0)
+[SaveSystem]   Restored FMT #4 (state=0)
+[SaveSystem] Scene data restored.
+[GameManager] Game started. Borough: VISTA_POINT
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: filter_inlet at offset (42.0, 5.0)
+[TankValve] Ready: filter_outlet at offset (-42.0, 5.0)
+[TankValve] Ready: bottom_drain at offset (-112.5, 0.0)
+[TankValve] Ready: bottom_drain at offset (-100.0, 0.0)
+[TankValve] Ready: pathway_1 at offset (-5.0, 21.5)
+[TankValve] Ready: pathway_2 at offset (5.0, 21.5)
+[SwingPanel] Paired 'Transfer Panel A' ↔ 'Transfer Panel B'
+[TankValve] Ready: pathway_1 at offset (-5.0, 21.5)
+[TankValve] Ready: pathway_2 at offset (5.0, 21.5)
+[SwingPanel] Paired 'Transfer Panel B' ↔ 'Transfer Panel A'
+[BeerKegInteraction] Ready on Beer Keg #1 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #2 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #3 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #4 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #5 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #6 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #7 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #8 (1/2 BBL)
+[KegStorageManager] Spawned HalfBBLPallet with 8 kegs at (830.0, 1155.0)
+[BeerKegInteraction] Ready on Beer Keg #9 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #10 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #11 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #12 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #13 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #14 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #15 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #16 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #17 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #18 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #19 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #20 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #21 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #22 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #23 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #24 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #25 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #26 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #27 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #28 (1/6 BBL)
+[KegStorageManager] Spawned SixtelPallet with 20 kegs at (740.0, 1155.0)
+[KegStorageManager] Spawned 8 half-BBL kegs, 20 sixtel kegs, + can & bottle pallets
+[KegStorageManager] Cooler zone created
+[KegStorageManager] Competition entry zone at (1050.0, 70.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+PLAYER READY - MOVER CONNECTED!
+[BeerKegInteraction] Ready on Beer Keg #30 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #31 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #32 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #33 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #34 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #35 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #36 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #37 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #38 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #39 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #40 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #41 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #42 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #43 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #44 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #45 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #46 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #47 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #48 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #49 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #50 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #51 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #52 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #53 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #54 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #55 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #56 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #57 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #58 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #59 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #60 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #61 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #62 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #63 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #64 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #65 (1/6 BBL)
+[SaveSystem] Restored 14 pallets.
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[SaveSystem] Recreated 36 kegs that weren't in the fresh scene.
+[SaveSystem] Restored keg state: 64/64 beer kegs, 1 yeast kegs.
+[FREIGHT] ok   back in the brewery the forklift's spot is empty (it's parked outside)
+[FREIGHT] ok   the 8 kegs that left are in transit (the brewery has 64 kegs of its own)
+[SaveSystem] Found 4 fermentor tanks in group.
+[SaveSystem]   FMT #1: state=0, recipe='', bbl=0.0
+[SaveSystem]   FMT #2: state=0, recipe='', bbl=0.0
+[SaveSystem]   FMT #3: state=0, recipe='', bbl=0.0
+[SaveSystem]   FMT #4: state=0, recipe='', bbl=0.0
+[SaveSystem] Found 2 bright tanks in group.
+[SaveSystem]   BBT #1: state=0, pints=0
+[SaveSystem]   BBT #2: state=0, pints=0
+[SaveSystem] Found 2 vessels in group.
+[SaveSystem] Found 0 connectable parts in group.
+[SaveSystem] Found 64 beer kegs in group.
+[SaveSystem]   BeerKeg #29: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #30: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #31: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #32: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #33: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #34: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #35: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #36: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #37: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #38: state=2, pints=124, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #39: state=2, pints=124, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #40: state=2, pints=124, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #41: state=2, pints=124, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #42: state=2, pints=124, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #43: state=2, pints=124, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #44: state=2, pints=124, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #45: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #46: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #47: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #48: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #49: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #50: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #51: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #52: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #53: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #54: state=2, pints=41, recipe='Pale Never Fails'
+[SaveSystem]   BeerKeg #55: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #56: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #57: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #58: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #59: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #60: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #61: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #62: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #63: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem]   BeerKeg #64: state=2, pints=41, recipe='Saison Tonight'
+[SaveSystem] Found 1 yeast kegs in group.
+[SaveSystem] Found 14 pallets in group.
+[SaveSystem] Brewery snapshot captured (4 FMTs, 2 BBTs).
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+Forklift: picked up 'FreightPallet'
+[FREIGHT] ok   the forklift is still parked outside with its pallet ((1100.0, 525.0) vs (1100.0, 525.0), pallet FreightPallet:<AnimatableBody2D#615623171182>)
+Forklift: MOUNTED
+PlayerMover: entered forklift → FORKLIFT
+[FREIGHT] ok   upgraded the bridge with Manganese Steel
+[FREIGHT] ok   the steel bridge lets forklifts across (gate down)
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+Forklift: picked up 'FreightPallet'
+Forklift: MOUNTED
+PlayerMover: entered forklift → FORKLIFT
+[FREIGHT] ok   drove into the cave mouth with the pallet
+[FREIGHT] ok   the Freight Lift site is at the cave mouth
+[FREIGHT] ok   the forklift is on the Freight Lift
+[FREIGHT] ok   can't send anything before the lift is built
+[FREIGHT] ok   the Freight Lift needs Manganese Steel + steel sheet
+[FREIGHT] ok   built the Freight Lift
+[FREIGHT] ok   no galleries before you reach Band 3
+[FREIGHT] ok   Band 3 floor open, but nothing cleared yet = no room
+[FREIGHT] ok   2 cleared squares = 2 bays = 6 pallets
+[FREIGHT] ok   sent the keg pallet down to Lower Level 21
+[FREIGHT] ok   stored as: 8 kegs (Empty 1/2 BBL Kegs)
+[FREIGHT] ok   cases age at half speed in the cold gallery (4 days → 2)
+[FREIGHT] ok   bridge, lift, stored pallets + where the forklift is survive save/load
+Forklift: picked up '@AnimatableBody2D@2597'
+[FREIGHT] ok   brought the pallet back up onto the forks
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+Forklift: picked up 'FreightPallet'
+Forklift: MOUNTED
+PlayerMover: entered forklift → FORKLIFT
+[FREIGHT] ok   out of the cave onto the bridge, still carrying it
+[TankValve] Ready: transfer_inlet at offset (0.0, 0.0)
+[BrewhouseManager] Tank lists refreshed. Fermentors: 4  Brights: 2
+[FermentorInteraction] Ready on FMT #1
+[FermentorInteraction] Ready on FMT #2
+[FermentorInteraction] Ready on FMT #3
+[FermentorInteraction] Ready on FMT #4
+[BrightTankInteraction] Ready on BT #1
+[BrightTankInteraction] Ready on BT #2
+[DEFilterInteraction] Ready on DE Filter #1
+[DEFilter] Ready — DE Filter #1 (5 BBL)
+[SwingPanel] 'Transfer Panel A' ready — 2 pathways, pair_id='main_bbt_to_pkg'
+[SwingPanel] 'Transfer Panel B' ready — 2 pathways, pair_id='main_bbt_to_pkg'
+[YeastKegInteraction] Ready on Yeast Keg #1
+PLAYER READY!
+[SaveSystem] load_scene_data() — restoring scene data. Keys: ["fermentor_tanks", "bright_tanks", "vessels", "filters", "brewhouse_primary_pos", "brewhouse_primary_mill", "brewhouses", "connectable_parts", "damageable_equipment", "beer_kegs", "yeast_kegs", "pallets"]
+[VesselInteraction] Ready on 'mash_tun'
+[VesselInteraction] Ready on 'boil_kettle'
+[TankValve] Ready: bottom_cone at offset (0.0, 30.0)
+[SaveSystem]   4 fermentor tanks in save data.
+[SaveSystem]   4 fermentor tanks found in scene (group).
+[SaveSystem]   Restored FMT #1 (state=0)
+[SaveSystem]   Restored FMT #2 (state=0)
+[SaveSystem]   Restored FMT #3 (state=0)
+[SaveSystem]   Restored FMT #4 (state=0)
+[SaveSystem] Scene data restored.
+[GameManager] Game started. Borough: VISTA_POINT
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: filter_inlet at offset (42.0, 5.0)
+[TankValve] Ready: filter_outlet at offset (-42.0, 5.0)
+[TankValve] Ready: bottom_drain at offset (-112.5, 0.0)
+[TankValve] Ready: bottom_drain at offset (-100.0, 0.0)
+[TankValve] Ready: pathway_1 at offset (-5.0, 21.5)
+[TankValve] Ready: pathway_2 at offset (5.0, 21.5)
+[SwingPanel] Paired 'Transfer Panel A' ↔ 'Transfer Panel B'
+[TankValve] Ready: pathway_1 at offset (-5.0, 21.5)
+[TankValve] Ready: pathway_2 at offset (5.0, 21.5)
+[SwingPanel] Paired 'Transfer Panel B' ↔ 'Transfer Panel A'
+[BeerKegInteraction] Ready on Beer Keg #1 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #2 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #3 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #4 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #5 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #6 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #7 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #8 (1/2 BBL)
+[KegStorageManager] Spawned HalfBBLPallet with 8 kegs at (830.0, 1155.0)
+[BeerKegInteraction] Ready on Beer Keg #9 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #10 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #11 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #12 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #13 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #14 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #15 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #16 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #17 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #18 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #19 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #20 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #21 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #22 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #23 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #24 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #25 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #26 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #27 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #28 (1/6 BBL)
+[KegStorageManager] Spawned SixtelPallet with 20 kegs at (740.0, 1155.0)
+[KegStorageManager] Spawned 8 half-BBL kegs, 20 sixtel kegs, + can & bottle pallets
+[KegStorageManager] Cooler zone created
+[KegStorageManager] Competition entry zone at (1050.0, 70.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+PLAYER READY - MOVER CONNECTED!
+[BeerKegInteraction] Ready on Beer Keg #30 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #31 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #32 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #33 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #34 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #35 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #36 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #37 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #38 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #39 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #40 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #41 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #42 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #43 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #44 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #45 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #46 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #47 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #48 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #49 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #50 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #51 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #52 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #53 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #54 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #55 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #56 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #57 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #58 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #59 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #60 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #61 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #62 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #63 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #64 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #65 (1/6 BBL)
+[SaveSystem] Restored 14 pallets.
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+Forklift: MOUNTED
+PlayerMover: entered forklift → FORKLIFT
+[BeerKegInteraction] Ready on Beer Keg #67 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #69 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #71 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #73 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #75 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #77 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #79 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #81 (1/2 BBL)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+Forklift: picked up 'CavePallet_11211'
+[SaveSystem] Recreated 36 kegs that weren't in the fresh scene.
+[SaveSystem] Restored keg state: 64/64 beer kegs, 1 yeast kegs.
+[FREIGHT] ok   back in the brewery, driving Forklift1
+[FREIGHT] ok   the pallet came home with its 8 kegs
+[FREIGHT] ok   every keg in the brewery has its own id (72 kegs)
+[FREIGHT] ok   …still holding the same beer ('')
+[FREIGHT] ok   nothing left 'in transit'
+[FREIGHT] ok   the cave elevator site is inside the cooler
+[FREIGHT] ok   Band 3 lies under the cooler (the whole farm is Band 3's)
+[FREIGHT] ok   the elevator needs you to have dug into Band 3 first
+[FREIGHT] ok   the elevator site stays hidden in the cooler until Band 3 is found (user 12-08)
+[KegStorageManager] Respawned EmptyCansPallet at (650.0, 1155.0)
+[KegStorageManager] Respawned EmptyBottlesPallet at (920.0, 1155.0)
+[BeerKegInteraction] Ready on Beer Keg #82 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #83 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #84 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #85 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #86 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #87 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #88 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #89 (1/2 BBL)
+[KegStorageManager] Spawned HalfBBLPallet with 8 kegs at (830.0, 1155.0)
+[BeerKegInteraction] Ready on Beer Keg #90 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #91 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #92 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #93 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #94 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #95 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #96 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #97 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #98 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #99 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #100 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #101 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #102 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #103 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #104 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #105 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #106 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #107 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #108 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #109 (1/6 BBL)
+[KegStorageManager] Spawned SixtelPallet with 20 kegs at (740.0, 1155.0)
+[FREIGHT] ok   built the cave elevator (Manganese Steel)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[FREIGHT] ok   drove the forklift onto the elevator
+[FREIGHT] ok   sent the keg pallet straight down to Lower Level 21 from the cooler
+[BeerKegInteraction] Ready on Beer Keg #110 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #111 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #112 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #113 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #114 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #115 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #116 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #117 (1/2 BBL)
+[FREIGHT] ok   and brought it back up
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+Forklift: picked up 'CavePallet_11211'
+[FREIGHT] ok   …onto the forks with its 8 kegs
+[FREIGHT] ok   the elevator survives save/load
+[FREIGHT] ok   cooler found
+[FREIGHT] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)

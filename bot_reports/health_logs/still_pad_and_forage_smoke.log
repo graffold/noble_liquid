@@ -1,0 +1,30 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+[STILLPAD] ok   the still is in the forest
+[STILLPAD] ok   Corn has a working + button
+[STILLPAD] ok   D-pad down from the recipe lands on a row's −/+ (minus:corn)
+[STILLPAD] ok   D-pad right reaches the + (plus:corn)
+[STILLPAD] ok   pressing A on + adds corn (50 lb)
+[STILLPAD] ok   the highlight stays on Corn's + after each press (plus:corn)
+[STILLPAD] ok   D-pad left goes to Corn's − (minus:corn)
+[STILLPAD] ok   A on − takes corn back out
+[STILLPAD] ok   highlight stays on − too
+[STILLPAD] ok   there's an apple tree in the forest
+[STILLPAD] ok   no prompt while you're away
+[STILLPAD] ok   standing on it shows the prompt
+[STILLPAD] ok   prompt names the fruit + a quarter of the crop: 'Press [E] to pick Apples (10 lb · 40 of 40 lb on it)  ·  [Q] pick green  ·  Basket 0/60 lb'
+[STILLPAD] ok   on a pad it says Press [A]
+PLAYER READY - MOVER CONNECTED!
+[STILLPAD] ok   the tree still has fruit, so the prompt stays
+[STILLPAD] ok   10 lb (¼ of the tree) go into your basket
+[STILLPAD] ok   30 lb left on the tree
+[STILLPAD] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

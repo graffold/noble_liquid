@@ -1,0 +1,51 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+— variety classes (incl. the two tweaks) —
+  ok   Cascade = classic
+  ok   Simcoe = aroma
+  ok   imported noble Saaz = aroma (tweak 1)
+  ok   American noble-style Liberty stays classic
+  ok   Citra = hyped
+  ok   Nelson = import (tweak 2)
+— prices —
+  ok   Greenbine Cascade $9/lb
+  ok   Greenbine Citra $18/lb
+  ok   Greenbine Nelson $22/lb
+  ok   Back-Shelf Cascade $5.85/lb
+  ok   Lupulin Citra $27/lb
+  ok   11 lb box 10% off
+  ok   Back-Shelf: no hyped/import hops
+  ok   Back-Shelf refuses Citra
+— orders + delivery —
+  ok   Greenbine order
+  ok   2 lb landed in purchased Citra
+  ok   Back-Shelf box
+  ok   176 oz of 2★ Cascade
+  ok   Lupulin order
+  ok   Lupulin waits a day
+  ok   48 oz of 4★ Mosaic next day
+— crop age + grade → beer —
+  ok   Back-Shelf old crop, Lupulin fresh
+  same IPA: Back-Shelf 89.2 · Greenbine 91.8 · Lupulin Reserve 93.9
+  ok   better / fresher hops → better beer
+— weighed hop info rides onto the brew —
+  ok   grade, age and homegrown copied to the recipe
+  ok   unknown = bought 3★
+— save / load —
+  ok   pending hop delivery survives save
+  ok   bought 2★ hops survive save
+— Supplies page builds (malt + hops), refresh keeps the tab —
+WARNING: Player node not found in scene
+WARNING: Player node not found in scene
+WARNING: Player node not found in scene
+WARNING: Player node not found in scene
+  ok   both supplier rows shown
+  ok   refresh rebuilds in place and stays on the Supplies tab
+RESULT: PASS (0 fails)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

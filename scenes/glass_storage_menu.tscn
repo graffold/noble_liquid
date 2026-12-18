@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/glass_storage_menu.gd" id="1_gsm"]
+
+[node name="GlassStorageMenu" type="CanvasLayer"]
+script = ExtResource("1_gsm")
+layer = 11

@@ -1,0 +1,613 @@
+[gd_scene format=3 load_steps=26]
+
+[ext_resource type="Script" path="res://scripts/player/door.gd" id="1_door"]
+[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/malting/pelletizer_line.gd" id="3_line"]
+[ext_resource type="Script" path="res://scripts/malting/kiln_station.gd" id="4_kiln"]
+[ext_resource type="Script" path="res://scripts/malting/pellet_press_station.gd" id="5_press"]
+[ext_resource type="Script" path="res://scripts/malting/mill_station.gd" id="6_mill"]
+[ext_resource type="Script" path="res://scripts/malting/pelletizer_scene.gd" id="7_scene"]
+[ext_resource type="Script" path="res://scripts/malting/extract_station.gd" id="8_extract"]
+[ext_resource type="Script" path="res://scripts/malting/malt_machine_art.gd" id="9_art"]
+
+[sub_resource type="RectangleShape2D" id="RS_player"]
+size = Vector2(28, 56)
+
+[sub_resource type="RectangleShape2D" id="RS_wtop"]
+size = Vector2(1420, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_wside"]
+size = Vector2(16, 920)
+
+[sub_resource type="RectangleShape2D" id="RS_wbot"]
+size = Vector2(630, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_door"]
+size = Vector2(140, 30)
+
+[sub_resource type="RectangleShape2D" id="RS_doorv"]
+size = Vector2(34, 150)
+
+[sub_resource type="RectangleShape2D" id="RS_wsidehalf"]
+size = Vector2(16, 390)
+
+[sub_resource type="RectangleShape2D" id="RS_hpallet"]
+size = Vector2(66, 92)
+
+[sub_resource type="RectangleShape2D" id="RS_wbotL"]
+size = Vector2(340, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_wbotR"]
+size = Vector2(920, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_extank"]
+size = Vector2(76, 140)
+
+[sub_resource type="RectangleShape2D" id="RS_co2"]
+size = Vector2(44, 110)
+
+[sub_resource type="RectangleShape2D" id="RS_extract"]
+size = Vector2(320, 230)
+
+[sub_resource type="RectangleShape2D" id="RS_intake"]
+size = Vector2(210, 230)
+
+[sub_resource type="RectangleShape2D" id="RS_station"]
+size = Vector2(160, 170)
+
+[node name="Pelletizer" type="Node2D"]
+script = ExtResource("7_scene")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Floor" type="ColorRect" parent="World"]
+offset_left = 100.0
+offset_top = 100.0
+offset_right = 1500.0
+offset_bottom = 1000.0
+color = Color(0.16, 0.19, 0.13, 1)
+
+[node name="Title" type="Label" parent="World"]
+offset_left = 500.0
+offset_top = 40.0
+offset_right = 1100.0
+offset_bottom = 70.0
+theme_override_colors/font_color = Color(0.7, 0.88, 0.55, 1)
+theme_override_font_sizes/font_size = 22
+text = "PELLETIZER"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="World"]
+offset_left = 500.0
+offset_top = 70.0
+offset_right = 1100.0
+offset_bottom = 90.0
+theme_override_colors/font_color = Color(0.55, 0.6, 0.45, 1)
+theme_override_font_sizes/font_size = 11
+text = "Picked cones in → dried hops out. De-leaf · Kiln · Mill · Pellet."
+horizontal_alignment = 1
+
+[node name="WallTop" type="StaticBody2D" parent="World"]
+position = Vector2(800, 108)
+
+[node name="V" type="ColorRect" parent="World/WallTop"]
+offset_left = -710.0
+offset_top = -8.0
+offset_right = 710.0
+offset_bottom = 8.0
+color = Color(0.1, 0.12, 0.08, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallTop"]
+shape = SubResource("RS_wtop")
+
+[node name="WallFull" type="StaticBody2D" parent="World"]
+position = Vector2(1492, 550)
+
+[node name="V" type="ColorRect" parent="World/WallFull"]
+offset_left = -8.0
+offset_top = -460.0
+offset_right = 8.0
+offset_bottom = 460.0
+color = Color(0.13, 0.11, 0.08, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallFull"]
+shape = SubResource("RS_wside")
+
+[node name="WallConnTop" type="StaticBody2D" parent="World"]
+position = Vector2(108, 285)
+
+[node name="V" type="ColorRect" parent="World/WallConnTop"]
+offset_left = -8.0
+offset_top = -195.0
+offset_right = 8.0
+offset_bottom = 195.0
+color = Color(0.13, 0.11, 0.08, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallConnTop"]
+shape = SubResource("RS_wsidehalf")
+
+[node name="WallConnBot" type="StaticBody2D" parent="World"]
+position = Vector2(108, 815)
+
+[node name="V" type="ColorRect" parent="World/WallConnBot"]
+offset_left = -8.0
+offset_top = -195.0
+offset_right = 8.0
+offset_bottom = 195.0
+color = Color(0.13, 0.11, 0.08, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallConnBot"]
+shape = SubResource("RS_wsidehalf")
+
+[node name="WallBotL" type="StaticBody2D" parent="World"]
+position = Vector2(270, 1008)
+
+[node name="V" type="ColorRect" parent="World/WallBotL"]
+offset_left = -170.0
+offset_top = -8.0
+offset_right = 170.0
+offset_bottom = 8.0
+color = Color(0.13, 0.11, 0.08, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallBotL"]
+shape = SubResource("RS_wbotL")
+
+[node name="WallBotR" type="StaticBody2D" parent="World"]
+position = Vector2(1040, 1008)
+
+[node name="V" type="ColorRect" parent="World/WallBotR"]
+offset_left = -460.0
+offset_top = -8.0
+offset_right = 460.0
+offset_bottom = 8.0
+color = Color(0.13, 0.11, 0.08, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallBotR"]
+shape = SubResource("RS_wbotR")
+
+[node name="DoorVisual" type="ColorRect" parent="World"]
+offset_left = 440.0
+offset_top = 992.0
+offset_right = 580.0
+offset_bottom = 1008.0
+color = Color(0.6, 0.45, 0.2, 1)
+
+[node name="DoorToOutside" type="Area2D" parent="World"]
+position = Vector2(510, 990)
+script = ExtResource("1_door")
+target_scene = "res://scenes/outside.tscn"
+spawn_position = Vector2(3491.5, 710)
+
+[node name="C" type="CollisionShape2D" parent="World/DoorToOutside"]
+shape = SubResource("RS_door")
+
+[node name="ExitLbl" type="Label" parent="World"]
+offset_left = 450.0
+offset_top = 955.0
+offset_right = 570.0
+offset_bottom = 975.0
+theme_override_colors/font_color = Color(0.9, 0.7, 0.3, 1)
+theme_override_font_sizes/font_size = 13
+text = "EXIT ↓"
+horizontal_alignment = 1
+
+[node name="ConnVisual" type="ColorRect" parent="World"]
+offset_left = 100.0
+offset_top = 480.0
+offset_right = 118.0
+offset_bottom = 620.0
+color = Color(0.6, 0.45, 0.2, 1)
+
+[node name="DoorToNext" type="Area2D" parent="World"]
+position = Vector2(128, 550)
+script = ExtResource("1_door")
+target_scene = "res://scenes/malt_house.tscn"
+spawn_position = Vector2(1410, 550)
+
+[node name="C" type="CollisionShape2D" parent="World/DoorToNext"]
+shape = SubResource("RS_doorv")
+
+[node name="ConnLbl" type="Label" parent="World"]
+offset_left = 140.0
+offset_top = 455.0
+offset_right = 320.0
+offset_bottom = 475.0
+theme_override_colors/font_color = Color(0.9, 0.7, 0.3, 1)
+theme_override_font_sizes/font_size = 13
+text = "← MALT HOUSE"
+horizontal_alignment = 0
+
+[node name="Stage1Lbl" type="Label" parent="World"]
+z_index = 2
+offset_left = 220.0
+offset_top = 210.0
+offset_right = 420.0
+offset_bottom = 228.0
+theme_override_colors/font_color = Color(0.6, 0.8, 0.5, 1)
+theme_override_font_sizes/font_size = 11
+text = "1 — DE-LEAF / INTAKE"
+horizontal_alignment = 1
+
+[node name="Intake" type="StaticBody2D" parent="World"]
+position = Vector2(320, 370)
+
+[node name="V" type="ColorRect" parent="World/Intake"]
+offset_left = -80.0
+offset_top = -85.0
+offset_right = 80.0
+offset_bottom = 85.0
+color = Color(0.4, 0.5, 0.32, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Intake"]
+shape = SubResource("RS_station")
+
+[node name="L" type="Label" parent="World/Intake"]
+offset_left = -80.0
+offset_top = -12.0
+offset_right = 80.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.95, 0.95, 0.9, 1)
+theme_override_font_sizes/font_size = 12
+text = "De-leaf / Intake"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="World/Intake"]
+offset_left = -95.0
+offset_top = 90.0
+offset_right = 95.0
+offset_bottom = 110.0
+theme_override_colors/font_color = Color(0.85, 0.9, 0.4, 1)
+theme_override_font_sizes/font_size = 11
+text = "[E] Load a batch"
+horizontal_alignment = 1
+
+[node name="PelletizerLine" type="Area2D" parent="World/Intake"]
+script = ExtResource("3_line")
+
+[node name="C" type="CollisionShape2D" parent="World/Intake/PelletizerLine"]
+shape = SubResource("RS_intake")
+
+[node name="Stage2Lbl" type="Label" parent="World"]
+z_index = 2
+offset_left = 520.0
+offset_top = 210.0
+offset_right = 720.0
+offset_bottom = 228.0
+theme_override_colors/font_color = Color(0.9, 0.55, 0.35, 1)
+theme_override_font_sizes/font_size = 11
+text = "2 — KILN (DRY)"
+horizontal_alignment = 1
+
+[node name="Kiln" type="StaticBody2D" parent="World"]
+position = Vector2(620, 370)
+
+[node name="V" type="ColorRect" parent="World/Kiln"]
+offset_left = -80.0
+offset_top = -85.0
+offset_right = 80.0
+offset_bottom = 85.0
+color = Color(0.4, 0.26, 0.18, 1)
+
+[node name="Fire" type="ColorRect" parent="World/Kiln"]
+offset_left = -55.0
+offset_top = 40.0
+offset_right = 55.0
+offset_bottom = 78.0
+color = Color(0.9, 0.45, 0.15, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Kiln"]
+shape = SubResource("RS_station")
+
+[node name="L" type="Label" parent="World/Kiln"]
+offset_left = -80.0
+offset_top = -12.0
+offset_right = 80.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.95, 0.85, 0.6, 1)
+theme_override_font_sizes/font_size = 12
+text = "Kiln"
+horizontal_alignment = 1
+
+[node name="KilnStation" type="Area2D" parent="World/Kiln"]
+script = ExtResource("4_kiln")
+
+[node name="C" type="CollisionShape2D" parent="World/Kiln/KilnStation"]
+shape = SubResource("RS_intake")
+
+[node name="Stage3Lbl" type="Label" parent="World"]
+z_index = 2
+offset_left = 820.0
+offset_top = 210.0
+offset_right = 1020.0
+offset_bottom = 228.0
+theme_override_colors/font_color = Color(0.7, 0.75, 0.85, 1)
+theme_override_font_sizes/font_size = 11
+text = "3 — MILL"
+horizontal_alignment = 1
+
+[node name="Mill" type="StaticBody2D" parent="World"]
+position = Vector2(920, 370)
+
+[node name="V" type="ColorRect" parent="World/Mill"]
+offset_left = -80.0
+offset_top = -85.0
+offset_right = 80.0
+offset_bottom = 85.0
+color = Color(0.45, 0.47, 0.5, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Mill"]
+shape = SubResource("RS_station")
+
+[node name="L" type="Label" parent="World/Mill"]
+offset_left = -80.0
+offset_top = -12.0
+offset_right = 80.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.15, 0.15, 0.15, 1)
+theme_override_font_sizes/font_size = 12
+text = "Mill"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="World/Mill"]
+offset_left = -95.0
+offset_top = 90.0
+offset_right = 95.0
+offset_bottom = 110.0
+theme_override_colors/font_color = Color(0.85, 0.9, 0.4, 1)
+theme_override_font_sizes/font_size = 11
+text = "[E] Whole cones → pellets"
+horizontal_alignment = 1
+
+[node name="MillStation" type="Area2D" parent="World/Mill"]
+script = ExtResource("6_mill")
+
+[node name="C" type="CollisionShape2D" parent="World/Mill/MillStation"]
+shape = SubResource("RS_intake")
+
+[node name="Stage4Lbl" type="Label" parent="World"]
+z_index = 2
+offset_left = 1120.0
+offset_top = 210.0
+offset_right = 1320.0
+offset_bottom = 228.0
+theme_override_colors/font_color = Color(0.6, 0.85, 0.6, 1)
+theme_override_font_sizes/font_size = 11
+text = "4 — PELLET PRESS (collect)"
+horizontal_alignment = 1
+
+[node name="Press" type="StaticBody2D" parent="World"]
+position = Vector2(1220, 370)
+
+[node name="V" type="ColorRect" parent="World/Press"]
+offset_left = -80.0
+offset_top = -85.0
+offset_right = 80.0
+offset_bottom = 85.0
+color = Color(0.35, 0.55, 0.4, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Press"]
+shape = SubResource("RS_station")
+
+[node name="L" type="Label" parent="World/Press"]
+offset_left = -80.0
+offset_top = -12.0
+offset_right = 80.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.1, 0.15, 0.1, 1)
+theme_override_font_sizes/font_size = 12
+text = "Pellet Press"
+horizontal_alignment = 1
+
+[node name="PressStation" type="Area2D" parent="World/Press"]
+script = ExtResource("5_press")
+
+[node name="C" type="CollisionShape2D" parent="World/Press/PressStation"]
+shape = SubResource("RS_intake")
+
+[node name="OutputLbl" type="Label" parent="World"]
+offset_left = 250.0
+offset_top = 660.0
+offset_right = 650.0
+offset_bottom = 678.0
+theme_override_colors/font_color = Color(0.8, 0.85, 0.5, 1)
+theme_override_font_sizes/font_size = 12
+text = "Intake batch (cones OR pellets) → collect at the KILN   ·   Whole cones → pellets: start at the MILL or Intake, collect at the PELLET PRESS"
+horizontal_alignment = 1
+
+[node name="ExtractHeader" type="Label" parent="World"]
+offset_left = 1090.0
+offset_top = 688.0
+offset_right = 1390.0
+offset_bottom = 708.0
+theme_override_colors/font_color = Color(0.55, 0.8, 0.85, 1)
+theme_override_font_sizes/font_size = 13
+text = "CO₂ HOP EXTRACT  (pellets → high-AA)"
+horizontal_alignment = 1
+
+[node name="ExtractArea" type="Node2D" parent="World"]
+position = Vector2(1240, 790)
+
+[node name="ExtractHint" type="Label" parent="World/ExtractArea"]
+offset_left = -150.0
+offset_top = 78.0
+offset_right = 150.0
+offset_bottom = 96.0
+theme_override_colors/font_color = Color(0.85, 0.9, 0.4, 1)
+theme_override_font_sizes/font_size = 11
+text = "[E] Extract AA from pellets"
+horizontal_alignment = 1
+
+[node name="CO2Cyl" type="StaticBody2D" parent="World/ExtractArea"]
+position = Vector2(-70, 15)
+
+[node name="V" type="ColorRect" parent="World/ExtractArea/CO2Cyl"]
+offset_left = -22.0
+offset_top = -55.0
+offset_right = 22.0
+offset_bottom = 55.0
+color = Color(0.3, 0.5, 0.7, 1)
+
+[node name="Valve" type="ColorRect" parent="World/ExtractArea/CO2Cyl"]
+offset_left = -8.0
+offset_top = -66.0
+offset_right = 8.0
+offset_bottom = -55.0
+color = Color(0.7, 0.72, 0.75, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/ExtractArea/CO2Cyl"]
+shape = SubResource("RS_co2")
+
+[node name="L" type="Label" parent="World/ExtractArea/CO2Cyl"]
+offset_left = -30.0
+offset_top = 58.0
+offset_right = 30.0
+offset_bottom = 72.0
+theme_override_colors/font_color = Color(0.7, 0.85, 0.95, 1)
+theme_override_font_sizes/font_size = 9
+text = "CO₂"
+horizontal_alignment = 1
+
+[node name="Tank" type="StaticBody2D" parent="World/ExtractArea"]
+position = Vector2(30, -5)
+
+[node name="V" type="ColorRect" parent="World/ExtractArea/Tank"]
+offset_left = -38.0
+offset_top = -70.0
+offset_right = 38.0
+offset_bottom = 70.0
+color = Color(0.3, 0.4, 0.38, 1)
+
+[node name="Dome" type="ColorRect" parent="World/ExtractArea/Tank"]
+offset_left = -26.0
+offset_top = -82.0
+offset_right = 26.0
+offset_bottom = -70.0
+color = Color(0.4, 0.5, 0.48, 1)
+
+[node name="Sight" type="ColorRect" parent="World/ExtractArea/Tank"]
+offset_left = -6.0
+offset_top = -40.0
+offset_right = 6.0
+offset_bottom = 40.0
+color = Color(0.6, 0.85, 0.7, 1)
+
+[node name="Spout" type="ColorRect" parent="World/ExtractArea/Tank"]
+offset_left = 38.0
+offset_top = 40.0
+offset_right = 52.0
+offset_bottom = 50.0
+color = Color(0.35, 0.32, 0.25, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/ExtractArea/Tank"]
+shape = SubResource("RS_extank")
+
+[node name="L" type="Label" parent="World/ExtractArea/Tank"]
+offset_left = -50.0
+offset_top = 72.0
+offset_right = 50.0
+offset_bottom = 86.0
+theme_override_colors/font_color = Color(0.7, 0.85, 0.82, 1)
+theme_override_font_sizes/font_size = 9
+text = "Extract Tank"
+horizontal_alignment = 1
+
+[node name="ExtractStation" type="Area2D" parent="World/ExtractArea"]
+position = Vector2(0, 20)
+script = ExtResource("8_extract")
+
+[node name="C" type="CollisionShape2D" parent="World/ExtractArea/ExtractStation"]
+shape = SubResource("RS_extract")
+
+[node name="Player" type="CharacterBody2D" parent="World"]
+position = Vector2(510.0, 935.0)
+script = ExtResource("2_player")
+
+[node name="Visual" type="ColorRect" parent="World/Player"]
+offset_left = -14.0
+offset_top = -28.0
+offset_right = 14.0
+offset_bottom = 28.0
+color = Color(0.2, 0.6, 0.9, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Player"]
+shape = SubResource("RS_player")
+
+[node name="Label" type="Label" parent="World/Player"]
+offset_left = -40.0
+offset_top = -44.0
+offset_right = 40.0
+offset_bottom = -28.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "You"
+horizontal_alignment = 1
+
+[node name="Art" type="Node2D" parent="World/Intake"]
+script = ExtResource("9_art")
+kind = "hop_intake"
+art_dir = "hop_equipment"
+meta_name = "hop_equipment_meta.json"
+sources = PackedStringArray("PelletizerState")
+steps = PackedStringArray("Separating")
+
+[node name="Art" type="Node2D" parent="World/Kiln"]
+script = ExtResource("9_art")
+kind = "hop_kiln"
+art_dir = "hop_equipment"
+meta_name = "hop_equipment_meta.json"
+sources = PackedStringArray("PelletizerState")
+steps = PackedStringArray("Drying", "Bagging")
+
+[node name="Art" type="Node2D" parent="World/Mill"]
+script = ExtResource("9_art")
+kind = "hop_mill"
+art_dir = "hop_equipment"
+meta_name = "hop_equipment_meta.json"
+sources = PackedStringArray("PelletizerState", "PelletPressState")
+steps = PackedStringArray("Milling")
+
+[node name="Art" type="Node2D" parent="World/Press"]
+script = ExtResource("9_art")
+kind = "hop_press"
+art_dir = "hop_equipment"
+meta_name = "hop_equipment_meta.json"
+sources = PackedStringArray("PelletizerState", "PelletPressState")
+steps = PackedStringArray("Pelletizing")
+
+[node name="Art" type="Node2D" parent="World/ExtractArea/CO2Cyl"]
+script = ExtResource("9_art")
+kind = "hop_co2"
+art_dir = "hop_equipment"
+meta_name = "hop_equipment_meta.json"
+sources = PackedStringArray()
+steps = PackedStringArray()
+
+[node name="Art" type="Node2D" parent="World/ExtractArea/Tank"]
+script = ExtResource("9_art")
+kind = "hop_extract_tank"
+art_dir = "hop_equipment"
+meta_name = "hop_equipment_meta.json"
+sources = PackedStringArray()
+steps = PackedStringArray()
+
+[node name="PackedHops" type="StaticBody2D" parent="World"]
+position = Vector2(800, 760)
+
+[node name="C" type="CollisionShape2D" parent="World/PackedHops"]
+shape = SubResource("RS_hpallet")
+
+[node name="L" type="Label" parent="World/PackedHops"]
+offset_left = -120.0
+offset_top = 52.0
+offset_right = 120.0
+offset_bottom = 70.0
+theme_override_colors/font_color = Color(0.75, 0.85, 0.55, 1)
+theme_override_font_sizes/font_size = 12
+text = "PACKED HOPS → cold room"
+horizontal_alignment = 1
+
+[node name="Art" type="Node2D" parent="World/PackedHops"]
+script = ExtResource("9_art")
+kind = "hop_pallet"
+art_dir = "hop_equipment"
+meta_name = "hop_equipment_meta.json"

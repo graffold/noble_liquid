@@ -1,0 +1,61 @@
+{
+ "scale": 0.5,
+ "dirt": {
+  "length": 216,
+  "width": 78,
+  "path_w": 50
+ },
+ "singletrack": {
+  "length": 216,
+  "width": 62,
+  "path_w": 34
+ },
+ "mtb": {
+  "length": 216,
+  "width": 64,
+  "path_w": 36
+ },
+ "rail": {
+  "length": 216,
+  "width": 74,
+  "path_w": 46
+ },
+ "rocky": {
+  "length": 216,
+  "width": 68,
+  "path_w": 40
+ },
+ "paved": {
+  "length": 216,
+  "width": 86,
+  "path_w": 58
+ },
+ "gravel": {
+  "length": 216,
+  "width": 56,
+  "path_w": 28
+ },
+ "boardwalk": {
+  "length": 216,
+  "width": 64,
+  "path_w": 36
+ },
+ "bank_m": {
+  "length": 216,
+  "width": 154,
+  "path_w": 110
+ },
+ "bank_b": {
+  "length": 216,
+  "width": 104,
+  "path_w": 60
+ },
+ "lamp": {
+  "w": 78,
+  "h": 157,
+  "anchor": [
+   13.12,
+   143.88
+  ]
+ }
+}

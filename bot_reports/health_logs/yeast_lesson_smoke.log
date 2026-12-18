@@ -1,0 +1,32 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+perfect: 2.00 std / 1.00 at 1.096 / 1.00 lager
+sloppy: 0.65 tanks, 90% viable
+[YeastInventory] Stored  (Gen 2, 97% viable, 11280 B cells) — Vessel
+split pitch: Optimal, 1.00 tanks left
+[YeastInventory] Stored  (Gen 2, 97% viable, 11280 B cells) — Vessel
+zone scale gen2 1.00 / gen12 0.14, available 3.0 pints
+grain OG: 1.034 (195 lb) / 1.067 (390 lb)
+brad lesson: 27 steps
+YEAST LESSON SMOKE: PASS
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+SCRIPT ERROR: Compile Error: Identifier not found: SkillTreeProgress
+   at: GDScript::reload (res://scripts/brewing/beer_keg.gd:75)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/brewing/hose_drag.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/brewing/connectable_part.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/brewing/part_port_proxy.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/ui/visual_valve_manager.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/brewing/waste_out_minigame.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/tests/yeast_lesson_smoke.gd:0)
+ERROR: Failed to load script "res://scripts/tests/yeast_lesson_smoke.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript.cpp:2907)

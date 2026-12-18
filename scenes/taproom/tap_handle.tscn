@@ -1,0 +1,105 @@
+[gd_scene format=3 uid="uid://tap_handle_taproom" load_steps=7]
+
+[ext_resource type="Script" path="res://scripts/taproom/tap_handle_taproom.gd" id="1_th"]
+[ext_resource type="Script" path="res://scripts/taproom/tap_slot.gd" id="2_ts"]
+
+[sub_resource type="RectangleShape2D" id="RS_slot"]
+size = Vector2(24, 36)
+
+[sub_resource type="RectangleShape2D" id="RS_interact"]
+size = Vector2(64, 72)
+
+[sub_resource type="RectangleShape2D" id="RS_handle_body"]
+size = Vector2(12, 40)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pb"]
+bg_color = Color(0.3, 0.85, 0.3, 1)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+; ── Root ──────────────────────────────────────────────────────────────────────
+; TapHandle root is placed ON the bar counter (e.g. y=155 in taproom.tscn).
+; Player stands NORTH of the bar (lower y values).
+; All interact zones point NORTH (negative y offset) toward the player.
+[node name="TapHandle" type="Node2D"]
+script = ExtResource("1_th")
+
+; ── Handle art — the visible tap handle knob above the bar ───────────────────
+; Extends from y=-40 to y=0 above the root (sits on top of the bar counter).
+[node name="HandleSprite" type="ColorRect" parent="."]
+offset_left = -6.0
+offset_top = -40.0
+offset_right = 6.0
+offset_bottom = 0.0
+color = Color(0.55, 0.38, 0.20, 1)
+
+; ── Beer name label (floats above handle) ─────────────────────────────────────
+[node name="BeerNameLabel" type="Label" parent="."]
+offset_left = -60.0
+offset_top = -62.0
+offset_right = 60.0
+offset_bottom = -46.0
+text = "— Empty —"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(1.0, 0.90, 0.60, 1)
+
+; ── Label color swatch — small square left of the beer name ──────────────────
+; Hidden by default; tap_handle_taproom.gd shows/colors it when a keg connects.
+[node name="LabelSwatch" type="ColorRect" parent="."]
+offset_left = -60.0
+offset_top = -64.0
+offset_right = -46.0
+offset_bottom = -52.0
+color = Color(0.83, 0.66, 0.20, 1)
+visible = false
+
+; ── Volume label (pints remaining, just below beer name) ─────────────────────
+[node name="VolumeLabel" type="Label" parent="."]
+offset_left = -40.0
+offset_top = -46.0
+offset_right = 40.0
+offset_bottom = -34.0
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_font_sizes/font_size = 8
+theme_override_colors/font_color = Color(0.7, 0.85, 0.7, 1)
+
+; ── TapSlot — the KEG LOADING ZONE, sits on the bar to the LEFT of the tap ────
+; Local (-44, 15): 44px left of the handle, +15 down onto the bar surface.
+; Small (24×36) — exactly one keg fits. The carried keg snaps to this spot and
+; the keg sits here while serving. In group "tap_slot" for the player's snap scan.
+[node name="TapSlot" type="Area2D" parent="."]
+position = Vector2(-44.0, 15.0)
+collision_layer = 0
+collision_mask = 1
+script = ExtResource("2_ts")
+groups = ["tap_slot"]
+
+; Visible outline of the loading zone (faint amber; turns green when a keg is in it)
+[node name="SlotVisual" type="ColorRect" parent="TapSlot"]
+offset_left = -12.0
+offset_top = -18.0
+offset_right = 12.0
+offset_bottom = 18.0
+color = Color(0.85, 0.7, 0.25, 0.22)
+mouse_filter = 2
+
+[node name="Col" type="CollisionShape2D" parent="TapSlot"]
+shape = SubResource("RS_slot")
+
+; ── InteractZone — player stands here to pour or connect a keg ───────────────
+; Position y=-44 puts this well into the player's area behind the bar.
+; Tall 72px height means player at y=100 (tap at y=155) is comfortably inside.
+; collision_mask = 1 detects player CharacterBody2D (on layer 1).
+[node name="InteractZone" type="Area2D" parent="."]
+position = Vector2(0.0, -44.0)
+collision_layer = 0
+collision_mask = 1
+
+[node name="Col" type="CollisionShape2D" parent="InteractZone"]
+shape = SubResource("RS_interact")

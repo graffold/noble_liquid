@@ -1,0 +1,30 @@
+{
+ "tile": 256,
+ "scale": 0.5,
+ "order": [
+  "litter",
+  "meadow",
+  "tall",
+  "thicket",
+  "rock",
+  "mud"
+ ],
+ "litter": {
+  "tile": 256
+ },
+ "meadow": {
+  "tile": 256
+ },
+ "tall": {
+  "tile": 256
+ },
+ "thicket": {
+  "tile": 256
+ },
+ "rock": {
+  "tile": 256
+ },
+ "mud": {
+  "tile": 256
+ }
+}

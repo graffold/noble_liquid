@@ -1,0 +1,84 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[CAVEFLOORS] ok   52 floors: Upper Level 2, Upper Level 1, Main Entrance Floor, Lower Level 1 … 49
+[CAVEFLOORS] ok   band ranges read in those names (Main Entrance Floor to Lower Level 9; Lower Levels 20-29)
+[CAVEFLOORS] ok   bands of 10 (uppers count as band 1; Floor 11 starts band 2; Floor 50 is band 5)
+[CAVEFLOORS] ok   the Main Entrance Floor sits at F1X/F1Z, 50×48 ([P: (115, 10), S: (50, 48)])
+[CAVEFLOORS] ok   the entrance pocket lies under the outside map's cave mouth (4190,725 → (114, 26))
+[CAVEFLOORS] ok   floors differ in size: Band 3 is huge ([(52, 42), (53, 42), (50, 48), (52, 55), (91, 59), (112, 63), (58, 150), (80, 96)])
+[CAVEFLOORS] ok   every Band 3 floor reaches under the WHOLE farm (wherever the brewery can expand)
+[CAVEFLOORS] ok   no other floor runs under the farm — Band 3 is the only one
+[CAVEFLOORS] ok   each floor overlaps the next enough for shafts (at least 31 shared squares)
+[CAVEFLOORS] ok   the lift shaft runs through every floor, top to bottom
+[CAVEFLOORS] ok   the cave knows what's above you (brewery / cave hill)
+[CAVEFLOORS] ok   outside a floor's rectangle = the mountain's solid edge
+[CAVEFLOORS] ok   the lift shaft on the Main Entrance Floor is open
+[CAVEFLOORS] ok   two cave-ins of rubble block the haulage way
+[CAVEFLOORS] ok   the haulage way runs from the mouth to the OG's lift — open once the cave-ins are cleared
+[CAVEFLOORS] ok   a branch ends at a natural drop to Lower Level 1
+[CAVEFLOORS] ok   the OG's shaft is open up to the top floors (climbable while the lift is broken)
+[CAVEFLOORS] ok   the OG's lift starts broken: no rides up, no barrels up
+[CAVEFLOORS] ok   fixed (Theo), it rides to Upper Level 1 + 2
+[CAVEFLOORS] ok   upgrades go in order and need their parts
+[CAVEFLOORS] ok   the barrel cage: barrels can go up top
+[CAVEFLOORS] ok   the old pipe climbs to Upper Level 2 and runs (off the farm) to the back exit at the still
+[CAVEFLOORS] ok   the back exit sits under the forest's cave exit by the still ((1800.0, 5100.0) vs (1780.0, 5120.0))
+[CAVEFLOORS] ok   floors are blobs (some cut by the farm edge), not full rectangles (fill [0.72, 0.46, 0.61])
+[CAVEFLOORS] ok   left and right edges differ — not mirror-symmetric (>= 4% of squares on each tested floor)
+[CAVEFLOORS] ok   floors in different bands have different shapes (3836 squares differ)
+[CAVEFLOORS] ok   every story spot + every floor's lift landing is inside the outline
+[CAVEFLOORS] ok   from the mouth you can reach the spring, the lift, pool, cellar + intake anchor inside the outline
+[CAVEFLOORS] ok   Manganese Ore (the bridge metal) only in Band 3: { 1: 0, 2: 0, 3: 1045, 4: 0, 5: 0 }
+[CAVEFLOORS] ok   every floor has at least one yeast cavern (144 caverns in all)
+[CAVEFLOORS] ok   the big bottom floors hold more of them (6 on Floor 50)
+[CAVEFLOORS] ok   each cavern is a pocket on ONE floor with its entrance on that floor
+[CAVEFLOORS] ok   caverns are big pockets (smallest is 21 squares)
+[CAVEFLOORS] ok   every cavern is walled in unbreakable rock with exactly ONE way in
+[CAVEFLOORS] ok   deeper caverns are better (band 1 avg tier 1.18, band 5 avg tier 2.47)
+[CAVEFLOORS] ok   every seed has a yeast cavern near the mouth, reachable with the starting pick (12/12)
+[CAVEFLOORS] ok   deep floors have both hard and tough rock
+[CAVEFLOORS] ok   hard rock needs an Iron Pickaxe
+[CAVEFLOORS] ok   tough rock needs a Steel Pickaxe
+[CAVEFLOORS] ok   with an iron pick, hard rock breaks
+[CAVEFLOORS] ok   …but tough rock still doesn't
+[CAVEFLOORS] ok   a steel pick breaks tough rock
+[CAVEFLOORS] ok   pickaxes, sump pump + mine lamp are craftable at the metal shop
+[CAVEFLOORS] ok   a fresh cave: only band 1 is open
+[CAVEFLOORS] ok   Lower Level 9 → 10 (Iron Seams): needs your intake air pipes there
+[CAVEFLOORS] ok   with the intake pipes run down the shaft, you break into band 2
+[CAVEFLOORS] ok   inside the band, digging is free
+[CAVEFLOORS] ok   Lower Level 19 → 20 (Flooded Galleries): needs a Sump Pump
+[CAVEFLOORS] ok   the pump goes in the shaft for good: band 3 open
+[CAVEFLOORS] ok   Lower Level 29 → 30 (Hot Vents): needs Mine Lamps
+[CAVEFLOORS] ok   lamps hung: band 4 open
+[CAVEFLOORS] ok   air kegs set: band 5 (Deep Dark) open
+[CAVEFLOORS] ok   the corner of the grid is solid mountain
+[CAVEFLOORS] ok   a band's lift needs you to reach it on foot first
+[CAVEFLOORS] ok   …and its materials
+[CAVEFLOORS] ok   built band 1's lift
+[CAVEFLOORS] ok   the lift stops at Floor 1 and the landings reached (Lower Level 5, not 6): [2, 7]
+[CAVEFLOORS] ok   each stop has an open landing
+[CAVEFLOORS] ok   lifts + deepest floor survive save/load
+[CAVEFLOORS] ok   old dug cells are gone
+[CAVEFLOORS] ok   …but a found spring stays found, its crawlway open on Floor 1
+[CAVEFLOORS] ok   bands start over; the save is now the new layout
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+[CAVEFLOORS] ok   you arrive on Floor 1
+[CAVEFLOORS] ok   standing in the entrance pocket ((116, 2, 25))
+PLAYER READY - MOVER CONNECTED!
+[CAVEFLOORS] ok   Q digs a shaft down and climbs through (3 presses) — now on Lower Level 1
+[CAVEFLOORS] ok   same square, one floor down
+[CAVEFLOORS] ok   a ladder shows where the shaft comes down
+PLAYER READY - MOVER CONNECTED!
+[CAVEFLOORS] ok   Z climbs back up the open shaft
+[CAVEFLOORS] ok   painting the biggest floor (Lower Level 37, (64, 158)) takes 144 ms
+[CAVEFLOORS] ok   ore spots on the big floor are drawn in one pass (2815)
+[CAVEFLOORS] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

@@ -1,0 +1,67 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[DeliveryVan3D] look: 5 surfaces, hid 0, coloured 5
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 5 surfaces, hid 0, coloured 5
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 6 surfaces, hid 0, coloured 6
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 6 surfaces, hid 0, coloured 6
+[DeliveryVan3D] look: 6 surfaces, hid 0, coloured 6
+[DeliveryVan3D] look: 6 surfaces, hid 0, coloured 6
+[DeliveryVan3D] look: 6 surfaces, hid 0, coloured 6
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] GLB 'Velvet Bubble' mounted scale=0.997 size=(2.043724, 1.575989, 5.644) wheels_found=4
+  empty:          load 0.00 · L/R +0 lb · steer_pull +0.00 · side_pull +0.00 · 0-60 5.22s · brake 15.7 m/s²
+  loaded (4 kegs, balanced): load 0.29 · L/R +0 lb · steer_pull +0.00 · side_pull +0.00 · 0-60 5.80s · brake 15.0 m/s²
+— loading the car —
+  ok   the kegs count as load (0.29)
+  ok   loaded = slower 0-60 (5.22 → 5.80 s)
+  ok   balanced side to side → no pull
+  ok   the body sits down on its springs (0.260 → 0.225 m)
+— deliver The Tap List's kegs (the RIGHT side comes off) —
+  ok   delivered; the left-hand kegs stay on
+  after drop-off: load 0.15 · L/R -322 lb · steer_pull -0.07 · side_pull -0.05 · 0-60 5.51s · brake 15.3 m/s²
+  ok   the car is driving on the RE-CALCULATED handling (matches the load now on it)
+  ok   now heavy on the LEFT (-322 lb)
+  ok   the steering pulls left (-0.07)
+  ok   the car drifts toward the heavy side (side_pull -0.05)
+  ok   turns faster toward the heavy side, slower away (load_asym -0.26)
+  ok   lighter (0.29 → 0.15)
+  ok   quicker 0-60 (5.80 → 5.51 s)
+  ok   stops at least as hard (15.0 → 15.3)
+  ok   the springs come back up a little (0.225 → 0.242 m)
+— re-pack: slide the two kegs to the middle —
+  re-packed:      load 0.15 · L/R +0 lb · steer_pull +0.00 · side_pull +0.00 · 0-60 5.51s · brake 15.3 m/s²
+  ok   balanced again → the pull is gone
+— deliver Campus Pub's kegs (empty car) —
+  empty again:    load 0.00 · L/R +0 lb · steer_pull +0.00 · side_pull +0.00 · 0-60 5.22s · brake 15.7 m/s²
+  ok   pallet empty → no load
+  ok   drives like the empty car again
+  ok   and rides at its empty height
+RESULT: PASS (0 fails)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

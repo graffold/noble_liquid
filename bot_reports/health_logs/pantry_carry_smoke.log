@@ -1,0 +1,72 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[PANTRY] ok   you start with a 60 lb basket
+[PANTRY] ok   the basket takes 60 lb, then what fits
+[PANTRY] ok   a full basket takes nothing
+[PANTRY] ok   can't use a backpack you don't own
+[PANTRY] ok   buy a backpack ($60)
+[PANTRY] ok   backpack holds 100 lb
+[PANTRY] ok   wheelbarrow holds 400 lb
+[PANTRY] ok   pushing the wheelbarrow is slower (×0.70)
+[PANTRY] ok   the wheelbarrow rolls into the cave (12-02) but not the pantry door (forest is fine)
+[PANTRY] ok   can't swap down to a basket holding more than 60 lb
+[PANTRY] ok   unloading at the brewery puts it in cold storage (360 lb)
+[PANTRY] ok   ripe apples rot within 3 days in a backpack (30 lb left)
+[PANTRY] ok   green pears are still fine after 3 days carried
+[PANTRY] ok   no pantry door before the spring is found
+[PANTRY] ok   finding the spring opens the pantry door off the crawlway
+[PANTRY] ok   no gas at the pantry door
+[PANTRY] ok   the OG left 2 shelves (300 lb)
+[PANTRY] ok   the OG's crates: 24 jars, 3 barrels, grain off the books
+[PANTRY] ok   the crates only give once
+[PANTRY] ok   unload apples onto a shelf
+[PANTRY] ok   ripe apples are usable; green pears aren't yet
+[PANTRY] ok   the still sees pantry apples (off the books)
+[PANTRY] ok   green pears ripen in the pantry in about two weeks
+[PANTRY] ok   ripe apples still keep after 29 days in the cave
+[PANTRY] ok   …and start rotting after a month (34 lb)
+[PANTRY] ok   bananas on the next shelf reach the apples
+[PANTRY] ok   apples beside bananas go off in ~half the time (30 lb left after 16 days)
+[PANTRY] ok   build a shelf on open floor
+[PANTRY] ok   bananas two shelves away don't reach them
+[PANTRY] ok   apples away from the bananas keep the full month
+[PANTRY] ok   green pears beside bananas are ripe in 5 days (not 14)
+[PANTRY] ok   lowering the load down the hatch stores it all
+[PANTRY] ok   the hatch keeps the bananas away from the apples
+[PANTRY] ok   can't dig the outer wall
+[PANTRY] ok   dig out a rock tile next to the floor
+[PANTRY] ok   a new shelf adds storage (300 → 450 lb)
+[PANTRY] ok   build a second barrel rack
+[PANTRY] ok   each rack ages in its own (virtual) cellar cell
+[PANTRY] ok   pantry racks age steady, neither damp nor dry ({ "exposure": 0.13268342380652, "word": "steady", "draft": false, "humidity": "normal", "pocket": 27 })
+[PANTRY] ok   no limit on racks (8 built)
+[PANTRY] ok   mash 50 lb of apples
+[PANTRY] ok   the mash took the pantry's apples, not the brewery's
+[PANTRY] ok   no empty jars → can't run
+[PANTRY] ok   a run only fills the jars you have (1) and uses them
+[PANTRY] ok   pantry saves its dug tiles + green pears
+[PANTRY] ok   carrier + load saved
+[PANTRY] ok   an old-layout save is shifted to line up with the new door / hatch (dug tile + apples kept)
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+[PANTRY] ok   the pantry room loads
+[PANTRY] ok   room has shelves, crates, a rack, hooks, dig + build spots: { "shelf": 2, "crate": 1, "rack": 1, "hooks": 1, "dig": 14, "build": 7 }
+[PANTRY] ok   a player stuck in rock is put back on the floor ((6, 7))
+[PANTRY] ok   door back to the cave + ladder up to the valley
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+[PANTRY] ok   the cave has the pantry door off the crawlway
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+[PANTRY] ok   the valley has the OG's hatch (spring found)
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+[PANTRY] ok   carrier hooks by the brewery door
+[PANTRY] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

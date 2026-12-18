@@ -1,0 +1,184 @@
+# cellar_menu.gd — T in the cave: the cellar at the cell you're standing in
+# (CaveCellarState). Shows how this spot ages (steady ↔ wild swings, draft,
+# damp/dry, pocket size); rack a barrel of a spirit; pull the nail to sample;
+# wipe mold; empty a barrel into "Barrel-aged …" jars; build a chimney up to the
+# surface; build / open / shut a draft door on an opening.
+class_name CellarMenu
+extends CanvasLayer
+
+var cell: Vector3i = Vector3i.ZERO
+var _body: VBoxContainer
+var _msg: Label
+
+func _cc():
+	return get_node_or_null("/root/CaveCellarState")
+
+func _ready() -> void:
+	layer = 90
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var ms = get_node_or_null("/root/MenuStack")
+	if ms:
+		ms.push()
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.7)
+	dim.anchor_right = 1.0; dim.anchor_bottom = 1.0
+	add_child(dim)
+	var panel := PanelContainer.new()
+	panel.anchor_left = 0.5; panel.anchor_top = 0.5; panel.anchor_right = 0.5; panel.anchor_bottom = 0.5
+	panel.offset_left = -300; panel.offset_right = 300; panel.offset_top = -320; panel.offset_bottom = 320
+	add_child(panel)
+	var scroll := ScrollContainer.new()
+	scroll.name = "Scroll"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 7)
+	scroll.add_child(v)
+	v.add_child(_lbl("Cave cellar", 20, Color(0.9, 0.75, 0.45)))
+	_body = VBoxContainer.new()
+	_body.add_theme_constant_override("separation", 6)
+	v.add_child(_body)
+	_msg = _lbl("", 12, Color(1.0, 0.7, 0.45))
+	v.add_child(_msg)
+	v.add_child(_btn("Close", _close))
+	_refresh()
+
+func _refresh() -> void:
+	for c in _body.get_children():
+		c.queue_free()
+	var cc = _cc()
+	var cond: Dictionary = cc.conditions(cell)
+	var hum: String = str(cond.humidity)
+	var hum_txt := {"damp": "damp (proof drifts down, little lost — but mold grows)",
+			"dry": "dry (proof creeps up, the angels take more)", "normal": "neither damp nor dry"}
+	_body.add_child(_lbl("This spot: %s%s — %s. Pocket: %d open cells round here." % [
+			cond.word, " · in a DRAFT" if bool(cond.draft) else "", hum_txt.get(hum, hum), int(cond.pocket)],
+			13, Color(0.85, 0.82, 0.75)))
+	# barrels on this rack
+	var rack: Array = cc.rack(cell)
+	for i in rack.size():
+		var st: Dictionary = cc.barrel_state(cell, i)
+		var idx := i
+		var part := "" if float(st.fill) >= 0.99 else " · part-full (%d/%d jars)" % [int(round(float(st.fill) * CaveAging.BARREL_JARS)), CaveAging.BARREL_JARS]
+		_body.add_child(_lbl("Barrel %d · %s %d★ · %d days · oak %d%% · angels %d%% (%d jars)%s%s%s" % [i + 1, Moonshine.style_name(str(st.style)), int(st.star),
+				int(st.days), int(round(float(st.extraction) * 100.0)), int(round(float(st.angels) * 100.0)), int(st.angel_jars),
+				part, " · HARSH" if bool(st.harsh) else "", " · musty" if bool(st.musty) else ""],
+				13, Color(0.9, 0.8, 0.6)))
+		var row := HBoxContainer.new()
+		row.add_child(_btn("Pull the nail (sample)", func():
+			var s: Dictionary = cc.sample(cell, idx)
+			_msg.text = "Oak %d%% · %.0f proof · %d%% gone to the angels · %d jars if you empty it now%s" % [
+					int(round(float(s.extraction) * 100.0)), float(s.proof), int(round(float(s.angels) * 100.0)), int(s.jars_left),
+					" · tastes like plank — too much swing" if bool(s.harsh) else ""]
+			_refresh()))
+		row.add_child(_btn("Empty into jars", func():
+			var r: Dictionary = cc.empty_barrel(cell, idx)
+			_msg.text = "%d jars of %s %d★." % [int(r.jars), Moonshine.style_name(str(r.style)), int(r.star)]
+			_refresh()))
+		_body.add_child(row)
+	if not rack.is_empty():
+		_body.add_child(_btn("Wipe the barrel heads (mold) · 10 min", func(): _do(cc.wipe(cell), "Wiped clean.")))
+	# rack a new barrel — one row per spirit you've got jars of; stars blend (user 11-27)
+	if rack.size() < CaveAging.RACK_BARRELS:
+		var ms = get_node_or_null("/root/MoonshineState")
+		var any := false
+		var seen := {}
+		if ms:
+			for e in ms.jar_entries():
+				var style: String = str(e.style)
+				if seen.has(style) or not CaveAging.ageable(style):
+					continue
+				seen[style] = true
+				var have: int = cc.jars_of_style(style)
+				if have < CaveAging.MIN_FILL_JARS:
+					continue
+				any = true
+				var plan: Dictionary = cc.fill_plan(style)
+				var lots := ", ".join(PackedStringArray((plan.take as Array).map(func(t): return "%d×%d★" % [int(t[1]), int(t[0])])))
+				var full: bool = int(plan.n) >= CaveAging.BARREL_JARS
+				var t := "Fill a barrel with %s — %d jars (%s → %d★)%s · 1 barrel · %d charred wood" % [
+						Moonshine.style_name(style), int(plan.n), lots, int(plan.star),
+						"" if full else " · PART-FULL: the angels take more", CaveAging.CHAR_WOOD]
+				var why: String = cc.fill_block_reason(cell, style)
+				_body.add_child(_btn(t, _fill.bind(style), why != ""))
+				if why != "":
+					_body.add_child(_lbl(why, 11, Color(0.85, 0.65, 0.45)))
+		if not any:
+			_body.add_child(_lbl("To rack a barrel: at least %d jars (a full barrel is %d) of anything off the still except vodka or gin, a Wooden Barrel (wood bench) and %d charred wood." % [
+					CaveAging.MIN_FILL_JARS, CaveAging.BARREL_JARS, CaveAging.CHAR_WOOD], 11, Color(0.72, 0.7, 0.62)))
+	if not CaveAging.is_pantry_cell(cell):   # the OG's pantry: no chimneys or draft doors — air comes in by the hatch
+		_chimney_and_door_rows(cc)
+	var m2 = get_node_or_null("/root/MenuStack")
+	if m2 and m2.has_method("focus_first_control"):
+		m2.focus_first_control(_body)
+	_scroll_top.call_deferred()
+
+func _chimney_and_door_rows(cc) -> void:
+	# chimney
+	var ck: String = CaveAging.key(cell)
+	if cc.chimneys.has(ck):
+		var shut: bool = not cc.is_open("chimney:" + ck)
+		_body.add_child(_lbl("A chimney runs up from here to the forest floor%s." % (" — spotted near a trail!" if cc.chimney_spotted(ck) else ""), 12,
+				Color(1.0, 0.6, 0.45) if cc.chimney_spotted(ck) else Color(0.75, 0.75, 0.7)))
+		if cc.has_door("chimney:" + ck):
+			_body.add_child(_btn("Open the damper" if shut else "Shut the damper", func(): cc.set_door("chimney:" + ck, not shut); _refresh()))
+		else:
+			_body.add_child(_btn("Fit a damper (%d oak)" % CaveAging.DOOR_OAK, func(): _do(cc.build_door("chimney:" + ck), "Damper fitted (shut).")))
+		_body.add_child(_btn("Take the chimney out", func(): cc.remove_chimney(cell); _refresh()))
+	else:
+		var why2: String = cc.chimney_block_reason(cell)
+		_body.add_child(_btn("Build a chimney to the surface (%d ft of pipe · 2 h) — air circulates; its cap can be spotted near trails" % cc.chimney_cost(cell),
+				func(): _do(cc.build_chimney(cell), "Chimney built — feel that draft?"), why2 != ""))
+	# door on an opening
+	var op: String = cc.opening_at(cell)
+	if op != "" and not op.begins_with("chimney:"):
+		var nm := "the entrance" if op == "entrance" else "the back exit"
+		if cc.has_door(op):
+			var shut2: bool = not cc.is_open(op)
+			_body.add_child(_btn("Open the draft door on %s" % nm if shut2 else "Shut the draft door on %s" % nm, func(): cc.set_door(op, not shut2); _refresh()))
+		else:
+			_body.add_child(_btn("Hang a draft door on %s (%d oak)" % [nm, CaveAging.DOOR_OAK], func(): _do(cc.build_door(op), "Door hung (shut) — the draft stops.")))
+
+## Keep the title + this spot's conditions in view (focus would scroll past them).
+func _scroll_top() -> void:
+	var s := find_child("Scroll", true, false) as ScrollContainer
+	if s:
+		s.scroll_vertical = 0
+
+func _do(err: String, ok_text: String) -> void:
+	_msg.text = err if err != "" else ok_text
+	_refresh()
+
+func _close() -> void:
+	var ms = get_node_or_null("/root/MenuStack")
+	if ms:
+		ms.pop()
+	queue_free()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("track_menu"):
+		get_viewport().set_input_as_handled()
+		_close()
+
+func _lbl(t: String, size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+func _btn(t: String, cb: Callable, disabled: bool = false) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.custom_minimum_size = Vector2(0, 30)
+	b.disabled = disabled
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # side-by-side buttons share the row instead of wrapping to nothing
+	b.pressed.connect(cb)
+	return b
+
+func _fill(style: String) -> void:
+	_do(_cc().fill_barrel(cell, style), "Barrel charred, filled and racked.")

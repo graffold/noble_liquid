@@ -1,0 +1,43 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+PASS  start header at FV1
+PASS  extend to FV2
+PASS  extend to FV3
+WARNING: Player node not found in scene
+[HoseSystem] Connected part_butterfly_valve_port_0_204950473146 -> part_sight_glass_part_port_0_204967250363 (hose)
+[HoseSystem] Connected part_sight_glass_part_port_1_204967250363 -> part_t_fitting_port_2_204984027580 (hose)
+[HoseSystem] Connected part_t_fitting_port_1_204984027580 -> part_butterfly_valve_port_0_205386680788 (hose)
+[HoseSystem] Connected part_butterfly_valve_port_1_205386680788 -> part_pipe_6ft_port_0_205403458005 (hose)
+[HoseSystem] Connected part_pipe_6ft_port_1_205403458005 -> part_t_fitting_port_0_205218908618 (hose)
+[HoseSystem] Connected part_butterfly_valve_port_0_205185354184 -> part_sight_glass_part_port_0_205202131401 (hose)
+[HoseSystem] Connected part_sight_glass_part_port_1_205202131401 -> part_t_fitting_port_2_205218908618 (hose)
+[HoseSystem] Connected part_t_fitting_port_1_205218908618 -> part_butterfly_valve_port_0_205806111213 (hose)
+[HoseSystem] Connected part_butterfly_valve_port_1_205806111213 -> part_pipe_6ft_port_0_205822888430 (hose)
+[HoseSystem] Connected part_pipe_6ft_port_1_205822888430 -> part_t_fitting_port_0_205571230175 (hose)
+[HoseSystem] Connected part_butterfly_valve_port_0_205537675741 -> part_sight_glass_part_port_0_205554452958 (hose)
+[HoseSystem] Connected part_sight_glass_part_port_1_205554452958 -> part_pipe_3ft_port_0_205588007392 (hose)
+[HoseSystem] Connected part_pipe_3ft_port_1_205588007392 -> part_t_fitting_port_2_205571230175 (hose)
+WARNING: Player node not found in scene
+PASS  all header Ts on one straight line (y=78.0,78.0,78.0)
+PASS  TFitting_442699452 drop has branch valve + sight glass
+PASS    branch valve ── sight glass wired
+PASS    order top→bottom: valve, glass, T
+PASS  TFitting_3504697862 drop has branch valve + sight glass
+PASS    branch valve ── sight glass wired
+PASS    order top→bottom: valve, glass, T
+PASS  TFitting_2243897483 drop has branch valve + sight glass
+PASS    branch valve ── sight glass wired
+PASS    order top→bottom: valve, glass, T
+PASS  higher tank FV3 gets a drop pipe
+PASS  level tank FV2 has no drop pipe
+PASS  exactly one part attached_to FV1 (got 1)
+network parts: 14
+PASS  whole network reachable from FV1 (14 parts, got 14)
+FV1→FV2 loss: iso open 1.59 gal, closed 0.00 gal
+PASS  closing the valve past FV2 saves beer
+RESULT: PASS (0 fail)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

@@ -1,0 +1,61 @@
+# Exported by three-d-stage
+newmtl paint_body_gloss
+Kd 0.0284 0.2747 0.2874
+Ks 0.2000 0.2000 0.2000
+Ns 100
+d 1.0000
+
+newmtl bedliner
+Kd 0.0467 0.0497 0.0545
+Ks 0.2000 0.2000 0.2000
+Ns 50
+d 1.0000
+
+newmtl paint_cove_gloss
+Kd 0.8388 0.7913 0.6724
+Ks 0.2000 0.2000 0.2000
+Ns 100
+d 1.0000
+
+newmtl chrome
+Kd 0.7379 0.7758 0.8148
+Ks 0.2000 0.2000 0.2000
+Ns 184
+d 1.0000
+
+newmtl glass
+Kd 0.0116 0.0232 0.0307
+Ks 0.2000 0.2000 0.2000
+Ns 188
+d 0.7200
+
+newmtl lens_clear
+Kd 0.9216 0.8879 0.7605
+Ks 0.2000 0.2000 0.2000
+Ns 176
+d 1.0000
+
+newmtl lens_red
+Kd 0.4508 0.0091 0.0116
+Ks 0.2000 0.2000 0.2000
+Ns 160
+d 1.0000
+
+newmtl rubber
+Kd 0.0070 0.0075 0.0103
+Ks 0.2000 0.2000 0.2000
+Ns 24
+d 1.0000
+
+newmtl wood_pallet
+Kd 0.4342 0.2542 0.0908
+Ks 0.2000 0.2000 0.2000
+Ns 30
+d 1.0000
+
+newmtl toon_outline
+Kd 0.8000 0.8000 0.8000
+Ks 0.2000 0.2000 0.2000
+Ns 100
+d 1.0000
+

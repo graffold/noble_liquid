@@ -1,0 +1,587 @@
+# livery_shape_library.gd
+# A procedural starter set of "vinyl" shapes for the livery editor.
+#
+# Every shape is returned as an Array of PackedVector2Array polygons in UNIT
+# space — points live roughly in [-0.5, 0.5] on both axes, centered on the
+# origin. Multi-part silhouettes (e.g. a pint glass with a separate base) return
+# more than one polygon; the renderer fills them all with the element's color.
+#
+# This is the seed catalog. A later pass can add an art-pack loader that drops
+# more shapes (PNG/SVG) into the same category structure, but these vector
+# primitives make the editor fully usable today with zero external assets.
+class_name LiveryShapeLibrary
+extends RefCounted
+
+# Category → ordered list of shape ids. Drives the palette grouping in the UI.
+const CATEGORIES := {
+	"Primitives": ["circle", "square", "triangle", "diamond", "star", "hexagon", "octagon", "half_circle", "heart", "cross"],
+	"Patterns":   ["checker", "stripes"],
+	"Brewing":    ["hop", "hop_long", "barley", "pint", "barrel"],
+	"Nature":     ["leaf", "mountain", "sun", "moon", "raindrop", "cloud", "waves", "tree", "pine", "tall_grass", "campfire"],
+	"Animals":    ["paw", "fish", "bird", "cat", "wolf", "rabbit", "bee"],
+	"Symbols":    ["flag", "compass", "anchor", "spiderweb", "beehive", "bridge"],
+	"Farm":       ["barn", "field", "road", "river"],
+	"Crest":      ["shield", "lion"],
+}
+
+# "glass:<recipe_var>" — a placeable glass silhouette generated from the SAME
+# profile the player blows in the glass-blowing minigame, so the glass on a label
+# looks exactly like the one they can craft.
+const GLASS_PREFIX := "glass:"
+
+## Ids for every craftable glass, as vinyl-shape ids ("glass:shaker_pint", …).
+static func glass_ids() -> Array:
+	var out: Array = []
+	for r in CraftingRecipeDatabase.glass_shape_recipes():
+		out.append(GLASS_PREFIX + r.output)
+	return out
+
+## Categories including a dynamic "Glassware" group (the real craftable glasses).
+static func categories() -> Dictionary:
+	var c: Dictionary = CATEGORIES.duplicate(true)
+	c["Glassware"] = glass_ids()
+	return c
+
+static func all_ids() -> Array:
+	var out: Array = []
+	for cat in categories():
+		for id in categories()[cat]:
+			out.append(id)
+	return out
+
+static func display_name(id: String) -> String:
+	if id.begins_with(GLASS_PREFIX):
+		var r = CraftingRecipeDatabase.find_glass_shape(id.substr(GLASS_PREFIX.length()))
+		return r.display_name if r else id.capitalize()
+	return id.capitalize()
+
+# Returns Array[PackedVector2Array] in unit space for the given shape id.
+static func polygons(id: String) -> Array:
+	match id:
+		"circle":   return [_ngon(40)]
+		"square":   return [PackedVector2Array([Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(0.5, 0.5), Vector2(-0.5, 0.5)])]
+		"triangle": return [PackedVector2Array([Vector2(0, -0.5), Vector2(0.5, 0.45), Vector2(-0.5, 0.45)])]
+		"diamond":  return [PackedVector2Array([Vector2(0, -0.5), Vector2(0.42, 0), Vector2(0, 0.5), Vector2(-0.42, 0)])]
+		"star":     return [_star(5, 0.5, 0.21)]
+		"hexagon":  return [_ngon(6, 0.5, -PI / 2.0)]
+		"octagon":  return [_ngon(8, 0.5, -PI / 2.0 + PI / 8.0)]
+		"half_circle": return [_half_circle()]
+		"heart":    return [_heart()]
+		"cross":    return [_cross()]
+		"checker":  return _checker()
+		"stripes":  return _stripes()
+		"hop", "hop_long", "barrel", "leaf": return _baked(id)
+		"hop_wide": return _baked("hop")   # retired; old saved designs fall back to the hop
+		"barley":   return _barley()
+		"pint":     return [_pint()]
+		"mountain": return [_mountain()]
+		"sun":      return [_star(12, 0.5, 0.30)]
+		"moon":     return [_moon()]
+		"raindrop": return [_raindrop()]
+		"cloud":    return _cloud()
+		"waves":    return _waves()
+		"tree":     return _tree()
+		"pine":     return _pine()
+		"tall_grass": return _tall_grass()
+		"campfire": return _campfire()
+		"paw":      return _paw()
+		"fish":     return [_fish()]
+		"bird":     return [_bird()]
+		"cat":      return _cat()
+		"wolf":     return [_wolf()]
+		"rabbit":   return _rabbit()
+		"bee":      return _bee()
+		"flag":     return _flag()
+		"compass":  return _compass()
+		"anchor":   return _anchor()
+		"spiderweb": return _spiderweb()
+		"beehive":  return _beehive()
+		"bridge":   return _bridge()
+		"barn":     return [_barn()]
+		"field":    return _field()
+		"road":     return [_road()]
+		"river":    return [_river()]
+		"shield":   return [_shield()]
+		"lion":     return _lion()
+		_:
+			if id.begins_with(GLASS_PREFIX):
+				var r = CraftingRecipeDatabase.find_glass_shape(id.substr(GLASS_PREFIX.length()))
+				if r:
+					return [_glass_from_profile(r.target_widths, r.target_heights)]
+			return [_ngon(40)]
+
+# ─── Baked clip-art vinyls ───────────────────────────────────────────────────
+# Detailed shapes (hops traced from hand-drawn art, barrel, leaf) live in a data
+# file as flat [x, y, x, y, …] rings. Detail comes from the GAPS between pieces,
+# so filled and outline modes both read as line art. Loaded once, then cached.
+const BAKED_PATH := "res://data/livery_vinyls.json"
+static var _baked_cache: Dictionary = {}
+
+static func _baked(id: String) -> Array:
+	if _baked_cache.is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(BAKED_PATH))
+		if parsed is Dictionary:
+			for key: String in parsed:
+				var polys: Array = []
+				for flat: Array in parsed[key]:
+					var p := PackedVector2Array()
+					for i in range(0, flat.size() - 1, 2):
+						p.append(Vector2(float(flat[i]), float(flat[i + 1])))
+					polys.append(p)
+				_baked_cache[key] = polys
+	if _baked_cache.has(id):
+		return _baked_cache[id]
+	return [_ngon(40)]
+
+# ─── Generators ──────────────────────────────────────────────────────────────
+
+static func _ngon(sides: int, r: float = 0.5, start: float = -PI / 2.0) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in range(sides):
+		var a := start + TAU * float(i) / float(sides)
+		pts.append(Vector2(cos(a), sin(a)) * r)
+	return pts
+
+# A half-disc / dome — curved top, flat bottom.
+static func _half_circle() -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var n := 26
+	for i in range(n + 1):
+		var a := PI * float(i) / float(n)          # 0 → PI, sweeps the top edge
+		pts.append(Vector2(cos(a) * 0.5, -sin(a) * 0.5 + 0.22))
+	return pts
+
+# A crescent moon: a big circle with a second, offset circle "biting" out of its
+# right side, leaving a thin sliver that opens to the right.
+static func _moon() -> PackedVector2Array:
+	var r := 0.5                # outer disc
+	var dx := 0.35             # inner (bite) circle centre, offset right
+	var ri := 0.62             # inner (bite) circle radius
+	# The two circles cross at (ix, ±iy).
+	var ix := (r * r - ri * ri + dx * dx) / (2.0 * dx)
+	var iy := sqrt(maxf(r * r - ix * ix, 0.0))
+	# Centre the sliver horizontally in the unit box (its x-range is [-r, ix]).
+	var off := Vector2(-((-r + ix) * 0.5), 0.0)
+
+	var pts := PackedVector2Array()
+	var n := 30
+	# Outer arc: top crossing → left → bottom crossing (CCW, the long way past π).
+	var a0 := atan2(iy, ix)
+	var a1 := atan2(-iy, ix) + TAU
+	for i in range(n + 1):
+		var t := lerpf(a0, a1, float(i) / float(n))
+		pts.append(Vector2(cos(t) * r, sin(t) * r) + off)
+	# Inner arc: bottom crossing → left → top crossing, along the bite circle.
+	var b0 := atan2(-iy, ix - dx)
+	var b1 := atan2(iy, ix - dx)
+	if b0 < b1:
+		b0 += TAU
+	for i in range(n + 1):
+		var t := lerpf(b0, b1, float(i) / float(n))
+		pts.append(Vector2(dx + cos(t) * ri, sin(t) * ri) + off)
+	return pts
+
+static func _star(points: int, outer: float, inner: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var n := points * 2
+	for i in range(n):
+		var a := -PI / 2.0 + TAU * float(i) / float(n)
+		var r: float = outer if i % 2 == 0 else inner
+		pts.append(Vector2(cos(a), sin(a)) * r)
+	return pts
+
+static func _heart() -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in range(48):
+		var t := TAU * float(i) / 48.0
+		var x := 16.0 * pow(sin(t), 3.0)
+		var y := 13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t)
+		pts.append(Vector2(x / 34.0, -y / 34.0))
+	return pts
+
+# An ellipse polygon, optionally rotated, centered at `c`.
+static func _oval(c: Vector2, rx: float, ry: float, rot: float = 0.0, steps: int = 22) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in range(steps):
+		var a := TAU * float(i) / float(steps)
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry).rotated(rot))
+	return pts
+
+static func _barley() -> Array:
+	# An ear of barley: a slim central stalk, paired kernels stepping down, and
+	# long awns fanning off the top. Built from several ovals + thin spikes.
+	var polys: Array = []
+	# Stalk.
+	polys.append(_oval(Vector2(0.0, 0.34), 0.018, 0.16))
+	# Kernel pairs along the head.
+	var rows := 5
+	for r in range(rows):
+		var t := float(r) / float(rows - 1)
+		var y := lerpf(-0.18, 0.22, t)
+		var off := lerpf(0.055, 0.12, t)
+		var kr := lerpf(0.085, 0.06, t)
+		polys.append(_oval(Vector2(-off, y), kr * 0.55, kr, deg_to_rad(22)))
+		polys.append(_oval(Vector2(off, y), kr * 0.55, kr, deg_to_rad(-22)))
+	# Top kernel.
+	polys.append(_oval(Vector2(0.0, -0.26), 0.05, 0.1))
+	# Awns (long bristles) fanning up.
+	for a: float in [-0.26, -0.12, 0.0, 0.12, 0.26]:
+		var tipx := a
+		var basex := a * 0.35
+		polys.append(PackedVector2Array([
+			Vector2(basex - 0.012, -0.24),
+			Vector2(basex + 0.012, -0.24),
+			Vector2(tipx, -0.5),
+		]))
+	return polys
+
+# ─── Animals ─────────────────────────────────────────────────────────────────
+
+static func _paw() -> Array:
+	# A paw print: a large pad with four toe beans above it.
+	var polys: Array = []
+	polys.append(_oval(Vector2(0.0, 0.16), 0.24, 0.2))                 # main pad
+	polys.append(_oval(Vector2(-0.24, -0.16), 0.09, 0.11, deg_to_rad(18)))
+	polys.append(_oval(Vector2(-0.085, -0.3), 0.085, 0.115))
+	polys.append(_oval(Vector2(0.085, -0.3), 0.085, 0.115))
+	polys.append(_oval(Vector2(0.24, -0.16), 0.09, 0.11, deg_to_rad(-18)))
+	return polys
+
+static func _fish() -> PackedVector2Array:
+	# Classic fish: pointed head at left, forked tail at right.
+	return PackedVector2Array([
+		Vector2(-0.5, 0.0),
+		Vector2(-0.28, -0.16),
+		Vector2(0.04, -0.22),
+		Vector2(0.24, -0.12),
+		Vector2(0.28, -0.02),
+		Vector2(0.5, -0.2),
+		Vector2(0.42, 0.0),
+		Vector2(0.5, 0.2),
+		Vector2(0.28, 0.02),
+		Vector2(0.24, 0.12),
+		Vector2(0.04, 0.22),
+		Vector2(-0.28, 0.16),
+	])
+
+static func _bird() -> PackedVector2Array:
+	# A bird in flight — a thick swept "V" (gull silhouette).
+	return PackedVector2Array([
+		Vector2(-0.5, -0.06),
+		Vector2(-0.24, -0.2),
+		Vector2(0.0, -0.02),
+		Vector2(0.24, -0.2),
+		Vector2(0.5, -0.06),
+		Vector2(0.24, 0.06),
+		Vector2(0.0, 0.2),
+		Vector2(-0.24, 0.06),
+	])
+
+static func _cat() -> Array:
+	# A cat head: round face with two triangular ears.
+	var polys: Array = []
+	polys.append(_ngon(28, 0.32, -PI / 2.0))                          # face (centered)
+	# Shift the face down a touch and add ears.
+	var face := polys[0] as PackedVector2Array
+	for i in range(face.size()):
+		face[i] = face[i] + Vector2(0.0, 0.06)
+	polys[0] = face
+	polys.append(PackedVector2Array([Vector2(-0.31, -0.12), Vector2(-0.12, -0.2), Vector2(-0.08, 0.04)]))
+	polys.append(PackedVector2Array([Vector2(0.31, -0.12), Vector2(0.12, -0.2), Vector2(0.08, 0.04)]))
+	return polys
+
+static func _wolf() -> PackedVector2Array:
+	# A wolf/fox head facing forward: two ear points up, snout down.
+	return PackedVector2Array([
+		Vector2(-0.3, -0.34),
+		Vector2(-0.12, -0.12),
+		Vector2(0.0, -0.2),
+		Vector2(0.12, -0.12),
+		Vector2(0.3, -0.34),
+		Vector2(0.24, 0.04),
+		Vector2(0.13, 0.12),
+		Vector2(0.07, 0.32),
+		Vector2(0.0, 0.4),
+		Vector2(-0.07, 0.32),
+		Vector2(-0.13, 0.12),
+		Vector2(-0.24, 0.04),
+	])
+
+static func _rabbit() -> Array:
+	# A rabbit: round head with two tall ears.
+	var polys: Array = []
+	polys.append(_oval(Vector2(0.0, 0.22), 0.22, 0.2))                # head
+	polys.append(_oval(Vector2(-0.1, -0.14), 0.07, 0.26, deg_to_rad(-12)))
+	polys.append(_oval(Vector2(0.1, -0.14), 0.07, 0.26, deg_to_rad(12)))
+	return polys
+
+# Build a glass silhouette (unit space, rim at y=-0.5 → base at y=0.5) by sampling
+# the EXACT same smooth taper the glass-blowing minigame draws — so the glass on a
+# label is curve-for-curve identical to the one the player blows.
+static func _glass_from_profile(widths: Array, heights: Array) -> PackedVector2Array:
+	if widths.is_empty():
+		return _pint()
+	const STEPS := 28
+	var right: Array = []
+	for i in range(STEPS + 1):
+		var ft: float = float(i) / float(STEPS)                       # 0 rim → 1 base
+		var w: float = GlassBlowingMinigame.sample_width_at(widths, heights, ft)
+		right.append(Vector2(w * 0.5, ft - 0.5))                     # ×0.5 → unit box
+	# Right edge top→bottom, then mirror back up the left edge.
+	var pts: PackedVector2Array = PackedVector2Array()
+	for p in right:
+		pts.append(p)
+	for i in range(right.size() - 1, -1, -1):
+		var p: Vector2 = right[i]
+		pts.append(Vector2(-p.x, p.y))
+	return pts
+
+static func _pint() -> PackedVector2Array:
+	# A pint glass silhouette: a tapered tumbler (nonic-ish profile).
+	return PackedVector2Array([
+		Vector2(-0.26, -0.5), Vector2(0.26, -0.5),
+		Vector2(0.30, -0.15), Vector2(0.22, -0.05),
+		Vector2(0.30, 0.05), Vector2(0.18, 0.5),
+		Vector2(-0.18, 0.5), Vector2(-0.30, 0.05),
+		Vector2(-0.22, -0.05), Vector2(-0.30, -0.15),
+	])
+
+static func _mountain() -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(-0.5, 0.45),
+		Vector2(-0.15, -0.2),
+		Vector2(-0.02, 0.0),
+		Vector2(0.12, -0.5),
+		Vector2(0.5, 0.45),
+	])
+
+static func _shield() -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(-0.42, -0.45), Vector2(0.42, -0.45),
+		Vector2(0.42, 0.05), Vector2(0.30, 0.30),
+		Vector2(0.0, 0.5), Vector2(-0.30, 0.30),
+		Vector2(-0.42, 0.05),
+	])
+
+# ─── Rotation helpers ─────────────────────────────────────────────────────────
+static func _rot_rect(c: Vector2, w: float, h: float, ang: float) -> PackedVector2Array:
+	var base := [Vector2(-w * 0.5, -h * 0.5), Vector2(w * 0.5, -h * 0.5), Vector2(w * 0.5, h * 0.5), Vector2(-w * 0.5, h * 0.5)]
+	var out := PackedVector2Array()
+	for p in base:
+		out.append(c + (p as Vector2).rotated(ang))
+	return out
+
+static func _rotate_poly(p: PackedVector2Array, ang: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for v in p:
+		out.append(v.rotated(ang))
+	return out
+
+# ─── Primitives / patterns ────────────────────────────────────────────────────
+static func _cross() -> PackedVector2Array:
+	var a := 0.17
+	var b := 0.5
+	return PackedVector2Array([
+		Vector2(-a, -b), Vector2(a, -b), Vector2(a, -a), Vector2(b, -a),
+		Vector2(b, a), Vector2(a, a), Vector2(a, b), Vector2(-a, b),
+		Vector2(-a, a), Vector2(-b, a), Vector2(-b, -a), Vector2(-a, -a),
+	])
+
+static func _checker() -> Array:
+	var polys: Array = []
+	var n := 4
+	var cs := 1.0 / float(n)
+	for gy in range(n):
+		for gx in range(n):
+			if (gx + gy) % 2 == 0:
+				var x := -0.5 + float(gx) * cs
+				var y := -0.5 + float(gy) * cs
+				polys.append(PackedVector2Array([Vector2(x, y), Vector2(x + cs, y), Vector2(x + cs, y + cs), Vector2(x, y + cs)]))
+	return polys
+
+static func _stripes() -> Array:
+	var polys: Array = []
+	var n := 5
+	var h := 1.0 / float(2 * n - 1)
+	for i in range(n):
+		var y := -0.5 + float(i) * 2.0 * h
+		polys.append(PackedVector2Array([Vector2(-0.5, y), Vector2(0.5, y), Vector2(0.5, y + h), Vector2(-0.5, y + h)]))
+	return polys
+
+# ─── Brewing / nature ─────────────────────────────────────────────────────────
+static func _raindrop() -> PackedVector2Array:
+	var pts := PackedVector2Array([Vector2(0.0, -0.5)])
+	var n := 24
+	for i in range(n + 1):
+		var ang := lerpf(deg_to_rad(-55.0), deg_to_rad(235.0), float(i) / float(n))
+		pts.append(Vector2(cos(ang) * 0.34, 0.14 + sin(ang) * 0.34))
+	return pts
+
+static func _cloud() -> Array:
+	return [
+		_oval(Vector2(-0.24, 0.04), 0.20, 0.16),
+		_oval(Vector2(0.0, -0.06), 0.27, 0.22),
+		_oval(Vector2(0.26, 0.04), 0.20, 0.16),
+		_oval(Vector2(-0.02, 0.13), 0.34, 0.13),
+	]
+
+static func _waves() -> Array:
+	var polys: Array = []
+	var steps := 24
+	for row in range(3):
+		var y0 := -0.32 + float(row) * 0.30
+		var strip := PackedVector2Array()
+		for i in range(steps + 1):
+			var t := float(i) / float(steps)
+			strip.append(Vector2(lerpf(-0.5, 0.5, t), y0 + sin(t * TAU * 1.5) * 0.06))
+		for i in range(steps, -1, -1):
+			var t := float(i) / float(steps)
+			strip.append(Vector2(lerpf(-0.5, 0.5, t), y0 + 0.09 + sin(t * TAU * 1.5) * 0.06))
+		polys.append(strip)
+	return polys
+
+static func _tree() -> Array:
+	return [
+		_oval(Vector2(0.0, -0.12), 0.34, 0.34),
+		PackedVector2Array([Vector2(-0.06, 0.14), Vector2(0.06, 0.14), Vector2(0.06, 0.5), Vector2(-0.06, 0.5)]),
+	]
+
+static func _pine() -> Array:
+	return [
+		PackedVector2Array([Vector2(0.0, -0.5), Vector2(0.22, -0.16), Vector2(-0.22, -0.16)]),
+		PackedVector2Array([Vector2(0.0, -0.30), Vector2(0.31, 0.06), Vector2(-0.31, 0.06)]),
+		PackedVector2Array([Vector2(0.0, -0.06), Vector2(0.40, 0.32), Vector2(-0.40, 0.32)]),
+		PackedVector2Array([Vector2(-0.06, 0.32), Vector2(0.06, 0.32), Vector2(0.06, 0.5), Vector2(-0.06, 0.5)]),
+	]
+
+static func _blade(bx: float, tipy: float, tipdx: float) -> PackedVector2Array:
+	return PackedVector2Array([Vector2(bx - 0.035, 0.5), Vector2(bx + 0.035, 0.5), Vector2(bx + tipdx, tipy)])
+
+static func _tall_grass() -> Array:
+	return [
+		_blade(-0.34, -0.28, 0.06), _blade(-0.15, -0.48, -0.05),
+		_blade(0.03, -0.5, 0.05), _blade(0.20, -0.42, 0.09), _blade(0.36, -0.24, -0.05),
+	]
+
+static func _campfire() -> Array:
+	return [
+		PackedVector2Array([
+			Vector2(0.0, -0.5), Vector2(0.13, -0.18), Vector2(0.20, 0.06), Vector2(0.08, 0.20),
+			Vector2(0.0, 0.06), Vector2(-0.08, 0.20), Vector2(-0.20, 0.06), Vector2(-0.13, -0.18)]),
+		_rot_rect(Vector2(0.0, 0.36), 0.46, 0.10, deg_to_rad(16.0)),
+		_rot_rect(Vector2(0.0, 0.36), 0.46, 0.10, deg_to_rad(-16.0)),
+	]
+
+# ─── Animals / symbols / farm / crest ─────────────────────────────────────────
+static func _bee() -> Array:
+	return [
+		_oval(Vector2(0.06, 0.08), 0.28, 0.20),
+		_oval(Vector2(-0.28, -0.02), 0.11, 0.09, deg_to_rad(-20.0)),
+		_oval(Vector2(-0.02, -0.22), 0.16, 0.10, deg_to_rad(-35.0)),
+		_oval(Vector2(0.18, -0.22), 0.16, 0.10, deg_to_rad(-55.0)),
+	]
+
+static func _flag() -> Array:
+	var polys: Array = []
+	polys.append(PackedVector2Array([Vector2(-0.42, -0.5), Vector2(-0.35, -0.5), Vector2(-0.35, 0.5), Vector2(-0.42, 0.5)]))
+	var flag := PackedVector2Array()
+	var steps := 16
+	for i in range(steps + 1):
+		var t := float(i) / float(steps)
+		flag.append(Vector2(lerpf(-0.35, 0.46, t), -0.42 + sin(t * TAU) * 0.05))
+	for i in range(steps, -1, -1):
+		var t := float(i) / float(steps)
+		flag.append(Vector2(lerpf(-0.35, 0.46, t), -0.04 + sin(t * TAU) * 0.05))
+	polys.append(flag)
+	return polys
+
+static func _compass() -> Array:
+	return [_star(4, 0.5, 0.10), _rotate_poly(_star(4, 0.34, 0.09), PI / 4.0)]
+
+static func _anchor() -> Array:
+	return [
+		_oval(Vector2(0.0, -0.42), 0.10, 0.10),
+		PackedVector2Array([Vector2(-0.05, -0.36), Vector2(0.05, -0.36), Vector2(0.05, 0.30), Vector2(-0.05, 0.30)]),
+		PackedVector2Array([Vector2(-0.28, -0.18), Vector2(0.28, -0.18), Vector2(0.28, -0.10), Vector2(-0.28, -0.10)]),
+		PackedVector2Array([
+			Vector2(0.0, 0.5), Vector2(0.36, 0.26), Vector2(0.29, 0.18), Vector2(0.09, 0.34),
+			Vector2(0.0, 0.24), Vector2(-0.09, 0.34), Vector2(-0.29, 0.18), Vector2(-0.36, 0.26)]),
+	]
+
+static func _spiderweb() -> Array:
+	var polys: Array = []
+	var spokes := 8
+	for i in range(spokes):
+		var a := TAU * float(i) / float(spokes)
+		var dir := Vector2(cos(a), sin(a))
+		var perp := Vector2(-dir.y, dir.x) * 0.012
+		polys.append(PackedVector2Array([perp, dir * 0.5 + perp, dir * 0.5 - perp, -perp]))
+	for rf: float in [0.20, 0.34, 0.48]:
+		for i in range(spokes):
+			var a0 := TAU * float(i) / float(spokes)
+			var a1 := TAU * float(i + 1) / float(spokes)
+			var p0 := Vector2(cos(a0), sin(a0)) * rf
+			var p1 := Vector2(cos(a1), sin(a1)) * rf
+			var nrm := (p1 - p0).normalized()
+			var perp2 := Vector2(-nrm.y, nrm.x) * 0.010
+			polys.append(PackedVector2Array([p0 + perp2, p1 + perp2, p1 - perp2, p0 - perp2]))
+	return polys
+
+static func _beehive() -> Array:
+	var polys: Array = []
+	var bands := 5
+	for i in range(bands):
+		var t := float(i) / float(bands - 1)
+		polys.append(_oval(Vector2(0.0, lerpf(0.40, -0.34, t)), lerpf(0.42, 0.13, t), 0.10))
+	return polys
+
+static func _bridge() -> Array:
+	var polys: Array = []
+	polys.append(PackedVector2Array([Vector2(-0.5, -0.30), Vector2(0.5, -0.30), Vector2(0.5, -0.16), Vector2(-0.5, -0.16)]))
+	var arch := PackedVector2Array()
+	var n := 20
+	for i in range(n + 1):
+		var a := lerpf(0.0, PI, float(i) / float(n))
+		arch.append(Vector2(cos(a) * 0.42, -0.16 + sin(a) * 0.40))
+	for i in range(n, -1, -1):
+		var a := lerpf(0.0, PI, float(i) / float(n))
+		arch.append(Vector2(cos(a) * 0.30, -0.16 + sin(a) * 0.28))
+	polys.append(arch)
+	polys.append(PackedVector2Array([Vector2(-0.46, -0.16), Vector2(-0.34, -0.16), Vector2(-0.34, 0.42), Vector2(-0.46, 0.42)]))
+	polys.append(PackedVector2Array([Vector2(0.34, -0.16), Vector2(0.46, -0.16), Vector2(0.46, 0.42), Vector2(0.34, 0.42)]))
+	return polys
+
+static func _barn() -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(-0.42, 0.5), Vector2(-0.42, -0.05), Vector2(-0.34, -0.28),
+		Vector2(0.0, -0.44), Vector2(0.34, -0.28), Vector2(0.42, -0.05), Vector2(0.42, 0.5),
+	])
+
+static func _field() -> Array:
+	var polys: Array = []
+	var strips := 6
+	for i in range(strips):
+		if i % 2 == 0:
+			var t0 := float(i) / float(strips)
+			var t1 := float(i + 1) / float(strips)
+			polys.append(PackedVector2Array([
+				Vector2(lerpf(-0.5, 0.5, t0), 0.5), Vector2(lerpf(-0.5, 0.5, t1), 0.5),
+				Vector2(lerpf(-0.28, 0.28, t1), -0.3), Vector2(lerpf(-0.28, 0.28, t0), -0.3)]))
+	return polys
+
+static func _road() -> PackedVector2Array:
+	return PackedVector2Array([Vector2(-0.12, -0.5), Vector2(0.12, -0.5), Vector2(0.44, 0.5), Vector2(-0.44, 0.5)])
+
+static func _river() -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	var steps := 24
+	for i in range(steps + 1):
+		var t := float(i) / float(steps)
+		pts.append(Vector2(sin(t * TAU * 1.2) * 0.22 - 0.12, lerpf(-0.5, 0.5, t)))
+	for i in range(steps, -1, -1):
+		var t := float(i) / float(steps)
+		pts.append(Vector2(sin(t * TAU * 1.2) * 0.22 + 0.12, lerpf(-0.5, 0.5, t)))
+	return pts
+
+static func _lion() -> Array:
+	return [_star(12, 0.5, 0.34), _oval(Vector2(0.0, 0.04), 0.26, 0.28)]

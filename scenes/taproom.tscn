@@ -1,0 +1,550 @@
+[gd_scene format=3 uid="uid://taproom_main" load_steps=25]
+
+; ── Scripts ───────────────────────────────────────────────────────────────────
+[ext_resource type="Script" path="res://scripts/taproom/taproom_scene.gd"            id="1_ts"]
+[ext_resource type="Script" path="res://scripts/player/player_controller.gd"         id="2_pl"]
+[ext_resource type="Script" path="res://scripts/taproom/customer_spawner.gd"          id="3_cs"]
+[ext_resource type="Script" path="res://scripts/taproom/taproom_manager.gd"           id="4_tm"]
+[ext_resource type="Script" path="res://scripts/taproom/taproom_furniture_manager.gd" id="5_fm"]
+[ext_resource type="Script" path="res://scripts/taproom/taproom_sign.gd"              id="6_sign"]
+[ext_resource type="Script" path="res://scripts/taproom/taproom_hud.gd"              id="7_hud"]
+[ext_resource type="Script" path="res://scripts/taproom/taproom_keg_storage.gd"       id="10_ks"]
+
+; ── Packed scenes ─────────────────────────────────────────────────────────────
+[ext_resource type="PackedScene" uid="uid://tap_handle_taproom"    path="res://scenes/taproom/tap_handle.tscn"   id="8_tap"]
+[ext_resource type="PackedScene" uid="uid://customer_base_taproom"  path="res://scenes/taproom/customer_base.tscn" id="9_cust"]
+[ext_resource type="PackedScene" uid="uid://keg_item_taproom"       path="res://scenes/taproom/keg_item.tscn"     id="11_keg"]
+[ext_resource type="Script" path="res://scripts/taproom/brad_regular.gd"              id="20_brad"]
+
+; ── Collision shapes ──────────────────────────────────────────────────────────
+
+; Outer walls
+[sub_resource type="RectangleShape2D" id="RS_topwall"]
+size = Vector2(896, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_sidewall"]
+size = Vector2(16, 560)
+
+[sub_resource type="RectangleShape2D" id="RS_botwall_l"]
+size = Vector2(380, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_botwall_r"]
+size = Vector2(380, 16)
+
+; Bar counter
+[sub_resource type="RectangleShape2D" id="RS_bar"]
+size = Vector2(736, 38)
+
+; Player
+[sub_resource type="RectangleShape2D" id="RS_player"]
+size = Vector2(24, 48)
+
+; Exit sign interact zone
+[sub_resource type="RectangleShape2D" id="RS_exit_sign"]
+size = Vector2(80, 40)
+
+; Door exit trigger
+[sub_resource type="RectangleShape2D" id="RS_door_trigger"]
+size = Vector2(136, 40)
+
+; Keg storage interact area
+[sub_resource type="RectangleShape2D" id="RS_keg_storage"]
+size = Vector2(80, 60)
+
+; HUD panel style
+[sub_resource type="StyleBoxFlat" id="SB_hud"]
+bg_color = Color(0.10, 0.08, 0.06, 0.88)
+border_color = Color(0.50, 0.38, 0.18, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+content_margin_left = 10
+content_margin_top = 8
+content_margin_right = 10
+content_margin_bottom = 8
+
+; ═════════════════════════════════════════════════════════════════════════════
+; SCENE TREE
+; ═════════════════════════════════════════════════════════════════════════════
+
+; ── Root ──────────────────────────────────────────────────────────────────────
+; Room: 896 × 560 px
+; Player behind bar (north), customers in main floor (south)
+; Bar counter: y 150–188, x 80–816
+; Tap handles: y=155, x = 200 / 320 / 440 / 560
+; Bar stools: y=215, x = 170 / 250 / 330 / 410 / 490 / 570 / 650
+; Door gap in south wall: x 380–516, y 544–560
+; Player spawn: x=450, y=100 (behind bar, center)
+; Customer spawn: x=448, y=500 (just inside door)
+; Exit point: x=448, y=555 (at south edge)
+
+[node name="TaproomScene" type="Node2D"]
+script = ExtResource("1_ts")
+
+; ── World visuals ─────────────────────────────────────────────────────────────
+
+[node name="World" type="Node2D" parent="."]
+
+; Main floor (warm wood / cream tile tone)
+[node name="Floor" type="ColorRect" parent="World"]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 896.0
+offset_bottom = 560.0
+color = Color(0.82, 0.73, 0.55, 1)
+
+; Behind-bar floor (slightly darker, distinguishes server area from main floor)
+[node name="BehindBarFloor" type="ColorRect" parent="World"]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 896.0
+offset_bottom = 152.0
+color = Color(0.70, 0.60, 0.42, 1)
+
+; Bar counter top (dark rich wood)
+[node name="BarCounter" type="ColorRect" parent="World"]
+offset_left = 80.0
+offset_top = 150.0
+offset_right = 816.0
+offset_bottom = 190.0
+color = Color(0.38, 0.24, 0.10, 1)
+
+; Bar counter front edge highlight
+[node name="BarEdge" type="ColorRect" parent="World"]
+offset_left = 80.0
+offset_top = 148.0
+offset_right = 816.0
+offset_bottom = 153.0
+color = Color(0.55, 0.38, 0.18, 1)
+
+; Back shelf / wall behind bar
+[node name="BackShelf" type="ColorRect" parent="World"]
+offset_left = 80.0
+offset_top = 16.0
+offset_right = 816.0
+offset_bottom = 40.0
+color = Color(0.30, 0.19, 0.08, 1)
+
+; ── Bar stools (visual only — customers walk to seat positions) ───────────────
+
+[node name="Stools" type="Node2D" parent="World"]
+
+[node name="Stool1" type="ColorRect" parent="World/Stools"]
+offset_left = 162.0
+offset_top = 192.0
+offset_right = 178.0
+offset_bottom = 210.0
+color = Color(0.45, 0.30, 0.12, 1)
+
+[node name="Stool2" type="ColorRect" parent="World/Stools"]
+offset_left = 242.0
+offset_top = 192.0
+offset_right = 258.0
+offset_bottom = 210.0
+color = Color(0.45, 0.30, 0.12, 1)
+
+[node name="Stool3" type="ColorRect" parent="World/Stools"]
+offset_left = 322.0
+offset_top = 192.0
+offset_right = 338.0
+offset_bottom = 210.0
+color = Color(0.45, 0.30, 0.12, 1)
+
+[node name="Stool4" type="ColorRect" parent="World/Stools"]
+offset_left = 402.0
+offset_top = 192.0
+offset_right = 418.0
+offset_bottom = 210.0
+color = Color(0.45, 0.30, 0.12, 1)
+
+[node name="Stool5" type="ColorRect" parent="World/Stools"]
+offset_left = 482.0
+offset_top = 192.0
+offset_right = 498.0
+offset_bottom = 210.0
+color = Color(0.45, 0.30, 0.12, 1)
+
+[node name="Stool6" type="ColorRect" parent="World/Stools"]
+offset_left = 562.0
+offset_top = 192.0
+offset_right = 578.0
+offset_bottom = 210.0
+color = Color(0.45, 0.30, 0.12, 1)
+
+[node name="Stool7" type="ColorRect" parent="World/Stools"]
+offset_left = 642.0
+offset_top = 192.0
+offset_right = 658.0
+offset_bottom = 210.0
+color = Color(0.45, 0.30, 0.12, 1)
+
+; Door visual (opening in south wall)
+[node name="DoorFrame" type="ColorRect" parent="World"]
+offset_left = 378.0
+offset_top = 530.0
+offset_right = 518.0
+offset_bottom = 560.0
+color = Color(0.55, 0.40, 0.20, 1)
+
+; Door opening (floor color, shows as passage)
+[node name="DoorOpening" type="ColorRect" parent="World"]
+offset_left = 385.0
+offset_top = 533.0
+offset_right = 511.0
+offset_bottom = 560.0
+color = Color(0.82, 0.73, 0.55, 1)
+
+; ── Walls (StaticBody2D — keeps player and customers inside) ──────────────────
+
+[node name="Walls" type="Node2D" parent="."]
+
+[node name="TopWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(448.0, 8.0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="Walls/TopWall"]
+shape = SubResource("RS_topwall")
+
+[node name="LeftWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(8.0, 280.0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="Walls/LeftWall"]
+shape = SubResource("RS_sidewall")
+
+[node name="RightWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(888.0, 280.0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="Walls/RightWall"]
+shape = SubResource("RS_sidewall")
+
+; Bottom wall left of door
+[node name="BotWallLeft" type="StaticBody2D" parent="Walls"]
+position = Vector2(190.0, 552.0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="Walls/BotWallLeft"]
+shape = SubResource("RS_botwall_l")
+
+; Bottom wall right of door
+[node name="BotWallRight" type="StaticBody2D" parent="Walls"]
+position = Vector2(706.0, 552.0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="Walls/BotWallRight"]
+shape = SubResource("RS_botwall_r")
+
+; Bar counter collision — blocks BOTH player (layer 1) and customers (layer 2)
+; collision_layer = 3 means this body is on layers 1 AND 2 simultaneously
+[node name="BarWall" type="StaticBody2D" parent="Walls"]
+position = Vector2(448.0, 169.0)
+collision_layer = 3
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="Walls/BarWall"]
+shape = SubResource("RS_bar")
+
+; ── Wall visuals (colored rects drawn over scene, match collision) ─────────────
+
+[node name="WallArt" type="Node2D" parent="."]
+
+[node name="TopWallArt" type="ColorRect" parent="WallArt"]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 896.0
+offset_bottom = 16.0
+color = Color(0.22, 0.16, 0.08, 1)
+
+[node name="LeftWallArt" type="ColorRect" parent="WallArt"]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 16.0
+offset_bottom = 560.0
+color = Color(0.22, 0.16, 0.08, 1)
+
+[node name="RightWallArt" type="ColorRect" parent="WallArt"]
+offset_left = 880.0
+offset_top = 0.0
+offset_right = 896.0
+offset_bottom = 560.0
+color = Color(0.22, 0.16, 0.08, 1)
+
+[node name="BotWallLeftArt" type="ColorRect" parent="WallArt"]
+offset_left = 0.0
+offset_top = 544.0
+offset_right = 380.0
+offset_bottom = 560.0
+color = Color(0.22, 0.16, 0.08, 1)
+
+[node name="BotWallRightArt" type="ColorRect" parent="WallArt"]
+offset_left = 516.0
+offset_top = 544.0
+offset_right = 896.0
+offset_bottom = 560.0
+color = Color(0.22, 0.16, 0.08, 1)
+
+; ── Tap Handles (4 taps along the bar) ───────────────────────────────────────
+; Interact zone extends north (toward player at y≈100)
+; Players stand behind bar, approach taps from north side
+
+[node name="TapHandles" type="Node2D" parent="."]
+
+[node name="Tap1" parent="TapHandles" instance=ExtResource("8_tap")]
+position = Vector2(200.0, 155.0)
+
+[node name="Tap2" parent="TapHandles" instance=ExtResource("8_tap")]
+position = Vector2(320.0, 155.0)
+
+[node name="Tap3" parent="TapHandles" instance=ExtResource("8_tap")]
+position = Vector2(440.0, 155.0)
+
+[node name="Tap4" parent="TapHandles" instance=ExtResource("8_tap")]
+position = Vector2(560.0, 155.0)
+
+; ── Seat Markers (where customers walk to) ────────────────────────────────────
+; Marker2D nodes; must be in "seat_marker" group so taproom_scene.gd finds them.
+
+[node name="Seats" type="Node2D" parent="."]
+
+[node name="Seat1" type="Marker2D" parent="Seats"]
+position = Vector2(170.0, 215.0)
+groups = ["seat_marker"]
+
+[node name="Seat2" type="Marker2D" parent="Seats"]
+position = Vector2(250.0, 215.0)
+groups = ["seat_marker"]
+
+[node name="Seat3" type="Marker2D" parent="Seats"]
+position = Vector2(330.0, 215.0)
+groups = ["seat_marker"]
+
+[node name="Seat4" type="Marker2D" parent="Seats"]
+position = Vector2(410.0, 215.0)
+groups = ["seat_marker"]
+
+[node name="Seat5" type="Marker2D" parent="Seats"]
+position = Vector2(490.0, 215.0)
+groups = ["seat_marker"]
+
+[node name="Seat6" type="Marker2D" parent="Seats"]
+position = Vector2(570.0, 215.0)
+groups = ["seat_marker"]
+
+[node name="Seat7" type="Marker2D" parent="Seats"]
+position = Vector2(650.0, 215.0)
+groups = ["seat_marker"]
+
+; ── Spawn and exit points ─────────────────────────────────────────────────────
+
+; Customers spawn here (inside door at bottom)
+[node name="SpawnPoint" type="Marker2D" parent="."]
+position = Vector2(448.0, 500.0)
+groups = ["spawn_point"]
+
+; Customers walk here when leaving (past door edge, frees to avoid pileup)
+[node name="ExitPoint" type="Marker2D" parent="."]
+position = Vector2(448.0, 558.0)
+groups = ["exit_point"]
+
+; ── Player ────────────────────────────────────────────────────────────────────
+
+[node name="Player" type="CharacterBody2D" parent="."]
+position = Vector2(450.0, 100.0)
+collision_layer = 1
+collision_mask = 1
+script = ExtResource("2_pl")
+groups = ["player"]
+
+[node name="Body" type="ColorRect" parent="Player"]
+offset_left = -14.0
+offset_top = -28.0
+offset_right = 14.0
+offset_bottom = 28.0
+color = Color(0.30, 0.55, 0.80, 1)
+
+[node name="Head" type="ColorRect" parent="Player"]
+offset_left = -8.0
+offset_top = -42.0
+offset_right = 8.0
+offset_bottom = -28.0
+color = Color(0.85, 0.70, 0.55, 1)
+
+[node name="Collision" type="CollisionShape2D" parent="Player"]
+shape = SubResource("RS_player")
+
+[node name="Camera" type="Camera2D" parent="Player"]
+zoom = Vector2(2.0, 2.0)
+
+; ── Keg Storage (behind bar, right side) ─────────────────────────────────────
+; Player walks here and presses [E] to pick up a keg.
+; Positioned at x=740, y=80 — behind the bar, right of center.
+
+[node name="KegStorageArea" type="Area2D" parent="."]
+position = Vector2(740.0, 80.0)
+collision_layer = 0
+collision_mask = 1
+script = ExtResource("10_ks")
+keg_scene = ExtResource("11_keg")
+
+[node name="StorageVisual" type="ColorRect" parent="KegStorageArea"]
+offset_left = -38.0
+offset_top = -28.0
+offset_right = 38.0
+offset_bottom = 28.0
+color = Color(0.28, 0.22, 0.14, 1)
+
+[node name="StorageLabel" type="Label" parent="KegStorageArea"]
+offset_left = -50.0
+offset_top = -50.0
+offset_right = 50.0
+offset_bottom = -30.0
+text = "Cold Storage"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 8
+theme_override_colors/font_color = Color(0.8, 0.85, 0.9, 1)
+
+[node name="PromptLabel" type="Label" parent="KegStorageArea"]
+offset_left = -60.0
+offset_top = 30.0
+offset_right = 60.0
+offset_bottom = 46.0
+text = "[E] Grab keg"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 8
+theme_override_colors/font_color = Color(0.5, 1.0, 0.5, 1)
+visible = false
+
+[node name="Col" type="CollisionShape2D" parent="KegStorageArea"]
+shape = SubResource("RS_keg_storage")
+
+; ── Systems ───────────────────────────────────────────────────────────────────
+
+[node name="CustomerSpawner" type="Node" parent="."]
+script = ExtResource("3_cs")
+customer_scene = ExtResource("9_cust")
+
+[node name="TaproomManager" type="Node" parent="."]
+script = ExtResource("4_tm")
+spawn_interval_sec = 99999.0
+
+[node name="TaproomFurnitureManager" type="Node" parent="."]
+script = ExtResource("5_fm")
+
+; ── Exit sign (bar-side — closes taproom) ─────────────────────────────────────
+; Placed near the door so player can close for the day
+
+[node name="ExitSign" type="Area2D" parent="."]
+position = Vector2(448.0, 535.0)
+script = ExtResource("6_sign")
+bar_side = true
+collision_layer = 0
+collision_mask = 1
+
+[node name="SignLabel" type="Label" parent="ExitSign"]
+offset_left = -50.0
+offset_top = -10.0
+offset_right = 50.0
+offset_bottom = 10.0
+text = "[ Exit Taproom ]"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(1.0, 0.85, 0.4, 1)
+
+[node name="PromptLabel" type="Label" parent="ExitSign"]
+offset_left = -60.0
+offset_top = -26.0
+offset_right = 60.0
+offset_bottom = -12.0
+text = "[E] Close taproom"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 8
+theme_override_colors/font_color = Color(0.7, 1.0, 0.7, 1)
+visible = false
+
+[node name="Col" type="CollisionShape2D" parent="ExitSign"]
+shape = SubResource("RS_exit_sign")
+
+; ── HUD (CanvasLayer) ─────────────────────────────────────────────────────────
+
+[node name="OrderHUD" type="CanvasLayer" parent="."]
+layer = 10
+script = ExtResource("7_hud")
+
+; Order panel (top-right corner)
+[node name="HUDPanel" type="PanelContainer" parent="OrderHUD"]
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 0.0
+anchor_bottom = 0.0
+offset_left = -220.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = 8.0
+theme_override_styles/panel = SubResource("SB_hud")
+
+[node name="VBox" type="VBoxContainer" parent="OrderHUD/HUDPanel"]
+theme_override_constants/separation = 4
+
+[node name="Title" type="Label" parent="OrderHUD/HUDPanel/VBox"]
+text = "ORDERS"
+theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(1.0, 0.75, 0.25, 1)
+
+[node name="OrderList" type="VBoxContainer" parent="OrderHUD/HUDPanel/VBox"]
+theme_override_constants/separation = 2
+
+[node name="Divider" type="ColorRect" parent="OrderHUD/HUDPanel/VBox"]
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.5, 0.38, 0.18, 0.6)
+
+[node name="PintCount" type="Label" parent="OrderHUD/HUDPanel/VBox"]
+text = "Pints on bar: 0"
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_color = Color(0.6, 0.6, 0.6, 1)
+
+; Money display (top-left corner)
+[node name="MoneyLabel" type="Label" parent="OrderHUD"]
+anchor_left = 0.0
+anchor_right = 0.0
+offset_left = 12.0
+offset_top = 10.0
+offset_right = 200.0
+offset_bottom = 32.0
+text = "$0.00"
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.40, 0.90, 0.40, 1)
+
+; Serve hint (bottom-center, appears when player is near a customer with staged pint)
+[node name="ServeHint" type="Label" parent="OrderHUD"]
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -120.0
+offset_top = -40.0
+offset_right = 120.0
+offset_bottom = -16.0
+text = "Press [E] to serve!"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(1.0, 0.95, 0.4, 1)
+visible = false
+
+; ── Brad — taproom regular (sits & drinks, gets up, wanders, sits again) ──────
+[node name="BradRegular" type="Node2D" parent="."]
+script = ExtResource("20_brad")
+seat_pos = Vector2(170, 245)
+sprite_scale = 0.11
+wander_min = Vector2(130, 300)
+wander_max = Vector2(760, 500)

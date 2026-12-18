@@ -1,0 +1,37 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[HANDPUMP] ok   no Theo, no pipe → can't hook up
+[HANDPUMP] ok   Theo's kit: the hookup pipe is set aside, even with none in the inventory
+[HANDPUMP] ok   hook up with Theo's pipe
+[HANDPUMP] ok   saved
+[HANDPUMP] ok   no pipe → can't mash
+[HANDPUMP] ok   pipe but a broken hand pump → 'fix the OG's hand pump'
+[HANDPUMP] ok   fixing it needs gaskets
+[HANDPUMP] ok   new leathers: the hand pump works
+[HANDPUMP] ok   fixed but the tank's dry
+[HANDPUMP] ok   one tankful up to the still
+[HANDPUMP] ok   two tankfuls
+[HANDPUMP] ok   the tank holds 2
+[HANDPUMP] ok   mashing takes a tankful
+[HANDPUMP] ok   running takes the other (worm cooling)
+[HANDPUMP] ok   tank empty again → pump more
+[HANDPUMP] ok   put in a battery pump
+[HANDPUMP] ok   battery pump: mash with an empty tank
+[HANDPUMP] ok   …the battery did the pumping
+[HANDPUMP] ok   flat battery + dry tank → can't run
+[HANDPUMP] ok   …hand-pump a tankful and you can
+[HANDPUMP] ok   the run used the tank, not the flat battery
+[HANDPUMP] ok   Theo's lesson conditions (ms:hand_pump_fixed, ms:has_still_water) resolve
+[HANDPUMP] ok   Theo takes you down to fix + work the hand pump (no forced $300 pump): ["ms:cave_water_piped", "ms:hand_pump_fixed", "ms:has_still_water", "ms:has_wash"]
+[HANDPUMP] ok   hand pump + tank saved
+[HANDPUMP] ok   a save from before the hand pump with a working still keeps its water
+PLAYER READY!
+PLAYER READY - MOVER CONNECTED!
+[HANDPUMP] ok   the pump station shows at the spring (front view, depth 48)
+[HANDPUMP] ok   its menu: work the handle + battery pump  [⟲ Rotate | Rotate ⟳ | Place | Cancel | Recenter View | Close (B) | Work the handle — one tankful up to the still  (40 min) | Swap the battery  ($20, or free off]
+[HANDPUMP] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

@@ -1,0 +1,35 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+WARNING: Player node not found in scene
+WARNING: Player node not found in scene
+[PUMP] ok   one brew: seal 2%, gaskets 1.5%
+[PUMP] ok   normal wear alone: ~35 brews before the seal leaks
+[PUMP] ok   5 s deadhead = 30% seal (15 brews' worth), gaskets 10.5%
+[PUMP] ok   CIP pump: normal wear only (1% seal per cycle)
+[PUMP] ok   DE filter blowout jolts its pump seal
+[PUMP] ok   seal past 70% leaks a puddle after a run
+[PUMP] ok   leaking pump still pumps full flow
+[PUMP] ok   failed wort pump = half flow
+[PUMP] ok   failed CIP pump (gaskets) blocks a CIP
+[PUMP] ok   no Seal & Gasket Kit → can't service
+[PUMP] ok   brewhouse pump: not while brewing
+[Pumps] Wort pump: replaced seals and gaskets.
+[PUMP] ok   one kit replaces seals AND gaskets
+[PUMP] ok   took 60 game minutes
+[PUMP] ok   Seal & Gasket Kit recipe at the metal shop
+[PUMP] ok   WortPump deadhead → PumpState seal
+[PUMP] ok   WortPump normal wear per brew
+[PUMP] ok   old save: pump_damage becomes seal wear
+[PUMP] ok   WortPump is in the pumps group
+[PUMP] ok   no brew → wort pump can be serviced
+[PUMP] ok   transfer malt (first stage) → in use
+[PUMP] ok   lauter → in use
+[PUMP] ok   staff brew day → in use
+[PUMP] ok   service menu opens
+[PUMP] ok   wear survives save/load
+[PUMP] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

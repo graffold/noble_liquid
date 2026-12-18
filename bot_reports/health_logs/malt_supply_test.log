@@ -1,0 +1,57 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+— prices —
+  ok   Clonewood base $0.55/lb
+  ok   Riverbend base $0.80/lb
+  ok   Copper Kiln base $1.35/lb
+  ok   Riverbend specialty $1.80/lb
+  ok   4 sacks Riverbend 2-row = $160
+  ok   the whole malt catalog is buyable (35)
+— Riverbend (3★, same day → plain purchased stock) —
+  ok   order placed
+  ok   200 lb landed in purchased 2-row
+  ok   charged $160
+— Clonewood (2★, same day, some rough 1★ sacks) —
+  ok   order placed
+  bands: { "2": 1800.0, "1": 200.0 }
+  ok   2,000 lb split into 2★/1★ bands
+  ok   mostly 2★ with a few rough 1★ sacks
+— Copper Kiln (4★, next day) —
+  ok   order placed
+  ok   waiting for delivery
+  ok   not here yet
+  ok   delivered next morning
+  ok   100 lb of 4★ Maris Otter
+— refusals —
+  ok   can't afford
+  ok   unknown supplier refused
+  ok   zero sacks refused
+— using bought sacks —
+  ok   consume 60 lb of 4★
+  ok   can't over-consume the band
+— malt grade → beer score —
+  ok   2★ malt costs points
+  ok   3★ bought malt is neutral
+  ok   4★ malt adds points
+  same beer: Clonewood 2★ 93.7 · Riverbend 3★ 95.6 · Copper Kiln 4★ 97.7
+  ok   better malt → better beer
+— weighed grade rides with the batch —
+  ok   WeighedBatches keeps the malt grade
+  ok   unknown = bought 3★
+— save / load —
+  ok   pending delivery survives save
+  ok   bought 2★ stock survives save
+— Supplies page builds —
+WARNING: Player node not found in scene
+WARNING: Player node not found in scene
+WARNING: Player node not found in scene
+WARNING: Player node not found in scene
+  ok   Supplies tab shows the malt suppliers
+RESULT: PASS (0 fails)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

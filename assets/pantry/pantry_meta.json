@@ -1,0 +1,640 @@
+{
+ "px_per_m": 109.4,
+ "draw_scale": 0.5,
+ "sprites": {
+  "pantry_shelf": {
+   "w": 141,
+   "h": 181,
+   "anchor": [
+    70.02,
+    164.49
+   ],
+   "slots": [
+    [
+     38.29,
+     154.52
+    ],
+    [
+     101.74,
+     154.52
+    ],
+    [
+     38.29,
+     107.15
+    ],
+    [
+     101.74,
+     107.15
+    ],
+    [
+     38.29,
+     59.78
+    ],
+    [
+     101.74,
+     59.78
+    ]
+   ]
+  },
+  "crate_apples": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_apples_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_pears": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_pears_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_peaches": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_peaches_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_cherries": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_cherries_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_foraged_fruit": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_foraged_fruit_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_potatoes": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_bananas": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_empty": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "og_crates_full": {
+   "w": 114,
+   "h": 77,
+   "anchor": [
+    47.04,
+    61.4
+   ]
+  },
+  "og_crates_empty": {
+   "w": 112,
+   "h": 74,
+   "anchor": [
+    47.04,
+    58.4
+   ]
+  },
+  "carrier_rack": {
+   "w": 110,
+   "h": 162,
+   "anchor": [
+    54.7,
+    147.95
+   ]
+  },
+  "barrel_rack": {
+   "w": 140,
+   "h": 131,
+   "anchor": [
+    69.36,
+    114.49
+   ]
+  },
+  "stone_wall": {
+   "w": 2048,
+   "h": 1536,
+   "metres": [
+    32.0,
+    24.0
+   ]
+  },
+  "flagstone_floor": {
+   "w": 2048,
+   "h": 1536,
+   "metres": [
+    32.0,
+    24.0
+   ]
+  },
+  "barrel_rack_0": {
+   "w": 88,
+   "h": 104,
+   "anchor": [
+    43.76,
+    84.26
+   ]
+  },
+  "barrel_rack_1": {
+   "w": 108,
+   "h": 104,
+   "anchor": [
+    63.29,
+    84.26
+   ]
+  },
+  "barrel_rack_2": {
+   "w": 127,
+   "h": 104,
+   "anchor": [
+    63.29,
+    84.26
+   ]
+  },
+  "barrel_rack_3": {
+   "w": 127,
+   "h": 142,
+   "anchor": [
+    63.29,
+    122.26
+   ]
+  },
+  "barrel_rack_4": {
+   "w": 127,
+   "h": 142,
+   "anchor": [
+    63.29,
+    122.26
+   ]
+  },
+  "crate_wild_strawberries": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_wild_strawberries_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_serviceberries": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_serviceberries_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_mulberries": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_mulberries_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_rhubarb": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_elderflowers": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_dandelions": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_blackberries": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_blackberries_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_black_raspberries": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_black_raspberries_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_wild_plums": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_wild_plums_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_blueberries": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_blueberries_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_wild_grapes": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_wild_grapes_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_elderberries": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_elderberries_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_pawpaws": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_pawpaws_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_crabapples": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_crabapples_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_persimmons": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_persimmons_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_rose_hips": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_sugarcane": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_agave": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_pineapples": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_pineapples_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_mangoes": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_mangoes_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_papayas": {
+   "w": 66,
+   "h": 51,
+   "anchor": [
+    32.93,
+    36.87
+   ]
+  },
+  "crate_papayas_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_passion_fruit": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_passion_fruit_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_guavas": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_guavas_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_figs": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_figs_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_oranges": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_oranges_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_lemons": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_lemons_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_apricots": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_apricots_green": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_spruce_tips": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_honeysuckle": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  },
+  "crate_wild_violets": {
+   "w": 66,
+   "h": 48,
+   "anchor": [
+    32.93,
+    33.87
+   ]
+  }
+ }
+}

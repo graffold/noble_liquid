@@ -1,0 +1,2148 @@
+[gd_scene format=3 uid="uid://bui1vfj84rtnw" load_steps=79]
+
+[ext_resource type="Script" uid="uid://224mksx8rx3m" path="res://scripts/player/player_controller.gd" id="1_player"]
+[ext_resource type="Script" path="res://scripts/npcs/brewer_visit_spawner.gd" id="brewer_visit"]
+[ext_resource type="Script" path="res://scripts/player/door.gd" id="90_qadoor"]
+[ext_resource type="Script" path="res://scripts/brewing/cellar_door_positioner.gd" id="91_cdpos"]
+[ext_resource type="PackedScene" uid="uid://tap_handle_taproom" path="res://scenes/taproom/tap_handle.tscn" id="60_tap"]
+[ext_resource type="Script" path="res://scripts/brewing/brewhouse_interaction.gd" id="2_bhi"]
+[ext_resource type="Script" path="res://scripts/ui/brewers_desk_interaction.gd" id="3_desk"]
+[ext_resource type="Script" path="res://scripts/ui/glass_storage_interaction.gd" id="4_gstor"]
+[ext_resource type="Script" path="res://scripts/brewing/grain_scale_interaction.gd" id="5_gscale"]
+[ext_resource type="Script" path="res://scripts/brewing/malt_staging_interaction.gd" id="6_mstage"]
+[ext_resource type="Script" path="res://scripts/brewing/hop_scale_interaction.gd" id="7_hscale"]
+[ext_resource type="Script" path="res://scripts/brewing/hop_staging_interaction.gd" id="8_hstage"]
+[ext_resource type="Script" path="res://scripts/brewing/brewhouse_manager.gd" id="9_bm"]
+[ext_resource type="Script" path="res://scripts/brewing/vessel.gd" id="10_vessel"]
+[ext_resource type="Script" path="res://scripts/brewing/vessel_interaction.gd" id="11_vi"]
+[ext_resource type="Script" path="res://scripts/brewing/brewhouse_stairs.gd" id="bhstairs"]
+[ext_resource type="Script" path="res://scripts/brewing/brewhouse_site.gd" id="bhsite"]
+[ext_resource type="Script" path="res://scripts/logistics/pallet.gd" id="12_pallet"]
+[ext_resource type="Script" path="res://scripts/logistics/pallet_jack.gd" id="13_jack"]
+[ext_resource type="Script" path="res://scripts/logistics/forklift.gd" id="14_fork"]
+[ext_resource type="Script" path="res://scripts/brewing/fermentor_tank.gd" id="15_fmt"]
+[ext_resource type="Script" path="res://scripts/brewing/fermentor_interaction.gd" id="16_fmti"]
+[ext_resource type="Script" path="res://scripts/brewing/bright_tank.gd" id="17_bt"]
+[ext_resource type="Script" path="res://scripts/brewing/bright_tank_interaction.gd" id="18_bti"]
+[ext_resource type="Script" path="res://scripts/brewing/packaging_line.gd" id="19_pkg"]
+[ext_resource type="Script" path="res://scripts/brewing/yeast_keg.gd" id="20_yk"]
+[ext_resource type="Script" path="res://scripts/brewing/yeast_keg_interaction.gd" id="21_yki"]
+[ext_resource type="Script" path="res://scripts/brewing/pathway_transparency.gd" id="22_pt"]
+[ext_resource type="Script" path="res://scripts/core/main_scene.gd" id="25_main"]
+[ext_resource type="Script" path="res://scripts/brewing/de_filter.gd" id="23_def"]
+[ext_resource type="Script" path="res://scripts/brewing/de_filter_interaction.gd" id="24_defi"]
+[ext_resource type="Script" path="res://scripts/brewing/keg_pallet_station.gd" id="26_kps"]
+[ext_resource type="Script" path="res://scripts/ui/parts_sink_interaction.gd" id="26_sink"]
+[ext_resource type="Script" path="res://scripts/brewing/beer_keg.gd" id="27_bk"]
+[ext_resource type="Script" path="res://scripts/brewing/beer_keg_interaction.gd" id="28_bki"]
+[ext_resource type="Script" path="res://scripts/brewing/keg_storage_manager.gd" id="29_ksm"]
+[ext_resource type="Script" path="res://scripts/brewing/swing_panel.gd" id="30_sp"]
+[ext_resource type="Script" path="res://scripts/taproom/taproom_sign.gd" id="31_tsign"]
+[ext_resource type="Script" path="res://scripts/ui/dishwasher_interaction.gd" id="32_dish"]
+[ext_resource type="Script" path="res://scripts/brewing/transfer_panel.gd" id="34_xfer"]
+[ext_resource type="Script" path="res://scripts/brewing/wort_pump.gd" id="35_pump"]
+[ext_resource type="Script" path="res://scripts/brewing/transfer_panel_interaction.gd" id="36_xferint"]
+[ext_resource type="Script" path="res://scripts/crafting/crafting_station_ui.gd" id="37_craft"]
+
+[sub_resource type="RectangleShape2D" id="CircleShape2D_aaa"]
+size = Vector2(28, 56)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_bbb"]
+radius = 48.0
+
+[sub_resource type="RectangleShape2D" id="RS_wallH"]
+size = Vector2(1980, 8)
+
+[sub_resource type="RectangleShape2D" id="RS_wallV"]
+size = Vector2(8, 1196)
+
+[sub_resource type="RectangleShape2D" id="RS_wallBotL"]
+size = Vector2(930, 8)
+
+[sub_resource type="RectangleShape2D" id="RS_wallBotR"]
+size = Vector2(950, 8)
+
+[sub_resource type="RectangleShape2D" id="RS_door"]
+size = Vector2(100, 30)
+
+[sub_resource type="RectangleShape2D" id="RS_brewhouse"]
+size = Vector2(180, 90)
+
+[sub_resource type="RectangleShape2D" id="RS_brewhouse_interact"]
+size = Vector2(500, 150)
+
+[sub_resource type="RectangleShape2D" id="RS_desk_seat"]
+size = Vector2(80, 80)
+
+[sub_resource type="RectangleShape2D" id="RS_parts_sink"]
+size = Vector2(100, 90)
+
+[sub_resource type="RectangleShape2D" id="RS_parts_sink_solid"]
+size = Vector2(60, 50)
+
+[sub_resource type="RectangleShape2D" id="RS_desk_solid"]
+size = Vector2(160, 40)
+
+[sub_resource type="RectangleShape2D" id="RS_craft_solid"]
+size = Vector2(200, 60)
+
+[sub_resource type="RectangleShape2D" id="RS_craft_interact"]
+size = Vector2(220, 100)
+
+[sub_resource type="RectangleShape2D" id="RS_glass_solid"]
+size = Vector2(180, 28)
+
+[sub_resource type="RectangleShape2D" id="RS_glass_interact"]
+size = Vector2(220, 80)
+
+[sub_resource type="RectangleShape2D" id="RS_fv"]
+size = Vector2(50, 80)
+
+[sub_resource type="RectangleShape2D" id="RS_bbt"]
+size = Vector2(60, 80)
+
+[sub_resource type="RectangleShape2D" id="RS_bottler"]
+size = Vector2(170, 100)
+
+[sub_resource type="RectangleShape2D" id="RS_keg_station"]
+size = Vector2(110, 90)
+
+[sub_resource type="RectangleShape2D" id="RS_kegs"]
+size = Vector2(180, 100)
+
+[sub_resource type="RectangleShape2D" id="RS_yeastkeg"]
+size = Vector2(14, 28)
+
+[sub_resource type="RectangleShape2D" id="RS_defilter"]
+size = Vector2(40, 60)
+
+[sub_resource type="RectangleShape2D" id="RS_bar"]
+size = Vector2(500, 30)
+
+[sub_resource type="RectangleShape2D" id="RS_sign_interact"]
+size = Vector2(80, 50)
+
+[sub_resource type="RectangleShape2D" id="RS_grain_scale"]
+size = Vector2(60, 60)
+
+[sub_resource type="RectangleShape2D" id="RS_grain_scale_interact"]
+size = Vector2(100, 100)
+
+[sub_resource type="RectangleShape2D" id="RS_malt_staging"]
+size = Vector2(120, 80)
+
+[sub_resource type="RectangleShape2D" id="RS_malt_staging_interact"]
+size = Vector2(160, 120)
+
+[sub_resource type="RectangleShape2D" id="RS_hop_scale"]
+size = Vector2(40, 40)
+
+[sub_resource type="RectangleShape2D" id="RS_hop_scale_interact"]
+size = Vector2(70, 70)
+
+[sub_resource type="RectangleShape2D" id="RS_hop_staging"]
+size = Vector2(50, 80)
+
+[sub_resource type="RectangleShape2D" id="RS_hop_staging_interact"]
+size = Vector2(80, 110)
+
+[sub_resource type="RectangleShape2D" id="RS_xfer_interact"]
+size = Vector2(150, 110)
+
+[sub_resource type="RectangleShape2D" id="RS_table"]
+size = Vector2(28, 28)
+
+[sub_resource type="RectangleShape2D" id="RS_csWallH"]
+size = Vector2(300, 6)
+
+[sub_resource type="RectangleShape2D" id="RS_csWallV"]
+size = Vector2(6, 212)
+
+[sub_resource type="RectangleShape2D" id="RS_csWallBotSeg"]
+size = Vector2(120, 6)
+
+[sub_resource type="RectangleShape2D" id="CS_player"]
+size = Vector2(28, 56)
+
+[node name="Main" type="Node2D"]
+script = ExtResource("25_main")
+
+[node name="World" type="Node2D" parent="."]
+
+; --- FLOOR ---
+[node name="FloorMain" type="ColorRect" parent="World"]
+z_index = -2
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 2000.0
+offset_bottom = 1200.0
+color = Color(0.17, 0.14, 0.10, 1)
+
+[node name="TaproomTint" type="ColorRect" parent="World"]
+offset_left = 1150.0
+offset_top = 20.0
+offset_right = 2000.0
+offset_bottom = 1200.0
+color = Color(0.20, 0.16, 0.11, 0.4)
+
+; Dims the BREWERY side while in taproom mode. Hidden during brewing.
+; main_scene.gd toggles TaproomTint vs BreweryTint based on GameManager mode.
+[node name="BreweryTint" type="ColorRect" parent="World"]
+offset_left = 0.0
+offset_top = 20.0
+offset_right = 1150.0
+offset_bottom = 1200.0
+color = Color(0.18, 0.14, 0.10, 0.45)
+visible = false
+
+[node name="BrewZoneLbl" type="Label" parent="World"]
+offset_left = 200.0
+offset_top = 35.0
+offset_right = 500.0
+offset_bottom = 62.0
+theme_override_colors/font_color = Color(0.32, 0.26, 0.2, 0.6)
+theme_override_font_sizes/font_size = 20
+text = "~ BREWERY ~"
+horizontal_alignment = 1
+
+[node name="TapZoneLbl" type="Label" parent="World"]
+offset_left = 1450.0
+offset_top = 545.0
+offset_right = 1800.0
+offset_bottom = 572.0
+theme_override_colors/font_color = Color(0.32, 0.26, 0.2, 0.6)
+theme_override_font_sizes/font_size = 20
+text = "~ TAPROOM ~"
+horizontal_alignment = 1
+
+; --- WALLS ---
+[node name="WallTop" type="StaticBody2D" parent="World"]
+position = Vector2(1010.0, 16.0)
+
+[node name="Visual" type="ColorRect" parent="World/WallTop"]
+offset_left = -990.0
+offset_top = -4.0
+offset_right = 990.0
+offset_bottom = 4.0
+color = Color(0.35, 0.28, 0.22, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/WallTop"]
+shape = SubResource("RS_wallH")
+
+; --- QA LAB DOOR (north wall) — walk up into it to enter the QA lab ---
+[node name="QALabDoorVisual" type="ColorRect" parent="World"]
+offset_left = 600.0
+offset_top = 6.0
+offset_right = 700.0
+offset_bottom = 34.0
+color = Color(0.3, 0.55, 0.55, 1)
+
+[node name="QALabLbl" type="Label" parent="World"]
+offset_left = 585.0
+offset_top = 64.0
+offset_right = 715.0
+offset_bottom = 82.0
+theme_override_colors/font_color = Color(0.5, 0.82, 0.85, 1)
+theme_override_font_sizes/font_size = 12
+text = "QA LAB ↑"
+horizontal_alignment = 1
+
+[node name="QALabDoor" type="Area2D" parent="World"]
+position = Vector2(650, 48)
+script = ExtResource("90_qadoor")
+target_scene = "res://scenes/qa_lab.tscn"
+spawn_position = Vector2(800, 850)
+
+[node name="Col" type="CollisionShape2D" parent="World/QALabDoor"]
+shape = SubResource("RS_door")
+
+[node name="CellarDoorLbl" type="Label" parent="World"]
+offset_left = 1050.0
+offset_top = 60.0
+offset_right = 1250.0
+offset_bottom = 82.0
+theme_override_colors/font_color = Color(0.7, 0.75, 0.82, 1)
+theme_override_font_sizes/font_size = 12
+text = "TANK CELLAR ↑"
+horizontal_alignment = 1
+
+[node name="CellarDoor" type="Area2D" parent="World"]
+position = Vector2(1150, 48)
+script = ExtResource("90_qadoor")
+target_scene = "res://scenes/tank_farm_cellar.tscn"
+spawn_position = Vector2(480, 285)
+
+[node name="Visual" type="ColorRect" parent="World/CellarDoor"]
+offset_left = -70.0
+offset_top = -10.0
+offset_right = 70.0
+offset_bottom = 10.0
+color = Color(0.62, 0.45, 0.2, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/CellarDoor"]
+shape = SubResource("RS_door")
+
+[node name="CellarDoorPositioner" type="Node" parent="World"]
+script = ExtResource("91_cdpos")
+
+[node name="WallLeft" type="StaticBody2D" parent="World"]
+position = Vector2(16.0, 610.0)
+
+[node name="Visual" type="ColorRect" parent="World/WallLeft"]
+offset_left = -4.0
+offset_top = -598.0
+offset_right = 4.0
+offset_bottom = 598.0
+color = Color(0.35, 0.28, 0.22, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/WallLeft"]
+shape = SubResource("RS_wallV")
+
+[node name="WallRight" type="StaticBody2D" parent="World"]
+position = Vector2(2004.0, 610.0)
+
+[node name="Visual" type="ColorRect" parent="World/WallRight"]
+offset_left = -4.0
+offset_top = -598.0
+offset_right = 4.0
+offset_bottom = 598.0
+color = Color(0.35, 0.28, 0.22, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/WallRight"]
+shape = SubResource("RS_wallV")
+
+[node name="WallBotL" type="StaticBody2D" parent="World"]
+position = Vector2(485.0, 1204.0)
+
+[node name="Visual" type="ColorRect" parent="World/WallBotL"]
+offset_left = -465.0
+offset_top = -4.0
+offset_right = 465.0
+offset_bottom = 4.0
+color = Color(0.35, 0.28, 0.22, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/WallBotL"]
+shape = SubResource("RS_wallBotL")
+
+[node name="WallBotR" type="StaticBody2D" parent="World"]
+position = Vector2(1525.0, 1204.0)
+
+[node name="Visual" type="ColorRect" parent="World/WallBotR"]
+offset_left = -475.0
+offset_top = -4.0
+offset_right = 475.0
+offset_bottom = 4.0
+color = Color(0.35, 0.28, 0.22, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/WallBotR"]
+shape = SubResource("RS_wallBotR")
+
+; --- EXIT DOOR ---
+[node name="DoorToOutside" type="Area2D" parent="World"]
+position = Vector2(1000, 1204)
+
+[node name="Visual" type="ColorRect" parent="World/DoorToOutside"]
+offset_left = -50.0
+offset_top = -15.0
+offset_right = 50.0
+offset_bottom = 15.0
+color = Color(0.6, 0.45, 0.2, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/DoorToOutside"]
+shape = SubResource("RS_door")
+
+[node name="ExitLbl" type="Label" parent="World"]
+offset_left = 965.0
+offset_top = 1178.0
+offset_right = 1035.0
+offset_bottom = 1194.0
+theme_override_colors/font_color = Color(0.9, 0.7, 0.3, 1)
+theme_override_font_sizes/font_size = 13
+text = "EXIT"
+horizontal_alignment = 1
+
+; --- TAPROOM SIGN (near exit door, brewery side) ---
+; Player walks up and presses E to open the taproom.
+; Shows warning before switching scenes.
+[node name="OutsideTransferPanel" type="Node2D" parent="World"]
+position = Vector2(400, 56)
+script = ExtResource("34_xfer")
+
+[node name="V" type="ColorRect" parent="World/OutsideTransferPanel"]
+offset_left = -50.0
+offset_top = -16.0
+offset_right = 50.0
+offset_bottom = 16.0
+color = Color(0.3, 0.35, 0.4, 1)
+
+[node name="Title" type="Label" parent="World/OutsideTransferPanel"]
+offset_left = -70.0
+offset_top = -36.0
+offset_right = 70.0
+offset_bottom = -18.0
+theme_override_colors/font_color = Color(0.7, 0.8, 0.9, 1)
+theme_override_font_sizes/font_size = 9
+text = "OUTSIDE TRANSFER PANEL"
+horizontal_alignment = 1
+
+[node name="TransferPanelInteraction" type="Area2D" parent="World/OutsideTransferPanel"]
+input_pickable = true
+script = ExtResource("36_xferint")
+
+[node name="Col" type="CollisionShape2D" parent="World/OutsideTransferPanel/TransferPanelInteraction"]
+shape = SubResource("RS_xfer_interact")
+
+[node name="InteractLabel" type="Label" parent="World/OutsideTransferPanel/TransferPanelInteraction"]
+offset_left = -70.0
+offset_top = 20.0
+offset_right = 70.0
+offset_bottom = 35.0
+theme_override_colors/font_color = Color(0.9, 0.75, 0.4, 0.9)
+theme_override_font_sizes/font_size = 11
+text = "Press E to inspect / move"
+horizontal_alignment = 1
+
+[node name="TaproomSign" type="Area2D" parent="World"]
+position = Vector2(1075, 1175)
+script = ExtResource("31_tsign")
+
+[node name="SignLabel" type="Label" parent="World/TaproomSign"]
+offset_left = -60.0
+offset_top = -22.0
+offset_right = 60.0
+offset_bottom = 0.0
+theme_override_colors/font_color = Color(0.95, 0.75, 0.25, 1)
+theme_override_font_sizes/font_size = 11
+text = "Taproom Closed\nWe Are Brewing"
+horizontal_alignment = 1
+
+[node name="PromptLabel" type="Label" parent="World/TaproomSign"]
+offset_left = -70.0
+offset_top = -42.0
+offset_right = 70.0
+offset_bottom = -26.0
+theme_override_colors/font_color = Color(0.85, 0.85, 0.6, 1)
+theme_override_font_sizes/font_size = 10
+text = "Press [E] to flip sign"
+horizontal_alignment = 1
+visible = false
+
+[node name="Col" type="CollisionShape2D" parent="World/TaproomSign"]
+shape = SubResource("RS_sign_interact")
+
+; ===========================================
+; BREWERY SIDE (left, x=20-1100)
+; ===========================================
+[node name="Brewery" type="Node2D" parent="World"]
+
+[node name="BrewhouseManager" type="Node" parent="World/Brewery"]
+script = ExtResource("9_bm")
+vessel_count = 2
+size_bbl = 5
+
+[node name="BrewhouseTitle" type="Label" parent="World/Brewery"]
+offset_left = 60.0
+offset_top = 80.0
+offset_right = 350.0
+offset_bottom = 108.0
+theme_override_colors/font_color = Color(0.45, 0.38, 0.3, 1)
+theme_override_font_sizes/font_size = 18
+text = "BREWHOUSE"
+horizontal_alignment = 1
+
+[node name="BrewhouseInteraction" type="Area2D" parent="World/Brewery"]
+position = Vector2(290, 175)
+input_pickable = true
+script = ExtResource("2_bhi")
+brewhouse_size_bbl = 5
+mill_type = "2-roller"
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/BrewhouseInteraction"]
+shape = SubResource("RS_brewhouse_interact")
+
+[node name="InteractLabel" type="Label" parent="World/Brewery/BrewhouseInteraction"]
+offset_left = -120.0
+offset_top = -100.0
+offset_right = 120.0
+offset_bottom = -80.0
+theme_override_colors/font_color = Color(0.9, 0.75, 0.4, 0.9)
+theme_override_font_sizes/font_size = 13
+text = "Click or press E to use"
+horizontal_alignment = 1
+
+; --- BREWHOUSE (dynamic) — BrewhouseSite builds the vessel layout + access for
+;     the current BrewhouseLoadout size (2/3/4/5-vessel) around this point. ---
+[node name="BrewhouseSite" type="Node2D" parent="World/Brewery"]
+position = Vector2(290, 175)
+script = ExtResource("bhsite")
+size_bbl = 5
+is_primary = true
+
+; --- WORT PUMP (attached to the boil kettle, to its right) ---
+; Same width as the player (28), 1/4 the player's height (14).
+[node name="WortPump" type="StaticBody2D" parent="World/Brewery"]
+position = Vector2(480.0, 175.0)
+script = ExtResource("35_pump")
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/WortPump"]
+offset_left = -14.0
+offset_top = -7.0
+offset_right = 14.0
+offset_bottom = 7.0
+color = Color(0.3, 0.7, 0.4, 1)
+
+[node name="Label" type="Label" parent="World/Brewery/WortPump"]
+offset_left = -40.0
+offset_top = 10.0
+offset_right = 40.0
+offset_bottom = 26.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "Pump"
+horizontal_alignment = 1
+
+; --- GRAIN SCALE (to the right of the brewhouse) ---
+[node name="GrainScale" type="StaticBody2D" parent="World/Brewery"]
+position = Vector2(590.0, 175.0)
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/GrainScale"]
+offset_left = -30.0
+offset_top = -30.0
+offset_right = 30.0
+offset_bottom = 30.0
+color = Color(0.55, 0.55, 0.50, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/GrainScale"]
+shape = SubResource("RS_grain_scale")
+
+[node name="Label" type="Label" parent="World/Brewery/GrainScale"]
+offset_left = -50.0
+offset_top = 32.0
+offset_right = 50.0
+offset_bottom = 50.0
+theme_override_font_sizes/font_size = 11
+text = "Grain Scale"
+horizontal_alignment = 1
+
+[node name="GrainScaleInteraction" type="Area2D" parent="World/Brewery/GrainScale"]
+input_pickable = true
+script = ExtResource("5_gscale")
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/GrainScale/GrainScaleInteraction"]
+shape = SubResource("RS_grain_scale_interact")
+
+[node name="InteractLabel" type="Label" parent="World/Brewery/GrainScale/GrainScaleInteraction"]
+offset_left = -60.0
+offset_top = -55.0
+offset_right = 60.0
+offset_bottom = -40.0
+theme_override_colors/font_color = Color(0.9, 0.75, 0.4, 0.9)
+theme_override_font_sizes/font_size = 11
+text = "Press E to weigh"
+horizontal_alignment = 1
+
+; --- MALT STAGING AREA (next to scale, right of brewhouse) ---
+[node name="MaltStagingArea" type="Node2D" parent="World/Brewery"]
+position = Vector2(590.0, 290.0)
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/MaltStagingArea"]
+offset_left = -60.0
+offset_top = -40.0
+offset_right = 60.0
+offset_bottom = 40.0
+color = Color(0.45, 0.35, 0.22, 1)
+
+[node name="Label" type="Label" parent="World/Brewery/MaltStagingArea"]
+offset_left = -70.0
+offset_top = 42.0
+offset_right = 70.0
+offset_bottom = 60.0
+theme_override_font_sizes/font_size = 11
+text = "Malt Staging"
+horizontal_alignment = 1
+
+[node name="MaltStagingInteraction" type="Area2D" parent="World/Brewery/MaltStagingArea"]
+input_pickable = true
+script = ExtResource("6_mstage")
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/MaltStagingArea/MaltStagingInteraction"]
+shape = SubResource("RS_malt_staging_interact")
+
+[node name="InteractLabel" type="Label" parent="World/Brewery/MaltStagingArea/MaltStagingInteraction"]
+offset_left = -70.0
+offset_top = -60.0
+offset_right = 70.0
+offset_bottom = -45.0
+theme_override_colors/font_color = Color(0.9, 0.75, 0.4, 0.9)
+theme_override_font_sizes/font_size = 11
+text = "Press E to view"
+horizontal_alignment = 1
+
+; --- BREWER'S DESK (computer + radio) ---
+[node name="BrewersDesk" type="Node2D" parent="World/Brewery"]
+position = Vector2(840, 140)
+
+[node name="DeskTitle" type="Label" parent="World/Brewery/BrewersDesk"]
+offset_left = -80.0
+offset_top = -60.0
+offset_right = 80.0
+offset_bottom = -44.0
+theme_override_colors/font_color = Color(0.55, 0.45, 0.3, 1)
+theme_override_font_sizes/font_size = 12
+text = "BREWER'S DESK"
+horizontal_alignment = 1
+
+[node name="DeskVisual" type="ColorRect" parent="World/Brewery/BrewersDesk"]
+offset_left = -80.0
+offset_top = -30.0
+offset_right = 80.0
+offset_bottom = 10.0
+color = Color(0.45, 0.30, 0.18, 1)
+
+; Solid desk body — blocks the player from walking through the desk.
+[node name="DeskBody" type="StaticBody2D" parent="World/Brewery/BrewersDesk"]
+position = Vector2(0, -10)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/BrewersDesk/DeskBody"]
+shape = SubResource("RS_desk_solid")
+
+[node name="ComputerSeat" type="Area2D" parent="World/Brewery/BrewersDesk"]
+position = Vector2(-40, -10)
+input_pickable = true
+script = ExtResource("3_desk")
+seat_type = "computer"
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/BrewersDesk/ComputerSeat"]
+shape = SubResource("RS_desk_seat")
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/BrewersDesk/ComputerSeat"]
+offset_left = -18.0
+offset_top = -18.0
+offset_right = 18.0
+offset_bottom = 12.0
+color = Color(0.22, 0.24, 0.3, 1)
+
+[node name="Label" type="Label" parent="World/Brewery/BrewersDesk/ComputerSeat"]
+offset_left = -40.0
+offset_top = 20.0
+offset_right = 40.0
+offset_bottom = 36.0
+theme_override_colors/font_color = Color(0.85, 0.8, 0.55, 1)
+theme_override_font_sizes/font_size = 11
+text = "Computer"
+horizontal_alignment = 1
+
+[node name="RadioSeat" type="Area2D" parent="World/Brewery/BrewersDesk"]
+position = Vector2(40, -10)
+input_pickable = true
+script = ExtResource("3_desk")
+seat_type = "radio"
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/BrewersDesk/RadioSeat"]
+shape = SubResource("RS_desk_seat")
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/BrewersDesk/RadioSeat"]
+offset_left = -18.0
+offset_top = -18.0
+offset_right = 18.0
+offset_bottom = 12.0
+color = Color(0.35, 0.18, 0.14, 1)
+
+[node name="Label" type="Label" parent="World/Brewery/BrewersDesk/RadioSeat"]
+offset_left = -40.0
+offset_top = 20.0
+offset_right = 40.0
+offset_bottom = 36.0
+theme_override_colors/font_color = Color(0.85, 0.8, 0.55, 1)
+theme_override_font_sizes/font_size = 11
+text = "Radio"
+horizontal_alignment = 1
+
+; --- PARTS SINK (clean dirty parts) ---
+[node name="PartsSink" type="Node2D" parent="World/Brewery"]
+position = Vector2(960, 140)
+
+[node name="SinkTitle" type="Label" parent="World/Brewery/PartsSink"]
+offset_left = -40.0
+offset_top = -50.0
+offset_right = 40.0
+offset_bottom = -36.0
+theme_override_colors/font_color = Color(0.55, 0.6, 0.65, 1)
+theme_override_font_sizes/font_size = 9
+text = "PARTS SINK"
+horizontal_alignment = 1
+
+[node name="SinkVisual" type="ColorRect" parent="World/Brewery/PartsSink"]
+offset_left = -30.0
+offset_top = -25.0
+offset_right = 30.0
+offset_bottom = 25.0
+color = Color(0.50, 0.52, 0.55, 1)
+
+[node name="BasinVisual" type="ColorRect" parent="World/Brewery/PartsSink"]
+offset_left = -22.0
+offset_top = -18.0
+offset_right = 22.0
+offset_bottom = 18.0
+color = Color(0.35, 0.37, 0.40, 1)
+
+[node name="InteractArea" type="Area2D" parent="World/Brewery/PartsSink"]
+input_pickable = true
+collision_layer = 0
+collision_mask = 3
+script = ExtResource("26_sink")
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/PartsSink/InteractArea"]
+shape = SubResource("RS_parts_sink")
+
+[node name="Label" type="Label" parent="World/Brewery/PartsSink"]
+offset_left = -40.0
+offset_top = 26.0
+offset_right = 40.0
+offset_bottom = 42.0
+theme_override_colors/font_color = Color(0.6, 0.65, 0.55, 1)
+theme_override_font_sizes/font_size = 10
+text = "Clean Parts"
+horizontal_alignment = 1
+
+[node name="SolidBody" type="StaticBody2D" parent="World/Brewery/PartsSink"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/PartsSink/SolidBody"]
+shape = SubResource("RS_parts_sink_solid")
+
+; --- CRAFTING STATIONS (Woodworking Bench, Metal Shop, Glass Blowing Station) ---
+; Movable fixtures (FixtureMover) placed on the open floor east of the exit door.
+[node name="WoodworkingBench" type="Node2D" parent="World/Brewery"]
+position = Vector2(1300, 1161)
+
+[node name="Title" type="Label" parent="World/Brewery/WoodworkingBench"]
+offset_left = -100.0
+offset_top = -70.0
+offset_right = 100.0
+offset_bottom = -54.0
+theme_override_colors/font_color = Color(0.55, 0.42, 0.28, 1)
+theme_override_font_sizes/font_size = 12
+text = "WOODWORKING BENCH"
+horizontal_alignment = 1
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/WoodworkingBench"]
+offset_left = -100.0
+offset_top = -30.0
+offset_right = 100.0
+offset_bottom = 30.0
+color = Color(0.42, 0.30, 0.18, 1)
+
+[node name="SolidBody" type="StaticBody2D" parent="World/Brewery/WoodworkingBench"]
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/WoodworkingBench/SolidBody"]
+shape = SubResource("RS_craft_solid")
+
+[node name="Interaction" type="Area2D" parent="World/Brewery/WoodworkingBench"]
+input_pickable = true
+script = ExtResource("37_craft")
+station_kind = "wood"
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/WoodworkingBench/Interaction"]
+shape = SubResource("RS_craft_interact")
+
+[node name="Label" type="Label" parent="World/Brewery/WoodworkingBench"]
+offset_left = -100.0
+offset_top = -88.0
+offset_right = 100.0
+offset_bottom = -72.0
+theme_override_colors/font_color = Color(0.6, 0.55, 0.45, 1)
+theme_override_font_sizes/font_size = 10
+text = "Craft wood + rubber parts"
+horizontal_alignment = 1
+
+[node name="MetalShop" type="Node2D" parent="World/Brewery"]
+position = Vector2(1578, 1165)
+
+[node name="Title" type="Label" parent="World/Brewery/MetalShop"]
+offset_left = -100.0
+offset_top = -70.0
+offset_right = 100.0
+offset_bottom = -54.0
+theme_override_colors/font_color = Color(0.55, 0.58, 0.62, 1)
+theme_override_font_sizes/font_size = 12
+text = "METAL SHOP"
+horizontal_alignment = 1
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/MetalShop"]
+offset_left = -100.0
+offset_top = -30.0
+offset_right = 100.0
+offset_bottom = 30.0
+color = Color(0.35, 0.38, 0.42, 1)
+
+[node name="SolidBody" type="StaticBody2D" parent="World/Brewery/MetalShop"]
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/MetalShop/SolidBody"]
+shape = SubResource("RS_craft_solid")
+
+[node name="Interaction" type="Area2D" parent="World/Brewery/MetalShop"]
+input_pickable = true
+script = ExtResource("37_craft")
+station_kind = "metal"
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/MetalShop/Interaction"]
+shape = SubResource("RS_craft_interact")
+
+[node name="Label" type="Label" parent="World/Brewery/MetalShop"]
+offset_left = -100.0
+offset_top = -88.0
+offset_right = 100.0
+offset_bottom = -72.0
+theme_override_colors/font_color = Color(0.65, 0.65, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = "Craft metal + advanced parts"
+horizontal_alignment = 1
+
+[node name="GlassStation" type="Node2D" parent="World/Brewery"]
+position = Vector2(1856, 1163)
+
+[node name="Title" type="Label" parent="World/Brewery/GlassStation"]
+offset_left = -100.0
+offset_top = -70.0
+offset_right = 100.0
+offset_bottom = -54.0
+theme_override_colors/font_color = Color(0.75, 0.45, 0.2, 1)
+theme_override_font_sizes/font_size = 12
+text = "GLASS BLOWING STATION"
+horizontal_alignment = 1
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/GlassStation"]
+offset_left = -100.0
+offset_top = -30.0
+offset_right = 100.0
+offset_bottom = 30.0
+color = Color(0.55, 0.30, 0.15, 1)
+
+[node name="SolidBody" type="StaticBody2D" parent="World/Brewery/GlassStation"]
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/GlassStation/SolidBody"]
+shape = SubResource("RS_craft_solid")
+
+[node name="Interaction" type="Area2D" parent="World/Brewery/GlassStation"]
+input_pickable = true
+script = ExtResource("37_craft")
+station_kind = "glass"
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/GlassStation/Interaction"]
+shape = SubResource("RS_craft_interact")
+
+[node name="Label" type="Label" parent="World/Brewery/GlassStation"]
+offset_left = -100.0
+offset_top = -88.0
+offset_right = 100.0
+offset_bottom = -72.0
+theme_override_colors/font_color = Color(0.8, 0.6, 0.45, 1)
+theme_override_font_sizes/font_size = 10
+text = "Batch/melt glass + shape pint glasses"
+horizontal_alignment = 1
+
+[node name="TrenchDrain" type="ColorRect" parent="World/Brewery"]
+offset_left = 60.0
+offset_top = 260.0
+offset_right = 900.0
+offset_bottom = 268.0
+color = Color(0.10, 0.10, 0.13, 1)
+
+[node name="TrenchLbl" type="Label" parent="World/Brewery"]
+offset_left = 360.0
+offset_top = 270.0
+offset_right = 600.0
+offset_bottom = 286.0
+theme_override_colors/font_color = Color(0.35, 0.35, 0.4, 1)
+theme_override_font_sizes/font_size = 10
+text = "trench drain"
+horizontal_alignment = 1
+
+; --- FERMENTATION VESSELS ---
+[node name="FVTitle" type="Label" parent="World/Brewery"]
+offset_left = 60.0
+offset_top = 300.0
+offset_right = 400.0
+offset_bottom = 325.0
+theme_override_colors/font_color = Color(0.45, 0.38, 0.3, 1)
+theme_override_font_sizes/font_size = 14
+text = "FERMENTATION VESSELS"
+horizontal_alignment = 1
+
+[node name="FV1" type="StaticBody2D" parent="World/Brewery" groups=["fermentor_tanks"]]
+position = Vector2(105.0, 380.0)
+script = ExtResource("15_fmt")
+tank_id = 1
+capacity_bbl = 5.0
+footprint_tiles = 0.82
+height_ft = 5.0
+cone_drop_ft = 1.5
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/FV1"]
+offset_left = -25.0
+offset_top = -40.0
+offset_right = 25.0
+offset_bottom = 40.0
+color = Color(0.55, 0.58, 0.62, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/FV1"]
+shape = SubResource("RS_fv")
+
+[node name="Label" type="Label" parent="World/Brewery/FV1"]
+offset_left = -35.0
+offset_top = 42.0
+offset_right = 35.0
+offset_bottom = 60.0
+theme_override_font_sizes/font_size = 12
+text = "FV 1"
+horizontal_alignment = 1
+
+[node name="FermentorInteraction" type="Node" parent="World/Brewery/FV1"]
+script = ExtResource("16_fmti")
+
+[node name="FV2" type="StaticBody2D" parent="World/Brewery" groups=["fermentor_tanks"]]
+position = Vector2(205.0, 380.0)
+script = ExtResource("15_fmt")
+tank_id = 2
+capacity_bbl = 5.0
+footprint_tiles = 0.82
+height_ft = 5.0
+cone_drop_ft = 1.5
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/FV2"]
+offset_left = -25.0
+offset_top = -40.0
+offset_right = 25.0
+offset_bottom = 40.0
+color = Color(0.55, 0.58, 0.62, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/FV2"]
+shape = SubResource("RS_fv")
+
+[node name="Label" type="Label" parent="World/Brewery/FV2"]
+offset_left = -35.0
+offset_top = 42.0
+offset_right = 35.0
+offset_bottom = 60.0
+theme_override_font_sizes/font_size = 12
+text = "FV 2"
+horizontal_alignment = 1
+
+[node name="FermentorInteraction" type="Node" parent="World/Brewery/FV2"]
+script = ExtResource("16_fmti")
+
+[node name="FV3" type="StaticBody2D" parent="World/Brewery" groups=["fermentor_tanks"]]
+position = Vector2(305.0, 380.0)
+script = ExtResource("15_fmt")
+tank_id = 3
+capacity_bbl = 5.0
+footprint_tiles = 0.82
+height_ft = 5.0
+cone_drop_ft = 1.5
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/FV3"]
+offset_left = -25.0
+offset_top = -40.0
+offset_right = 25.0
+offset_bottom = 40.0
+color = Color(0.55, 0.58, 0.62, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/FV3"]
+shape = SubResource("RS_fv")
+
+[node name="Label" type="Label" parent="World/Brewery/FV3"]
+offset_left = -35.0
+offset_top = 42.0
+offset_right = 35.0
+offset_bottom = 60.0
+theme_override_font_sizes/font_size = 12
+text = "FV 3"
+horizontal_alignment = 1
+
+[node name="FermentorInteraction" type="Node" parent="World/Brewery/FV3"]
+script = ExtResource("16_fmti")
+
+[node name="FV4" type="StaticBody2D" parent="World/Brewery" groups=["fermentor_tanks"]]
+position = Vector2(405.0, 380.0)
+script = ExtResource("15_fmt")
+tank_id = 4
+capacity_bbl = 5.0
+footprint_tiles = 0.82
+height_ft = 5.0
+cone_drop_ft = 1.5
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/FV4"]
+offset_left = -25.0
+offset_top = -40.0
+offset_right = 25.0
+offset_bottom = 40.0
+color = Color(0.55, 0.58, 0.62, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/FV4"]
+shape = SubResource("RS_fv")
+
+[node name="Label" type="Label" parent="World/Brewery/FV4"]
+offset_left = -35.0
+offset_top = 42.0
+offset_right = 35.0
+offset_bottom = 60.0
+theme_override_font_sizes/font_size = 12
+text = "FV 4"
+horizontal_alignment = 1
+
+[node name="FermentorInteraction" type="Node" parent="World/Brewery/FV4"]
+script = ExtResource("16_fmti")
+
+; FV expansion slots
+[node name="FVSlot5BG" type="ColorRect" parent="World/Brewery"]
+offset_left = 480.0
+offset_top = 340.0
+offset_right = 530.0
+offset_bottom = 420.0
+color = Color(0.14, 0.12, 0.09, 0.3)
+
+[node name="FVSlot5Lbl" type="Label" parent="World/Brewery"]
+offset_left = 475.0
+offset_top = 372.0
+offset_right = 535.0
+offset_bottom = 388.0
+theme_override_colors/font_color = Color(0.3, 0.26, 0.2, 1)
+theme_override_font_sizes/font_size = 9
+text = "(FV 5)"
+horizontal_alignment = 1
+
+[node name="FVSlot6BG" type="ColorRect" parent="World/Brewery"]
+offset_left = 580.0
+offset_top = 340.0
+offset_right = 630.0
+offset_bottom = 420.0
+color = Color(0.14, 0.12, 0.09, 0.3)
+
+[node name="FVSlot6Lbl" type="Label" parent="World/Brewery"]
+offset_left = 575.0
+offset_top = 372.0
+offset_right = 635.0
+offset_bottom = 388.0
+theme_override_colors/font_color = Color(0.3, 0.26, 0.2, 1)
+theme_override_font_sizes/font_size = 9
+text = "(FV 6)"
+horizontal_alignment = 1
+
+[node name="FVSlot7BG" type="ColorRect" parent="World/Brewery"]
+offset_left = 680.0
+offset_top = 340.0
+offset_right = 730.0
+offset_bottom = 420.0
+color = Color(0.14, 0.12, 0.09, 0.3)
+
+[node name="FVSlot7Lbl" type="Label" parent="World/Brewery"]
+offset_left = 675.0
+offset_top = 372.0
+offset_right = 735.0
+offset_bottom = 388.0
+theme_override_colors/font_color = Color(0.3, 0.26, 0.2, 1)
+theme_override_font_sizes/font_size = 9
+text = "(FV 7)"
+horizontal_alignment = 1
+
+[node name="FVSlot8BG" type="ColorRect" parent="World/Brewery"]
+offset_left = 780.0
+offset_top = 340.0
+offset_right = 830.0
+offset_bottom = 420.0
+color = Color(0.14, 0.12, 0.09, 0.3)
+
+[node name="FVSlot8Lbl" type="Label" parent="World/Brewery"]
+offset_left = 775.0
+offset_top = 372.0
+offset_right = 835.0
+offset_bottom = 388.0
+theme_override_colors/font_color = Color(0.3, 0.26, 0.2, 1)
+theme_override_font_sizes/font_size = 9
+text = "(FV 8)"
+horizontal_alignment = 1
+
+; --- BRIGHT BEER TANKS ---
+[node name="BBTTitle" type="Label" parent="World/Brewery"]
+offset_left = 60.0
+offset_top = 470.0
+offset_right = 350.0
+offset_bottom = 495.0
+theme_override_colors/font_color = Color(0.45, 0.38, 0.3, 1)
+theme_override_font_sizes/font_size = 14
+text = "BRIGHT BEER TANKS"
+horizontal_alignment = 1
+
+[node name="BBT1" type="StaticBody2D" parent="World/Brewery" groups=["bright_tanks"]]
+position = Vector2(110.0, 550.0)
+script = ExtResource("17_bt")
+tank_id = 1
+capacity_bbl = 5.0
+footprint_tiles = 0.85
+height_ft = 5.0
+cone_drop_ft = 0.3
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/BBT1"]
+offset_left = -30.0
+offset_top = -40.0
+offset_right = 30.0
+offset_bottom = 40.0
+color = Color(0.60, 0.60, 0.50, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/BBT1"]
+shape = SubResource("RS_bbt")
+
+[node name="Label" type="Label" parent="World/Brewery/BBT1"]
+offset_left = -40.0
+offset_top = 42.0
+offset_right = 40.0
+offset_bottom = 60.0
+theme_override_font_sizes/font_size = 12
+text = "BBT 1"
+horizontal_alignment = 1
+
+[node name="BrightTankInteraction" type="Node" parent="World/Brewery/BBT1"]
+script = ExtResource("18_bti")
+
+[node name="BBT2" type="StaticBody2D" parent="World/Brewery" groups=["bright_tanks"]]
+position = Vector2(230.0, 550.0)
+script = ExtResource("17_bt")
+tank_id = 2
+capacity_bbl = 5.0
+footprint_tiles = 0.85
+height_ft = 5.0
+cone_drop_ft = 0.3
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/BBT2"]
+offset_left = -30.0
+offset_top = -40.0
+offset_right = 30.0
+offset_bottom = 40.0
+color = Color(0.60, 0.60, 0.50, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/BBT2"]
+shape = SubResource("RS_bbt")
+
+[node name="Label" type="Label" parent="World/Brewery/BBT2"]
+offset_left = -40.0
+offset_top = 42.0
+offset_right = 40.0
+offset_bottom = 60.0
+theme_override_font_sizes/font_size = 12
+text = "BBT 2"
+horizontal_alignment = 1
+
+[node name="BrightTankInteraction" type="Node" parent="World/Brewery/BBT2"]
+script = ExtResource("18_bti")
+
+[node name="BBTSlot3BG" type="ColorRect" parent="World/Brewery"]
+offset_left = 320.0
+offset_top = 510.0
+offset_right = 380.0
+offset_bottom = 590.0
+color = Color(0.14, 0.12, 0.09, 0.3)
+
+[node name="BBTSlot3Lbl" type="Label" parent="World/Brewery"]
+offset_left = 315.0
+offset_top = 542.0
+offset_right = 385.0
+offset_bottom = 558.0
+theme_override_colors/font_color = Color(0.3, 0.26, 0.2, 1)
+theme_override_font_sizes/font_size = 9
+text = "(BBT 3)"
+horizontal_alignment = 1
+
+; --- DE FILTER ---
+[node name="DEFilter1" type="StaticBody2D" parent="World/Brewery" groups=["de_filters"]]
+position = Vector2(350.0, 550.0)
+script = ExtResource("23_def")
+filter_id = 1
+brewhouse_bbl = 5
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/DEFilter1"]
+offset_left = -20.0
+offset_top = -30.0
+offset_right = 20.0
+offset_bottom = 30.0
+color = Color(0.55, 0.45, 0.35, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/DEFilter1"]
+shape = SubResource("RS_defilter")
+
+[node name="Label" type="Label" parent="World/Brewery/DEFilter1"]
+offset_left = -40.0
+offset_top = 32.0
+offset_right = 40.0
+offset_bottom = 50.0
+theme_override_font_sizes/font_size = 11
+text = "DE Filter"
+horizontal_alignment = 1
+
+[node name="DEFilterInteraction" type="Node" parent="World/Brewery/DEFilter1"]
+script = ExtResource("24_defi")
+
+; --- BOTTLING / CANNING ---
+[node name="BottleTitle" type="Label" parent="World/Brewery"]
+offset_left = 60.0
+offset_top = 650.0
+offset_right = 400.0
+offset_bottom = 678.0
+theme_override_colors/font_color = Color(0.45, 0.38, 0.3, 1)
+theme_override_font_sizes/font_size = 14
+text = "BOTTLING / CANNING LINE"
+horizontal_alignment = 1
+
+[node name="Bottler" type="StaticBody2D" parent="World/Brewery"]
+position = Vector2(230.0, 950.0)
+script = ExtResource("19_pkg")
+line_name = "Bottler"
+line_type_export = 1
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/Bottler"]
+offset_left = -85.0
+offset_top = -50.0
+offset_right = 85.0
+offset_bottom = 50.0
+color = Color(0.55, 0.15, 0.75, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/Bottler"]
+shape = SubResource("RS_bottler")
+
+[node name="Label" type="Label" parent="World/Brewery/Bottler"]
+offset_left = -95.0
+offset_top = 155.0
+offset_right = 95.0
+offset_bottom = 173.0
+theme_override_font_sizes/font_size = 12
+text = "Bottler"
+horizontal_alignment = 1
+
+[node name="CanLine" type="StaticBody2D" parent="World/Brewery"]
+position = Vector2(720.0, 950.0)
+script = ExtResource("19_pkg")
+line_name = "Can Line"
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/CanLine"]
+offset_left = -85.0
+offset_top = -50.0
+offset_right = 85.0
+offset_bottom = 50.0
+color = Color(0.45, 0.45, 0.50, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/CanLine"]
+shape = SubResource("RS_bottler")
+
+[node name="Label" type="Label" parent="World/Brewery/CanLine"]
+offset_left = -95.0
+offset_top = 155.0
+offset_right = 95.0
+offset_bottom = 173.0
+theme_override_font_sizes/font_size = 12
+text = "Can Line"
+horizontal_alignment = 1
+
+; --- SWING PANELS (overhead transfer line, BBT side ↔ Packaging side) ---
+; Two endpoints linked by pair_id. Overhead pipe draws automatically at runtime.
+; End A sits left of the BBT cluster; End B sits between the two packaging lines.
+[node name="SwingPanelA" type="StaticBody2D" parent="World/Brewery" groups=["swing_panels"]]
+position = Vector2(80.0, 750.0)
+script = ExtResource("30_sp")
+panel_name = "Transfer Panel A"
+pathway_count = 2
+orientation = 0
+pair_id = "main_bbt_to_pkg"
+
+[node name="SwingPanelB" type="StaticBody2D" parent="World/Brewery" groups=["swing_panels"]]
+position = Vector2(285.0, 845.0)
+script = ExtResource("30_sp")
+panel_name = "Transfer Panel B"
+pathway_count = 2
+orientation = 0
+pair_id = "main_bbt_to_pkg"
+
+; PackSlotBG and PackSlotLbl removed — pallet slot markers are now
+; generated by packaging_line.gd (_build_floor_marker) at runtime.
+
+; --- KEG / CAN / BOTTLE STORAGE (south wall row) ---
+; Pallets are spawned by KegStorageManager at runtime.
+; Order left→right: Cans | 1/6 BBL | 1/2 BBL | Bottles
+; Center x=450 puts the group at roughly x=315–585, clear of other equipment.
+; Center y=1155 puts pallet south edges flush with the south wall (y=1200).
+[node name="KegsStorage" type="StaticBody2D" parent="World/Brewery"]
+position = Vector2(785.0, 1155.0)
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/KegsStorage"]
+offset_left = -160.0
+offset_top = -48.0
+offset_right = 160.0
+offset_bottom = 48.0
+color = Color(0.18, 0.16, 0.12, 0.4)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/KegsStorage"]
+shape = SubResource("RS_kegs")
+disabled = true
+
+[node name="Label" type="Label" parent="World/Brewery/KegsStorage"]
+offset_left = -160.0
+offset_top = -68.0
+offset_right = 160.0
+offset_bottom = -52.0
+theme_override_font_sizes/font_size = 10
+text = "Keg / Can / Bottle Storage"
+horizontal_alignment = 1
+
+[node name="KegStorageManager" type="Node" parent="World/Brewery/KegsStorage"]
+script = ExtResource("29_ksm")
+
+; Brewery expansion slots
+[node name="KegPalletStation1" type="StaticBody2D" parent="World/Brewery"]
+position = Vector2(110.0, 649.0)
+script = ExtResource("26_kps")
+station_name = "Keg Zone (BBT 1)"
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/KegPalletStation1"]
+offset_left = -55.0
+offset_top = -45.0
+offset_right = 55.0
+offset_bottom = 45.0
+color = Color(0.22, 0.38, 0.22, 0.9)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/KegPalletStation1"]
+shape = SubResource("RS_keg_station")
+
+[node name="Label" type="Label" parent="World/Brewery/KegPalletStation1"]
+offset_left = -80.0
+offset_top = 55.0
+offset_right = 80.0
+offset_bottom = 73.0
+theme_override_font_sizes/font_size = 11
+text = "Keg Zone (BBT 1)"
+horizontal_alignment = 1
+
+[node name="KegPalletStation2" type="StaticBody2D" parent="World/Brewery"]
+position = Vector2(230.0, 649.0)
+script = ExtResource("26_kps")
+station_name = "Keg Zone (BBT 2)"
+
+[node name="Visual" type="ColorRect" parent="World/Brewery/KegPalletStation2"]
+offset_left = -55.0
+offset_top = -45.0
+offset_right = 55.0
+offset_bottom = 45.0
+color = Color(0.22, 0.38, 0.22, 0.9)
+
+[node name="Col" type="CollisionShape2D" parent="World/Brewery/KegPalletStation2"]
+shape = SubResource("RS_keg_station")
+
+[node name="Label" type="Label" parent="World/Brewery/KegPalletStation2"]
+offset_left = -80.0
+offset_top = 55.0
+offset_right = 80.0
+offset_bottom = 73.0
+theme_override_font_sizes/font_size = 11
+text = "Keg Zone (BBT 2)"
+horizontal_alignment = 1
+
+[node name="BrewExpand1BG" type="ColorRect" parent="World/Brewery"]
+offset_left = 550.0
+offset_top = 870.0
+offset_right = 900.0
+offset_bottom = 1000.0
+color = Color(0.14, 0.12, 0.09, 0.3)
+
+[node name="BrewExpand1Lbl" type="Label" parent="World/Brewery"]
+offset_left = 545.0
+offset_top = 927.0
+offset_right = 905.0
+offset_bottom = 943.0
+theme_override_colors/font_color = Color(0.3, 0.26, 0.2, 1)
+theme_override_font_sizes/font_size = 9
+text = "(brewery expansion)"
+horizontal_alignment = 1
+
+[node name="BrewExpand2BG" type="ColorRect" parent="World/Brewery"]
+offset_left = 600.0
+offset_top = 500.0
+offset_right = 900.0
+offset_bottom = 600.0
+color = Color(0.14, 0.12, 0.09, 0.3)
+
+[node name="BrewExpand2Lbl" type="Label" parent="World/Brewery"]
+offset_left = 595.0
+offset_top = 542.0
+offset_right = 905.0
+offset_bottom = 558.0
+theme_override_colors/font_color = Color(0.3, 0.26, 0.2, 1)
+theme_override_font_sizes/font_size = 9
+text = "(expansion space)"
+horizontal_alignment = 1
+
+; ===========================================
+; COLD STORAGE — live footprint is SiteGrid.cold_rect (default x=1000-1350, y=20-360);
+; the walls/floor below are hidden by brewery_build.gd
+; ===========================================
+[node name="ColdStorage" type="Node2D" parent="World"]
+
+[node name="CSFloor" type="ColorRect" parent="World/ColdStorage"]
+offset_left = 1050.0
+offset_top = 60.0
+offset_right = 1350.0
+offset_bottom = 260.0
+color = Color(0.12, 0.30, 0.40, 1)
+
+[node name="CSTitle" type="Label" parent="World/ColdStorage"]
+offset_left = 1100.0
+offset_top = 80.0
+offset_right = 1340.0
+offset_bottom = 104.0
+theme_override_colors/font_color = Color(0.86, 0.94, 1, 1)
+theme_override_font_sizes/font_size = 16
+text = "COLD STORAGE"
+horizontal_alignment = 1
+
+[node name="CSWTop" type="StaticBody2D" parent="World/ColdStorage"]
+position = Vector2(1200.0, 57.0)
+
+[node name="Visual" type="ColorRect" parent="World/ColdStorage/CSWTop"]
+offset_left = -150.0
+offset_top = -3.0
+offset_right = 150.0
+offset_bottom = 3.0
+color = Color(0.2, 0.4, 0.5, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/ColdStorage/CSWTop"]
+shape = SubResource("RS_csWallH")
+
+[node name="CSWLeft" type="StaticBody2D" parent="World/ColdStorage"]
+position = Vector2(1047.0, 160.0)
+
+[node name="Visual" type="ColorRect" parent="World/ColdStorage/CSWLeft"]
+offset_left = -3.0
+offset_top = -106.0
+offset_right = 3.0
+offset_bottom = 106.0
+color = Color(0.2, 0.4, 0.5, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/ColdStorage/CSWLeft"]
+shape = SubResource("RS_csWallV")
+
+[node name="CSWRight" type="StaticBody2D" parent="World/ColdStorage"]
+position = Vector2(1353.0, 160.0)
+
+[node name="Visual" type="ColorRect" parent="World/ColdStorage/CSWRight"]
+offset_left = -3.0
+offset_top = -106.0
+offset_right = 3.0
+offset_bottom = 106.0
+color = Color(0.2, 0.4, 0.5, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/ColdStorage/CSWRight"]
+shape = SubResource("RS_csWallV")
+
+[node name="CSWBotL" type="StaticBody2D" parent="World/ColdStorage"]
+position = Vector2(1110.0, 263.0)
+
+[node name="Visual" type="ColorRect" parent="World/ColdStorage/CSWBotL"]
+offset_left = -60.0
+offset_top = -3.0
+offset_right = 60.0
+offset_bottom = 3.0
+color = Color(0.2, 0.4, 0.5, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/ColdStorage/CSWBotL"]
+shape = SubResource("RS_csWallBotSeg")
+
+[node name="CSWBotR" type="StaticBody2D" parent="World/ColdStorage"]
+position = Vector2(1290.0, 263.0)
+
+[node name="Visual" type="ColorRect" parent="World/ColdStorage/CSWBotR"]
+offset_left = -60.0
+offset_top = -3.0
+offset_right = 60.0
+offset_bottom = 3.0
+color = Color(0.2, 0.4, 0.5, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/ColdStorage/CSWBotR"]
+shape = SubResource("RS_csWallBotSeg")
+
+[node name="CSDoor" type="ColorRect" parent="World/ColdStorage"]
+offset_left = 1170.0
+offset_top = 258.0
+offset_right = 1230.0
+offset_bottom = 270.0
+color = Color(0.25, 0.50, 0.60, 1)
+
+[node name="CSDoorLbl" type="Label" parent="World/ColdStorage"]
+offset_left = 1172.0
+offset_top = 272.0
+offset_right = 1228.0
+offset_bottom = 288.0
+theme_override_colors/font_color = Color(0.4, 0.65, 0.75, 1)
+theme_override_font_sizes/font_size = 10
+text = "door"
+horizontal_alignment = 1
+
+[node name="CSContents" type="Label" parent="World/ColdStorage"]
+offset_left = 1110.0
+offset_top = 180.0
+offset_right = 1330.0
+offset_bottom = 214.0
+theme_override_colors/font_color = Color(0.62, 0.68, 0.74, 1)
+theme_override_font_sizes/font_size = 11
+text = "PALLET STORAGE
+full kegs & cases"
+horizontal_alignment = 1
+
+; --- HOP SCALE (cold storage, WEST wall facing east, under the hop shelf) ---
+[node name="HopScale" type="StaticBody2D" parent="World/ColdStorage"]
+position = Vector2(1019.0, 252.0)
+
+[node name="Visual" type="ColorRect" parent="World/ColdStorage/HopScale"]
+offset_left = -20.0
+offset_top = -20.0
+offset_right = 20.0
+offset_bottom = 20.0
+color = Color(0.45, 0.55, 0.6, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/ColdStorage/HopScale"]
+shape = SubResource("RS_hop_scale")
+
+[node name="Label" type="Label" parent="World/ColdStorage/HopScale"]
+offset_left = -35.0
+offset_top = 22.0
+offset_right = 35.0
+offset_bottom = 38.0
+theme_override_colors/font_color = Color(0.14, 0.2, 0.26, 1)
+theme_override_font_sizes/font_size = 10
+text = "Hop Scale"
+horizontal_alignment = 1
+
+[node name="HopScaleInteraction" type="Area2D" parent="World/ColdStorage/HopScale"]
+input_pickable = true
+script = ExtResource("7_hscale")
+
+[node name="Col" type="CollisionShape2D" parent="World/ColdStorage/HopScale/HopScaleInteraction"]
+shape = SubResource("RS_hop_scale_interact")
+
+[node name="InteractLabel" type="Label" parent="World/ColdStorage/HopScale/HopScaleInteraction"]
+offset_left = -45.0
+offset_top = -38.0
+offset_right = 45.0
+offset_bottom = -24.0
+theme_override_colors/font_color = Color(0.1, 0.5, 0.3, 1)
+theme_override_font_sizes/font_size = 10
+text = "Press E to weigh"
+horizontal_alignment = 1
+
+; --- HOP STAGING AREA (cold storage, WEST wall, facing east, just north of the hop scale) ---
+[node name="HopStagingArea" type="Node2D" parent="World/ColdStorage"]
+position = Vector2(1020.0, 184.0)
+
+[node name="Visual" type="ColorRect" parent="World/ColdStorage/HopStagingArea"]
+offset_left = -25.0
+offset_top = -35.0
+offset_right = 25.0
+offset_bottom = 35.0
+color = Color(0.25, 0.45, 0.35, 1)
+
+[node name="Label" type="Label" parent="World/ColdStorage/HopStagingArea"]
+offset_left = -35.0
+offset_top = 37.0
+offset_right = 35.0
+offset_bottom = 53.0
+theme_override_colors/font_color = Color(0.14, 0.2, 0.26, 1)
+theme_override_font_sizes/font_size = 10
+text = "Hop Storage"
+horizontal_alignment = 1
+
+[node name="HopStagingInteraction" type="Area2D" parent="World/ColdStorage/HopStagingArea"]
+input_pickable = true
+script = ExtResource("8_hstage")
+
+[node name="Col" type="CollisionShape2D" parent="World/ColdStorage/HopStagingArea/HopStagingInteraction"]
+shape = SubResource("RS_hop_staging_interact")
+
+[node name="InteractLabel" type="Label" parent="World/ColdStorage/HopStagingArea/HopStagingInteraction"]
+offset_left = -50.0
+offset_top = -50.0
+offset_right = 50.0
+offset_bottom = -36.0
+theme_override_colors/font_color = Color(0.1, 0.5, 0.3, 1)
+theme_override_font_sizes/font_size = 10
+text = "Press E to view"
+horizontal_alignment = 1
+
+; --- YEAST KEG (cold storage, SOUTH-EAST corner) ---
+[node name="YeastKeg1" type="StaticBody2D" parent="World/ColdStorage" groups=["yeast_kegs"]]
+position = Vector2(1318.0, 318.0)
+script = ExtResource("20_yk")
+keg_id = 1
+
+[node name="Visual" type="ColorRect" parent="World/ColdStorage/YeastKeg1"]
+offset_left = -7.0
+offset_top = -14.0
+offset_right = 7.0
+offset_bottom = 14.0
+color = Color(0.78, 0.68, 0.28, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/ColdStorage/YeastKeg1"]
+shape = SubResource("RS_yeastkeg")
+
+[node name="Label" type="Label" parent="World/ColdStorage/YeastKeg1"]
+offset_left = -25.0
+offset_top = 22.0
+offset_right = 25.0
+offset_bottom = 36.0
+theme_override_colors/font_color = Color(0.14, 0.2, 0.26, 1)
+theme_override_font_sizes/font_size = 8
+text = "Yeast Keg"
+horizontal_alignment = 1
+
+[node name="YeastKegInteraction" type="Node" parent="World/ColdStorage/YeastKeg1"]
+script = ExtResource("21_yki")
+
+; ===========================================
+; BAR + SERVING STATION (merged, near top wall)
+; Wall inner edge at y=20, ~115px staff corridor, bar at y=150
+; Taps BEHIND bar (between wall and bar, staff side)
+; ===========================================
+[node name="Taproom" type="Node2D" parent="World"]
+
+[node name="BarTitle" type="Label" parent="World/Taproom"]
+offset_left = 1380.0
+offset_top = 190.0
+offset_right = 1820.0
+offset_bottom = 210.0
+theme_override_colors/font_color = Color(0.45, 0.38, 0.3, 1)
+theme_override_font_sizes/font_size = 14
+text = "▼ BAR — lean on the counter to serve ▼"
+horizontal_alignment = 1
+
+[node name="BarCounter" type="StaticBody2D" parent="World/Taproom"]
+position = Vector2(1600.0, 230.0)
+
+[node name="Visual" type="ColorRect" parent="World/Taproom/BarCounter"]
+offset_left = -250.0
+offset_top = -15.0
+offset_right = 250.0
+offset_bottom = 15.0
+color = Color(0.40, 0.25, 0.14, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Taproom/BarCounter"]
+shape = SubResource("RS_bar")
+
+; --- TAP HANDLES (on the BACK WALL behind the bartender, back_bar = true) ---
+; Functional tap_handle.tscn instances that draw a real back bar (tile wall,
+; faucets, logo handles, glass-front keg cooler). Pour zone faces south.
+[node name="TapHandle1" parent="World/Taproom" instance=ExtResource("60_tap")]
+back_bar = true
+position = Vector2(1475.0, 70.0)
+
+[node name="TapHandle2" parent="World/Taproom" instance=ExtResource("60_tap")]
+back_bar = true
+position = Vector2(1525.0, 70.0)
+
+[node name="TapHandle3" parent="World/Taproom" instance=ExtResource("60_tap")]
+back_bar = true
+position = Vector2(1575.0, 70.0)
+
+[node name="TapHandle4" parent="World/Taproom" instance=ExtResource("60_tap")]
+back_bar = true
+position = Vector2(1625.0, 70.0)
+
+[node name="TapBoxLbl" type="Label" parent="World/Taproom"]
+offset_left = 1470.0
+offset_top = 132.0
+offset_right = 1730.0
+offset_bottom = 148.0
+theme_override_colors/font_color = Color(0.5, 0.45, 0.3, 1)
+theme_override_font_sizes/font_size = 9
+text = "▲ TAPS — stand here to pour ▲"
+horizontal_alignment = 1
+
+; Glycol line from cold storage down to taps (below the behind-bar cold door)
+[node name="GlycolLine" type="ColorRect" parent="World/Taproom"]
+visible = false
+offset_left = 1348.0
+offset_top = 142.0
+offset_right = 1352.0
+offset_bottom = 160.0
+color = Color(0.25, 0.55, 0.65, 0.7)
+
+[node name="GlycolLbl" type="Label" parent="World/Taproom"]
+visible = false
+offset_left = 1290.0
+offset_top = 144.0
+offset_right = 1345.0
+offset_bottom = 159.0
+theme_override_colors/font_color = Color(0.3, 0.6, 0.7, 1)
+theme_override_font_sizes/font_size = 8
+text = "glycol"
+horizontal_alignment = 2
+
+; --- GLASS STORAGE (behind bar, staff side) ---
+; Solid cabinet under a label, with an Area2D trigger covering the staff
+; walk-up zone. Click the cabinet or press E while in the zone to open the
+; Glass Storage menu.
+[node name="GlassStorage" type="Node2D" parent="World/Taproom"]
+position = Vector2(1372, 369.9)
+
+[node name="Title" type="Label" parent="World/Taproom/GlassStorage"]
+offset_left = -90.0
+offset_top = 8.0
+offset_right = 90.0
+offset_bottom = 24.0
+theme_override_colors/font_color = Color(0.55, 0.45, 0.3, 1)
+theme_override_font_sizes/font_size = 11
+text = "GLASS STORAGE"
+horizontal_alignment = 1
+
+[node name="Visual" type="ColorRect" parent="World/Taproom/GlassStorage"]
+offset_left = -90.0
+offset_top = 0.0
+offset_right = 90.0
+offset_bottom = 28.0
+color = Color(0.70, 0.78, 0.82, 1)
+
+[node name="Cabinet" type="StaticBody2D" parent="World/Taproom/GlassStorage"]
+position = Vector2(0, 14)
+
+[node name="Col" type="CollisionShape2D" parent="World/Taproom/GlassStorage/Cabinet"]
+shape = SubResource("RS_glass_solid")
+
+[node name="Interact" type="Area2D" parent="World/Taproom/GlassStorage"]
+position = Vector2(0, 34)
+input_pickable = true
+script = ExtResource("4_gstor")
+
+[node name="Col" type="CollisionShape2D" parent="World/Taproom/GlassStorage/Interact"]
+shape = SubResource("RS_glass_interact")
+
+[node name="Hint" type="Label" parent="World/Taproom/GlassStorage/Interact"]
+offset_left = -80.0
+offset_top = -6.0
+offset_right = 80.0
+offset_bottom = 10.0
+theme_override_colors/font_color = Color(0.85, 0.8, 0.55, 0.85)
+theme_override_font_sizes/font_size = 10
+text = "Click or press E"
+horizontal_alignment = 1
+
+; --- DISHWASHER (wash dirty glasses → back to Glass Storage) ---
+[node name="Dishwasher" type="Node2D" parent="World/Taproom"]
+position = Vector2(1906, 222)
+
+[node name="Title" type="Label" parent="World/Taproom/Dishwasher"]
+offset_left = -45.0
+offset_top = -20.0
+offset_right = 45.0
+offset_bottom = -4.0
+theme_override_colors/font_color = Color(0.55, 0.62, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "DISHWASHER"
+horizontal_alignment = 1
+
+[node name="Visual" type="ColorRect" parent="World/Taproom/Dishwasher"]
+offset_left = -30.0
+offset_top = 0.0
+offset_right = 30.0
+offset_bottom = 40.0
+color = Color(0.55, 0.62, 0.68, 1)
+
+[node name="Basin" type="ColorRect" parent="World/Taproom/Dishwasher"]
+offset_left = -22.0
+offset_top = 6.0
+offset_right = 22.0
+offset_bottom = 34.0
+color = Color(0.38, 0.44, 0.5, 1)
+
+[node name="InteractArea" type="Area2D" parent="World/Taproom/Dishwasher"]
+position = Vector2(0, 20)
+input_pickable = true
+collision_layer = 0
+collision_mask = 3
+script = ExtResource("32_dish")
+
+[node name="Col" type="CollisionShape2D" parent="World/Taproom/Dishwasher/InteractArea"]
+shape = SubResource("RS_parts_sink")
+
+[node name="Hint" type="Label" parent="World/Taproom/Dishwasher"]
+offset_left = -45.0
+offset_top = 42.0
+offset_right = 45.0
+offset_bottom = 58.0
+theme_override_colors/font_color = Color(0.7, 0.78, 0.88, 0.85)
+theme_override_font_sizes/font_size = 10
+text = "Wash glasses [E]"
+horizontal_alignment = 1
+
+[node name="SolidBody" type="StaticBody2D" parent="World/Taproom/Dishwasher"]
+position = Vector2(0, 20)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Col" type="CollisionShape2D" parent="World/Taproom/Dishwasher/SolidBody"]
+shape = SubResource("RS_parts_sink_solid")
+
+; Bar stools (customer side = south of bar, y=169)
+[node name="StoolsInfo" type="Label" parent="World/Taproom"]
+offset_left = 1350.0
+offset_top = 249.0
+offset_right = 1850.0
+offset_bottom = 265.0
+theme_override_colors/font_color = Color(0.4, 0.33, 0.25, 1)
+theme_override_font_sizes/font_size = 9
+text = "bar stools"
+horizontal_alignment = 1
+
+[node name="Stool1" type="ColorRect" parent="World/Taproom"]
+offset_left = 1380.0
+offset_top = 249.0
+offset_right = 1404.0
+offset_bottom = 269.0
+color = Color(0.35, 0.25, 0.15, 1)
+
+[node name="Stool2" type="ColorRect" parent="World/Taproom"]
+offset_left = 1440.0
+offset_top = 249.0
+offset_right = 1464.0
+offset_bottom = 269.0
+color = Color(0.35, 0.25, 0.15, 1)
+
+[node name="Stool3" type="ColorRect" parent="World/Taproom"]
+offset_left = 1500.0
+offset_top = 249.0
+offset_right = 1524.0
+offset_bottom = 269.0
+color = Color(0.35, 0.25, 0.15, 1)
+
+[node name="Stool4" type="ColorRect" parent="World/Taproom"]
+offset_left = 1560.0
+offset_top = 249.0
+offset_right = 1584.0
+offset_bottom = 269.0
+color = Color(0.35, 0.25, 0.15, 1)
+
+[node name="Stool5" type="ColorRect" parent="World/Taproom"]
+offset_left = 1620.0
+offset_top = 249.0
+offset_right = 1644.0
+offset_bottom = 269.0
+color = Color(0.35, 0.25, 0.15, 1)
+
+[node name="Stool6" type="ColorRect" parent="World/Taproom"]
+offset_left = 1680.0
+offset_top = 249.0
+offset_right = 1704.0
+offset_bottom = 269.0
+color = Color(0.35, 0.25, 0.15, 1)
+
+[node name="Stool7" type="ColorRect" parent="World/Taproom"]
+offset_left = 1740.0
+offset_top = 249.0
+offset_right = 1764.0
+offset_bottom = 269.0
+color = Color(0.35, 0.25, 0.15, 1)
+
+[node name="Stool8" type="ColorRect" parent="World/Taproom"]
+offset_left = 1800.0
+offset_top = 249.0
+offset_right = 1824.0
+offset_bottom = 269.0
+color = Color(0.35, 0.25, 0.15, 1)
+
+; --- BAR SIGN (taproom side, left end of bar) ---
+; Shows "Taproom Open" when open. Player can flip it to close (return to brewing).
+; bar_side = true so no opening warning — can only be used to CLOSE.
+[node name="BarSign" type="Area2D" parent="World/Taproom"]
+position = Vector2(1378, 46)
+script = ExtResource("31_tsign")
+bar_side = true
+
+[node name="SignLabel" type="Label" parent="World/Taproom/BarSign"]
+offset_left = -18.0
+offset_top = -13.0
+offset_right = 18.0
+offset_bottom = 5.0
+theme_override_colors/font_color = Color(0.4, 0.85, 0.45, 1)
+theme_override_font_sizes/font_size = 8
+text = "CLOSED"
+vertical_alignment = 1
+horizontal_alignment = 1
+
+[node name="PromptLabel" type="Label" parent="World/Taproom/BarSign"]
+offset_left = -65.0
+offset_top = 14.0
+offset_right = 65.0
+offset_bottom = 30.0
+theme_override_colors/font_color = Color(0.85, 0.85, 0.6, 1)
+theme_override_font_sizes/font_size = 10
+text = "Press [E] to close taproom"
+horizontal_alignment = 1
+visible = false
+
+[node name="Col" type="CollisionShape2D" parent="World/Taproom/BarSign"]
+shape = SubResource("RS_sign_interact")
+
+; ===========================================
+; TAPROOM SEATING - ALL below bar now
+; Bar is at y=150, stools at y=169-189
+; Tables start at y=220 with tons of room below
+; Total: 5 tables x 4 seats = 20 starting seats
+; ===========================================
+
+[node name="SeatingTitle" type="Label" parent="World/Taproom"]
+offset_left = 1400.0
+offset_top = 298.0
+offset_right = 1900.0
+offset_bottom = 318.0
+theme_override_colors/font_color = Color(0.40, 0.33, 0.25, 1)
+theme_override_font_sizes/font_size = 13
+text = "SEATING (20 seats / 30 max)"
+horizontal_alignment = 1
+
+; ROW 1 - 3 tables
+[node name="Table1" type="StaticBody2D" parent="World/Taproom"]
+position = Vector2(1490.0, 340.0)
+
+[node name="Visual" type="ColorRect" parent="World/Taproom/Table1"]
+offset_left = -14.0
+offset_top = -14.0
+offset_right = 14.0
+offset_bottom = 14.0
+color = Color(0.42, 0.32, 0.20, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Taproom/Table1"]
+shape = SubResource("RS_table")
+
+[node name="Label" type="Label" parent="World/Taproom/Table1"]
+offset_left = -40.0
+offset_top = 16.0
+offset_right = 40.0
+offset_bottom = 28.0
+theme_override_font_sizes/font_size = 9
+text = "Table 1 (seats 4)"
+horizontal_alignment = 1
+
+[node name="Table2" type="StaticBody2D" parent="World/Taproom"]
+position = Vector2(1650.0, 340.0)
+
+[node name="Visual" type="ColorRect" parent="World/Taproom/Table2"]
+offset_left = -14.0
+offset_top = -14.0
+offset_right = 14.0
+offset_bottom = 14.0
+color = Color(0.42, 0.32, 0.20, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Taproom/Table2"]
+shape = SubResource("RS_table")
+
+[node name="Label" type="Label" parent="World/Taproom/Table2"]
+offset_left = -40.0
+offset_top = 16.0
+offset_right = 40.0
+offset_bottom = 28.0
+theme_override_font_sizes/font_size = 9
+text = "Table 2 (seats 4)"
+horizontal_alignment = 1
+
+[node name="Table3" type="StaticBody2D" parent="World/Taproom"]
+position = Vector2(1850.0, 340.0)
+
+[node name="Visual" type="ColorRect" parent="World/Taproom/Table3"]
+offset_left = -14.0
+offset_top = -14.0
+offset_right = 14.0
+offset_bottom = 14.0
+color = Color(0.42, 0.32, 0.20, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Taproom/Table3"]
+shape = SubResource("RS_table")
+
+[node name="Label" type="Label" parent="World/Taproom/Table3"]
+offset_left = -40.0
+offset_top = 16.0
+offset_right = 40.0
+offset_bottom = 28.0
+theme_override_font_sizes/font_size = 9
+text = "Table 3 (seats 4)"
+horizontal_alignment = 1
+
+; ROW 2 - 2 tables
+[node name="Table4" type="StaticBody2D" parent="World/Taproom"]
+position = Vector2(1490.0, 500.0)
+
+[node name="Visual" type="ColorRect" parent="World/Taproom/Table4"]
+offset_left = -14.0
+offset_top = -14.0
+offset_right = 14.0
+offset_bottom = 14.0
+color = Color(0.42, 0.32, 0.20, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Taproom/Table4"]
+shape = SubResource("RS_table")
+
+[node name="Label" type="Label" parent="World/Taproom/Table4"]
+offset_left = -40.0
+offset_top = 16.0
+offset_right = 40.0
+offset_bottom = 28.0
+theme_override_font_sizes/font_size = 9
+text = "Table 4 (seats 4)"
+horizontal_alignment = 1
+
+[node name="Table5" type="StaticBody2D" parent="World/Taproom"]
+position = Vector2(1700.0, 500.0)
+
+[node name="Visual" type="ColorRect" parent="World/Taproom/Table5"]
+offset_left = -14.0
+offset_top = -14.0
+offset_right = 14.0
+offset_bottom = 14.0
+color = Color(0.42, 0.32, 0.20, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Taproom/Table5"]
+shape = SubResource("RS_table")
+
+[node name="Label" type="Label" parent="World/Taproom/Table5"]
+offset_left = -40.0
+offset_top = 16.0
+offset_right = 40.0
+offset_bottom = 28.0
+theme_override_font_sizes/font_size = 9
+text = "Table 5 (seats 4)"
+horizontal_alignment = 1
+
+; TABLE EXPANSION SLOTS - row 3
+[node name="TableSlot6BG" type="ColorRect" parent="World/Taproom"]
+offset_left = 1436.0
+offset_top = 586.0
+offset_right = 1464.0
+offset_bottom = 614.0
+color = Color(0.14, 0.12, 0.09, 0.3)
+
+[node name="TableSlot6Lbl" type="Label" parent="World/Taproom"]
+offset_left = 1406.0
+offset_top = 616.0
+offset_right = 1494.0
+offset_bottom = 628.0
+theme_override_colors/font_color = Color(0.3, 0.26, 0.2, 1)
+theme_override_font_sizes/font_size = 9
+text = "(table 6 slot)"
+horizontal_alignment = 1
+
+[node name="TableSlot7BG" type="ColorRect" parent="World/Taproom"]
+offset_left = 1596.0
+offset_top = 586.0
+offset_right = 1624.0
+offset_bottom = 614.0
+color = Color(0.14, 0.12, 0.09, 0.3)
+
+[node name="TableSlot7Lbl" type="Label" parent="World/Taproom"]
+offset_left = 1566.0
+offset_top = 616.0
+offset_right = 1654.0
+offset_bottom = 628.0
+theme_override_colors/font_color = Color(0.3, 0.26, 0.2, 1)
+theme_override_font_sizes/font_size = 9
+text = "(table 7 slot)"
+horizontal_alignment = 1
+
+[node name="TableSlot8BG" type="ColorRect" parent="World/Taproom"]
+offset_left = 1756.0
+offset_top = 586.0
+offset_right = 1784.0
+offset_bottom = 614.0
+color = Color(0.14, 0.12, 0.09, 0.3)
+
+[node name="TableSlot8Lbl" type="Label" parent="World/Taproom"]
+offset_left = 1726.0
+offset_top = 616.0
+offset_right = 1814.0
+offset_bottom = 628.0
+theme_override_colors/font_color = Color(0.3, 0.26, 0.2, 1)
+theme_override_font_sizes/font_size = 9
+text = "(table 8 slot)"
+horizontal_alignment = 1
+
+[node name="Player" type="CharacterBody2D" parent="World"]
+position = Vector2(600.0, 600.0)
+script = ExtResource("1_player")
+
+[node name="Visual" type="ColorRect" parent="World/Player"]
+offset_left = -14.0
+offset_top = -28.0
+offset_right = 14.0
+offset_bottom = 28.0
+color = Color(0.2, 0.6, 0.9, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Player"]
+shape = SubResource("CS_player")
+
+[node name="Label" type="Label" parent="World/Player"]
+offset_left = -40.0
+offset_top = -44.0
+offset_right = 40.0
+offset_bottom = -28.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "You"
+horizontal_alignment = 1
+
+; ===========================================
+; LOGISTICS — bottom-right corner
+; ===========================================
+
+[node name="BrewerVisit" type="Node2D" parent="World"]
+position = Vector2(760, 560)
+script = ExtResource("brewer_visit")
+
+[node name="Logistics" type="Node2D" parent="World"]
+
+; ── Pallet Jack ────────────────────────────
+; Moved north 200px (2026-07-04) to clear the crafting benches now against
+; the south wall — was (1750,1050).
+[node name="PalletJack1" type="Area2D" parent="World/Logistics"]
+position = Vector2(1750.0, 850.0)
+script = ExtResource("13_jack")
+
+; ── Forklift ───────────────────────────────
+[node name="Forklift1" type="CharacterBody2D" parent="World/Logistics"]
+position = Vector2(1850.0, 850.0)
+script = ExtResource("14_fork")
+
+; ── Empty pallets for moving around ─────────
+[node name="Pallet1" type="AnimatableBody2D" parent="World/Logistics"]
+position = Vector2(1750.0, 750.0)
+script = ExtResource("12_pallet")
+
+[node name="Pallet2" type="AnimatableBody2D" parent="World/Logistics"]
+position = Vector2(1820.0, 750.0)
+script = ExtResource("12_pallet")
+
+[node name="Pallet3" type="AnimatableBody2D" parent="World/Logistics"]
+position = Vector2(1890.0, 750.0)
+script = ExtResource("12_pallet")
+
+[node name="Pallet4" type="AnimatableBody2D" parent="World/Logistics"]
+position = Vector2(1750.0, 670.0)
+script = ExtResource("12_pallet")
+
+[node name="Pallet5" type="AnimatableBody2D" parent="World/Logistics"]
+position = Vector2(1820.0, 670.0)
+script = ExtResource("12_pallet")
+
+[node name="LogisticsLabel" type="Label" parent="World/Logistics"]
+offset_left = 1700.0
+offset_top = 620.0
+offset_right = 1920.0
+offset_bottom = 640.0
+theme_override_font_sizes/font_size = 12
+text = "— Logistics Area —"
+horizontal_alignment = 1
+
+; --- PATHWAY TRANSPARENCY SYSTEM ---
+[node name="PathwayTransparency" type="Node" parent="."]
+script = ExtResource("22_pt")

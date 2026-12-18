@@ -1,0 +1,45 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[CELLAR] ok   test cells are open cave
+[CELLAR] ok   by the entrance it swings (0.58); deep sealed rock is steady (0.03)
+[CELLAR] ok   the cellar reads 'very steady'
+[CELLAR] ok   the deep cellar is damp
+[CELLAR] ok   hung a draft door on the entrance (shut)
+[CELLAR] ok   door shut: the weather stays out (0.03)
+[CELLAR] ok   a chimney needs pipe to reach the surface
+[CELLAR] ok   chimney bored to the surface (6 ft)
+[CELLAR] ok   air now flows between the entrance and the chimney
+[CELLAR] ok   need a cask + charred wood
+[CELLAR] ok   racked a barrel by the entrance and one in the cellar
+[CELLAR] ok   each 5-gal cask took 20 quarts
+[CELLAR] ok   vodka doesn't go in a barrel
+[CELLAR] ok   rum, plum brandy, agave age; gin + already-aged don't
+[CELLAR] ok   12 applejack jars (6×4★ + 6×2★) blend to a 3★ barrel
+[CELLAR] ok   3 jars isn't enough for a barrel (min 5)
+[CELLAR] ok   part-fill a barrel with all 12 applejack jars
+[CELLAR] ok   …12 jars, 3★
+[CELLAR] ok   the first 14 days the new barrel drinks 3%
+[CELLAR] ok   angels: part-full + windy + dry take more, damp less (normal 120 d: 8%)
+[CELLAR] ok   small casks pull oak faster than big barrels
+[CELLAR] ok   …and lose more to the angels
+[CELLAR] ok   a 53-gal barrel holds 212 qt, needs 53+ to fill
+[CELLAR] ok   a 53-gal barrel needs a whole rack (3 spaces free)
+[CELLAR] ok   part-fill a 53-gal barrel with all 63 qt of rum (60×4★ + 3×3★) 
+[CELLAR] ok   by the door pulls far more oak (78%) than the steady cellar (11%)
+[CELLAR] ok   damp cellar: proof drifted down (114.0)
+[CELLAR] ok   damp loses less to the angels
+[CELLAR] ok   unwiped barrel in the damp gets musty
+[CELLAR] ok   wipe the heads: mold gone
+[CELLAR] ok   pull the nail: a sample
+[CELLAR] ok   emptied into 15 jars of Barrel-aged bourbon 5★
+[CELLAR] ok   barrel-aged pays more than unaged
+[CELLAR] ok   the empty cask comes back
+[CELLAR] ok   a chimney cap by the farm trail would be spotted
+[CELLAR] ok   someone noticed the pipe: suspicion
+[CELLAR] ok   racks, chimneys + doors survive save/load
+[CELLAR] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

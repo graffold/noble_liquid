@@ -1,0 +1,378 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[SOUR] ok   cave has Wild Yeast Caverns
+[SOUR] ok   cavern note 'green_apple' is a real flavor note
+[TankValve] Ready: racking_arm at offset (0.0, 60.0)
+[TankValve] Ready: racking_arm at offset (0.0, 55.0)
+[TankValve] Ready: racking_arm at offset (0.0, 55.0)
+[TankValve] Ready: racking_arm at offset (0.0, 55.0)
+[TankValve] Ready: racking_arm at offset (0.0, 48.0)
+[TankValve] Ready: racking_arm at offset (0.0, 48.0)
+[TankValve] Ready: racking_arm at offset (0.0, 48.0)
+[TankValve] Ready: racking_arm at offset (0.0, 50.0)
+PLAYER READY!
+[TankValve] Ready: bottom_drain at offset (-85.0, 0.0)
+PLAYER READY - MOVER CONNECTED!
+[SOUR] ok   Sour Warehouse scene loaded
+[SOUR] ok   warehouse has a coolship, 3 foeders, 3 barrel racks and the air intake
+[SOUR] ok   Blender art exists for coolship, foeder and air intake
+[SOUR] ok   coolship, foeder and manifold wear their Blender art
+[SOUR] ok   the sour floor tile is laid
+[SOUR] ok   the foeder has a walk-behind fade
+[SOUR] ok   behind the foeder: drawn over the player at 40% (z 0 → 2)
+[SOUR] ok   in front of the foeder: solid again, player drawn over it
+[SOUR] ok   off to the side (behind its line but not overlapping): the foeder stays solid
+[SOUR] ok   the barrel rack has a walk-behind fade
+[SOUR] ok   behind the barrel rack: drawn over the player at 40% (z 0 → 2)
+[SOUR] ok   in front of the barrel rack: solid again, player drawn over it
+[SOUR] ok   off to the side (behind its line but not overlapping): the barrel rack stays solid
+[SOUR] ok   the manifold has the cave-air flow visual
+[SOUR] ok   no mist while the air line is off
+[SOUR] ok   blower art idle when off
+[SOUR] ok   air line blowing 'green_apple' on a cave battery
+[SOUR] ok   cold mist + green_apple motes roll out of the diffuser
+[SOUR] ok   mist label reads 'Green Apple air · Dormant'
+[SOUR] ok   blower art spinning when on
+[SOUR] ok   calendar has a warm night (day 141) and a cool night with 'green_apple' awake (day 403)
+[SOUR] ok   warm night (80 °F): the pan needs two nights
+[SOUR] ok   after one warm night it's still steaming
+[SOUR] ok   after the second night it's bubbling
+[SOUR] ok   left 4 warm nights in the open pan → vinegar 0.26
+[SOUR] ok   the overstayed batch carries its vinegar into Foeder 3
+[SOUR] ok   hot wort waiting on the sour transfer line
+[SOUR] ok   coolship pulled the wort
+[SOUR] ok   knock-out night: the pan steams (hot)
+[SOUR] ok   a cool night (6 °F) needs one night
+[SOUR] ok   next morning the coolship is bubbling
+[SOUR] ok   coolship art shows the foam + bubbles
+[SOUR] ok   one night under the air line picked up 'green_apple' 0.13
+[SOUR] ok   one cool night leaves no vinegar
+[SOUR] ok   wort racked into Foeder 2
+[SOUR] ok   the foeder remembers 1 coolship night
+[SOUR] ok   day 0: 'Waking', foeder art active
+[SOUR] ok   day 5: 'Wild ferment'
+[SOUR] ok   day 28: 'Souring'
+[SOUR] ok   sick spell for this batch: days 101-157 of souring
+[SOUR] ok   day 101: 'Sick (ropy)' (ropy)
+[SOUR] ok   bottling while sick costs quality (x0.60: 'Sick (ropy)' x0.65, gusher risk x0.92)
+[SOUR] ok   not ready at day 101
+[SOUR] ok   ready at 168 days (24 weeks)
+[SOUR] ok   foeder at 168 days: tart 0.37, no barnyard yet (0.00) — Brett is still slow
+[SOUR] ok   sealed foeder: no vinegar (0.000)
+[SOUR] ok   foeder kept drinking in 'green_apple' (0.19)
+[SOUR] ok   a 6-month foeder bottles straight at x0.95 ('Tart & bright': drink it young, or age it on)
+[SOUR] hot spot  top of 4 · sun wall · on its own  → warm · dry
+[SOUR] cold spot floor · cave air · on its own  → cool · damp
+[SOUR] ok   sun-wall stack reads warm + dry (warm · dry)
+[SOUR] ok   floor by the intake reads cool + damp (cool · damp)
+[SOUR] ok   filled one barrel in each spot from Foeder 2
+[SOUR] ok   a fresh barrel can't be bottled yet (Barrel Rack (168 days to go in oak))
+[SOUR] ok   the barrel carries the foeder's sour age
+[SOUR] ok   both barrels ready after 364 days in oak (age 605 / 451)
+[SOUR] hot  barrel 364 d · 71.0 °F · rate x1.20 · age 605 · mature · O2 0.32 · oak 96% · angels 5.8% · green_apple 0.20 · tart 0.60 · vinegar 0.08 · barnyard 0.36
+[SOUR] cold barrel 364 d · 58.3 °F · rate x0.78 · age 451 · young · O2 0.09 · oak 83% · angels 2.1% · green_apple 0.21 · tart 0.58 · vinegar 0.01 · barnyard 0.27
+[SOUR] ok   warm spot sat 71.0 °F vs 58.3 °F
+[SOUR] ok   warm spot soured faster (age 605 vs 451)
+[SOUR] ok   swinging stack pulled more oak (96% vs 83%)
+[SOUR] ok   dry spot let air in: more vinegar (0.08 vs 0.01)
+[SOUR] ok   dry spot lost more to the angels (5.8% vs 2.1%)
+[SOUR] ok   rack by the intake breathed more 'green_apple' (0.21 vs 0.20)
+[SOUR] ok   rack labels tell the spots apart ('warm · dry' vs 'cool · damp')
+[SOUR] ok   less beer left in the dry barrel (49.9 vs 51.9 gal)
+[SOUR] ok   bottled from top of 4 · sun wall · packed in: { "bready": 0.3, "honey": 0.15, "green_apple": 0.20079868260645, "saline": 0.00797080038939, "wood": 0.57399028210929, "toffee": 0.23916261754554, "coconut": 0.14349757052732, "tart": 0.60388351090083, "yogurt": 0.00788621027847, "barnyard": 0.36116457594122, "leather": 0.14419010240476, "funky_peach": 0.0723437027286, "vinegar": 0.08240986821808 }
+[SOUR] ok   barrel-aged sour bottles at x1.00 ('mature', sugar 0.10 )
+[SOUR] ok   drew 16.0 pints for the bottler
+[SOUR] ok   bottled from floor · cave air · on its own: { "bready": 0.3, "honey": 0.15, "green_apple": 0.20884549361549, "saline": 0.00861313085155, "wood": 0.49945507372579, "toffee": 0.20810628071908, "coconut": 0.12486376843145, "tart": 0.57780302773915, "yogurt": 0.0220164145811, "barnyard": 0.26837392224868, "leather": 0.08208866683253, "funky_peach": 0.09516760179555, "vinegar": 0.01192885087021 }
+[SOUR] ok   barrel-aged sour bottles at x1.00 ('young', sugar 0.19 )
+[SOUR] ok   drew 16.0 pints for the bottler
+[SOUR] ok   the warehouse has one Blending Tank
+[SOUR] ok   the Blending Tank wears its Blender art
+[SOUR] ok   50/50 young+old: vinegar halves (0.15), sugar 0.16, age 380
+[SOUR] ok   young+old together: bonus +0.05, lively in the bottle
+[SOUR] ok   the blend beats the old barrel alone (x1.05 vs x0.87)
+[SOUR] ok   one sick beer makes the whole blend sick
+[SOUR] ok   bench trial sees 4 beers (incl. Foeder 2 and the cold barrel)
+[SOUR] ok   tasted a 20 + 20 gal blend: Tastes of: Tart (clear), Bready (light), Barnyard (light), Wood (faint), Green Apple (faint), Honey (faint) | Youngest beer: 450 days (Young) | Sugar left 16% → lively after it conditions in the bottle (~6 months) | Bottling quality x1.00 once settled
+[SOUR] ok   tasting cost a pint of each
+[SOUR] ok   pumped the blend into the tank
+[SOUR] ok   40.0 gal in the tank, and the foeder + barrel dropped by what went in
+[SOUR] ok   won't overfill the tank
+[SOUR] ok   settling: agitator turning (Blending Tank (settling 0/2 days))
+[SOUR] ok   bottled right away it's a touch cloudy (x0.97)
+[SOUR] ok   settled after 2 days
+[SOUR] ok   'Cave Lambic Blend' bottles as a blend of 2 (x1.00 )
+[SOUR] ok   the blend tastes of tart + the cave's 'green_apple'
+[SOUR] ok   the save gathers the Blending Tank
+[SOUR] ok   the bottler drew 64 pints from the tank
+[SOUR] ok   the tank's blend survives save + load
+[SOUR] blend took 0 day(s) of the calendar for trial + pump
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+[SOUR] ok   bench trial: 6 spider charts lined up on the same 8 note spokes (tart, wood, barnyard, bready, vinegar, toffee, green_apple, leather)
+[SOUR] ok   setting shares moves the blend chart right away (tart 5.9 → 5.9, no tasting needed)
+[SOUR] ok   tart 2.0 + tart 8.0: 75/25 → 3.5, 50/50 → 5.0, 25/75 → 6.5
+[PackagingLine] Scored sour at packaging: [Very Good] Total:74.5 | Style:0.0 Process:29.8 Fresh:20.0 Ingr:20.0 Flavor:+4.8 (judge +6.8)
+[PackagingLine] Stamped beer data onto TestGueuzeCases (40 cases, score=74.5 Very Good)
+[SOUR] ok   bottled still: 'Cave Lambic Blend' starts conditioning (sugar 0.16 → lively)
+[SOUR] ok   the pallet label tracks it: 40 cases | Conditioning 0% · ~225 d
+[SOUR] ok   the Sealed Bottles hatch is by the door
+[SOUR] ok   the hatch refuses bottles still conditioning
+[SOUR] ok   conditioning cases are saved with the warehouse
+[SOUR] ok   conditioned after 231 days at 58 °F (room) — the label said ~225
+[SOUR] ok   the hatch takes the conditioned pallet
+[SOUR] ok   …and it's waiting in the brewery: 40 cases, lively, score 74.5 → 74.5 (Very Good)
+[SOUR] ok   Brett kept working in the bottle (barnyard 0.29 → 0.37)
+[SOUR] ok   too much sugar: 4 of 50 cases blew, the rest score 73.6 · no sugar: flat, 72.0
+[SOUR] ok   no 'past it' stage: a very old sour is still 'Old'
+[SOUR] ok   Old slips slowly: x1.00 at 2 years → x0.94 at its worst
+[SOUR] ok   peak 45.5 (Below Standard) → old 42.8 (Below Standard): at most one grade down
+[SOUR] ok   91.0 World Class at peak → 85.5 Excellent when old
+[SOUR] ok   peak 42.0 (Below Standard) → old 39.5 (Poor): at most one grade down
+[SOUR] ok   84.0 Excellent at peak → 79.0 Very Good when old
+[SOUR] ok   peak 35.3 (Poor) → old 33.1 (Poor): at most one grade down
+[SOUR] ok   70.5 Very Good at peak → 66.3 Good when old
+[SOUR] ok   peak 27.5 (Poor) → old 25.8 (Poor): at most one grade down
+[SOUR] ok   55.0 Acceptable at peak → 51.7 Acceptable when old
+[SOUR] ok   a barrel that held sour is sour oak for good
+[SOUR] ok   draining it doesn't make it clean again
+[SOUR] ok   a forklift-only gate sits across the warehouse door
+[SOUR] ok   the warehouse forklift hits the gate
+[SOUR] ok   driving the forklift out the door: the gate stops it (SourForkliftGate, from y 705 to 935, door 1005)
+[SOUR] ok   …and nobody left the warehouse
+[SOUR] ok   the player on foot still walks out the door
+[SOUR] ok   sour ages survive save + load
+[SOUR] PASS — 0 failure(s)
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+SCRIPT ERROR: Compile Error: Identifier not found: SkillTreeProgress
+   at: GDScript::reload (res://scripts/brewing/beer_keg.gd:75)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/brewing/hose_drag.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/brewing/sour_blend_tank.gd:0)
+SCRIPT ERROR: Compile Error: Identifier not found: SkillTreeProgress
+   at: GDScript::reload (res://scripts/brewing/filtering_system.gd:224)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/beer/beer_quality_calculator.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/brewing/bottle_conditioning.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/logistics/pallet.gd:0)
+SCRIPT ERROR: Compile Error: Failed to compile depended scripts.
+   at: GDScript::reload (res://scripts/tests/sour_warehouse_smoke.gd:0)
+ERROR: Failed to load script "res://scripts/tests/sour_warehouse_smoke.gd" with error "Compilation failed".
+   at: load (modules/gdscript/gdscript.cpp:2907)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

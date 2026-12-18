@@ -1,0 +1,445 @@
+[gd_scene format=3 load_steps=14]
+
+[ext_resource type="Script" path="res://scripts/player/door.gd" id="1_door"]
+[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/brewing/qa_lab_line.gd" id="3_line"]
+[ext_resource type="Script" path="res://scripts/brewing/qa_lab_scene.gd" id="4_scene"]
+
+[sub_resource type="RectangleShape2D" id="RS_player"]
+size = Vector2(28, 56)
+
+[sub_resource type="RectangleShape2D" id="RS_wtop"]
+size = Vector2(1420, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_wside"]
+size = Vector2(16, 920)
+
+[sub_resource type="RectangleShape2D" id="RS_whalf"]
+size = Vector2(640, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_doorh"]
+size = Vector2(110, 34)
+
+[sub_resource type="RectangleShape2D" id="RS_interact"]
+size = Vector2(210, 230)
+
+[sub_resource type="RectangleShape2D" id="RS_fridge"]
+size = Vector2(130, 200)
+
+[sub_resource type="RectangleShape2D" id="RS_bench"]
+size = Vector2(220, 120)
+
+[sub_resource type="RectangleShape2D" id="RS_scope"]
+size = Vector2(160, 120)
+
+[node name="QALab" type="Node2D"]
+script = ExtResource("4_scene")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Floor" type="ColorRect" parent="World"]
+offset_left = 100.0
+offset_top = 100.0
+offset_right = 1500.0
+offset_bottom = 1000.0
+color = Color(0.12, 0.16, 0.17, 1)
+
+[node name="Title" type="Label" parent="World"]
+offset_left = 500.0
+offset_top = 118.0
+offset_right = 1100.0
+offset_bottom = 148.0
+theme_override_colors/font_color = Color(0.6, 0.85, 0.85, 1)
+theme_override_font_sizes/font_size = 22
+text = "QA LAB"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="World"]
+offset_left = 500.0
+offset_top = 150.0
+offset_right = 1100.0
+offset_bottom = 170.0
+theme_override_colors/font_color = Color(0.5, 0.62, 0.62, 1)
+theme_override_font_sizes/font_size = 11
+text = "Bank a slant · step it up the stir-plate ladder · check it under the scope"
+horizontal_alignment = 1
+
+[node name="WallTop" type="StaticBody2D" parent="World"]
+position = Vector2(800, 108)
+
+[node name="V" type="ColorRect" parent="World/WallTop"]
+offset_left = -710.0
+offset_top = -8.0
+offset_right = 710.0
+offset_bottom = 8.0
+color = Color(0.08, 0.11, 0.12, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallTop"]
+shape = SubResource("RS_wtop")
+
+[node name="WallLeft" type="StaticBody2D" parent="World"]
+position = Vector2(108, 550)
+
+[node name="V" type="ColorRect" parent="World/WallLeft"]
+offset_left = -8.0
+offset_top = -460.0
+offset_right = 8.0
+offset_bottom = 460.0
+color = Color(0.08, 0.11, 0.12, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallLeft"]
+shape = SubResource("RS_wside")
+
+[node name="WallRight" type="StaticBody2D" parent="World"]
+position = Vector2(1492, 550)
+
+[node name="V" type="ColorRect" parent="World/WallRight"]
+offset_left = -8.0
+offset_top = -460.0
+offset_right = 8.0
+offset_bottom = 460.0
+color = Color(0.08, 0.11, 0.12, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallRight"]
+shape = SubResource("RS_wside")
+
+[node name="WallBotL" type="StaticBody2D" parent="World"]
+position = Vector2(408, 1008)
+
+[node name="V" type="ColorRect" parent="World/WallBotL"]
+offset_left = -320.0
+offset_top = -8.0
+offset_right = 320.0
+offset_bottom = 8.0
+color = Color(0.08, 0.11, 0.12, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallBotL"]
+shape = SubResource("RS_whalf")
+
+[node name="WallBotR" type="StaticBody2D" parent="World"]
+position = Vector2(1192, 1008)
+
+[node name="V" type="ColorRect" parent="World/WallBotR"]
+offset_left = -320.0
+offset_top = -8.0
+offset_right = 320.0
+offset_bottom = 8.0
+color = Color(0.08, 0.11, 0.12, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallBotR"]
+shape = SubResource("RS_whalf")
+
+[node name="DoorVisual" type="ColorRect" parent="World"]
+offset_left = 728.0
+offset_top = 992.0
+offset_right = 872.0
+offset_bottom = 1018.0
+color = Color(0.3, 0.55, 0.55, 1)
+
+[node name="DoorToOutside" type="Area2D" parent="World"]
+position = Vector2(800, 984)
+script = ExtResource("1_door")
+target_scene = "res://scenes/main.tscn"
+spawn_position = Vector2(650, 130)
+
+[node name="C" type="CollisionShape2D" parent="World/DoorToOutside"]
+shape = SubResource("RS_doorh")
+
+[node name="ExitLbl" type="Label" parent="World"]
+offset_left = 700.0
+offset_top = 948.0
+offset_right = 900.0
+offset_bottom = 966.0
+theme_override_colors/font_color = Color(0.4, 0.8, 0.8, 1)
+theme_override_font_sizes/font_size = 13
+text = "↓ BREWERY"
+horizontal_alignment = 1
+
+[node name="YeastBank" type="StaticBody2D" parent="World"]
+position = Vector2(400, 600)
+
+[node name="V" type="ColorRect" parent="World/YeastBank"]
+offset_left = -65.0
+offset_top = -100.0
+offset_right = 65.0
+offset_bottom = 100.0
+color = Color(0.72, 0.78, 0.82, 1)
+
+[node name="Door" type="ColorRect" parent="World/YeastBank"]
+offset_left = -52.0
+offset_top = -88.0
+offset_right = 52.0
+offset_bottom = 88.0
+color = Color(0.6, 0.68, 0.72, 1)
+
+[node name="Handle" type="ColorRect" parent="World/YeastBank"]
+offset_left = 34.0
+offset_top = -20.0
+offset_right = 44.0
+offset_bottom = 30.0
+color = Color(0.4, 0.46, 0.5, 1)
+
+[node name="Frost" type="ColorRect" parent="World/YeastBank"]
+offset_left = -46.0
+offset_top = -80.0
+offset_right = 46.0
+offset_bottom = -30.0
+color = Color(0.82, 0.9, 0.94, 0.55)
+
+[node name="C" type="CollisionShape2D" parent="World/YeastBank"]
+shape = SubResource("RS_fridge")
+
+[node name="L" type="Label" parent="World/YeastBank"]
+offset_left = -80.0
+offset_top = 104.0
+offset_right = 80.0
+offset_bottom = 122.0
+theme_override_colors/font_color = Color(0.85, 0.9, 0.92, 1)
+theme_override_font_sizes/font_size = 12
+text = "1 · Yeast Bank"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="World/YeastBank"]
+offset_left = -90.0
+offset_top = 124.0
+offset_right = 90.0
+offset_bottom = 142.0
+theme_override_colors/font_color = Color(0.55, 0.82, 0.85, 1)
+theme_override_font_sizes/font_size = 11
+text = "[E] Slants & cultures"
+horizontal_alignment = 1
+
+[node name="Line" type="Area2D" parent="World/YeastBank"]
+script = ExtResource("3_line")
+station = "bank"
+
+[node name="C" type="CollisionShape2D" parent="World/YeastBank/Line"]
+shape = SubResource("RS_interact")
+
+[node name="StirBench" type="StaticBody2D" parent="World"]
+position = Vector2(780, 600)
+
+[node name="Glow" type="ColorRect" parent="World/StirBench"]
+z_index = -1
+visible = false
+offset_left = -126.0
+offset_top = -76.0
+offset_right = 126.0
+offset_bottom = 76.0
+color = Color(0.3, 0.9, 0.45, 0.22)
+
+[node name="V" type="ColorRect" parent="World/StirBench"]
+offset_left = -110.0
+offset_top = -60.0
+offset_right = 110.0
+offset_bottom = 60.0
+color = Color(0.34, 0.4, 0.42, 1)
+
+[node name="Top" type="ColorRect" parent="World/StirBench"]
+offset_left = -110.0
+offset_top = -60.0
+offset_right = 110.0
+offset_bottom = -46.0
+color = Color(0.5, 0.56, 0.58, 1)
+
+[node name="Flask1" type="ColorRect" parent="World/StirBench"]
+offset_left = -86.0
+offset_top = -40.0
+offset_right = -58.0
+offset_bottom = 0.0
+color = Color(0.85, 0.75, 0.4, 0.85)
+
+[node name="Flask2" type="ColorRect" parent="World/StirBench"]
+offset_left = -30.0
+offset_top = -46.0
+offset_right = 4.0
+offset_bottom = 6.0
+color = Color(0.88, 0.78, 0.42, 0.9)
+
+[node name="Flask3" type="ColorRect" parent="World/StirBench"]
+offset_left = 34.0
+offset_top = -52.0
+offset_right = 76.0
+offset_bottom = 12.0
+color = Color(0.9, 0.8, 0.45, 0.95)
+
+[node name="Plate" type="ColorRect" parent="World/StirBench"]
+offset_left = 30.0
+offset_top = 14.0
+offset_right = 80.0
+offset_bottom = 22.0
+color = Color(0.2, 0.22, 0.24, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/StirBench"]
+shape = SubResource("RS_bench")
+
+[node name="L" type="Label" parent="World/StirBench"]
+offset_left = -140.0
+offset_top = 64.0
+offset_right = 140.0
+offset_bottom = 82.0
+theme_override_colors/font_color = Color(0.85, 0.9, 0.85, 1)
+theme_override_font_sizes/font_size = 12
+text = "2 · Stir-Plate Bench — 250 mL → 5 L"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="World/StirBench"]
+offset_left = -110.0
+offset_top = 84.0
+offset_right = 110.0
+offset_bottom = 102.0
+theme_override_colors/font_color = Color(0.55, 0.82, 0.85, 1)
+theme_override_font_sizes/font_size = 11
+text = "[E] Grow / monitor culture"
+horizontal_alignment = 1
+
+[node name="Line" type="Area2D" parent="World/StirBench"]
+script = ExtResource("3_line")
+station = "bench"
+
+[node name="C" type="CollisionShape2D" parent="World/StirBench/Line"]
+shape = SubResource("RS_interact")
+
+[node name="Microscope" type="StaticBody2D" parent="World"]
+position = Vector2(1150, 600)
+
+[node name="V" type="ColorRect" parent="World/Microscope"]
+offset_left = -80.0
+offset_top = -60.0
+offset_right = 80.0
+offset_bottom = 60.0
+color = Color(0.3, 0.34, 0.38, 1)
+
+[node name="Base" type="ColorRect" parent="World/Microscope"]
+offset_left = -22.0
+offset_top = 20.0
+offset_right = 30.0
+offset_bottom = 44.0
+color = Color(0.16, 0.17, 0.2, 1)
+
+[node name="Arm" type="ColorRect" parent="World/Microscope"]
+offset_left = -6.0
+offset_top = -40.0
+offset_right = 10.0
+offset_bottom = 24.0
+color = Color(0.2, 0.21, 0.24, 1)
+
+[node name="Tube" type="ColorRect" parent="World/Microscope"]
+offset_left = -14.0
+offset_top = -48.0
+offset_right = 2.0
+offset_bottom = -16.0
+color = Color(0.14, 0.15, 0.18, 1)
+
+[node name="Stage" type="ColorRect" parent="World/Microscope"]
+offset_left = -24.0
+offset_top = -6.0
+offset_right = 28.0
+offset_bottom = 2.0
+color = Color(0.5, 0.7, 0.7, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Microscope"]
+shape = SubResource("RS_scope")
+
+[node name="L" type="Label" parent="World/Microscope"]
+offset_left = -100.0
+offset_top = 64.0
+offset_right = 100.0
+offset_bottom = 82.0
+theme_override_colors/font_color = Color(0.9, 0.85, 0.75, 1)
+theme_override_font_sizes/font_size = 12
+text = "3 · Microscope — count & plate"
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="World/Microscope"]
+offset_left = -100.0
+offset_top = 84.0
+offset_right = 100.0
+offset_bottom = 102.0
+theme_override_colors/font_color = Color(0.55, 0.82, 0.85, 1)
+theme_override_font_sizes/font_size = 11
+text = "[E] Cell count / contamination"
+horizontal_alignment = 1
+
+[node name="Line" type="Area2D" parent="World/Microscope"]
+script = ExtResource("3_line")
+station = "microscope"
+
+[node name="C" type="CollisionShape2D" parent="World/Microscope/Line"]
+shape = SubResource("RS_interact")
+
+[node name="CellarNote" type="Label" parent="World"]
+offset_left = 500.0
+offset_top = 250.0
+offset_right = 1100.0
+offset_bottom = 286.0
+theme_override_colors/font_color = Color(0.55, 0.6, 0.62, 1)
+theme_override_font_sizes/font_size = 12
+text = "Withdrawn slurry goes to yeast storage — pitch it into a fermentor.
+(Cellar propagation & storage tanks + local delivery: coming next.)"
+horizontal_alignment = 1
+
+[node name="WortReserve" type="Node2D" parent="World"]
+position = Vector2(600, 600)
+
+[node name="Body" type="ColorRect" parent="World/WortReserve"]
+offset_left = -26.0
+offset_top = -46.0
+offset_right = 26.0
+offset_bottom = 50.0
+color = Color(0.45, 0.55, 0.58, 0.4)
+
+[node name="Neck" type="ColorRect" parent="World/WortReserve"]
+offset_left = -9.0
+offset_top = -58.0
+offset_right = 9.0
+offset_bottom = -46.0
+color = Color(0.45, 0.55, 0.58, 0.4)
+
+[node name="Cap" type="ColorRect" parent="World/WortReserve"]
+offset_left = -12.0
+offset_top = -64.0
+offset_right = 12.0
+offset_bottom = -58.0
+color = Color(0.3, 0.4, 0.42, 1)
+
+[node name="Fill" type="ColorRect" parent="World/WortReserve"]
+offset_left = -21.0
+offset_top = 46.0
+offset_right = 21.0
+offset_bottom = 46.0
+color = Color(0.78, 0.55, 0.2, 0.95)
+
+[node name="WortLbl" type="Label" parent="World/WortReserve"]
+offset_left = -90.0
+offset_top = 58.0
+offset_right = 90.0
+offset_bottom = 76.0
+theme_override_colors/font_color = Color(0.8, 0.72, 0.5, 1)
+theme_override_font_sizes/font_size = 11
+text = "Starter Wort: empty"
+horizontal_alignment = 1
+
+[node name="Player" type="CharacterBody2D" parent="World"]
+position = Vector2(800.0, 850.0)
+script = ExtResource("2_player")
+
+[node name="Visual" type="ColorRect" parent="World/Player"]
+offset_left = -14.0
+offset_top = -28.0
+offset_right = 14.0
+offset_bottom = 28.0
+color = Color(0.2, 0.6, 0.9, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Player"]
+shape = SubResource("RS_player")
+
+[node name="Label" type="Label" parent="World/Player"]
+offset_left = -40.0
+offset_top = -44.0
+offset_right = 40.0
+offset_bottom = -28.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "You"
+horizontal_alignment = 1

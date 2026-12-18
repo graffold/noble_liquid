@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/brewhouse_menu.gd" id="1_bhm"]
+
+[node name="BrewhouseMenu" type="CanvasLayer"]
+script = ExtResource("1_bhm")
+layer = 11

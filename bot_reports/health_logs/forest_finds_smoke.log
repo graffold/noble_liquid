@@ -1,0 +1,74 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[FINDS]   old_mine    (3713.0, 5496.0)  zone boulders  ground 4  trail 581 px
+[FINDS]   og_camp     (3614.0, 5687.0)  zone boulders  ground 0  trail 395 px
+[FINDS]   og_marker   (2891.0, 5355.0)  zone boulders  ground 0  trail 104 px
+[FINDS]   hop_ridge   (787.0, 398.0)  zone ridge     ground 0  trail 285 px
+[FINDS]   hop_creek   (975.0, 3064.0)  zone meadow    ground 1  trail 804 px
+[FINDS]   hop_glade   (4815.0, 1826.0)  zone glade     ground 0  trail 895 px
+[FINDS]   hop_marsh   (8656.0, 5627.0)  zone marsh     ground 2  trail 4699 px
+[FINDS]   hive_old    (6624.0, 2555.0)  zone oldgrowth ground 0  trail 1555 px
+[FINDS]   hive_meadow (298.0, 2070.0)  zone meadow    ground 1  trail 1336 px
+[FINDS]   stand       (6121.0, 2039.0)  zone glade     ground 2  trail 1141 px
+[FINDS]   orchard     (629.0, 4589.0)  zone home      ground 1  trail 685 px
+[FINDS] ok   every find is on dry ground of its kind (not in a creek, not on a trail spot)
+[FINDS] ok   the carved marker stands right off a trail (104 px)
+[FINDS] ok   the OG's camp is beside the collapsed mine (215 px)
+[FINDS] ok   finds are spread out (≥ 500 px apart)
+[FINDS] ok   no cuttings in winter (just dead bines)
+[FINDS] ok   summer: take a cutting of the ridge vine
+[FINDS] ok   … and it's a parent at the nursery (wild_ridge)
+[FINDS] ok   wild genetics: landrace, unstable, piney
+[FINDS] ok   one cutting per vine
+[FINDS] ok   each vine is its own wild hop (Glade Wild)
+[FINDS] ok   take some honey: 6 lb in the basket
+[FINDS] ok   … then they need a few weeks to fill it again
+[FINDS] ok   take it all: more honey, but the swarm leaves
+[FINDS] ok   leave them be in winter
+[FINDS] ok   honey is a still sugar (FruitDB → honey shine)
+[FINDS] ok   haul off the OG's rusted keg: scrap iron hoops
+[FINDS] ok   … only once
+[FINDS] ok   dig out the collapsed mine
+[FINDS] ok   a stormy night is remembered until you next walk in
+[FINDS] ok   a calm night adds nothing
+[FINDS] ok   the storm blew 2 trees down
+[FINDS] ok   they're stumps now (saplings bend, they don't fall)
+[FINDS] ok   you're told when you walk in: "A windstorm came through while you were away — trees are down."
+[FINDS] ok   … once
+[FINDS] ok   a trunk lying over a trail blocks it (national)
+[FINDS] ok   hikers turn back at it (39 → 16 a day)
+[FINDS] ok   saw it up: free wood, trail open again
+[FINDS] ok   a windfall left 75 days has rotted away
+[FINDS] ok   the beaver has a brook to dam ((6494.0, 4381.0))
+[FINDS] ok   a beaver moves in and starts building
+[FINDS] ok   a week later the dam's done — a new way over the brook
+[FINDS] ok   you can walk across on the dam
+[FINDS] ok   he gnaws down a young tree by the dam (not far off)
+[FINDS] ok   tear the dam out: sticks for the wood pile
+[FINDS] ok   the crossing's gone — he'll be back in 20 days
+[FINDS] ok   reset clears it
+[FINDS] ok   save/load keeps the mine, cuttings, windfalls, the dam, the camp
+[FINDS] ok   the nursery saves its wild parents
+PLAYER READY!
+[FINDS] ok   the forest has its life layer
+[FINDS] ok   all the finds are out in the woods (10 + the orchard)
+[FINDS] ok   the old orchard has apple + pear trees (6)
+[FINDS] ok   last night's storm: 2 windfalls in the woods
+[FINDS] ok   each windfall left a stump where its tree stood
+[FINDS] ok   the beaver's dam is there, with its pond
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+[FINDS] ok   sawing up a windfall clears it from the woods
+PLAYER READY - MOVER CONNECTED!
+[FINDS] ok   climb the hunting stand…
+PLAYER READY - MOVER CONNECTED!
+[FINDS] ok   … and the view opens out (zoom 1.00 → 0.42)
+[FINDS] PASS (0 failed)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

@@ -1,0 +1,44 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[DISTILL] 50 lb corn + 25 gal: { "sugar_lbs": 31.0375, "wash_gal": 22.2, "plato": 14.3568833247373, "abv": 0.07609148162111, "abv_potential": 0.07609148162111, "wasted_sugar_lbs": 0.0, "alcohol_gal": 1.52030780278973, "spirit_gal": 2.46536400452389, "proof_avg": 123.333333333333 }
+[DISTILL] ok   50 lb corn in 25 gal ≈ 14.4 °P
+[DISTILL] ok   …≈ 7.6% ABV
+[DISTILL] ok   …≈ 2.5 gal off the still
+[DISTILL] ok   more water → weaker wash (8.1 °P)
+[DISTILL] ok   too strong: the yeast quits at 14% — 57 lb of sugar wasted
+[DISTILL] ok   fruit adds its juice (13.1 gal of wash from 5 gal of water)
+[DISTILL] ok   100 lb apple, no water ≈ 16.0 °P (Brix 16)
+[DISTILL] ok   100 lb wild_grape, no water ≈ 22.0 °P (Brix 22)
+[DISTILL] ok   100 lb persimmon, no water ≈ 32.0 °P (Brix 32)
+[DISTILL] ok   100 lb honey, no water ≈ 82.0 °P (Brix 82)
+[DISTILL] ok   honey is 82 °Bx
+[DISTILL] ok   high-Brix fruit lifts a grain wash (7.6% → 8.2%)
+[DISTILL] ok   a 22 °Bx grape wash needs no water
+[DISTILL] ok   honey thins to ~14 °P with 17 gal
+[DISTILL] ok   the notebook suggests 24 gal of water
+[DISTILL] ok   proof falls through the run: heads 166 > hearts 137 > tails 72
+[DISTILL] ok   heads + hearts + tails = the whole run
+[DISTILL] ok   hearts ≈ 4 quarts; keep it all = 12
+[DISTILL] ok   notebook ± 25% at first → ± 6% seasoned  ('9–11')
+[DISTILL] ok   the pot holds 50 gal
+[DISTILL] ok   150 lb of corn in 10 gal: too thick to stir
+[DISTILL] ok   mash in with 25 gal: the wash knows its °P (14.4) + ABV
+WARNING: Player node not found in scene
+WARNING: Player node not found in scene
+[DISTILL] ok   the hearts aren't shown while it runs
+[DISTILL] ok   the nose blurs near the change-over (fog ±12%)
+[DISTILL] ok   a seasoned nose: the fog narrows (±3%)
+[DISTILL] ok   live: keeping 0.8 gal at ~142 proof
+[DISTILL] ok   the cut's reported at once, then the real hearts are shown
+[DISTILL] ok   no glass, no run
+[DISTILL] run: { "jars": 3, "quality": 100.0, "star": 5, "kept": 0.3375, "hearts_frac": 1.0, "spirit_gal": 2.46536400452389, "kept_gal": 0.83206035152681, "proof": 142.634375, "heads_tossed_gal": 0.64715805118752, "tails_tossed_gal": 0.98614560180956, "hearts_at": [0.23891741758877, 0.62491741758877], "glass": { "jugs": 1, "jars": 1 }, "water_bonus": 12.0, "style": "corn_whiskey", "style_name": "Corn whiskey", "style_why": "100% corn" }
+[DISTILL] ok   kept 0.8 gal at ~142 proof
+[DISTILL] ok   tossed ~0.6 gal heads + ~1.0 gal tails
+[DISTILL] ok   filled the gallon jugs first (1 jugs + 1 jars)
+[DISTILL] ok   the notebook counts the run
+[DISTILL] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

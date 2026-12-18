@@ -1,0 +1,64 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[TEST] lookup -> All Purpose | index 4 = All Purpose | types = 11
+[TEST] legacy Fjord F-6 Stubby Dually -> All Purpose
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[DeliveryVan3D] look: 5 surfaces, hid 0, coloured 5
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 7 surfaces, hid 0, coloured 7
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 7 surfaces, hid 0, coloured 7
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 7 surfaces, hid 0, coloured 7
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 7 surfaces, hid 0, coloured 7
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 7 surfaces, hid 0, coloured 7
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 7 surfaces, hid 0, coloured 7
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] GLB 'All Purpose' mounted scale=0.998 size=(1.88817, 1.696526, 4.296) wheels_found=4
+[TEST] name: All Purpose  drive=AWD  hp=210.0  top=98.0
+[TEST] steer pivots: FL=true FR=true  spin wheels: 4
+[TEST] front pivot z: -1.35
+[TEST] caliper Caliper_RL steers=false
+[TEST] caliper Caliper_RR steers=false
+[TEST] caliper Caliper_FL steers=true
+[TEST] caliper Caliper_FR steers=true
+[TEST] model aabb(body): [P: (-0.944085, -0.2, -2.146062), S: (1.88817, 1.696527, 4.296)]
+[TEST] pallet floor(world)=0.82 cargo_z=1.099 load top(world)=2.05
+[TEST] Body mat0: jp_paint_green diffuse_mode=0
+[TEST] finish=satin
+[TEST]   Body / jp_paint_green  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   CabFrame_L / jp_paint_green  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   SideGlass_L / jp_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0
+[TEST]   CabFrame_R / jp_paint_green  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   SideGlass_R / jp_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0
+[TEST]   Roof / jp_paint_green  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   Windshield / jp_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0
+[TEST]   CabBack / jp_paint_green  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   CabBackGlass / jp_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0
+[TEST]   FrontDetails / jp_paint_green  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   CustomHood / jp_paint_green  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   RearDetails / jp_paint_green  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   GlassShine / jp_glass_shine  clearcoat=false rough=1.0 transp=1 alpha=0.55 diffuse=0
+[TEST] DONE
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

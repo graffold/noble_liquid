@@ -1,0 +1,1887 @@
+# cave_dig_controller.gd — root script of scenes/cave.tscn.
+#
+# Owns the pixel<->cell mapping, rendering, and dual-view logic for the
+# diggable 3D cave volume (data lives in CaveState, cave_state.gd). One
+# TileMapLayer is reused for both views — repainted, not duplicated:
+#   FRONT view: shows (col, row) at the player's current `depth` (Z).
+#   SIDE view:  shows (depth, row) at the player's current `col` (X).
+# Switching views keeps the player at the exact same (col,row,depth); only
+# which 2 axes are walkable/rendered changes. Builds its own TileSet
+# procedurally in _ready() since the project has no TileMap/art-asset
+# precedent yet — everything is flat-colored, matching the rest of the
+# game's placeholder art.
+extends Node2D
+
+# TEMPORARY testing toggle — set back to true to restore cave-ins. Skips the
+# structural-integrity tick entirely (no decay, no collapse to RUBBLE) so
+# tunnels never cave in while exploring.
+const CAVE_IN_ENABLED := false
+
+# Rectangular, not square: comfortably wider AND taller than the player's
+# 28x56 collision box (was a uniform 48 — a single-row-tall tunnel couldn't
+# physically fit the player between the rock above and below it). Extra
+# height also gives placed beams real "overhead" room to sit in visually.
+const CELL_W := 64
+const CELL_H := 128
+const GRID_ORIGIN := Vector2(60, 60)
+
+# 4 rock shades (light -> dark = soft -> unbreakable, see CaveState.RockHardness)
+# plus rubble + the walkable cavern floor tint.
+const ROCK_ATLAS_SOFT := Vector2i(0, 0)
+const ROCK_ATLAS_MEDIUM := Vector2i(1, 0)
+const ROCK_ATLAS_HARD := Vector2i(2, 0)
+const ROCK_ATLAS_UNBREAKABLE := Vector2i(3, 0)
+const RUBBLE_ATLAS := Vector2i(4, 0)
+const CAVERN_ATLAS := Vector2i(5, 0)   # walkable — no collision polygon added for this one
+# Any hollow cell with a pipe in it (any part type) glows gold — a path is
+# stored in true (col,row,depth) space, so this renders correctly in
+# WHICHEVER 2D slice currently contains that cell, including right after a
+# Q view-switch. Takes precedence over the cavern tint if both apply.
+const PIPED_FLOOR_ATLAS := Vector2i(6, 0)   # walkable — no collision, same as cavern
+
+# Small colored dot shown on any ROCK cell carrying ore (cell.ore_var) so
+# players can see what's inside before digging — matches every "var" key
+# used across CaveState.ENTRANCE_ORES/MID_ORES/DEEP_ORES. Disappears for
+# free the instant the cell is dug (dig() clears ore_var on the resulting
+# HOLLOW cell), no extra bookkeeping needed.
+const ORE_SPOT_COLORS: Dictionary = {
+	"copper": Color(0.80, 0.45, 0.22),
+	"quartz": Color(0.88, 0.88, 0.92),
+	"iron_ore": Color(0.55, 0.30, 0.22),
+	"nickel_ore": Color(0.62, 0.62, 0.58),
+	"limestone": Color(0.80, 0.78, 0.68),
+	"clay": Color(0.70, 0.42, 0.30),
+	"gravel": Color(0.55, 0.55, 0.52),
+	"large_stone": Color(0.40, 0.40, 0.40),
+	"pebbles": Color(0.60, 0.58, 0.55),
+	"tin_ore": Color(0.75, 0.75, 0.80),
+	"zinc_ore": Color(0.70, 0.72, 0.65),
+	"cobalt_ore": Color(0.20, 0.35, 0.85),
+}
+
+# Per-level rock tint — a low-alpha translucent color overlay on every ROCK
+# cell, keyed by CaveState.level_of(). Level 1 gets no tint at all (keeps
+# today's familiar starting-area look); levels 2-4 shift the palette toward
+# a distinct "biome" so crossing a level boundary is immediately obvious.
+# Layered ON TOP of the existing hardness-shaded tile — hardness still reads
+# via brightness, level reads via hue.
+const LEVEL_TINTS: Dictionary = {
+	2: Color(0.25, 0.40, 0.60, 0.30),   # cool, damp deeper stone
+	3: Color(0.55, 0.25, 0.15, 0.30),   # warm, rusty mineral-rich rock
+	4: Color(0.40, 0.15, 0.50, 0.35),   # exotic deep purple
+}
+
+const SUPPORT_TICK_SEC := 1.0
+const SUPPORT_CHECK_RADIUS := 4   # 3D radius around the player checked each tick
+const BEAM_COST := 2
+
+# Time is the player's real limiting resource here, not health/energy — every
+# action spends real in-game minutes off the same clock that governs brewing,
+# farming, and the taproom (see scripts/farming/watershed_editor.gd's
+# _advance_time for the pattern this reuses). A cave-in is a "risk vs the
+# clock" punishment, not a death: clearing rubble costs dramatically more time
+# than a normal dig (2 hits x 90 min = 3 hours, matching the intended
+# "greedy mining costs you the rest of your day" consequence).
+const DIG_TIME_MIN := 15.0
+const BEAM_TIME_MIN := 20.0
+const RUBBLE_CLEAR_TIME_MIN := 90.0
+
+# Asphyxiation — deep, gassy pockets (see CaveState.is_gassy) drain this while
+# unprotected; hitting 0 is a TIME penalty (blackout, wake at the brewery next
+# morning), never health/death. Air Keg is a personal timed resource (crack
+# one, it buys ~60s of safe breathing regardless of position) rather than a
+# placed prop with a spatial radius — a deliberate simplification to keep this
+# pass self-contained; see the plan for the fuller "dropped keg" idea.
+const ASPHYX_DRAIN_PER_SEC := 1.0 / 25.0
+const ASPHYX_REGEN_PER_SEC := 1.0 / 6.0
+const AIR_KEG_DURATION_SEC := 60.0
+const AIR_KEG_COST := 1
+
+const PIPE_COST := 1
+
+# ─── Pipe part picker — 1/2/3/4/5 sets which part P places next (STRAIGHT is
+# the default/reset so a player who never touches these keys sees zero
+# behavior change from before). Each part consumes a distinct inventory item
+# (see PIPE_PART_ITEM/PIPE_PART_COST) kept separate from the brewery's own
+# t_fitting_part/butterfly_valve_part economy. ELBOW behaves identically to
+# STRAIGHT for connectivity (CaveState's BFS doesn't care about declared
+# type except VALVE) — it's purely a visual/inventory distinction for a
+# corner turn, matching player expectation from the brewery's elbow_90_part.
+const PIPE_PART_ITEM := {
+	0: "pipe", 1: "cave_t_fitting", 2: "cave_cross_fitting", 3: "cave_valve", 4: "cave_elbow",
+}   # keyed by CaveState.PipePartType (STRAIGHT/T_JUNCTION/CROSS_JUNCTION/VALVE/ELBOW)
+const PIPE_PART_COST := { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1 }
+const PIPE_PART_LABEL := { 0: "Straight", 1: "T-Junction", 2: "Cross-Junction", 3: "Valve", 4: "Elbow" }
+
+# Placeable Air Keg — a real world object alongside the personal instant
+# crack above, so the player can build a "base camp" bubble of safe air to
+# explore around instead of just a personal countdown. Lasts 3x longer than
+# the personal crack (a deliberate camp vs. a quick fix) and has real radius,
+# not just a player-attached timer.
+const PLACED_KEG_DURATION_SEC := 180.0
+const PLACED_KEG_RADIUS_CELLS := 2
+const PLACED_KEG_COST := 1
+
+enum ViewMode { FRONT, SIDE }
+
+# Front/Side view switch (see _switch_view): the world dims to a "spotlight"
+# backdrop while the CaveMapView corner widget (see cave_map_view.gd's
+# begin_view_switch_focus/end_view_switch_focus) zooms up and swings its
+# camera around the cube, so the player watches the view itself rotate
+# instead of the 2D world just instantly popping to a different axis. Kept
+# in sync with CaveMapView.FOCUS_ZOOM_SEC — same duration, each half.
+const VIEW_TRANSITION_FADE_SEC := 0.45
+const VIEW_TRANSITION_DIM_ALPHA := 0.6   # a dim backdrop, not full black — the map is the focal point
+# Held motionless at the biggest/most-zoomed-in point (after the flip, before
+# shrinking back) so the player actually has time to look at the new slice
+# instead of it swinging straight back down.
+const VIEW_TRANSITION_HOLD_SEC := 0.6
+var _view_transition_rect: ColorRect = null
+var _view_transitioning: bool = false
+
+@onready var _world: Node2D = get_node("World")
+@onready var _layer: TileMapLayer = get_node_or_null("World/TileLayer")
+@onready var _exit_door = get_node_or_null("World/ExitDoor")
+
+var _source_id: int = -1
+var _tick_accum: float = 0.0
+
+var _view_mode: int = ViewMode.FRONT
+var _fixed_depth: int = 0   # active while in FRONT view
+var _fixed_col: int = 1     # active while in SIDE view — starts inside the entrance pocket
+
+var _wall_right_body: StaticBody2D
+var _wall_left_gap_col: CollisionShape2D
+var _status_label: Label
+var _beam_visuals: Dictionary = {}   # Vector2i(u,v) -> Node2D (timber-frame marker), only for the visible slice
+var _pipe_visuals: Dictionary = {}   # Vector2i(u,v) -> ColorRect (thin pipe segment), only for the visible slice
+var _ore_spot_visuals: Dictionary = {}   # Vector2i(u,v) -> ColorRect (small colored dot), only for the visible slice
+var _level_tint_visuals: Dictionary = {}   # Vector2i(u,v) -> ColorRect (per-level rock tint), only for the visible slice
+var _corner_visuals: Dictionary = {}   # Vector2i(u,v) -> ColorRect (white glow overlay), only for the visible slice
+var _keg_visuals: Dictionary = {}   # placed_kegs() index -> Node2D (keg prop + safe-air bubble), only for the visible slice
+var _dig_indicator: Polygon2D   # red triangle — always points at whichever cell E would dig next
+var _cave_map: CanvasLayer = null   # persistent bottom-left widget, created once in _ready(); Tab toggles .visible
+var _exit_glow: Control = null   # gold "sunlight" radial glow over the exit door
+var _exit_visual: Node2D = null   # rocky archway + dark opening shape, so it actually reads as a cave mouth
+var _exit_cell3: Vector3i = Vector3i.ZERO   # (col,row,depth) the exit door actually sits at
+var _showing_exit_path: bool = false   # M toggles a breadcrumb trail back to the exit
+var _exit_path_cells: Array = []   # cached CaveState.shortest_hollow_path() result, current -> exit
+var _exit_path_last_from: Vector3i = Vector3i(-99999, -99999, -99999)   # recompute only when this changes
+var _water_pipe_visuals: Dictionary = {}   # Vector2i(u,v) -> Node2D (the old iron pipe from the limestone spring)
+var _spring_art: Node2D = null   # WaterSourceArt "limestone" cave pool at CaveState.SPRING_CELL (once found)
+var _back_exit_door: Area2D = null   # SceneDoor -> the forest beside the still (only once the spring is found)
+var _back_exit_visual: Node2D = null
+var _spring_hint_cooldown: float = 0.0
+var _exit_path_visuals: Dictionary = {}   # Vector2i(u,v) -> ColorRect, only for the visible slice (same pattern as _corner_visuals)
+
+# Per-session only (not saved) — resets each time you enter the cave, same as
+# view mode.
+var _asphyx: float = 1.0
+var _air_keg_timer: float = 0.0
+var _passed_out: bool = false   # guards against re-triggering mid-scene-change
+var _pending_pipe_part: int = 0   # CaveState.PipePartType.STRAIGHT — which part P places next
+## Which rotation option (see CaveState.port_options_for) the keyboard flow
+## will use for Elbow/T-Junction/Cross-Junction — R cycles this. Straight/
+## Valve ignore it (their ports are always just src+-src, nothing to choose).
+var _pending_pipe_rotation: int = 0
+
+func _ready() -> void:
+	if _layer == null:
+		push_warning("[CaveDigController] World/TileLayer not found — cave will render nothing.")
+		return
+	_layer.position = GRID_ORIGIN
+	_layer.tile_set = _build_tileset()
+	_build_walls()
+	# barrel racks, chimneys + draft doors (CaveCellarState) drawn over the slice
+	var cellar := Node2D.new()
+	cellar.name = "CellarOverlay"
+	cellar.set_script(load("res://scripts/cave/cellar_overlay.gd"))
+	cellar.set("ctrl", self)
+	_world.add_child(cellar)
+	_build_status_label()
+	_paint_all()
+	_update_walls_for_view()
+	_update_status_label()
+	_refresh_placed_keg_visuals()
+	_dig_indicator = _make_dig_indicator()
+	_world.add_child(_dig_indicator)
+	if _exit_door:
+		var exit_uv := world_to_uv(_exit_door.position)
+		_exit_cell3 = _cell3(exit_uv.x, exit_uv.y)
+		_exit_glow = _make_exit_glow()
+		_world.add_child(_exit_glow)
+		_exit_visual = _make_exit_visual()
+		_world.add_child(_exit_visual)
+		_update_exit_glow_visibility()
+	_cave_map = CaveMapView.new()
+	_cave_map.controller = self
+	_cave_map.visible = true   # auto-shown on entering the cave; Tab closes/reopens it
+	add_child(_cave_map)
+
+	var cs = get_node_or_null("/root/CaveState")
+	if cs and not cs.cell_changed.is_connected(_on_cell_changed):
+		cs.cell_changed.connect(_on_cell_changed)
+	_place_landmark(cs, "GoldPan1", cs.pool_room_center() if cs else Vector3i.ZERO)
+	_place_landmark(cs, "Cellar1", cs.cellar_room_center() if cs else Vector3i.ZERO)
+	_build_back_exit()
+	_refresh_spring_features()
+	_resume_theo.call_deferred()
+
+	# Godot's default CharacterBody2D.safe_margin (0.08px) is far too tight for
+	# sliding along a wall built from many abutting per-tile collision
+	# polygons — together with the seam padding above, this is the standard
+	# fix for the "internal edge" jankiness/hitching Godot is known for on
+	# tile-grid collision. Scoped to just the cave's own Player instance so it
+	# doesn't change movement feel anywhere else in the game.
+	var player := _player_node()
+	if player and player is CharacterBody2D:
+		player.safe_margin = 1.5
+
+## GoldPan1/Cellar1 are already in the scene — snap them onto the generated
+## room centers (always on the surface plane, depth 0, viewed from Front)
+## instead of hand-picked pixels.
+func _place_landmark(cs, node_name: String, cell: Vector3i) -> void:
+	if cs == null:
+		return
+	var n: Node2D = get_node_or_null("World/" + node_name)
+	if n:
+		n.global_position = GRID_ORIGIN + Vector2(cell.x * CELL_W + CELL_W / 2.0, cell.y * CELL_H + CELL_H / 2.0)
+
+# ─── TileSet (procedural — no external art) ──────────────────────────────────
+func _build_tileset() -> TileSet:
+	var ts := TileSet.new()
+	ts.tile_size = Vector2i(CELL_W, CELL_H)
+	ts.add_physics_layer()
+
+	var img := Image.create(CELL_W * 7, CELL_H, false, Image.FORMAT_RGBA8)
+	img.fill_rect(Rect2i(0, 0, CELL_W, CELL_H), Color(0.48, 0.45, 0.42))         # ROCK_ATLAS_SOFT
+	img.fill_rect(Rect2i(CELL_W, 0, CELL_W, CELL_H), Color(0.35, 0.32, 0.30))    # ROCK_ATLAS_MEDIUM (today's rock color)
+	img.fill_rect(Rect2i(CELL_W * 2, 0, CELL_W, CELL_H), Color(0.20, 0.18, 0.17)) # ROCK_ATLAS_HARD
+	img.fill_rect(Rect2i(CELL_W * 3, 0, CELL_W, CELL_H), Color(0.07, 0.065, 0.06)) # ROCK_ATLAS_UNBREAKABLE
+	img.fill_rect(Rect2i(CELL_W * 4, 0, CELL_W, CELL_H), Color(0.30, 0.18, 0.14)) # RUBBLE_ATLAS
+	img.fill_rect(Rect2i(CELL_W * 5, 0, CELL_W, CELL_H), Color(0.22, 0.5, 0.38))  # CAVERN_ATLAS
+	img.fill_rect(Rect2i(CELL_W * 6, 0, CELL_W, CELL_H), Color(0.85, 0.68, 0.15)) # PIPED_FLOOR_ATLAS — gold
+	var tex := ImageTexture.create_from_image(img)
+
+	var atlas := TileSetAtlasSource.new()
+	atlas.texture = tex
+	atlas.texture_region_size = Vector2i(CELL_W, CELL_H)
+	var rock_coords := [ROCK_ATLAS_SOFT, ROCK_ATLAS_MEDIUM, ROCK_ATLAS_HARD, ROCK_ATLAS_UNBREAKABLE]
+	for coord in rock_coords:
+		atlas.create_tile(coord)
+	atlas.create_tile(RUBBLE_ATLAS)
+	atlas.create_tile(CAVERN_ATLAS)        # walkable floor tint — no collision added below
+	atlas.create_tile(PIPED_FLOOR_ATLAS)   # walkable — no collision added below
+
+	_source_id = ts.add_source(atlas)
+
+	var half_w := float(CELL_W) / 2.0
+	var half_h := float(CELL_H) / 2.0
+	# Padded a couple px past the tile's true edge so adjacent rock tiles'
+	# collision polygons overlap slightly instead of touching exactly
+	# edge-to-edge. Zero-gap abutting rectangles are the classic Godot/Box2D
+	# "internal edge" seam — a CharacterBody2D sliding along a wall built from
+	# many stacked tile colliders can catch on the seam between two tiles even
+	# though it looks like one flat wall, producing the janky little
+	# hitches/jumps players feel moving through the cave's corridors. The
+	# overlap is invisible (the drawn tile art is still exactly CELL_W/CELL_H)
+	# and harmless for solid rock.
+	var COLLISION_SEAM_PAD := 3.0
+	var poly := PackedVector2Array([
+		Vector2(-half_w - COLLISION_SEAM_PAD, -half_h - COLLISION_SEAM_PAD),
+		Vector2(half_w + COLLISION_SEAM_PAD, -half_h - COLLISION_SEAM_PAD),
+		Vector2(half_w + COLLISION_SEAM_PAD, half_h + COLLISION_SEAM_PAD),
+		Vector2(-half_w - COLLISION_SEAM_PAD, half_h + COLLISION_SEAM_PAD),
+	])
+	for coord in rock_coords + [RUBBLE_ATLAS]:
+		var td := atlas.get_tile_data(coord, 0)
+		td.add_collision_polygon(0)
+		td.set_collision_polygon_points(0, 0, poly)
+
+	return ts
+
+func _rock_atlas_for(hardness: int) -> Vector2i:
+	match hardness:
+		1: return ROCK_ATLAS_MEDIUM
+		2: return ROCK_ATLAS_HARD
+		3: return ROCK_ATLAS_UNBREAKABLE
+		_: return ROCK_ATLAS_SOFT
+
+# ─── Boundary walls (code-managed — Front is COLS wide, Side is only DEPTH
+# wide, so a single hand-drawn wall can't bound both) ─────────────────────────
+func _build_walls() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	var max_width: float = float(maxi(cs.COLS, cs.DEPTH) * CELL_W)
+	var full_height: float = float(cs.ROWS * CELL_H)
+
+	_make_wall(Vector2(GRID_ORIGIN.x + max_width / 2.0, GRID_ORIGIN.y - 8.0), Vector2(max_width, 16))
+	_make_wall(Vector2(GRID_ORIGIN.x + max_width / 2.0, GRID_ORIGIN.y + full_height + 8.0), Vector2(max_width, 16))
+
+	# Left edge: a gap at the entrance-pocket rows, open only in FRONT view
+	# (that's the path back to the bridge). Solid above/below it always.
+	var gap_top: float = float(cs.ENTRANCE_ROW_LO) * CELL_H
+	var gap_bottom: float = float(cs.ENTRANCE_ROW_HI + 1) * CELL_H
+	_make_wall(Vector2(GRID_ORIGIN.x - 8.0, GRID_ORIGIN.y + gap_top / 2.0), Vector2(16, gap_top))
+	_make_wall(Vector2(GRID_ORIGIN.x - 8.0, GRID_ORIGIN.y + (gap_bottom + full_height) / 2.0), Vector2(16, full_height - gap_bottom))
+
+	var gap_shape := RectangleShape2D.new()
+	gap_shape.size = Vector2(16, gap_bottom - gap_top)
+	var gap_body := StaticBody2D.new()
+	gap_body.position = Vector2(GRID_ORIGIN.x - 8.0, GRID_ORIGIN.y + (gap_top + gap_bottom) / 2.0)
+	_wall_left_gap_col = CollisionShape2D.new()
+	_wall_left_gap_col.shape = gap_shape
+	gap_body.add_child(_wall_left_gap_col)
+	_world.add_child(gap_body)
+
+	# Right edge moves with the active view's width — see _update_walls_for_view.
+	var right_shape := RectangleShape2D.new()
+	right_shape.size = Vector2(16, full_height)
+	_wall_right_body = StaticBody2D.new()
+	var right_col := CollisionShape2D.new()
+	right_col.shape = right_shape
+	_wall_right_body.add_child(right_col)
+	_world.add_child(_wall_right_body)
+
+func _make_wall(pos: Vector2, size: Vector2) -> void:
+	var body := StaticBody2D.new()
+	body.position = pos
+	var col := CollisionShape2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = size
+	col.shape = shape
+	body.add_child(col)
+	_world.add_child(body)
+
+func _update_walls_for_view() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	var w: float = float(_view_width() * CELL_W)
+	var full_height: float = float(cs.ROWS * CELL_H)
+	if _wall_right_body:
+		_wall_right_body.position = Vector2(GRID_ORIGIN.x + w + 8.0, GRID_ORIGIN.y + full_height / 2.0)
+	if _wall_left_gap_col:
+		_wall_left_gap_col.disabled = (_view_mode == ViewMode.FRONT)
+	if _exit_door:
+		_exit_door.monitoring = (_view_mode == ViewMode.FRONT)
+
+# ─── Status banner ────────────────────────────────────────────────────────────
+func _build_status_label() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 40
+	add_child(layer)
+	_status_label = Label.new()
+	_status_label.add_theme_font_size_override("font_size", 14)
+	_status_label.add_theme_color_override("font_color", Color(0.9, 0.85, 0.6))
+	_status_label.position = Vector2(16, 16)
+	# PadUI swaps these on a controller: B swings the view, D-pad ▲ + right stick for the map
+	_status_label.set_meta("pad_prompts", {"Q: switch": "B: switch",
+			"Tab: map (drag it to turn)": "D-pad ▲: map (right stick turns it, RT/LT zoom)"})
+	layer.add_child(_status_label)
+	# the right stick turns the cube map here, not PadUI's pointer
+	add_to_group("pad_right_stick_camera")
+
+	_build_view_transition_overlay()
+
+## Full-screen dim used as a "spotlight" backdrop behind CaveMapView's zoom-
+## and-spin during a Front/Side view switch (see _switch_view). Own CanvasLayer
+## above the status banner but BELOW CaveMapView's (layer 91) so the map
+## widget stays crisp/undimmed on top while the world behind it darkens —
+## which also conveniently masks _do_switch_view()'s instant tile-grid rebuild.
+func _build_view_transition_overlay() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 45
+	add_child(layer)
+	_view_transition_rect = ColorRect.new()
+	_view_transition_rect.color = Color(0.0, 0.0, 0.0, 0.0)
+	_view_transition_rect.anchor_right = 1.0
+	_view_transition_rect.anchor_bottom = 1.0
+	_view_transition_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_view_transition_rect)
+
+func _update_status_label() -> void:
+	if _status_label == null:
+		return
+	# Q re-slices which 2 of the 3 axes are shown WITHOUT moving the player —
+	# the two views are unrelated cross-sections, so the surrounding terrain
+	# looks completely different after switching even though the player's own
+	# (col,row,depth) hasn't changed at all, which reads as "it moved me
+	# somewhere else." Always showing the full 3D position, plus exactly
+	# which slice Q will show next (using the player's CURRENT col/depth, not
+	# whatever it was at the last switch), makes it clear nothing moved.
+	var here := current_true_cell()
+	var pos_txt := "Position: Col %d, Row %d, Depth %d" % [here.x, here.y, here.z]
+	var cs_lvl = get_node_or_null("/root/CaveState")
+	var level_txt := ""
+	if cs_lvl:
+		level_txt = "Level %d of %d" % [cs_lvl.current_unlocked_level(), cs_lvl.LEVEL_RADII.size() - 1]
+	var view_txt: String
+	if _view_mode == ViewMode.FRONT:
+		view_txt = "FRONT VIEW  (depth %d)   —   Q: switch to Side View (col %d slice)" % [_fixed_depth, here.x]
+	else:
+		view_txt = "SIDE VIEW  (col %d)   —   Q: switch to Front View (depth %d slice)" % [_fixed_col, here.z]
+	var air_txt: String
+	if _air_keg_timer > 0.0:
+		air_txt = "Air Keg active (%ds left)" % int(ceil(_air_keg_timer))
+	else:
+		air_txt = "Air: %d%%" % int(round(_asphyx * 100.0))
+	var lines: Array = [view_txt, "Tab: map (drag it to turn)", pos_txt]
+	if level_txt != "":
+		lines.append(level_txt)
+	lines.append(air_txt)
+	if cs_lvl and cs_lvl.has_method("spring_found") and not cs_lvl.spring_found():
+		var sp: Vector3i = cs_lvl.SPRING_CELL
+		lines.append("Spring (blue on map): Col %d, Row %d, Depth %d" % [sp.x, sp.y, sp.z])
+	if _pending_pipe_part != 0:
+		var rotate_txt := ", R / D-pad left to rotate" if _pending_pipe_part in [1, 2, 4] else ""
+		lines.append("Pipe mode: %s (1-5 / RB to change, P / Y to place, V / D-pad right to toggle valve%s)" % [String(PIPE_PART_LABEL.get(_pending_pipe_part, "Straight")), rotate_txt])
+	var cs = get_node_or_null("/root/CaveState")
+	if cs and cs.is_network_shorted():
+		lines.append("WARNING: pipe network shorted between Intake and Exhaust")
+	_status_label.text = "\n".join(lines)
+
+# ─── Coordinate mapping (view-aware) ──────────────────────────────────────────
+func _view_width() -> int:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return 0
+	return cs.COLS if _view_mode == ViewMode.FRONT else cs.DEPTH
+
+## Screen-grid (u,v) -> true (col,row,depth), depending on the active view.
+func _cell3(u: int, v: int) -> Vector3i:
+	if _view_mode == ViewMode.FRONT:
+		return Vector3i(u, v, _fixed_depth)
+	return Vector3i(_fixed_col, v, u)
+
+## True (col,row,depth) -> screen-grid (u,v) under the CURRENT view.
+func _uv_of(cell: Vector3i) -> Vector2i:
+	if _view_mode == ViewMode.FRONT:
+		return Vector2i(cell.x, cell.y)
+	return Vector2i(cell.z, cell.y)
+
+func world_to_uv(pos: Vector2) -> Vector2i:
+	return Vector2i(floori((pos.x - GRID_ORIGIN.x) / CELL_W), floori((pos.y - GRID_ORIGIN.y) / CELL_H))
+
+func uv_to_world_center(uv: Vector2i) -> Vector2:
+	return GRID_ORIGIN + Vector2(uv.x * CELL_W + CELL_W / 2.0, uv.y * CELL_H + CELL_H / 2.0)
+
+# ─── Rendering ────────────────────────────────────────────────────────────────
+func _paint_all() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null or _layer == null:
+		return
+	_layer.clear()
+	for k in _beam_visuals.keys():
+		if is_instance_valid(_beam_visuals[k]):
+			_beam_visuals[k].queue_free()
+	_beam_visuals.clear()
+	for k in _pipe_visuals.keys():
+		if is_instance_valid(_pipe_visuals[k]):
+			_pipe_visuals[k].queue_free()
+	_pipe_visuals.clear()
+	for k in _ore_spot_visuals.keys():
+		if is_instance_valid(_ore_spot_visuals[k]):
+			_ore_spot_visuals[k].queue_free()
+	_ore_spot_visuals.clear()
+	for k in _corner_visuals.keys():
+		if is_instance_valid(_corner_visuals[k]):
+			_corner_visuals[k].queue_free()
+	_corner_visuals.clear()
+	for k in _level_tint_visuals.keys():
+		if is_instance_valid(_level_tint_visuals[k]):
+			_level_tint_visuals[k].queue_free()
+	_level_tint_visuals.clear()
+	for k in _water_pipe_visuals.keys():
+		if is_instance_valid(_water_pipe_visuals[k]):
+			_water_pipe_visuals[k].queue_free()
+	_water_pipe_visuals.clear()
+	var w := _view_width()
+	for u in w:
+		for v in cs.ROWS:
+			_paint_uv(u, v)
+
+func _paint_uv(u: int, v: int) -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null or _layer == null:
+		return
+	var cell3 := _cell3(u, v)
+	var cell: Dictionary = cs.get_cell(cell3.x, cell3.y, cell3.z)
+	var state: int = int(cell.get("state", 0))
+	var coord := Vector2i(u, v)
+	if state == cs.CellState.HOLLOW:
+		if cs.is_piped(cell3.x, cell3.y, cell3.z):
+			_layer.set_cell(coord, _source_id, PIPED_FLOOR_ATLAS)   # glows gold — a built path, visible from either view
+		elif cs.is_cavern_cell(cell3.x, cell3.y, cell3.z):
+			_layer.set_cell(coord, _source_id, CAVERN_ATLAS)   # walkable, no collision
+		else:
+			_layer.erase_cell(coord)
+	elif state == cs.CellState.RUBBLE:
+		_layer.set_cell(coord, _source_id, RUBBLE_ATLAS)
+	else:
+		var hardness: int = int(cell.get("hardness", 0))
+		_layer.set_cell(coord, _source_id, _rock_atlas_for(hardness))
+	_refresh_beam_visual(u, v, cell3)
+	_refresh_pipe_visual(u, v, cell3)
+	_refresh_ore_spot_visual(u, v, state, cell)
+	_refresh_corner_visual(u, v, cell3)
+	_refresh_level_tint_visual(u, v, state, cell3)
+	_refresh_water_pipe_visual(u, v, cell3)
+
+## A small colored dot on any ROCK cell carrying ore — see ORE_SPOT_COLORS.
+## Never overlaps a beam/pipe marker since those only ever appear on HOLLOW
+## cells, and a ROCK cell is never hollow. `state` is passed in already
+## resolved by the caller (_paint_uv) rather than re-deriving the CellState
+## enum here, since this file's convention is to look it up via a fetched
+## CaveState node reference rather than a bare global reference.
+func _refresh_ore_spot_visual(u: int, v: int, state: int, cell: Dictionary) -> void:
+	var key := Vector2i(u, v)
+	if _ore_spot_visuals.has(key):
+		var old: Control = _ore_spot_visuals[key]
+		if is_instance_valid(old):
+			old.queue_free()
+		_ore_spot_visuals.erase(key)
+	var ore_var := String(cell.get("ore_var", ""))
+	if state != 0 or ore_var == "" or not ORE_SPOT_COLORS.has(ore_var):   # 0 == CaveState.CellState.ROCK
+		return
+	var dot := ColorRect.new()
+	dot.color = ORE_SPOT_COLORS[ore_var]
+	dot.size = Vector2(14, 14)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.position = GRID_ORIGIN + Vector2(u * CELL_W + CELL_W - 22, v * CELL_H + 10)
+	_world.add_child(dot)
+	_ore_spot_visuals[key] = dot
+
+## Full-cell translucent color wash on any ROCK cell, keyed by
+## CaveState.level_of() via LEVEL_TINTS — level 1 has no entry so it's left
+## untouched (today's familiar look), levels 2+ get a distinct hue layered
+## on top of the existing hardness-shaded tile underneath (hardness still
+## reads via brightness, level reads via hue).
+func _refresh_level_tint_visual(u: int, v: int, state: int, cell3: Vector3i) -> void:
+	var key := Vector2i(u, v)
+	if _level_tint_visuals.has(key):
+		var old: Control = _level_tint_visuals[key]
+		if is_instance_valid(old):
+			old.queue_free()
+		_level_tint_visuals.erase(key)
+	if state != 0:   # 0 == CaveState.CellState.ROCK
+		return
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	var lvl: int = cs.level_of_cell(cell3.x, cell3.y, cell3.z)
+	if not LEVEL_TINTS.has(lvl):
+		return
+	var wash := ColorRect.new()
+	wash.color = LEVEL_TINTS[lvl]
+	wash.size = Vector2(CELL_W, CELL_H)
+	wash.position = GRID_ORIGIN + Vector2(u * CELL_W, v * CELL_H)
+	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_world.add_child(wash)
+	_level_tint_visuals[key] = wash
+
+## A bright white radial glow (brighter in the middle, fading toward the
+## edges) over any cell that's a real cross-view "corner" in the player's
+## own dug tunnel network (CaveState.is_corner — only bends that mix the col
+## axis with the depth axis, i.e. ones you'd actually need to press Q to
+## follow, per the caller-side design note there) — so players can spot
+## those turning points at a glance and navigate back through a maze of
+## tunnels more easily.
+##
+## This actually DOES render correctly (confirmed by driving the real game
+## scene and reading back real rendered pixels, not just checking that a
+## node exists) — an earlier reported "not showing up" was the glow being
+## real but too washed-out at low alpha over this cave's dark floor color.
+## z_index above the TileMapLayer's own redraw keeps it unmistakably on top.
+func _refresh_corner_visual(u: int, v: int, cell3: Vector3i) -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	var key := Vector2i(u, v)
+	if _corner_visuals.has(key):
+		var old: Control = _corner_visuals[key]
+		if is_instance_valid(old):
+			old.queue_free()
+		_corner_visuals.erase(key)
+	if not cs.is_corner(cell3.x, cell3.y, cell3.z):
+		return
+	var w := CELL_W - 10
+	var h := CELL_H - 10
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(1, 1, 1, 0.95))
+	gradient.set_color(1, Color(1, 1, 1, 0.0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = gradient
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = w
+	tex.height = h
+	var glow := TextureRect.new()
+	glow.texture = tex
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_SCALE
+	glow.size = Vector2(w, h)
+	glow.position = GRID_ORIGIN + Vector2(u * CELL_W + 5, v * CELL_H + 5)
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.z_index = 10
+	_world.add_child(glow)
+	_corner_visuals[key] = glow
+
+## A small pipe segment hanging just below the beam marker — only ever shown
+## where CaveState.pipe_part_at() != -1. Rebuilt (not diffed) on every call,
+## which only happens when the cell actually changes (place/remove/valve
+## toggle via cell_changed), not every frame — cheap and always correct,
+## including reflecting a freshly-toggled valve's color.
+func _refresh_pipe_visual(u: int, v: int, cell3: Vector3i) -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	var key := Vector2i(u, v)
+	if _pipe_visuals.has(key):
+		var old: Node2D = _pipe_visuals[key]
+		if is_instance_valid(old):
+			old.queue_free()
+		_pipe_visuals.erase(key)
+	var part: int = cs.pipe_part_at(cell3.x, cell3.y, cell3.z)
+	if part == -1:
+		return
+	var open: bool = cs.is_valve_open(cell3.x, cell3.y, cell3.z)
+	var ports: Array = cs.ports_at(cell3.x, cell3.y, cell3.z)
+	var mark := _make_pipe_part_marker(part, open, ports)
+	_world.add_child(mark)
+	mark.position = GRID_ORIGIN + Vector2(u * CELL_W + 12, v * CELL_H + 32)
+	_pipe_visuals[key] = mark
+
+## Sentinel returned by _port_dir_to_screen_offset() for a port direction
+## that isn't representable on the CURRENT 2D slice at all (the depth axis
+## while in Front View, or the col axis while in Side View — the one axis
+## this view holds fixed).
+const _PORT_NOT_IN_VIEW := Vector2i(-99, -99)
+
+## Maps one real CaveState.NEIGHBOR_OFFSETS direction to a 2D screen offset
+## (-1/0/1 per axis) under the CURRENT view — Front View shows col(x)/row(y),
+## Side View shows depth(x)/row(y), matching _cell3()/_uv_of()'s own mapping.
+func _port_dir_to_screen_offset(off: Vector3i) -> Vector2i:
+	if _view_mode == ViewMode.FRONT:
+		if off.z != 0:
+			return _PORT_NOT_IN_VIEW
+		return Vector2i(off.x, off.y)
+	if off.x != 0:
+		return _PORT_NOT_IN_VIEW
+	return Vector2i(off.z, off.y)
+
+## Draws one stub per REAL port direction (CaveState.ports_at) instead of a
+## fixed shape per part type — this is what makes an Elbow/T-Junction's 2D
+## marker actually match which way it bends/branches in real 3D space
+## (Pipe Builder v2 gave pipes real, chosen directions; before that a static
+## per-type shape was a fine approximation, but now it can visibly disagree
+## with the real connection, which is exactly the "elbow is wrong way" bug
+## this fixes). A port along the CURRENT view's fixed/invisible axis (depth
+## in Front View, col in Side View) simply isn't drawn — it still exists,
+## just isn't representable on this particular 2D slice.
+func _make_pipe_part_marker(part: int, open: bool, ports: Array) -> Node2D:
+	var marker := Node2D.new()
+	var stub_color := Color(0.55, 0.58, 0.62)
+	var stub_thick := 5.0
+	var stub_len := 20.0
+	var half_w := (CELL_W - 24) / 2.0
+	var center := Vector2(half_w, 0)
+
+	for off in ports:
+		var screen: Vector2i = _port_dir_to_screen_offset(off)
+		if screen == _PORT_NOT_IN_VIEW:
+			continue
+		var stub := ColorRect.new()
+		stub.color = stub_color
+		stub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if screen.x > 0:
+			stub.size = Vector2(half_w, stub_thick)
+			stub.position = center + Vector2(0, -stub_thick / 2.0)
+		elif screen.x < 0:
+			stub.size = Vector2(half_w, stub_thick)
+			stub.position = center + Vector2(-half_w, -stub_thick / 2.0)
+		elif screen.y < 0:
+			stub.size = Vector2(stub_thick, stub_len)
+			stub.position = center + Vector2(-stub_thick / 2.0, -stub_len)
+		else:
+			stub.size = Vector2(stub_thick, stub_len)
+			stub.position = center + Vector2(-stub_thick / 2.0, 0)
+		marker.add_child(stub)
+
+	if part == 3:   # VALVE — a gate symbol at the middle regardless of orientation
+		var handle := ColorRect.new()
+		handle.color = Color(0.25, 0.75, 0.35) if open else Color(0.8, 0.25, 0.2)
+		handle.size = Vector2(12, 12)
+		handle.position = center + Vector2(-6, -18)
+		handle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		marker.add_child(handle)
+
+	return marker
+
+## A placed beam gets a visible marker near the TOP of its (now much taller)
+## cell — reads as an overhead support prop, and the player has real room to
+## stand underneath it rather than the beam filling the whole tile. Built as
+## a small timber-frame (crossbeam + two hanging posts) instead of one flat
+## color strip, so it reads as an actual mine support, not a color smear —
+## and gives the pipe visual something to visibly "hang from."
+func _make_beam_marker() -> Node2D:
+	var marker := Node2D.new()
+	var crossbeam := ColorRect.new()
+	crossbeam.color = Color(0.55, 0.4, 0.22)
+	crossbeam.size = Vector2(CELL_W - 16, 8)
+	crossbeam.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marker.add_child(crossbeam)
+
+	var post_size := Vector2(8, 22)
+	var left_post := ColorRect.new()
+	left_post.color = Color(0.42, 0.30, 0.15)
+	left_post.size = post_size
+	left_post.position = Vector2(2, 8)
+	left_post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marker.add_child(left_post)
+
+	var right_post := ColorRect.new()
+	right_post.color = Color(0.42, 0.30, 0.15)
+	right_post.size = post_size
+	right_post.position = Vector2(CELL_W - 16 - post_size.x - 2, 8)
+	right_post.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marker.add_child(right_post)
+
+	return marker
+
+func _refresh_beam_visual(u: int, v: int, cell3: Vector3i) -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	var key := Vector2i(u, v)
+	var beamed: bool = cs.has_beam(cell3.x, cell3.y, cell3.z)
+	if beamed:
+		var mark: Node2D = _beam_visuals[key] if _beam_visuals.has(key) else null
+		if mark == null:
+			mark = _make_beam_marker()
+			_world.add_child(mark)
+			_beam_visuals[key] = mark
+		mark.position = GRID_ORIGIN + Vector2(u * CELL_W + 8, v * CELL_H + 10)
+	elif _beam_visuals.has(key):
+		var old: Node2D = _beam_visuals[key]
+		if is_instance_valid(old):
+			old.queue_free()
+		_beam_visuals.erase(key)
+
+## Repaints the changed cell AND its 6 neighbors (whichever are currently
+## visible in the active slice) — not just the cell itself. Every OTHER
+## visual here only ever depends on the cell's own data, so repainting just
+## the one changed cell was always enough; CaveState.is_corner() is the
+## first one that depends on NEIGHBORS too, so digging a new branch off an
+## already-dug corridor needs to refresh that corridor cell's glow as well,
+## not just the freshly-dug one.
+func _on_cell_changed(col: int, row: int, depth: int) -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	var changed := Vector3i(col, row, depth)
+	var cells_to_repaint: Array = [changed]
+	if cs:
+		for off in cs.NEIGHBOR_OFFSETS:
+			cells_to_repaint.append(changed + off)
+	for c in cells_to_repaint:
+		var is_visible: bool = (_view_mode == ViewMode.FRONT and c.z == _fixed_depth) or (_view_mode == ViewMode.SIDE and c.x == _fixed_col)
+		if not is_visible:
+			continue
+		var uv := _uv_of(c)
+		_paint_uv(uv.x, uv.y)
+
+# ─── Input: dig, place support/pipe, switch view, air kegs (crack/place) ─────
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("track_menu"):
+		# T: the cave cellar at your feet (barrels, chimney, draft doors)
+		if get_tree().current_scene.find_child("CellarMenu", false, false) == null:
+			var m := CellarMenu.new()
+			m.name = "CellarMenu"
+			m.cell = current_true_cell()
+			get_tree().current_scene.add_child(m)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("interact"):
+		_try_dig()
+	elif event.is_action_pressed("place_support"):
+		_try_place_beam()
+	elif event.is_action_pressed("switch_view"):
+		_switch_view()
+	elif event.is_action_pressed("use_air_keg"):
+		_try_use_air_keg()
+	elif event.is_action_pressed("place_pipe"):
+		_try_place_pipe_part()
+	elif event.is_action_pressed("place_air_keg"):
+		_try_place_air_keg()
+	elif event.is_action_pressed("pipe_mode_straight"):
+		_set_pending_pipe_part(0)
+	elif event.is_action_pressed("pipe_mode_t"):
+		_set_pending_pipe_part(1)
+	elif event.is_action_pressed("pipe_mode_cross"):
+		_set_pending_pipe_part(2)
+	elif event.is_action_pressed("pipe_mode_valve"):
+		_set_pending_pipe_part(3)
+	elif event.is_action_pressed("pipe_mode_elbow"):
+		_set_pending_pipe_part(4)
+	elif event.is_action_pressed("toggle_pipe_valve"):
+		_try_toggle_pipe_valve()
+	elif event.is_action_pressed("rotate_pipe_part"):
+		_rotate_pending_pipe_part()
+	elif event.is_action_pressed("toggle_pipe_builder"):
+		_try_toggle_pipe_builder()
+	elif event.is_action_pressed("show_path_to_exit"):
+		_toggle_exit_path()
+	elif event.is_action_pressed("pipe_part_next"):
+		_set_pending_pipe_part((_pending_pipe_part + 1) % 5)
+
+## Opens/closes the full-screen interactive pipe builder (CaveMapView's
+## builder mode) — a real mode switch (pauses via MenuStack, same as the
+## brewery's own tank-parts builder), not the always-live small corner map.
+func _try_toggle_pipe_builder() -> void:
+	if _cave_map == null or not is_instance_valid(_cave_map):
+		return
+	if _cave_map.builder_mode_active:
+		_cave_map.exit_builder_mode()
+	else:
+		_cave_map.enter_builder_mode()
+
+## Public entry point for the Cave Entrance Manifold's own menu (see
+## cave_entrance_manifold.gd) — always OPENS the builder (idempotent if
+## already open), unlike the B-key toggle above which flips either way.
+func open_pipe_builder() -> void:
+	if _cave_map == null or not is_instance_valid(_cave_map):
+		return
+	if not _cave_map.builder_mode_active:
+		_cave_map.enter_builder_mode()
+
+## Handled in _input() (fires BEFORE Godot's built-in GUI focus-navigation
+## stage), not _unhandled_input() — Tab doubles as the engine's default
+## ui_focus_next action, and if any Button anywhere (e.g. a manifold menu
+## opened earlier this session) is still holding keyboard focus, Godot's
+## Viewport silently consumes Tab for focus-cycling before it ever reaches
+## _unhandled_input, so the map would never open. Consuming it here first
+## and marking it handled sidesteps that regardless of focus state.
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_cave_map"):
+		_try_toggle_cave_map()
+		get_viewport().set_input_as_handled()
+
+## Shows/hides the rotatable 3D cube map (scripts/cave/cave_map_view.gd) — a
+## persistent bottom-left HUD widget created once in _ready(), not a modal
+## popup, so toggling it doesn't stop the game clock or asphyxiation and its
+## camera orbit/zoom persist across show/hide.
+func _try_toggle_cave_map() -> void:
+	if _cave_map != null and is_instance_valid(_cave_map):
+		_cave_map.visible = not _cave_map.visible
+
+## Picking a part defaults its rotation to whichever orientation actually
+## matches the tunnel dug at the player's CURRENT cell (see
+## CaveState.best_rotation_for) instead of always starting at option 0 —
+## since pipes can only go in already-dug cells, this is usually exactly
+## the bend/branch a player wants for free. Still just a starting point:
+## press R to cycle to something else, especially where two or more dug
+## pathways meet and there's no single obviously-right guess.
+func _set_pending_pipe_part(part: int) -> void:
+	_pending_pipe_part = part
+	_pending_pipe_rotation = 0
+	var cs = get_node_or_null("/root/CaveState")
+	var player := _player_node()
+	if cs and player and part in [1, 2, 4]:
+		var here_uv := world_to_uv(player.global_position)
+		var here3 := _cell3(here_uv.x, here_uv.y)
+		var src := _keyboard_mandatory_src(here3)
+		_pending_pipe_rotation = cs.best_rotation_for(part, src, here3)
+	var gm = get_node_or_null("/root/GameManager")
+	if gm:
+		var hint := " (R to rotate)" if part in [1, 2, 4] else ""
+		gm.show_toast("Pipe mode: %s%s — press P to place" % [String(PIPE_PART_LABEL.get(part, "Straight")), hint], 1.5)
+	_update_status_label()
+
+## Converts CaveDigController's own 2D _facing_offset() (screen-space u,v)
+## into a real 3D CaveState.NEIGHBOR_OFFSETS direction under the CURRENT
+## view — same col/row-vs-depth/row mapping _cell3()/_uv_of() already use
+## everywhere else in this file.
+func _facing_offset_3d() -> Vector3i:
+	var f2 := _facing_offset()
+	if _view_mode == ViewMode.FRONT:
+		return Vector3i(f2.x, f2.y, 0)
+	return Vector3i(0, f2.y, f2.x)
+
+## Ports for a keyboard-placed pipe part at `here3`. Straight/Valve keep the
+## old snapshot behavior (whichever real neighbors are ALREADY connected) —
+## that's always correct for a simple through-line. Elbow/T/Cross need a
+## real, deliberate SECOND (or third/fourth) direction chosen, since
+## snapshotting only ever finds the ONE neighbor you just came FROM, and a
+## port set is static once placed — it can never retroactively pick up a
+## direction dug/connected later. That gap is exactly the "I want the elbow
+## to also go horizontal but it just won't" bug: without this, an elbow
+## placed at a fresh frontier silently ends up with only 1 real port,
+## permanently unable to bend anywhere. `src` here is "the direction behind
+## you" (opposite of current facing) when that's already a real connection;
+## otherwise it falls back to whichever real neighbor DOES already exist
+## (e.g. placing an elbow while backtracking). `_pending_pipe_rotation`
+## (cycled with R) then picks which of the remaining valid orientations —
+## exactly mirroring the full-screen builder's rotate step, just for
+## players who never open it.
+func _keyboard_ports_for(part: int, here3: Vector3i) -> Array:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return []
+	if part == 0 or part == 3:   # STRAIGHT / VALVE
+		return cs.snapshot_adjacency_ports(here3)
+	var src := _keyboard_mandatory_src(here3)
+	var options: Array = cs.port_options_for(part, src)
+	if options.is_empty():
+		return []
+	var idx: int = clampi(_pending_pipe_rotation, 0, options.size() - 1)
+	return options[idx]
+
+## The mandatory "src" direction fed into CaveState.port_options_for() for
+## the keyboard flow — see _keyboard_ports_for()'s doc for the reasoning.
+func _keyboard_mandatory_src(here3: Vector3i) -> Vector3i:
+	var cs = get_node_or_null("/root/CaveState")
+	var back := -_facing_offset_3d()
+	var behind: Vector3i = here3 + back
+	var behind_is_real: bool = cs != null and (cs.is_piped(behind.x, behind.y, behind.z) or cs.is_entrance_pocket(behind.x, behind.y, behind.z) or behind == cs.INTAKE_ANCHOR)
+	if behind_is_real:
+		return back
+	if cs:
+		var snapshot: Array = cs.snapshot_adjacency_ports(here3)
+		if not snapshot.is_empty():
+			return snapshot[0]
+	return back
+
+## Cycles which orientation Elbow/T-Junction/Cross-Junction will use when
+## placed next (R key) — Straight/Valve have nothing to rotate (their ports
+## are always just the fixed src/-src pair).
+func _rotate_pending_pipe_part() -> void:
+	var gm = get_node_or_null("/root/GameManager")
+	if _pending_pipe_part != 1 and _pending_pipe_part != 2 and _pending_pipe_part != 4:
+		if gm:
+			gm.show_toast("Straight/Valve don't need rotating.", 1.5)
+		return
+	var cs = get_node_or_null("/root/CaveState")
+	var player := _player_node()
+	if cs == null or player == null:
+		return
+	var here_uv := world_to_uv(player.global_position)
+	var here3 := _cell3(here_uv.x, here_uv.y)
+	var src := _keyboard_mandatory_src(here3)
+	var options: Array = cs.port_options_for(_pending_pipe_part, src)
+	var count: int = maxi(options.size(), 1)
+	_pending_pipe_rotation = posmod(_pending_pipe_rotation + 1, count)
+	if gm:
+		gm.show_toast("Orientation %d/%d — press P to place." % [_pending_pipe_rotation + 1, count], 1.5)
+
+func _try_use_air_keg() -> void:
+	var gm = get_node_or_null("/root/GameManager")
+	var inv = get_node_or_null("/root/CraftingInventory")
+	if inv == null or not inv.remove("air_keg", AIR_KEG_COST):
+		if gm:
+			gm.show_toast("No air kegs on hand.", 2.0)
+		return
+	_air_keg_timer = AIR_KEG_DURATION_SEC
+	if gm:
+		gm.show_toast("Cracked an air keg — safe to breathe for a minute.", 2.5)
+	_update_status_label()
+
+## Drops a real, persistent keg at the player's current cell instead of just
+## buffing the player — creates a standing safe-air bubble (PLACED_KEG_RADIUS_CELLS)
+## that lasts PLACED_KEG_DURATION_SEC, so the player can walk away from it and
+## explore nearby tunnels rather than racing a personal countdown.
+func _try_place_air_keg() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	var player := _player_node()
+	var gm = get_node_or_null("/root/GameManager")
+	if cs == null or player == null:
+		return
+	var inv = get_node_or_null("/root/CraftingInventory")
+	if inv == null or not inv.remove("air_keg", PLACED_KEG_COST):
+		if gm:
+			gm.show_toast("No air kegs on hand.", 2.0)
+		return
+	var here_uv := world_to_uv(player.global_position)
+	var here3 := _cell3(here_uv.x, here_uv.y)
+	cs.place_air_keg(here3.x, here3.y, here3.z, PLACED_KEG_DURATION_SEC)
+	_refresh_placed_keg_visuals()
+	if gm:
+		gm.show_toast("Placed an air keg — safe to explore nearby for a few minutes.", 2.5)
+
+func _player_node() -> Node2D:
+	var tree := get_tree()
+	if tree == null:
+		return null   # this node's own scene is mid-teardown (a scene transition in progress)
+	var scene = tree.current_scene
+	return scene.find_child("Player", true, false) if scene else null
+
+func _facing_offset() -> Vector2i:
+	var pm = get_node_or_null("/root/PlayerMover")
+	var f: Vector2 = pm.last_facing if pm else Vector2.DOWN
+	if absf(f.x) > absf(f.y):
+		return Vector2i(1 if f.x > 0.0 else -1, 0)
+	return Vector2i(0, 1 if f.y > 0.0 else -1)
+
+# ─── Live-state getters (used by the red dig-direction triangle below and by
+# CaveMapView, scripts/cave/cave_map_view.gd — a single source of truth so
+# neither can drift out of sync with what E actually targets) ────────────────
+func current_true_cell() -> Vector3i:
+	var player := _player_node()
+	if player == null:
+		return Vector3i.ZERO
+	var uv := world_to_uv(player.global_position)
+	return _cell3(uv.x, uv.y)
+
+func current_view_info() -> Dictionary:
+	return { "mode": _view_mode, "fixed_depth": _fixed_depth, "fixed_col": _fixed_col }
+
+## The exact cell _try_dig() would target right now, as a delta in true
+## (col,row,depth) space from the player's current cell.
+func current_facing_cell_offset() -> Vector3i:
+	var player := _player_node()
+	if player == null:
+		return Vector3i.ZERO
+	var here_uv := world_to_uv(player.global_position)
+	var here3 := _cell3(here_uv.x, here_uv.y)
+	var target_uv := here_uv + _facing_offset()
+	var target3 := _cell3(target_uv.x, target_uv.y)
+	return target3 - here3
+
+# ─── Dig-direction indicator — a red triangle showing exactly which cell E
+# will dig next, so facing is never a guess. Reuses _facing_offset() directly
+# (the same function _try_dig() itself uses), so it can never drift out of
+# sync with what E actually does.
+func _make_dig_indicator() -> Polygon2D:
+	var poly := Polygon2D.new()
+	poly.color = Color(0.9, 0.15, 0.1)
+	poly.polygon = PackedVector2Array([Vector2(14, 0), Vector2(-8, 8), Vector2(-8, -8)])
+	poly.z_index = 5
+	return poly
+
+func _update_dig_indicator() -> void:
+	if _dig_indicator == null:
+		return
+	var player := _player_node()
+	if player == null:
+		return
+	var f := _facing_offset()
+	var dir := Vector2(float(f.x), float(f.y))
+	var offset := Vector2(dir.x * (CELL_W / 2.0 + 14.0), dir.y * (CELL_H / 2.0 + 14.0))
+	_dig_indicator.position = player.global_position + offset
+	_dig_indicator.rotation = dir.angle()
+
+	# Cheap discoverability win: warn before a hit is spent, not after.
+	var cs = get_node_or_null("/root/CaveState")
+	if cs:
+		var here_uv := world_to_uv(player.global_position)
+		var target_uv := here_uv + f
+		var target3 := _cell3(target_uv.x, target_uv.y)
+		var target_cell: Dictionary = cs.get_cell(target3.x, target3.y, target3.z)
+		var unbreakable: bool = int(target_cell.get("state", 0)) == cs.CellState.ROCK \
+			and int(target_cell.get("hardness", 0)) == cs.RockHardness.UNBREAKABLE
+		_dig_indicator.color = Color(0.15, 0.13, 0.12) if unbreakable else Color(0.9, 0.15, 0.1)
+
+# ─── Exit glow — a warm gold "sunlight" radial glow over the exit door so
+# players always know which way is out, same TextureRect + radial
+# GradientTexture2D technique as the corner-glow, just warmer and bigger
+# (a landmark, not a per-tile hint) and gold instead of white. Created once
+# in _ready() (the door never moves) — only its .visible toggles, whenever
+# the view actually shows the door's own (col,row,depth).
+func _make_exit_glow() -> TextureRect:
+	var w := CELL_W + 40
+	var h := CELL_H + 40
+	var gradient := Gradient.new()
+	gradient.set_color(0, Color(1.0, 0.85, 0.35, 0.95))
+	gradient.set_color(1, Color(1.0, 0.85, 0.35, 0.0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = gradient
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = w
+	tex.height = h
+	var glow := TextureRect.new()
+	glow.texture = tex
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_SCALE
+	glow.size = Vector2(w, h)
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.z_index = 10
+	return glow
+
+## A rounded, natural-looking archway (a stone frame around a dark opening)
+## so the exit reads as an actual cave mouth at a glance, not just a colored
+## square with a label. Points are built bottom-up around a local origin at
+## the shape's own bottom-center (floor level) — a rectangle up to
+## `straight_h`, then a semicircular arch over the top — so both the outer
+## stone frame and the inner dark opening can reuse the same shape function
+## at two different sizes.
+func _arch_points(width: float, height: float) -> PackedVector2Array:
+	var straight_h: float = height * 0.55
+	var radius: float = width / 2.0
+	var pts := PackedVector2Array()
+	pts.append(Vector2(-radius, 0.0))
+	pts.append(Vector2(-radius, -straight_h))
+	const SEGMENTS := 14
+	for i in range(SEGMENTS + 1):
+		var t: float = float(i) / float(SEGMENTS)
+		var angle: float = PI - t * PI
+		pts.append(Vector2(cos(angle) * radius, -straight_h - sin(angle) * radius))
+	pts.append(Vector2(radius, 0.0))
+	return pts
+
+## Outer warm-stone frame + inner near-black opening, in that draw order —
+## the gold "sunlight" glow (z_index 10, well above this shape's z_index 4)
+## then sits on top, reading as daylight glowing out through the dark hole.
+func _make_exit_visual() -> Node2D:
+	var root := Node2D.new()
+	root.z_index = 4
+	var frame := Polygon2D.new()
+	frame.polygon = _arch_points(CELL_W + 26.0, CELL_H + 26.0)
+	frame.color = Color(0.42, 0.36, 0.30)
+	root.add_child(frame)
+	var opening := Polygon2D.new()
+	opening.polygon = _arch_points(CELL_W - 6.0, CELL_H - 10.0)
+	opening.color = Color(0.05, 0.045, 0.05)
+	root.add_child(opening)
+	return root
+
+## The exit door only exists on the (col,row) plane at depth 0 — only show
+## the glow when the current slice actually contains that plane: Front View
+## at _fixed_depth == 0. (Side View never shows it — it's a different pair
+## of axes entirely — and Front View at any other _fixed_depth, reachable by
+## switching views while standing deeper in, is a different depth layer too.)
+func _update_exit_glow_visibility() -> void:
+	if _exit_glow == null:
+		return
+	_exit_glow.visible = (_view_mode == ViewMode.FRONT and _fixed_depth == _exit_cell3.z)
+	if _exit_glow.visible:
+		var uv := _uv_of(_exit_cell3)
+		var center := uv_to_world_center(uv)
+		_exit_glow.position = center - _exit_glow.size / 2.0
+	if _exit_visual:
+		_exit_visual.visible = _exit_glow.visible
+		if _exit_visual.visible:
+			var uv2 := _uv_of(_exit_cell3)
+			var bottom_center := uv_to_world_center(uv2) + Vector2(0, CELL_H / 2.0)
+			_exit_visual.position = bottom_center
+
+# ─── "Show me the way back to the exit" (M) — a pure navigation aid over
+# already-dug tunnels, both in this 2D view and on CaveMapView's 3D widget.
+# Toggled on/off; while on, the route recomputes whenever the player's true
+# cell changes (see _process()'s _update_exit_path_if_moved() call).
+func _toggle_exit_path() -> void:
+	_showing_exit_path = not _showing_exit_path
+	var gm = get_node_or_null("/root/GameManager")
+	if _showing_exit_path:
+		_exit_path_last_from = Vector3i(-99999, -99999, -99999)   # force an immediate recompute
+		_update_exit_path_if_moved()
+		if _exit_path_cells.is_empty() and gm:
+			gm.show_toast("No walkable route back to the exit right now.", 2.0)
+	else:
+		_exit_path_cells = []
+		_refresh_exit_path_visuals()
+	if _cave_map and is_instance_valid(_cave_map):
+		_cave_map.call("refresh_exit_path")
+
+func _update_exit_path_if_moved() -> void:
+	var here := current_true_cell()
+	if here == _exit_path_last_from:
+		return
+	_exit_path_last_from = here
+	var cs = get_node_or_null("/root/CaveState")
+	_exit_path_cells = cs.shortest_hollow_path(here, _exit_cell3) if cs else []
+	_refresh_exit_path_visuals()
+	if _cave_map and is_instance_valid(_cave_map):
+		_cave_map.call("refresh_exit_path")
+
+## Small gold breadcrumb dots (matching the exit glow's own color) at every
+## cached exit-path cell that falls within the CURRENTLY VISIBLE slice — same
+## "only draw what the current Front/Side view actually shows" convention as
+## every other per-cell 2D marker in this file. Cleared and fully rebuilt on
+## every call rather than diffed, matching _refresh_corner_visual()'s own
+## pattern — cheap since this only runs on a toggle or an actual cell move,
+## never every frame.
+func _refresh_exit_path_visuals() -> void:
+	for k in _exit_path_visuals.keys():
+		var old: Control = _exit_path_visuals[k]
+		if is_instance_valid(old):
+			old.queue_free()
+	_exit_path_visuals.clear()
+	if not _showing_exit_path:
+		return
+	for cell3 in _exit_path_cells:
+		var is_visible: bool = (_view_mode == ViewMode.FRONT and cell3.z == _fixed_depth) or (_view_mode == ViewMode.SIDE and cell3.x == _fixed_col)
+		if not is_visible:
+			continue
+		var uv := _uv_of(cell3)
+		var key := Vector2i(uv.x, uv.y)
+		if _exit_path_visuals.has(key):
+			continue
+		var dot := ColorRect.new()
+		dot.color = Color(1.0, 0.85, 0.35, 0.8)
+		dot.size = Vector2(18, 18)
+		dot.position = GRID_ORIGIN + Vector2(uv.x * CELL_W + CELL_W / 2.0 - 9, uv.y * CELL_H + CELL_H / 2.0 - 9)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.z_index = 8
+		_world.add_child(dot)
+		_exit_path_visuals[key] = dot
+
+## Spends real in-game minutes off the SAME clock as everything else in the
+## game — reuses the exact formula scripts/farming/watershed_editor.gd already
+## uses for its landscaping tools (_day_timer is real seconds; a full day is
+## TimeManager.REAL_SECONDS_PER_DAY seconds = 1440 in-game minutes).
+func _spend_time(minutes: float) -> void:
+	var tm = get_node_or_null("/root/TimeManager")
+	if tm:
+		tm._day_timer += (minutes / 1440.0) * float(tm.REAL_SECONDS_PER_DAY)
+
+const DIG_HIT_FLASH_SEC := 0.16
+
+## A quick bright pop on the target cell for EVERY successful hit, not just
+## the one that finally breaks through. Multi-hit rock (HARD/UNBREAKABLE-
+## adjacent tiers can take several presses — see CaveState.HARDNESS_HITS_BONUS)
+## previously gave zero feedback on a non-final hit: the tile looked
+## identical before and after, so mashing E while holding a direction into
+## the wall felt like the input was being dropped/"buffered" — this is the
+## fix, not a collision change. Purely cosmetic, self-frees via tween.
+func _flash_dig_hit(uv: Vector2i) -> void:
+	var flash := ColorRect.new()
+	flash.size = Vector2(CELL_W, CELL_H)
+	flash.position = GRID_ORIGIN + Vector2(uv.x * CELL_W, uv.y * CELL_H)
+	flash.color = Color(1.0, 1.0, 1.0, 0.85)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash.z_index = 10
+	_world.add_child(flash)
+	var tw := create_tween()
+	tw.tween_property(flash, "color:a", 0.0, DIG_HIT_FLASH_SEC)
+	tw.finished.connect(flash.queue_free)
+
+func _try_dig() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	var player := _player_node()
+	if cs == null or player == null:
+		return
+	var here_uv := world_to_uv(player.global_position)
+	var here3 := _cell3(here_uv.x, here_uv.y)
+	var target_uv := here_uv + _facing_offset()
+	var target3 := _cell3(target_uv.x, target_uv.y)
+	if cs.is_hollow(target3.x, target3.y, target3.z):
+		return   # nothing to dig, already open
+	var was_rubble: bool = cs.is_blocked(target3.x, target3.y, target3.z)
+	var result: Dictionary = cs.dig(target3.x, target3.y, target3.z, here3)
+	if not bool(result.get("ok", false)):
+		var reason := String(result.get("reason", ""))
+		var gm2 = get_node_or_null("/root/GameManager")
+		if gm2:
+			if reason == "too hard":
+				gm2.show_toast("This rock is too hard to break.", 2.0)
+			elif reason == "needs_infra":
+				gm2.show_toast("This passage needs your intake pipes routed out here first.", 2.5)
+		return
+	_flash_dig_hit(target_uv)
+	_spend_time(RUBBLE_CLEAR_TIME_MIN if was_rubble else DIG_TIME_MIN)
+	var gm = get_node_or_null("/root/GameManager")
+	var done: bool = bool(result.get("done", false))
+	if was_rubble:
+		if done and gm:
+			gm.show_toast("Rubble cleared — that cost you hours of daylight.", 2.5)
+	elif done:
+		var ov := String(result.get("ore_var", ""))
+		if ov != "" and gm:
+			gm.show_toast("Mined %s!" % ov.replace("_", " ").capitalize(), 2.0)
+	if result.has("level_unlocked") and gm:
+		gm.show_toast("Level %d unlocked!" % int(result["level_unlocked"]), 3.0)
+	if result.has("spring_found"):
+		_on_spring_found()
+	elif done and cs.near_spring(target3.x, target3.y, target3.z) and _spring_hint_cooldown <= 0.0 and gm:
+		_spring_hint_cooldown = 20.0
+		gm.show_toast("You hear water dripping somewhere close by…", 2.5)
+
+func _try_place_beam() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	var player := _player_node()
+	var gm = get_node_or_null("/root/GameManager")
+	if cs == null or player == null:
+		return
+	var here_uv := world_to_uv(player.global_position)
+	var here3 := _cell3(here_uv.x, here_uv.y)
+	var inv = get_node_or_null("/root/CraftingInventory")
+	if inv == null or not inv.remove("beam", BEAM_COST):
+		if gm:
+			gm.show_toast("Need %d beams to shore this up." % BEAM_COST, 2.5)
+		return
+	if cs.place_beam(here3.x, here3.y, here3.z):
+		_spend_time(BEAM_TIME_MIN)
+		if gm:
+			gm.show_toast("Beam placed — nearby tunnel is supported.", 2.0)
+	else:
+		inv.add("beam", BEAM_COST)   # refund — wasn't a valid spot
+
+## Pipes hang wherever the cave is dug out (beam no longer required — see
+## CaveState.PIPES_REQUIRE_BEAM, a temporary toggle). Laying an unbroken,
+## valve-open chain all the way from a discovered cavern back to the
+## entrance (or to the Intake anchor) is what makes
+## CaveState.is_cavern_piped()/intake_is_live() true, which is what the
+## Manifolds/gas-suppression actually gate on (not just discovery/placement).
+## `target` defaults to the sentinel (matches CaveState.dig()'s `from`
+## convention) meaning "use the player's current cell" — the existing
+## keyboard flow (P key), which places whatever's pending (see
+## _set_pending_pipe_part) and computes its ports via _keyboard_ports_for()
+## (a simple adjacency snapshot for Straight/Valve; a facing+R-cycled
+## rotation choice for Elbow/T/Cross — see that function's own doc for why).
+## The full-screen pipe builder (CaveMapView, in builder mode) instead
+## passes an explicit `explicit_part` + `explicit_ports` chosen via its own
+## select-end -> pick-part -> rotate flow, sharing this exact same
+## cost-check/toast/placement logic rather than duplicating it.
+func _try_place_pipe_part(target: Vector3i = Vector3i(-99999, -99999, -99999), explicit_part: int = -1, explicit_ports: Array = []) -> bool:
+	var cs = get_node_or_null("/root/CaveState")
+	var gm = get_node_or_null("/root/GameManager")
+	if cs == null:
+		return false
+	var here3: Vector3i
+	if target.x <= -99999:
+		var player := _player_node()
+		if player == null:
+			return false
+		var here_uv := world_to_uv(player.global_position)
+		here3 = _cell3(here_uv.x, here_uv.y)
+	else:
+		here3 = target
+	var part: int = explicit_part if explicit_part >= 0 else _pending_pipe_part
+	if cs.PIPES_REQUIRE_BEAM and not cs.has_beam(here3.x, here3.y, here3.z):
+		if gm:
+			gm.show_toast("Pipe needs a board here first — place a beam.", 2.5)
+		return false
+	var item := String(PIPE_PART_ITEM.get(part, "pipe"))
+	var cost := int(PIPE_PART_COST.get(part, 1))
+	var inv = get_node_or_null("/root/CraftingInventory")
+	if inv == null or not inv.remove(item, cost):
+		if gm:
+			gm.show_toast("Need %d %s to place a %s here." % [cost, item.replace("_", " "), String(PIPE_PART_LABEL.get(part, "Straight"))], 2.5)
+		return false
+	var ports: Array = explicit_ports if explicit_part >= 0 else _keyboard_ports_for(part, here3)
+	if cs.place_pipe_part(here3.x, here3.y, here3.z, part, ports):
+		if gm:
+			gm.show_toast("%s hung in place." % String(PIPE_PART_LABEL.get(part, "Straight")), 2.0)
+		return true
+	else:
+		inv.add(item, cost)   # refund — wasn't a valid spot
+		return false
+
+## Toggles an already-placed VALVE cell open/closed — a distinct action from
+## placement (the player might walk back to a junction they built earlier
+## and change their mind about which branch is live).
+func _try_toggle_pipe_valve(target: Vector3i = Vector3i(-99999, -99999, -99999)) -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	var gm = get_node_or_null("/root/GameManager")
+	if cs == null:
+		return
+	var here3: Vector3i
+	if target.x <= -99999:
+		var player := _player_node()
+		if player == null:
+			return
+		var here_uv := world_to_uv(player.global_position)
+		here3 = _cell3(here_uv.x, here_uv.y)
+	else:
+		here3 = target
+	if cs.pipe_part_at(here3.x, here3.y, here3.z) != 3:   # CaveState.PipePartType.VALVE
+		if gm:
+			gm.show_toast("No valve here.", 1.5)
+		return
+	var now_open: bool = not cs.is_valve_open(here3.x, here3.y, here3.z)
+	cs.set_valve_open(here3.x, here3.y, here3.z, now_open)
+	if gm:
+		gm.show_toast("Valve %s." % ("opened" if now_open else "closed"), 1.5)
+	_update_status_label()
+
+## Places a whole bulk straight run (3 or 5 cells) in one action, extending
+## from an open end `source` along `dir` — the pipe builder's "select an
+## end, pick a bulk-run part, Place" flow (nothing to rotate, it's just N
+## Straights in a fixed axis). Rejects the WHOLE span (spends nothing) if
+## CaveState.validate_bulk_from_end() finds any problem, rather than
+## silently placing a partial run.
+func _try_place_bulk_pipe_run(source: Vector3i, dir: Vector3i, n: int) -> bool:
+	var cs = get_node_or_null("/root/CaveState")
+	var gm = get_node_or_null("/root/GameManager")
+	if cs == null:
+		return false
+	var result: Dictionary = cs.validate_bulk_from_end(source, dir, n)
+	if not bool(result.get("ok", false)):
+		if gm:
+			gm.show_toast("Can't lay that run — %s." % String(result.get("reason", "invalid")), 2.5)
+		return false
+	var item := "cave_pipe_3" if n == 3 else "cave_pipe_5"
+	var inv = get_node_or_null("/root/CraftingInventory")
+	if inv == null or not inv.remove(item, 1):
+		if gm:
+			gm.show_toast("Need a %s to lay this run." % item.replace("_", " "), 2.5)
+		return false
+	var cells: Array = result.get("cells", [])
+	for c in cells:
+		cs.place_pipe_part(c.x, c.y, c.z, 0, [dir, -dir])   # STRAIGHT, uniform in-line ports
+	if gm:
+		gm.show_toast("Laid a %d-cell pipe run." % n, 2.0)
+	return true
+
+## Swaps an already-placed part for a different one at the SAME cell — the
+## pipe builder's "click an existing part to edit it" flow. Refunds the old
+## part's cost back to inventory and charges the new one, same as a fresh
+## placement. `new_part`/`ports` come from the builder's own pick+rotate
+## step (see CaveMapView._on_place_pressed's editing branch).
+func _try_replace_pipe_part(cell: Vector3i, new_part: int, ports: Array) -> bool:
+	var cs = get_node_or_null("/root/CaveState")
+	var gm = get_node_or_null("/root/GameManager")
+	if cs == null:
+		return false
+	var old_part: int = cs.pipe_part_at(cell.x, cell.y, cell.z)
+	if old_part == -1:
+		return false
+	var new_item := String(PIPE_PART_ITEM.get(new_part, "pipe"))
+	var new_cost := int(PIPE_PART_COST.get(new_part, 1))
+	var inv = get_node_or_null("/root/CraftingInventory")
+	if inv == null or not inv.remove(new_item, new_cost):
+		if gm:
+			gm.show_toast("Need %d %s to swap in a %s here." % [new_cost, new_item.replace("_", " "), String(PIPE_PART_LABEL.get(new_part, "Straight"))], 2.5)
+		return false
+	var old_item := String(PIPE_PART_ITEM.get(old_part, "pipe"))
+	var old_cost := int(PIPE_PART_COST.get(old_part, 1))
+	cs.remove_pipe_part(cell.x, cell.y, cell.z)
+	cs.place_pipe_part(cell.x, cell.y, cell.z, new_part, ports)
+	inv.add(old_item, old_cost)   # refund the part that got swapped out
+	if gm:
+		gm.show_toast("Swapped in a %s." % String(PIPE_PART_LABEL.get(new_part, "Straight")), 2.0)
+	return true
+
+## Keeps the player at the exact same (col,row,depth) — only re-slices which
+## 2 axes are walkable/rendered. See the plan: "same point, re-sliced," not a
+## teleport. The world dims while CaveMapView's corner widget zooms up and
+## swings its camera around the cube (see begin_view_switch_focus/
+## end_view_switch_focus) — the player watches the VIEW rotate instead of the
+## 2D world just instantly popping to a different axis. The actual data flip
+## happens at the midpoint, hidden behind the dim and upstaged by the spin.
+func _switch_view() -> void:
+	if _view_transitioning:
+		return
+	_view_transitioning = true
+	# NOTE: the dim tween and CaveMapView's own internal tween run the SAME
+	# duration in parallel — awaiting BOTH "finished" signals in sequence is a
+	# trap: by the time control returns from the first await, the second
+	# tween's one-shot "finished" signal has usually already fired, and a
+	# signal await started AFTER it already fired just hangs forever. Only
+	# ever await ONE of them per phase.
+	var fade_in := create_tween()
+	fade_in.tween_property(_view_transition_rect, "color:a", VIEW_TRANSITION_DIM_ALPHA, VIEW_TRANSITION_FADE_SEC)
+	if _cave_map and is_instance_valid(_cave_map) and _cave_map.has_method("begin_view_switch_focus"):
+		await _cave_map.begin_view_switch_focus()
+	else:
+		await fade_in.finished
+	_do_switch_view()
+	# Hold motionless at the biggest/most-zoomed-in point — the actual data
+	# flip already happened above, so what the player is looking at right now
+	# IS the new slice; give them a real beat to read it before it shrinks away.
+	await get_tree().create_timer(VIEW_TRANSITION_HOLD_SEC).timeout
+	var fade_out := create_tween()
+	fade_out.tween_property(_view_transition_rect, "color:a", 0.0, VIEW_TRANSITION_FADE_SEC)
+	if _cave_map and is_instance_valid(_cave_map) and _cave_map.has_method("end_view_switch_focus"):
+		await _cave_map.end_view_switch_focus()
+	else:
+		await fade_out.finished
+	_view_transitioning = false
+
+func _do_switch_view() -> void:
+	var player := _player_node()
+	if player == null:
+		return
+	var here_uv := world_to_uv(player.global_position)
+	var cell3 := _cell3(here_uv.x, here_uv.y)   # true position before switching
+
+	if _view_mode == ViewMode.FRONT:
+		_fixed_col = cell3.x
+		_view_mode = ViewMode.SIDE
+	else:
+		_fixed_depth = cell3.z
+		_view_mode = ViewMode.FRONT
+
+	var new_uv := _uv_of(cell3)
+	player.global_position = uv_to_world_center(new_uv)
+	_paint_all()
+	_update_walls_for_view()
+	_update_status_label()
+	_update_exit_glow_visibility()
+	_refresh_exit_path_visuals()
+	_refresh_placed_keg_visuals()
+	_refresh_spring_features()
+
+## Wild Yeast Cavern discovery — a cheap O(1) dict lookup, so it runs every
+## frame (unlike the structural tick below, which is gated to once a second
+## because it's a real neighborhood scan).
+func _check_cavern_discovery() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	var player := _player_node()
+	if cs == null or player == null:
+		return
+	var here_uv := world_to_uv(player.global_position)
+	var here3 := _cell3(here_uv.x, here_uv.y)
+	var found: Dictionary = cs.check_discovery(here3.x, here3.y, here3.z)
+	if found.is_empty():
+		return
+	# Cavern discovery doesn't fire CaveState.cell_changed (just an internal
+	# flag flip), so the map needs an explicit nudge to show it in green.
+	if _cave_map and is_instance_valid(_cave_map):
+		_cave_map.refresh_terrain()
+	var gm = get_node_or_null("/root/GameManager")
+	if gm == null:
+		return
+	var tier: int = int(found.get("tier", 1))
+	var note_key: String = String(found.get("note_key", ""))
+	var display := note_key.capitalize()
+	if FlavorDatabase.has_note(note_key):
+		display = FlavorDatabase.get_note(note_key).display
+	if tier >= 3:
+		gm.show_toast("RARE FIND — a Wild Yeast Cavern: %s! Worth a fortune, once you can tap it safely." % display, 4.0)
+	else:
+		gm.show_toast("You've broken into a Wild Yeast Cavern: %s!" % display, 3.0)
+
+# ─── Asphyxiation (gas hazard + Air Keg) ──────────────────────────────────────
+func _update_asphyxiation(delta: float) -> void:
+	if _passed_out:
+		return
+	var cs = get_node_or_null("/root/CaveState")
+	var player := _player_node()
+	if cs == null or player == null:
+		return
+	if _air_keg_timer > 0.0:
+		_air_keg_timer = maxf(0.0, _air_keg_timer - delta)
+	cs.tick_placed_kegs(delta)
+	var here_uv := world_to_uv(player.global_position)
+	var here3 := _cell3(here_uv.x, here_uv.y)
+	var protected: bool = _air_keg_timer > 0.0 \
+		or cs.is_within_placed_keg_radius(here3.x, here3.y, here3.z, PLACED_KEG_RADIUS_CELLS) \
+		or cs.is_intake_suppressed_at(here3.x, here3.y, here3.z)
+	var gassy: bool = not protected and cs.is_gassy(here3.x, here3.y, here3.z)
+
+	var prev := _asphyx
+	if gassy:
+		_asphyx = maxf(0.0, _asphyx - ASPHYX_DRAIN_PER_SEC * delta)
+	else:
+		_asphyx = minf(1.0, _asphyx + ASPHYX_REGEN_PER_SEC * delta)
+
+	var gm = get_node_or_null("/root/GameManager")
+	if gm:
+		if prev > 0.5 and _asphyx <= 0.5:
+			gm.show_toast("The air is getting thin down here...", 2.0)
+		elif prev > 0.2 and _asphyx <= 0.2:
+			gm.show_toast("You can barely breathe! Get to clean air or crack an air keg!", 2.5)
+
+	if _asphyx <= 0.0 and prev > 0.0:
+		_pass_out()
+
+	_update_status_label()
+
+## Hitting 0 air is a TIME penalty, not death — reproduces the same low-level
+## day-advance end_day_hud.gd's sleep button does (stop timer, advance day,
+## reset to 6 AM, emit hour_changed) plus its offscene-systems roll, since
+## EndDayHud is an autoload reachable regardless of current scene. Calling its
+## full _start_sleep() isn't safe here — that references brewery-only UI.
+func _pass_out() -> void:
+	_passed_out = true
+	var gm = get_node_or_null("/root/GameManager")
+	if gm:
+		gm.show_toast("You black out from the fumes...", 3.0)
+	var tm = get_node_or_null("/root/TimeManager")
+	if tm:
+		tm._running = false
+		tm._advance_day()
+		tm.hour = 6
+		tm._day_timer = (6.0 / 24.0) * tm.REAL_SECONDS_PER_DAY
+		tm._prev_hour = 6
+		tm._running = true
+		tm.hour_changed.emit(6)
+		var edh = get_node_or_null("/root/EndDayHud")
+		if edh and edh.has_method("_advance_offscene_day_systems"):
+			edh._advance_offscene_day_systems(tm)
+	_asphyx = 1.0
+	_air_keg_timer = 0.0
+	var pm = get_node_or_null("/root/PlayerMover")
+	if pm:
+		pm.go_to("res://scenes/main.tscn", Vector2(1000, 1150))
+
+# ─── Periodic structural-integrity tick (true 3D neighborhood, not just the
+# currently-visible slice — a tunnel doesn't stop being at risk just because
+# you're looking at the other view) ───────────────────────────────────────────
+func _process(delta: float) -> void:
+	_check_cavern_discovery()
+	_check_spring_discovery(delta)
+	_update_asphyxiation(delta)
+	_update_dig_indicator()
+	if _showing_exit_path:
+		_update_exit_path_if_moved()
+	if _passed_out:
+		return
+	_tick_accum += delta
+	if _tick_accum < SUPPORT_TICK_SEC:
+		return
+	_tick_accum = 0.0
+	var cs = get_node_or_null("/root/CaveState")
+	var player := _player_node()
+	if cs == null or player == null:
+		return
+	if CAVE_IN_ENABLED:
+		var here_uv := world_to_uv(player.global_position)
+		var center := _cell3(here_uv.x, here_uv.y)
+		var nearby: Array = []
+		for dx in range(-SUPPORT_CHECK_RADIUS, SUPPORT_CHECK_RADIUS + 1):
+			for dy in range(-SUPPORT_CHECK_RADIUS, SUPPORT_CHECK_RADIUS + 1):
+				for dz in range(-SUPPORT_CHECK_RADIUS, SUPPORT_CHECK_RADIUS + 1):
+					nearby.append(Vector3i(center.x + dx, center.y + dy, center.z + dz))
+		var collapsed: Array = cs.tick_support(nearby)
+		if not collapsed.is_empty():
+			var gm = get_node_or_null("/root/GameManager")
+			if gm:
+				gm.show_toast("Cave-in! Unsupported tunnel collapsed — clearing it will cost hours.", 3.0)
+	_refresh_placed_keg_visuals()
+
+## Placed Air Kegs get a visible prop + a faint translucent bubble showing
+## the safe-air radius, so the player can actually see how far they can
+## wander (PLACED_KEG_RADIUS_CELLS) — only rebuilt once a second (alongside
+## the structural tick above) since kegs are few and this isn't hot-path.
+func _make_keg_marker() -> Node2D:
+	var marker := Node2D.new()
+	var span := float(PLACED_KEG_RADIUS_CELLS) * 2.0 + 1.0
+	var bubble := ColorRect.new()
+	bubble.color = Color(0.3, 0.6, 0.9, 0.12)
+	bubble.size = Vector2(span * CELL_W, span * CELL_H)
+	bubble.position = Vector2(-bubble.size.x / 2.0, -bubble.size.y / 2.0)
+	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bubble.z_index = -1
+	marker.add_child(bubble)
+
+	var keg := ColorRect.new()
+	keg.color = Color(0.5, 0.55, 0.5)
+	keg.size = Vector2(28, 34)
+	keg.position = Vector2(-14, -17)
+	keg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marker.add_child(keg)
+
+	var lbl := Label.new()
+	lbl.name = "ChargeLbl"
+	lbl.add_theme_font_size_override("font_size", 9)
+	lbl.add_theme_color_override("font_color", Color(0.85, 0.9, 0.95))
+	lbl.position = Vector2(-30, 18)
+	lbl.custom_minimum_size = Vector2(60, 0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	marker.add_child(lbl)
+	return marker
+
+func _refresh_placed_keg_visuals() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	for k in _keg_visuals.keys():
+		if is_instance_valid(_keg_visuals[k]):
+			_keg_visuals[k].queue_free()
+	_keg_visuals.clear()
+
+	var kegs: Array = cs.placed_kegs()
+	for i in kegs.size():
+		var k: Dictionary = kegs[i]
+		var col: int = int(k.get("col", 0))
+		var row: int = int(k.get("row", 0))
+		var depth: int = int(k.get("depth", 0))
+		var is_kv: bool = (_view_mode == ViewMode.FRONT and depth == _fixed_depth) or (_view_mode == ViewMode.SIDE and col == _fixed_col)
+		if not is_kv:
+			continue
+		var uv := _uv_of(Vector3i(col, row, depth))
+		var marker := _make_keg_marker()
+		_world.add_child(marker)
+		marker.position = uv_to_world_center(uv)
+		var lbl: Label = marker.get_node_or_null("ChargeLbl")
+		if lbl:
+			lbl.text = "%ds" % int(ceil(float(k.get("charge_sec", 0.0))))
+		_keg_visuals[i] = marker
+
+
+# ─── Secret limestone spring + old pipe + back exit (user 11-21) ─────────────
+# CaveState.SPRING_CELL is Deepstone Dark (limestone) water — the moonshine
+# still's secret water. Found by digging into it; then the old iron pipe (and
+# the crawlway it runs along) shows up, leading to a BACK EXIT in the top wall
+# that climbs out into the forest right next to the still. Nothing here exists
+# (no pipe, no exit) until the spring is found.
+const WATER_PIPE_COLOR := Color(0.55, 0.36, 0.24)      # old rusty iron
+const WATER_PIPE_HILITE := Color(0.72, 0.52, 0.36)
+const BACK_EXIT_SCENE := "res://scenes/forest.tscn"
+
+## Where the forest side's walk-in drops you in the cave: one cell below the
+## back exit (so you don't land on the door and bounce straight back out).
+func back_exit_spawn() -> Vector2:
+	var cs = get_node_or_null("/root/CaveState")
+	var c: Vector3i = cs.BACK_EXIT_CELL if cs else Vector3i(11, 0, 0)
+	return uv_to_world_center(Vector2i(c.x, c.y + 1))
+
+func _check_spring_discovery(delta: float) -> void:
+	_spring_hint_cooldown = maxf(0.0, _spring_hint_cooldown - delta)
+	var cs = get_node_or_null("/root/CaveState")
+	var player := _player_node()
+	if cs == null or player == null or cs.spring_found():
+		return
+	var here_uv := world_to_uv(player.global_position)
+	var here3 := _cell3(here_uv.x, here_uv.y)
+	if cs.check_spring_discovery(here3.x, here3.y, here3.z):
+		_on_spring_found()
+
+func _on_spring_found() -> void:
+	_refresh_spring_features()
+	if _cave_map and is_instance_valid(_cave_map) and _cave_map.has_method("refresh_terrain"):
+		_cave_map.refresh_terrain()
+	var gm = get_node_or_null("/root/GameManager")
+	if gm:
+		gm.show_toast("A hidden spring — Deepstone Dark limestone water! An old iron pipe runs off from it… follow the pipe.", 5.0)
+	_resume_theo()
+
+## Theo turns up when the spring is found (theo_mythical_still), or picks his
+## lesson back up when you come back down after a save cut it short.
+func _resume_theo() -> void:
+	var ms = get_node_or_null("/root/MoonshineState")
+	if ms and ms.has_method("maybe_start_theo"):
+		ms.maybe_start_theo()
+
+## The old pipe: a rusty line through each visible route cell toward its
+## neighbors on the route (a turn along the hidden axis just isn't drawn).
+func _refresh_water_pipe_visual(u: int, v: int, cell3: Vector3i) -> void:
+	var key := Vector2i(u, v)
+	if _water_pipe_visuals.has(key):
+		var old: Node2D = _water_pipe_visuals[key]
+		if is_instance_valid(old):
+			old.queue_free()
+		_water_pipe_visuals.erase(key)
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null or not cs.is_water_pipe_cell(cell3.x, cell3.y, cell3.z):
+		return
+	var mark := Node2D.new()
+	mark.z_index = 3
+	var center := Vector2(CELL_W - 14.0, CELL_H / 2.0)   # hugs the right wall of the crawlway
+	var drew := false
+	for off in cs.water_pipe_neighbors(cell3):
+		var screen: Vector2i = _port_dir_to_screen_offset(off)
+		if screen == _PORT_NOT_IN_VIEW:
+			continue
+		var end := center + Vector2(screen.x * CELL_W / 2.0, screen.y * CELL_H / 2.0)
+		var ln := Line2D.new()
+		ln.width = 7.0
+		ln.default_color = WATER_PIPE_COLOR
+		ln.points = PackedVector2Array([center, end])
+		mark.add_child(ln)
+		var hl := Line2D.new()
+		hl.width = 2.0
+		hl.default_color = WATER_PIPE_HILITE
+		hl.points = PackedVector2Array([center + Vector2(-2, -2), end + Vector2(-2, -2)])
+		mark.add_child(hl)
+		drew = true
+	if not drew:   # the pipe runs straight into/out of the screen here — show its cut end
+		var cap := Polygon2D.new()
+		var pts := PackedVector2Array()
+		for i in 12:
+			pts.append(center + Vector2(cos(TAU * i / 12.0), sin(TAU * i / 12.0)) * 7.0)
+		cap.polygon = pts
+		cap.color = WATER_PIPE_COLOR
+		mark.add_child(cap)
+	var joint := ColorRect.new()   # a flange at every joint
+	joint.color = WATER_PIPE_HILITE
+	joint.size = Vector2(12, 4)
+	joint.position = center - Vector2(6, 2)
+	joint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.add_child(joint)
+	mark.position = GRID_ORIGIN + Vector2(u * CELL_W, v * CELL_H)
+	_world.add_child(mark)
+	_water_pipe_visuals[key] = mark
+
+## The back exit: a SceneDoor to the forest (beside the still) + a shaft of
+## daylight with a ladder, in the top wall at CaveState.BACK_EXIT_CELL.
+func _build_back_exit() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	_back_exit_door = Area2D.new()
+	_back_exit_door.name = "BackExitDoor"
+	_back_exit_door.set_script(load("res://scripts/player/door.gd"))
+	_back_exit_door.set("target_scene", BACK_EXIT_SCENE)
+	_back_exit_door.set("spawn_position", Moonshine.CAVE_EXIT_POS + Moonshine.CAVE_EXIT_SPAWN_OFFSET)
+	var col := CollisionShape2D.new()
+	var sh := RectangleShape2D.new()
+	sh.size = Vector2(CELL_W - 16.0, 40.0)
+	col.shape = sh
+	_back_exit_door.add_child(col)
+	var c: Vector3i = cs.BACK_EXIT_CELL
+	_back_exit_door.position = uv_to_world_center(Vector2i(c.x, c.y)) + Vector2(0, -24)
+	_world.add_child(_back_exit_door)
+	_back_exit_visual = Node2D.new()
+	_back_exit_visual.name = "BackExitVisual"
+	_back_exit_visual.z_index = 4
+	var shaft := Polygon2D.new()   # daylight falling in from the hole above
+	shaft.polygon = PackedVector2Array([Vector2(14, 0), Vector2(CELL_W - 14, 0), Vector2(CELL_W + 6, CELL_H), Vector2(-6, CELL_H)])
+	shaft.color = Color(1.0, 0.95, 0.7, 0.22)
+	_back_exit_visual.add_child(shaft)
+	var hole := Polygon2D.new()
+	hole.polygon = PackedVector2Array([Vector2(10, 0), Vector2(CELL_W - 10, 0), Vector2(CELL_W - 16, 14), Vector2(16, 14)])
+	hole.color = Color(0.75, 0.9, 0.55)   # leaves + sky through the opening
+	_back_exit_visual.add_child(hole)
+	for x in [20.0, CELL_W - 20.0]:   # ladder rails
+		var rail := Line2D.new()
+		rail.width = 3.0
+		rail.default_color = Color(0.45, 0.32, 0.2)
+		rail.points = PackedVector2Array([Vector2(x, 4), Vector2(x, 70)])
+		_back_exit_visual.add_child(rail)
+	for i in 5:
+		var rung := Line2D.new()
+		rung.width = 3.0
+		rung.default_color = Color(0.45, 0.32, 0.2)
+		rung.points = PackedVector2Array([Vector2(20, 12 + i * 13), Vector2(CELL_W - 20, 12 + i * 13)])
+		_back_exit_visual.add_child(rung)
+	var lbl := Label.new()
+	lbl.text = "BACK EXIT ↑ (the still)"
+	lbl.add_theme_font_size_override("font_size", 11)
+	lbl.add_theme_color_override("font_color", Color(0.85, 0.95, 0.65))
+	lbl.position = Vector2(CELL_W + 4, 8)
+	_back_exit_visual.add_child(lbl)
+	_back_exit_visual.position = GRID_ORIGIN + Vector2(c.x * CELL_W, c.y * CELL_H)
+	_world.add_child(_back_exit_visual)
+
+## Show/hide the spring pool, the back exit (and turn its door on/off) for the
+## current slice — nothing shows until the spring is found.
+func _refresh_spring_features() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	var found: bool = cs.spring_found()
+	var exit_here: bool = found and _view_mode == ViewMode.FRONT and _fixed_depth == cs.BACK_EXIT_CELL.z
+	if _back_exit_door:
+		_back_exit_door.visible = exit_here
+		_back_exit_door.set_deferred("monitoring", exit_here)
+	if _back_exit_visual:
+		_back_exit_visual.visible = exit_here
+	var sc: Vector3i = cs.SPRING_CELL
+	var spring_here: bool = found and ((_view_mode == ViewMode.FRONT and _fixed_depth == sc.z) or (_view_mode == ViewMode.SIDE and _fixed_col == sc.x))
+	if spring_here and _spring_art == null:
+		_spring_art = Node2D.new()
+		_spring_art.name = "LimestoneSpring"
+		_spring_art.z_index = 2
+		var art := WaterSourceArt.new()
+		art.water = cs.SPRING_WATER
+		art.piped = false
+		art.scale = Vector2(0.55, 0.9)
+		_spring_art.add_child(art)
+		var lbl := Label.new()
+		lbl.text = "Deepstone Dark spring"
+		lbl.add_theme_font_size_override("font_size", 10)
+		lbl.add_theme_color_override("font_color", Color(0.6, 0.85, 0.85))
+		lbl.position = Vector2(-50, -60)
+		lbl.size = Vector2(100, 14)
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_spring_art.add_child(lbl)
+		_world.add_child(_spring_art)
+	if _spring_art:
+		_spring_art.visible = spring_here
+		if spring_here:
+			_spring_art.position = uv_to_world_center(_uv_of(sc)) + Vector2(0, 14)

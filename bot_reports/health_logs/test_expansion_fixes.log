@@ -1,0 +1,20 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+PASS  claim west square (2,0) with epoxy floor
+PASS  claim west square (2,1) with concrete floor
+PASS  is_epoxy_at true on the epoxy expansion square
+PASS  is_epoxy_at false on the concrete expansion square
+PASS  tank footprint on the epoxy expansion square passes
+PASS  tank footprint on the concrete expansion square fails
+PASS  after epoxying the concrete square, tanks pass there
+PASS  claim the east column (23, -8..3)
+PASS  claim south square (22,4)
+PASS  corner square (23,4) is claimable
+PASS  claim corner square (23,4)
+PASS  no wall between the corner and its claimed neighbours
+RESULT: PASS (0 failed)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

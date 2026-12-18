@@ -1,0 +1,138 @@
+{
+ "shaker_pint": {
+  "w": 246,
+  "h": 424,
+  "base_x": 123.0,
+  "base_y": 392.79,
+  "cavity_h": 371.98,
+  "wall_px": 7.8
+ },
+ "nonic_pint": {
+  "w": 252,
+  "h": 432,
+  "base_x": 126.0,
+  "base_y": 400.77,
+  "cavity_h": 379.95,
+  "wall_px": 8.32
+ },
+ "pilsner_glass": {
+  "w": 223,
+  "h": 572,
+  "base_x": 111.5,
+  "base_y": 504.4,
+  "cavity_h": 483.6,
+  "wall_px": 5.72
+ },
+ "weizen_glass": {
+  "w": 232,
+  "h": 702,
+  "base_x": 116.0,
+  "base_y": 650.0,
+  "cavity_h": 629.2,
+  "wall_px": 6.5
+ },
+ "willi_becher": {
+  "w": 221,
+  "h": 421,
+  "base_x": 110.5,
+  "base_y": 389.81,
+  "cavity_h": 369.02,
+  "wall_px": 7.28
+ },
+ "taster": {
+  "w": 167,
+  "h": 247,
+  "base_x": 83.5,
+  "base_y": 218.4,
+  "cavity_h": 197.6,
+  "wall_px": 6.24
+ },
+ "tulip_glass": {
+  "w": 237,
+  "h": 465,
+  "base_x": 118.5,
+  "base_y": 322.12,
+  "cavity_h": 301.34,
+  "wall_px": 4.68
+ },
+ "snifter": {
+  "w": 288,
+  "h": 393,
+  "base_x": 144.0,
+  "base_y": 301.91,
+  "cavity_h": 281.09,
+  "wall_px": 4.68
+ },
+ "teku": {
+  "w": 224,
+  "h": 558,
+  "base_x": 112.0,
+  "base_y": 348.59,
+  "cavity_h": 327.78,
+  "wall_px": 4.16
+ },
+ "dimple_mug": {
+  "w": 455,
+  "h": 382,
+  "base_x": 227.5,
+  "base_y": 343.02,
+  "cavity_h": 322.23,
+  "wall_px": 13.0
+ },
+ "stein": {
+  "w": 474,
+  "h": 556,
+  "base_x": 237.0,
+  "base_y": 504.04,
+  "cavity_h": 483.25,
+  "wall_px": 14.3
+ },
+ "goblet": {
+  "w": 278,
+  "h": 389,
+  "base_x": 139.0,
+  "base_y": 202.96,
+  "cavity_h": 182.14,
+  "wall_px": 7.8
+ },
+ "ipa_glass": {
+  "w": 226,
+  "h": 538,
+  "base_x": 113.0,
+  "base_y": 415.85,
+  "cavity_h": 395.05,
+  "wall_px": 5.2
+ },
+ "stout_glass": {
+  "w": 234,
+  "h": 543,
+  "base_x": 117.0,
+  "base_y": 436.48,
+  "cavity_h": 415.69,
+  "wall_px": 5.2
+ },
+ "stemmed_sour": {
+  "w": 204,
+  "h": 419,
+  "base_x": 102.0,
+  "base_y": 244.63,
+  "cavity_h": 223.81,
+  "wall_px": 4.68
+ },
+ "growler": {
+  "w": 530,
+  "h": 728,
+  "base_x": 265.0,
+  "base_y": 696.8,
+  "cavity_h": 676.0,
+  "wall_px": 10.4
+ },
+ "crowler": {
+  "w": 242,
+  "h": 518,
+  "base_x": 121.0,
+  "base_y": 499.01,
+  "cavity_h": 478.22,
+  "wall_px": 0.78
+ }
+}

@@ -1,0 +1,63 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[TEST] lookup -> Zeta-GRM | index 4 = All Purpose | types = 11
+[TEST] legacy Fjord F-6 Stubby Dually -> All Purpose
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[DeliveryVan3D] look: 5 surfaces, hid 0, coloured 5
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 4 surfaces, hid 0, coloured 4
+[DeliveryVan3D] look: 6 surfaces, hid 0, coloured 6
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 3 surfaces, hid 0, coloured 3
+[DeliveryVan3D] look: 6 surfaces, hid 0, coloured 6
+[DeliveryVan3D] look: 6 surfaces, hid 0, coloured 6
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 7 surfaces, hid 0, coloured 7
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 7 surfaces, hid 0, coloured 7
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 7 surfaces, hid 0, coloured 7
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 7 surfaces, hid 0, coloured 7
+[DeliveryVan3D] look: 2 surfaces, hid 0, coloured 2
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] look: 1 surfaces, hid 0, coloured 1
+[DeliveryVan3D] GLB 'Zeta-GRM' mounted scale=0.998 size=(1.812477, 1.448267, 4.242) wheels_found=4
+[TEST] name: Zeta-GRM  drive=FWD  hp=200.0  top=108.0
+[TEST] steer pivots: FL=true FR=true  spin wheels: 4
+[TEST] front pivot z: -1.23
+[TEST] caliper Caliper_RL steers=false
+[TEST] caliper Caliper_RR steers=false
+[TEST] caliper Caliper_FL steers=true
+[TEST] caliper Caliper_FR steers=true
+[TEST] model aabb(body): [P: (-0.906238, -0.14, -2.090199), S: (1.812477, 1.448267, 4.242)]
+[TEST] pallet floor(world)=0.4 cargo_z=1.1 load top(world)=1.63
+[TEST] Body mat0: gti_paint_blue diffuse_mode=0
+[TEST] finish=satin
+[TEST]   Body / gti_paint_blue  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   CabFrame_L / gti_paint_blue  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   SideGlass_L / gti_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0
+[TEST]   CabFrame_R / gti_paint_blue  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   SideGlass_R / gti_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0
+[TEST]   Roof / gti_paint_blue  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   HatchPillars / gti_paint_blue  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   Windshield / gti_glass  clearcoat=false rough=0.05 transp=1 alpha=0.32 diffuse=0
+[TEST]   FrontDetails / gti_paint_blue  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   CustomHood / gti_paint_blue  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   HoodVents / gti_paint_blue  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   RearDetails / gti_paint_blue  clearcoat=true rough=0.55 transp=0 alpha=1.0 diffuse=0
+[TEST]   GlassShine / gti_glass_shine  clearcoat=false rough=1.0 transp=1 alpha=0.55 diffuse=0
+[TEST] DONE
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

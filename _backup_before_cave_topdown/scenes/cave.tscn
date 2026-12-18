@@ -1,0 +1,161 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/player/door.gd" id="1_door"]
+[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/cave/cave_dig_controller.gd" id="3_digctrl"]
+[ext_resource type="Script" path="res://scripts/cave/gold_pan_spot.gd" id="4_goldpan"]
+[ext_resource type="Script" path="res://scripts/cave/cellar_zone.gd" id="5_cellar"]
+[ext_resource type="Script" path="res://scripts/cave/cave_entrance_manifold.gd" id="6_manifold"]
+
+[sub_resource type="RectangleShape2D" id="RS_player"]
+size = Vector2(28, 56)
+
+[sub_resource type="RectangleShape2D" id="RS_doorgap"]
+size = Vector2(40, 190)
+
+[sub_resource type="RectangleShape2D" id="RS_node"]
+size = Vector2(56, 56)
+
+[sub_resource type="RectangleShape2D" id="RS_manifold"]
+size = Vector2(90, 50)
+
+[node name="Cave" type="Node2D"]
+script = ExtResource("3_digctrl")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Floor" type="ColorRect" parent="World"]
+offset_left = 60.0
+offset_top = 60.0
+offset_right = 3388.0
+offset_bottom = 1852.0
+color = Color(0.16, 0.14, 0.15, 1)
+
+[node name="Title" type="Label" parent="World"]
+offset_left = 1464.0
+offset_top = 10.0
+offset_right = 1984.0
+offset_bottom = 40.0
+theme_override_colors/font_color = Color(0.6, 0.65, 0.75, 1)
+theme_override_font_sizes/font_size = 22
+text = "THE CAVE"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="World"]
+offset_left = 1294.0
+offset_top = 40.0
+offset_right = 2154.0
+offset_bottom = 58.0
+theme_override_colors/font_color = Color(0.5, 0.5, 0.6, 1)
+theme_override_font_sizes/font_size = 11
+text = "E: dig · F: beam · 1-5: pipe part, P: place · V: toggle valve · Q: switch view · G: crack air keg · H: place air keg · Tab: map · B: pipe builder"
+horizontal_alignment = 1
+
+[node name="TileLayer" type="TileMapLayer" parent="World"]
+
+[node name="GoldPan1" type="Area2D" parent="World"]
+position = Vector2(2100, 216)
+script = ExtResource("4_goldpan")
+
+[node name="Label" type="Label" parent="World/GoldPan1"]
+offset_left = -100.0
+offset_top = -20.0
+offset_right = 100.0
+offset_bottom = -4.0
+theme_override_colors/font_color = Color(0.9, 0.8, 0.4, 1)
+theme_override_font_sizes/font_size = 9
+text = "Underground Pool — E to pan for gold"
+horizontal_alignment = 1
+
+[node name="Col" type="CollisionShape2D" parent="World/GoldPan1"]
+shape = SubResource("RS_node")
+
+[node name="Cellar1" type="Area2D" parent="World"]
+position = Vector2(2300, 528)
+script = ExtResource("5_cellar")
+
+[node name="Visual" type="ColorRect" parent="World/Cellar1"]
+offset_left = -70.0
+offset_top = -50.0
+offset_right = 70.0
+offset_bottom = 50.0
+color = Color(0.22, 0.18, 0.15, 1)
+
+[node name="Label" type="Label" parent="World/Cellar1"]
+offset_left = -90.0
+offset_top = -66.0
+offset_right = 90.0
+offset_bottom = -50.0
+theme_override_colors/font_color = Color(0.8, 0.75, 0.65, 1)
+theme_override_font_sizes/font_size = 9
+text = "Cellar (barrels go here)"
+horizontal_alignment = 1
+
+[node name="Col" type="CollisionShape2D" parent="World/Cellar1"]
+shape = SubResource("RS_node")
+
+[node name="ExitDoor" type="Area2D" parent="World"]
+position = Vector2(75, 956)
+script = ExtResource("1_door")
+target_scene = "res://scenes/outside.tscn"
+spawn_position = Vector2(4140, 725)
+
+[node name="C" type="CollisionShape2D" parent="World/ExitDoor"]
+shape = SubResource("RS_doorgap")
+
+[node name="ExitLbl" type="Label" parent="World"]
+offset_left = 95.0
+offset_top = 946.0
+offset_right = 215.0
+offset_bottom = 966.0
+theme_override_colors/font_color = Color(0.9, 0.85, 0.5, 1)
+theme_override_font_sizes/font_size = 13
+text = "EXIT →"
+horizontal_alignment = 0
+
+[node name="CaveEntranceManifold" type="Area2D" parent="World"]
+position = Vector2(210, 750)
+script = ExtResource("6_manifold")
+
+[node name="V" type="ColorRect" parent="World/CaveEntranceManifold"]
+offset_left = -45.0
+offset_top = -25.0
+offset_right = 45.0
+offset_bottom = 25.0
+color = Color(0.35, 0.42, 0.48, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/CaveEntranceManifold"]
+shape = SubResource("RS_manifold")
+
+[node name="L" type="Label" parent="World/CaveEntranceManifold"]
+offset_left = -60.0
+offset_top = 28.0
+offset_right = 60.0
+offset_bottom = 46.0
+theme_override_colors/font_color = Color(0.7, 0.8, 0.85, 1)
+theme_override_font_sizes/font_size = 10
+text = "CAVE ENTRANCE MANIFOLD"
+horizontal_alignment = 1
+
+[node name="Player" type="CharacterBody2D" parent="World"]
+position = Vector2(156.0, 892.0)
+script = ExtResource("2_player")
+
+[node name="Visual" type="ColorRect" parent="World/Player"]
+offset_left = -14.0
+offset_top = -28.0
+offset_right = 14.0
+offset_bottom = 28.0
+color = Color(0.2, 0.6, 0.9, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Player"]
+shape = SubResource("RS_player")
+
+[node name="Label" type="Label" parent="World/Player"]
+offset_left = -40.0
+offset_top = -44.0
+offset_right = 40.0
+offset_bottom = -28.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "You"

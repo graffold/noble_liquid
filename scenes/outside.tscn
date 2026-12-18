@@ -1,0 +1,1658 @@
+[gd_scene format=3 load_steps=37]
+
+[ext_resource type="Script" path="res://scripts/farming/farm_grid.gd" id="1_fpn"]
+[ext_resource type="Script" path="res://scripts/forest/carrier_spot.gd" id="99_carrier"]
+[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="player_ctrl"]
+[ext_resource type="Script" path="res://scripts/player/door.gd" id="2_door"]
+[ext_resource type="Script" path="res://scripts/logistics/car_door.gd" id="2_cardoor"]
+[ext_resource type="Script" path="res://scripts/malting/silo_yard.gd" id="3_silo"]
+[ext_resource type="Script" path="res://scripts/farming/watershed_view.gd" id="4_water"]
+[ext_resource type="Script" path="res://scripts/farming/watershed_editor.gd" id="5_wsedit"]
+[ext_resource type="Script" path="res://scripts/farming/outside_building_sync.gd" id="6_obsync"]
+[ext_resource type="Script" path="res://scripts/brewing/tank_farm_placer.gd" id="50_tfplace"]
+[ext_resource type="Script" path="res://scripts/exterior/brewery_exterior.gd" id="51_exterior"]
+
+[sub_resource type="RectangleShape2D" id="RS_sourdoor"]
+size = Vector2(140, 30)
+
+[sub_resource type="RectangleShape2D" id="RS_car"]
+size = Vector2(110, 74)
+
+[sub_resource type="RectangleShape2D" id="RS_maltdoor"]
+size = Vector2(30, 140)
+
+[sub_resource type="RectangleShape2D" id="RS_malt"]
+size = Vector2(390, 300)
+
+[sub_resource type="RectangleShape2D" id="RS_pellet"]
+size = Vector2(355, 220)
+
+[sub_resource type="RectangleShape2D" id="RS_doorS"]
+size = Vector2(140, 30)
+
+[sub_resource type="RectangleShape2D" id="RS_sour"]
+size = Vector2(600, 440)
+
+[sub_resource type="RectangleShape2D" id="CircleShape2D_aaa"]
+size = Vector2(28, 56)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_bbb"]
+radius = 48.0
+
+[sub_resource type="RectangleShape2D" id="RS_1"]
+size = Vector2(6, 1700)
+
+[sub_resource type="RectangleShape2D" id="RS_2"]
+size = Vector2(62, 20)
+
+[sub_resource type="RectangleShape2D" id="RS_3"]
+size = Vector2(10, 30)
+
+[sub_resource type="RectangleShape2D" id="RS_cwL"]
+size = Vector2(1100, 6)
+
+[sub_resource type="RectangleShape2D" id="RS_cwR"]
+size = Vector2(2860, 6)
+
+[sub_resource type="RectangleShape2D" id="RS_5"]
+size = Vector2(1600, 10)
+
+[sub_resource type="RectangleShape2D" id="RS_6"]
+size = Vector2(10, 340)
+
+[sub_resource type="RectangleShape2D" id="RS_7"]
+size = Vector2(750, 10)
+
+[sub_resource type="RectangleShape2D" id="RS_8"]
+size = Vector2(750, 10)
+
+[sub_resource type="RectangleShape2D" id="RS_9"]
+size = Vector2(10, 40)
+
+[sub_resource type="RectangleShape2D" id="RS_10"]
+size = Vector2(10, 200)
+
+[sub_resource type="RectangleShape2D" id="RS_11"]
+size = Vector2(100, 30)
+
+[sub_resource type="RectangleShape2D" id="RS_12"]
+size = Vector2(110, 80)
+
+[sub_resource type="RectangleShape2D" id="RS_13"]
+size = Vector2(70, 180)
+
+[sub_resource type="RectangleShape2D" id="RS_14"]
+size = Vector2(180, 100)
+
+[sub_resource type="RectangleShape2D" id="RS_forestbldg"]
+size = Vector2(200, 160)
+
+[sub_resource type="RectangleShape2D" id="RS_cavebldg"]
+size = Vector2(200, 180)
+
+[sub_resource type="RectangleShape2D" id="RS_creekgapN"]
+size = Vector2(6, 650)
+
+[sub_resource type="RectangleShape2D" id="RS_creekgapS"]
+size = Vector2(6, 900)
+
+[node name="Outside" type="Node2D"]
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="TankFarmPlacer" type="Node2D" parent="World"]
+script = ExtResource("50_tfplace")
+
+[node name="Grass" type="ColorRect" parent="World"]
+offset_left = 60.0
+offset_top = -900.0
+offset_right = 4060.0
+offset_bottom = 1400.0
+color = Color(0.20, 0.30, 0.15, 1)
+
+[node name="WatershedView" type="Node2D" parent="World"]
+script = ExtResource("4_water")
+
+[node name="WatershedEditor" type="Node2D" parent="World"]
+script = ExtResource("5_wsedit")
+
+[node name="Paved" type="ColorRect" parent="World"]
+offset_left = 220.0
+offset_top = 420.0
+offset_right = 1980.0
+offset_bottom = 620.0
+color = Color(0.26, 0.24, 0.20, 1)
+
+[node name="LeftStreetPave" type="ColorRect" parent="World"]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 60.0
+offset_bottom = 1700.0
+color = Color(0.32, 0.32, 0.36, 1)
+
+[node name="LeftCenterLine" type="ColorRect" parent="World"]
+offset_left = 28.0
+offset_top = 0.0
+offset_right = 32.0
+offset_bottom = 1700.0
+color = Color(0.85, 0.8, 0.2, 1)
+
+[node name="LeftStreetWallW" type="StaticBody2D" parent="World"]
+position = Vector2(3.0, 850.0)
+
+[node name="V" type="ColorRect" parent="World/LeftStreetWallW"]
+offset_left = -3.0
+offset_top = -850.0
+offset_right = 3.0
+offset_bottom = 850.0
+color = Color(0.32, 0.32, 0.36, 0.01)
+
+[node name="C" type="CollisionShape2D" parent="World/LeftStreetWallW"]
+shape = SubResource("RS_1")
+
+[node name="LeftStreetWallE" type="StaticBody2D" parent="World"]
+position = Vector2(57.0, 850.0)
+
+[node name="V" type="ColorRect" parent="World/LeftStreetWallE"]
+offset_left = -3.0
+offset_top = -850.0
+offset_right = 3.0
+offset_bottom = 850.0
+color = Color(0.32, 0.32, 0.36, 0.01)
+
+[node name="C" type="CollisionShape2D" parent="World/LeftStreetWallE"]
+shape = SubResource("RS_1")
+
+[node name="LeftStreetLbl" type="Label" parent="World"]
+offset_left = 5.0
+offset_top = 700.0
+offset_right = 55.0
+offset_bottom = 760.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 8
+text = "S\nT\nR\nE\nE\nT"
+horizontal_alignment = 1
+
+[node name="BusStopPad" type="ColorRect" parent="World"]
+offset_left = 62.0
+offset_top = 500.0
+offset_right = 140.0
+offset_bottom = 600.0
+color = Color(0.35, 0.35, 0.38, 1)
+
+[node name="BusStopBench" type="StaticBody2D" parent="World"]
+position = Vector2(101.0, 550.0)
+
+[node name="V" type="ColorRect" parent="World/BusStopBench"]
+offset_left = -31.0
+offset_top = -10.0
+offset_right = 31.0
+offset_bottom = 10.0
+color = Color(0.4, 0.3, 0.2, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/BusStopBench"]
+shape = SubResource("RS_2")
+
+[node name="L" type="Label" parent="World/BusStopBench"]
+offset_left = -41.0
+offset_top = 12.0
+offset_right = 41.0
+offset_bottom = 30.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "Bus Stop"
+horizontal_alignment = 1
+
+[node name="BusStopSign" type="StaticBody2D" parent="World"]
+position = Vector2(85.0, 525.0)
+
+[node name="V" type="ColorRect" parent="World/BusStopSign"]
+offset_left = -5.0
+offset_top = -15.0
+offset_right = 5.0
+offset_bottom = 15.0
+color = Color(0.2, 0.4, 0.7, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/BusStopSign"]
+shape = SubResource("RS_3")
+
+[node name="BusStopLbl" type="Label" parent="World"]
+offset_left = 62.0
+offset_top = 602.0
+offset_right = 140.0
+offset_bottom = 620.0
+theme_override_colors/font_color = Color(0.3, 0.5, 0.8, 1)
+theme_override_font_sizes/font_size = 10
+text = "BUS STOP"
+horizontal_alignment = 1
+
+[node name="CreekWater" type="ColorRect" parent="World"]
+offset_left = 4060.0
+offset_top = 0.0
+offset_right = 4160.0
+offset_bottom = 1700.0
+color = Color(0.1, 0.3, 0.55, 1)
+
+[node name="CreekBank" type="ColorRect" parent="World"]
+offset_left = 4040.0
+offset_top = 0.0
+offset_right = 4060.0
+offset_bottom = 1700.0
+color = Color(0.25, 0.2, 0.12, 1)
+
+[node name="CreekWallN" type="StaticBody2D" parent="World"]
+position = Vector2(4043.0, 325.0)
+
+[node name="V" type="ColorRect" parent="World/CreekWallN"]
+offset_left = -3.0
+offset_top = -325.0
+offset_right = 3.0
+offset_bottom = 325.0
+color = Color(0.25, 0.2, 0.12, 0.01)
+
+[node name="C" type="CollisionShape2D" parent="World/CreekWallN"]
+shape = SubResource("RS_creekgapN")
+
+[node name="CreekWallS" type="StaticBody2D" parent="World"]
+position = Vector2(4043.0, 1250.0)
+
+[node name="V" type="ColorRect" parent="World/CreekWallS"]
+offset_left = -3.0
+offset_top = -450.0
+offset_right = 3.0
+offset_bottom = 450.0
+color = Color(0.25, 0.2, 0.12, 0.01)
+
+[node name="C" type="CollisionShape2D" parent="World/CreekWallS"]
+shape = SubResource("RS_creekgapS")
+
+[node name="Bridge" type="ColorRect" parent="World"]
+offset_left = 4040.0
+offset_top = 650.0
+offset_right = 4180.0
+offset_bottom = 800.0
+color = Color(0.45, 0.32, 0.18, 1)
+
+[node name="BridgeRail1" type="ColorRect" parent="World"]
+offset_left = 4040.0
+offset_top = 646.0
+offset_right = 4180.0
+offset_bottom = 650.0
+color = Color(0.3, 0.2, 0.1, 1)
+
+[node name="BridgeRail2" type="ColorRect" parent="World"]
+offset_left = 4040.0
+offset_top = 800.0
+offset_right = 4180.0
+offset_bottom = 804.0
+color = Color(0.3, 0.2, 0.1, 1)
+
+[node name="BridgeLbl" type="Label" parent="World"]
+offset_left = 4040.0
+offset_top = 806.0
+offset_right = 4180.0
+offset_bottom = 822.0
+theme_override_colors/font_color = Color(0.6, 0.5, 0.35, 1)
+theme_override_font_sizes/font_size = 9
+text = "BRIDGE"
+horizontal_alignment = 1
+
+[node name="CaveClearing" type="ColorRect" parent="World"]
+offset_left = 4160.0
+offset_top = 450.0
+offset_right = 4500.0
+offset_bottom = 1000.0
+color = Color(0.28, 0.26, 0.24, 1)
+
+[node name="CreekLbl" type="Label" parent="World"]
+offset_left = 4070.0
+offset_top = 300.0
+offset_right = 4150.0
+offset_bottom = 500.0
+theme_override_colors/font_color = Color(0.3, 0.6, 0.9, 1)
+theme_override_font_sizes/font_size = 14
+text = "C\nR\nE\nE\nK"
+horizontal_alignment = 1
+
+[node name="CreekRipple0" type="ColorRect" parent="World"]
+offset_left = 4080.0
+offset_top = 80.0
+offset_right = 4130.0
+offset_bottom = 110.0
+color = Color(0.15, 0.35, 0.6, 0.5)
+
+[node name="CreekRipple1" type="ColorRect" parent="World"]
+offset_left = 4080.0
+offset_top = 280.0
+offset_right = 4130.0
+offset_bottom = 310.0
+color = Color(0.15, 0.35, 0.6, 0.5)
+
+[node name="CreekRipple2" type="ColorRect" parent="World"]
+offset_left = 4080.0
+offset_top = 480.0
+offset_right = 4130.0
+offset_bottom = 510.0
+color = Color(0.15, 0.35, 0.6, 0.5)
+
+[node name="CreekRipple3" type="ColorRect" parent="World"]
+offset_left = 4080.0
+offset_top = 680.0
+offset_right = 4130.0
+offset_bottom = 710.0
+color = Color(0.15, 0.35, 0.6, 0.5)
+
+[node name="CreekRipple4" type="ColorRect" parent="World"]
+offset_left = 4080.0
+offset_top = 880.0
+offset_right = 4130.0
+offset_bottom = 910.0
+color = Color(0.15, 0.35, 0.6, 0.5)
+
+[node name="CreekRipple5" type="ColorRect" parent="World"]
+offset_left = 4080.0
+offset_top = 1080.0
+offset_right = 4130.0
+offset_bottom = 1110.0
+color = Color(0.15, 0.35, 0.6, 0.5)
+
+[node name="CreekRipple6" type="ColorRect" parent="World"]
+offset_left = 4080.0
+offset_top = 1280.0
+offset_right = 4130.0
+offset_bottom = 1310.0
+color = Color(0.15, 0.35, 0.6, 0.5)
+
+[node name="CreekRipple7" type="ColorRect" parent="World"]
+offset_left = 4080.0
+offset_top = 1480.0
+offset_right = 4130.0
+offset_bottom = 1510.0
+color = Color(0.15, 0.35, 0.6, 0.5)
+
+[node name="BottomStreetPave" type="ColorRect" parent="World"]
+offset_left = 0.0
+offset_top = 1400.0
+offset_right = 4200.0
+offset_bottom = 1460.0
+color = Color(0.32, 0.32, 0.36, 1)
+
+[node name="BottomCenterLine1" type="ColorRect" parent="World"]
+offset_left = 0.0
+offset_top = 1428.0
+offset_right = 1100.0
+offset_bottom = 1432.0
+color = Color(0.85, 0.8, 0.2, 1)
+
+[node name="BottomCenterLine2" type="ColorRect" parent="World"]
+offset_left = 1200.0
+offset_top = 1428.0
+offset_right = 4060.0
+offset_bottom = 1432.0
+color = Color(0.85, 0.8, 0.2, 1)
+
+[node name="BottomStreetWallNL" type="StaticBody2D" parent="World"]
+position = Vector2(550.0, 1403.0)
+
+[node name="C" type="CollisionShape2D" parent="World/BottomStreetWallNL"]
+shape = SubResource("RS_cwL")
+
+[node name="BottomStreetWallNR" type="StaticBody2D" parent="World"]
+position = Vector2(2630.0, 1403.0)
+
+[node name="C" type="CollisionShape2D" parent="World/BottomStreetWallNR"]
+shape = SubResource("RS_cwR")
+
+[node name="BottomStreetWallSL" type="StaticBody2D" parent="World"]
+position = Vector2(550.0, 1457.0)
+
+[node name="C" type="CollisionShape2D" parent="World/BottomStreetWallSL"]
+shape = SubResource("RS_cwL")
+
+[node name="BottomStreetWallSR" type="StaticBody2D" parent="World"]
+position = Vector2(2630.0, 1457.0)
+
+[node name="C" type="CollisionShape2D" parent="World/BottomStreetWallSR"]
+shape = SubResource("RS_cwR")
+
+[node name="CrosswalkStripes" type="Node2D" parent="World"]
+
+[node name="S1" type="ColorRect" parent="World/CrosswalkStripes"]
+offset_left = 1110.0
+offset_top = 1400.0
+offset_right = 1130.0
+offset_bottom = 1460.0
+color = Color(0.95, 0.95, 0.95, 1)
+
+[node name="S2" type="ColorRect" parent="World/CrosswalkStripes"]
+offset_left = 1140.0
+offset_top = 1400.0
+offset_right = 1160.0
+offset_bottom = 1460.0
+color = Color(0.95, 0.95, 0.95, 1)
+
+[node name="S3" type="ColorRect" parent="World/CrosswalkStripes"]
+offset_left = 1170.0
+offset_top = 1400.0
+offset_right = 1190.0
+offset_bottom = 1460.0
+color = Color(0.95, 0.95, 0.95, 1)
+
+[node name="BottomStreetLbl" type="Label" parent="World"]
+offset_left = 600.0
+offset_top = 1415.0
+offset_right = 900.0
+offset_bottom = 1440.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 12
+text = "S T R E E T"
+horizontal_alignment = 1
+
+[node name="Building" type="Node2D" parent="World"]
+
+[node name="BuildingSync" type="Node2D" parent="World/Building"]
+script = ExtResource("6_obsync")
+
+[node name="Exterior" type="Node2D" parent="World/Building"]
+script = ExtResource("51_exterior")
+
+[node name="Roof" type="ColorRect" parent="World/Building"]
+offset_left = 300.0
+offset_top = -800.0
+offset_right = 2300.0
+offset_bottom = 400.0
+color = Color(0.30, 0.25, 0.20, 1)
+
+[node name="BldName" type="Label" parent="World/Building"]
+offset_left = 700.0
+offset_top = -260.0
+offset_right = 1900.0
+offset_bottom = -190.0
+theme_override_colors/font_color = Color(0.7, 0.6, 0.45, 1)
+theme_override_font_sizes/font_size = 22
+text = "LIQUID BLISS BREWERY & TAPROOM"
+horizontal_alignment = 1
+
+[node name="BldBrewSide" type="Label" parent="World/Building"]
+offset_left = 450.0
+offset_top = 60.0
+offset_right = 900.0
+offset_bottom = 85.0
+theme_override_colors/font_color = Color(0.5, 0.45, 0.35, 1)
+theme_override_font_sizes/font_size = 14
+text = "Brewery"
+horizontal_alignment = 1
+
+[node name="BldTapSide" type="Label" parent="World/Building"]
+offset_left = 1700.0
+offset_top = 60.0
+offset_right = 2150.0
+offset_bottom = 85.0
+theme_override_colors/font_color = Color(0.5, 0.45, 0.35, 1)
+theme_override_font_sizes/font_size = 14
+text = "Taproom"
+horizontal_alignment = 1
+
+[node name="BWN" type="StaticBody2D" parent="World/Building"]
+position = Vector2(1100.0, 75.0)
+
+[node name="V" type="ColorRect" parent="World/Building/BWN"]
+offset_left = -800.0
+offset_top = -5.0
+offset_right = 800.0
+offset_bottom = 5.0
+color = Color(0.35, 0.28, 0.22, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Building/BWN"]
+shape = SubResource("RS_5")
+
+[node name="BWW" type="StaticBody2D" parent="World/Building"]
+position = Vector2(295.0, 250.0)
+
+[node name="V" type="ColorRect" parent="World/Building/BWW"]
+offset_left = -5.0
+offset_top = -170.0
+offset_right = 5.0
+offset_bottom = 170.0
+color = Color(0.35, 0.28, 0.22, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Building/BWW"]
+shape = SubResource("RS_6")
+
+[node name="BWS1" type="StaticBody2D" parent="World/Building"]
+position = Vector2(675.0, 425.0)
+
+[node name="V" type="ColorRect" parent="World/Building/BWS1"]
+offset_left = -375.0
+offset_top = -5.0
+offset_right = 375.0
+offset_bottom = 5.0
+color = Color(0.35, 0.28, 0.22, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Building/BWS1"]
+shape = SubResource("RS_7")
+
+[node name="BWS2" type="StaticBody2D" parent="World/Building"]
+position = Vector2(1525.0, 425.0)
+
+[node name="V" type="ColorRect" parent="World/Building/BWS2"]
+offset_left = -375.0
+offset_top = -5.0
+offset_right = 375.0
+offset_bottom = 5.0
+color = Color(0.35, 0.28, 0.22, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Building/BWS2"]
+shape = SubResource("RS_8")
+
+[node name="BWE1" type="StaticBody2D" parent="World/Building"]
+position = Vector2(1905.0, 100.0)
+
+[node name="V" type="ColorRect" parent="World/Building/BWE1"]
+offset_left = -5.0
+offset_top = -20.0
+offset_right = 5.0
+offset_bottom = 20.0
+color = Color(0.35, 0.28, 0.22, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Building/BWE1"]
+shape = SubResource("RS_9")
+
+[node name="BWE2" type="StaticBody2D" parent="World/Building"]
+position = Vector2(1905.0, 320.0)
+
+[node name="V" type="ColorRect" parent="World/Building/BWE2"]
+offset_left = -5.0
+offset_top = -100.0
+offset_right = 5.0
+offset_bottom = 100.0
+color = Color(0.35, 0.28, 0.22, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Building/BWE2"]
+shape = SubResource("RS_10")
+
+[node name="Sidewalk" type="ColorRect" parent="World/Building"]
+offset_left = 1050.0
+offset_top = 417.0
+offset_right = 1150.0
+offset_bottom = 447.0
+color = Color(0.52, 0.52, 0.5, 1)
+
+[node name="DoorToInside" type="Area2D" parent="World/Building"]
+position = Vector2(1100, 432)
+
+[node name="V" type="ColorRect" parent="World/Building/DoorToInside"]
+offset_left = -50.0
+offset_top = -15.0
+offset_right = 50.0
+offset_bottom = 15.0
+color = Color(0.6, 0.45, 0.2, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Building/DoorToInside"]
+shape = SubResource("RS_11")
+
+[node name="EnterLbl" type="Label" parent="World/Building"]
+offset_left = 1060.0
+offset_top = 448.0
+offset_right = 1140.0
+offset_bottom = 466.0
+theme_override_colors/font_color = Color(0.9, 0.7, 0.3, 1)
+theme_override_font_sizes/font_size = 12
+text = "ENTER"
+horizontal_alignment = 1
+
+[node name="ServWindow" type="ColorRect" parent="World/Building"]
+offset_left = 2300.0
+offset_top = 120.0
+offset_right = 2310.0
+offset_bottom = 220.0
+color = Color(0.5, 0.4, 0.2, 1)
+
+[node name="ServWinLbl" type="Label" parent="World/Building"]
+offset_left = 2312.0
+offset_top = 140.0
+offset_right = 2420.0
+offset_bottom = 165.0
+theme_override_colors/font_color = Color(0.8, 0.7, 0.4, 1)
+theme_override_font_sizes/font_size = 12
+text = "SERVING"
+horizontal_alignment = 1
+
+[node name="ServWinLbl2" type="Label" parent="World/Building"]
+offset_left = 2312.0
+offset_top = 165.0
+offset_right = 2420.0
+offset_bottom = 185.0
+theme_override_colors/font_color = Color(0.8, 0.7, 0.4, 1)
+theme_override_font_sizes/font_size = 12
+text = "WINDOW"
+horizontal_alignment = 1
+
+[node name="ServCounter" type="StaticBody2D" parent="World/Building"]
+position = Vector2(2325.0, 170.0)
+
+[node name="V" type="ColorRect" parent="World/Building/ServCounter"]
+offset_left = -15.0
+offset_top = -55.0
+offset_right = 15.0
+offset_bottom = 55.0
+color = Color(0.4, 0.28, 0.16, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Building/ServCounter"]
+shape = SubResource("RS_12")
+
+[node name="L" type="Label" parent="World/Building/ServCounter"]
+offset_left = -25.0
+offset_top = 57.0
+offset_right = 25.0
+offset_bottom = 75.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 9
+text = "counter"
+horizontal_alignment = 1
+
+[node name="OutsideBar" type="Node2D" parent="World"]
+
+[node name="OutBarTitle" type="Label" parent="World/OutsideBar"]
+offset_left = 2350.0
+offset_top = 60.0
+offset_right = 2700.0
+offset_bottom = 85.0
+theme_override_colors/font_color = Color(0.5, 0.4, 0.3, 1)
+theme_override_font_sizes/font_size = 14
+text = "OUTSIDE SEATING"
+horizontal_alignment = 1
+
+[node name="OutTable1" type="StaticBody2D" parent="World/OutsideBar"]
+position = Vector2(2450.0, 160.0)
+
+[node name="V" type="ColorRect" parent="World/OutsideBar/OutTable1"]
+offset_left = -55.0
+offset_top = -40.0
+offset_right = 55.0
+offset_bottom = 40.0
+color = Color(0.38, 0.28, 0.16, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/OutsideBar/OutTable1"]
+shape = SubResource("RS_12")
+
+[node name="L" type="Label" parent="World/OutsideBar/OutTable1"]
+offset_left = -65.0
+offset_top = 42.0
+offset_right = 65.0
+offset_bottom = 60.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 9
+text = "Table (seats 4)"
+horizontal_alignment = 1
+
+[node name="OutTable2" type="StaticBody2D" parent="World/OutsideBar"]
+position = Vector2(2450.0, 270.0)
+
+[node name="V" type="ColorRect" parent="World/OutsideBar/OutTable2"]
+offset_left = -55.0
+offset_top = -40.0
+offset_right = 55.0
+offset_bottom = 40.0
+color = Color(0.38, 0.28, 0.16, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/OutsideBar/OutTable2"]
+shape = SubResource("RS_12")
+
+[node name="L" type="Label" parent="World/OutsideBar/OutTable2"]
+offset_left = -65.0
+offset_top = 42.0
+offset_right = 65.0
+offset_bottom = 60.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 9
+text = "Table (seats 4)"
+horizontal_alignment = 1
+
+[node name="OutTable3" type="StaticBody2D" parent="World/OutsideBar"]
+position = Vector2(2450.0, 380.0)
+
+[node name="V" type="ColorRect" parent="World/OutsideBar/OutTable3"]
+offset_left = -55.0
+offset_top = -40.0
+offset_right = 55.0
+offset_bottom = 40.0
+color = Color(0.38, 0.28, 0.16, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/OutsideBar/OutTable3"]
+shape = SubResource("RS_12")
+
+[node name="L" type="Label" parent="World/OutsideBar/OutTable3"]
+offset_left = -65.0
+offset_top = 42.0
+offset_right = 65.0
+offset_bottom = 60.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 9
+text = "Table (seats 4)"
+horizontal_alignment = 1
+
+[node name="SiloYard" type="Area2D" parent="World"]
+position = Vector2(200.0, 330.0)
+script = ExtResource("3_silo")
+
+[node name="Farm" type="Node2D" parent="World"]
+position = Vector2(0, 200)
+
+[node name="FarmFloor" type="ColorRect" parent="World/Farm"]
+offset_left = 80.0
+offset_top = 500.0
+offset_right = 600.0
+offset_bottom = 1100.0
+color = Color(0.15, 0.26, 0.10, 1)
+
+[node name="FarmTitle" type="Label" parent="World/Farm"]
+offset_left = 250.0
+offset_top = 510.0
+offset_right = 430.0
+offset_bottom = 540.0
+theme_override_colors/font_color = Color(0.35, 0.5, 0.25, 1)
+theme_override_font_sizes/font_size = 20
+text = "FARM"
+horizontal_alignment = 1
+
+[node name="FarmGrid" type="Area2D" parent="World/Farm"]
+position = Vector2(100, 560)
+script = ExtResource("1_fpn")
+
+[node name="CropsInfo" type="Label" parent="World/Farm"]
+offset_left = 110.0
+offset_top = 740.0
+offset_right = 560.0
+offset_bottom = 760.0
+theme_override_colors/font_color = Color(0.5, 0.65, 0.4, 1)
+theme_override_font_sizes/font_size = 10
+text = "barley, wheat, oats, rye, corn"
+horizontal_alignment = 1
+
+[node name="HillArea" type="ColorRect" parent="World/Farm"]
+offset_left = 100.0
+offset_top = 800.0
+offset_right = 550.0
+offset_bottom = 1080.0
+color = Color(0.2, 0.32, 0.14, 1)
+
+[node name="HillLbl" type="Label" parent="World/Farm"]
+offset_left = 230.0
+offset_top = 920.0
+offset_right = 420.0
+offset_bottom = 950.0
+theme_override_colors/font_color = Color(0.4, 0.55, 0.35, 1)
+theme_override_font_sizes/font_size = 12
+text = "HILL (future)"
+horizontal_alignment = 1
+
+[node name="Parking" type="Node2D" parent="World"]
+
+[node name="ParkLot" type="ColorRect" parent="World/Parking"]
+offset_left = 1200.0
+offset_top = 970.0
+offset_right = 2200.0
+offset_bottom = 1390.0
+color = Color(0.30, 0.30, 0.33, 1)
+
+[node name="PLine0" type="ColorRect" parent="World/Parking"]
+offset_left = 1220.0
+offset_top = 980.0
+offset_right = 1222.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine1" type="ColorRect" parent="World/Parking"]
+offset_left = 1272.0
+offset_top = 980.0
+offset_right = 1274.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2" type="ColorRect" parent="World/Parking"]
+offset_left = 1324.0
+offset_top = 980.0
+offset_right = 1326.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine3" type="ColorRect" parent="World/Parking"]
+offset_left = 1376.0
+offset_top = 980.0
+offset_right = 1378.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine4" type="ColorRect" parent="World/Parking"]
+offset_left = 1428.0
+offset_top = 980.0
+offset_right = 1430.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine5" type="ColorRect" parent="World/Parking"]
+offset_left = 1480.0
+offset_top = 980.0
+offset_right = 1482.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine6" type="ColorRect" parent="World/Parking"]
+offset_left = 1532.0
+offset_top = 980.0
+offset_right = 1534.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine7" type="ColorRect" parent="World/Parking"]
+offset_left = 1584.0
+offset_top = 980.0
+offset_right = 1586.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine8" type="ColorRect" parent="World/Parking"]
+offset_left = 1636.0
+offset_top = 980.0
+offset_right = 1638.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine9" type="ColorRect" parent="World/Parking"]
+offset_left = 1688.0
+offset_top = 980.0
+offset_right = 1690.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine10" type="ColorRect" parent="World/Parking"]
+offset_left = 1740.0
+offset_top = 980.0
+offset_right = 1742.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine11" type="ColorRect" parent="World/Parking"]
+offset_left = 1792.0
+offset_top = 980.0
+offset_right = 1794.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine12" type="ColorRect" parent="World/Parking"]
+offset_left = 1844.0
+offset_top = 980.0
+offset_right = 1846.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine13" type="ColorRect" parent="World/Parking"]
+offset_left = 1896.0
+offset_top = 980.0
+offset_right = 1898.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine14" type="ColorRect" parent="World/Parking"]
+offset_left = 1948.0
+offset_top = 980.0
+offset_right = 1950.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine15" type="ColorRect" parent="World/Parking"]
+offset_left = 2000.0
+offset_top = 980.0
+offset_right = 2002.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine16" type="ColorRect" parent="World/Parking"]
+offset_left = 2052.0
+offset_top = 980.0
+offset_right = 2054.0
+offset_bottom = 1125.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_0" type="ColorRect" parent="World/Parking"]
+offset_left = 1220.0
+offset_top = 1235.0
+offset_right = 1222.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_1" type="ColorRect" parent="World/Parking"]
+offset_left = 1272.0
+offset_top = 1235.0
+offset_right = 1274.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_2" type="ColorRect" parent="World/Parking"]
+offset_left = 1324.0
+offset_top = 1235.0
+offset_right = 1326.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_3" type="ColorRect" parent="World/Parking"]
+offset_left = 1376.0
+offset_top = 1235.0
+offset_right = 1378.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_4" type="ColorRect" parent="World/Parking"]
+offset_left = 1428.0
+offset_top = 1235.0
+offset_right = 1430.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_5" type="ColorRect" parent="World/Parking"]
+offset_left = 1480.0
+offset_top = 1235.0
+offset_right = 1482.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_6" type="ColorRect" parent="World/Parking"]
+offset_left = 1532.0
+offset_top = 1235.0
+offset_right = 1534.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_7" type="ColorRect" parent="World/Parking"]
+offset_left = 1584.0
+offset_top = 1235.0
+offset_right = 1586.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_8" type="ColorRect" parent="World/Parking"]
+offset_left = 1636.0
+offset_top = 1235.0
+offset_right = 1638.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_9" type="ColorRect" parent="World/Parking"]
+offset_left = 1688.0
+offset_top = 1235.0
+offset_right = 1690.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_10" type="ColorRect" parent="World/Parking"]
+offset_left = 1740.0
+offset_top = 1235.0
+offset_right = 1742.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_11" type="ColorRect" parent="World/Parking"]
+offset_left = 1792.0
+offset_top = 1235.0
+offset_right = 1794.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_12" type="ColorRect" parent="World/Parking"]
+offset_left = 1844.0
+offset_top = 1235.0
+offset_right = 1846.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_13" type="ColorRect" parent="World/Parking"]
+offset_left = 1896.0
+offset_top = 1235.0
+offset_right = 1898.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_14" type="ColorRect" parent="World/Parking"]
+offset_left = 1948.0
+offset_top = 1235.0
+offset_right = 1950.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_15" type="ColorRect" parent="World/Parking"]
+offset_left = 2000.0
+offset_top = 1235.0
+offset_right = 2002.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PLine2_16" type="ColorRect" parent="World/Parking"]
+offset_left = 2052.0
+offset_top = 1235.0
+offset_right = 2054.0
+offset_bottom = 1380.0
+color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="ParkLbl" type="Label" parent="World/Parking"]
+offset_left = 1400.0
+offset_top = 1165.0
+offset_right = 2000.0
+offset_bottom = 1195.0
+theme_override_colors/font_color = Color(0.6, 0.6, 0.65, 1)
+theme_override_font_sizes/font_size = 14
+text = "PARKING (32 spots)"
+horizontal_alignment = 1
+
+[node name="ParkEntrance" type="Label" parent="World/Parking"]
+offset_left = 1750.0
+offset_top = 1360.0
+offset_right = 1950.0
+offset_bottom = 1380.0
+theme_override_colors/font_color = Color(0.6, 0.6, 0.6, 1)
+theme_override_font_sizes/font_size = 10
+text = "PARKING ENTRANCE"
+horizontal_alignment = 1
+
+[node name="Driveway" type="ColorRect" parent="World/Parking"]
+offset_left = 1400.0
+offset_top = 440.0
+offset_right = 1500.0
+offset_bottom = 970.0
+color = Color(0.30, 0.30, 0.33, 1)
+
+[node name="LoadingDock" type="StaticBody2D" parent="World"]
+position = Vector2(2600.0, 520.0)
+
+[node name="V" type="ColorRect" parent="World/LoadingDock"]
+offset_left = -25.0
+offset_top = -30.0
+offset_right = 25.0
+offset_bottom = 30.0
+color = Color(0.35, 0.32, 0.28, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/LoadingDock"]
+shape = SubResource("RS_12")
+
+[node name="L" type="Label" parent="World/LoadingDock"]
+offset_left = -50.0
+offset_top = 32.0
+offset_right = 50.0
+offset_bottom = 50.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 9
+text = "Loading Dock"
+horizontal_alignment = 1
+
+[node name="Expansions" type="Node2D" parent="World"]
+
+[node name="MaltHouseBG" type="ColorRect" parent="World/Expansions"]
+offset_left = 100.0
+offset_top = 1480.0
+offset_right = 500.0
+offset_bottom = 1650.0
+color = Color(0.14, 0.12, 0.09, 0.4)
+
+[node name="MaltHouseLbl" type="Label" parent="World/Expansions"]
+offset_left = 100.0
+offset_top = 1555.0
+offset_right = 500.0
+offset_bottom = 1575.0
+theme_override_colors/font_color = Color(0.4, 0.35, 0.25, 1)
+theme_override_font_sizes/font_size = 11
+text = "EXPANSION LOT [LOCKED]"
+horizontal_alignment = 1
+
+[node name="HopsFieldBG" type="ColorRect" parent="World/Expansions"]
+offset_left = 550.0
+offset_top = 1480.0
+offset_right = 950.0
+offset_bottom = 1650.0
+color = Color(0.14, 0.12, 0.09, 0.4)
+
+[node name="HopsFieldLbl" type="Label" parent="World/Expansions"]
+offset_left = 550.0
+offset_top = 1555.0
+offset_right = 950.0
+offset_bottom = 1575.0
+theme_override_colors/font_color = Color(0.4, 0.35, 0.25, 1)
+theme_override_font_sizes/font_size = 11
+text = "HOPS FIELD [LOCKED]"
+horizontal_alignment = 1
+
+[node name="GrainSilosBG" type="ColorRect" parent="World/Expansions"]
+offset_left = 1000.0
+offset_top = 1480.0
+offset_right = 1400.0
+offset_bottom = 1650.0
+color = Color(0.14, 0.12, 0.09, 0.4)
+
+[node name="GrainSilosLbl" type="Label" parent="World/Expansions"]
+offset_left = 1000.0
+offset_top = 1555.0
+offset_right = 1400.0
+offset_bottom = 1575.0
+theme_override_colors/font_color = Color(0.4, 0.35, 0.25, 1)
+theme_override_font_sizes/font_size = 11
+text = "GRAIN SILOS [LOCKED]"
+horizontal_alignment = 1
+
+[node name="BarrelCaveBG" type="ColorRect" parent="World/Expansions"]
+offset_left = 1450.0
+offset_top = 1480.0
+offset_right = 1900.0
+offset_bottom = 1650.0
+color = Color(0.14, 0.12, 0.09, 0.4)
+
+[node name="BarrelCaveLbl" type="Label" parent="World/Expansions"]
+offset_left = 1450.0
+offset_top = 1555.0
+offset_right = 1900.0
+offset_bottom = 1575.0
+theme_override_colors/font_color = Color(0.4, 0.35, 0.25, 1)
+theme_override_font_sizes/font_size = 11
+text = "BARREL CAVE [LOCKED]"
+horizontal_alignment = 1
+
+[node name="IngredientsBG" type="ColorRect" parent="World/Expansions"]
+offset_left = 1950.0
+offset_top = 1480.0
+offset_right = 2400.0
+offset_bottom = 1650.0
+color = Color(0.14, 0.12, 0.09, 0.4)
+
+[node name="IngredientsLbl" type="Label" parent="World/Expansions"]
+offset_left = 1950.0
+offset_top = 1555.0
+offset_right = 2400.0
+offset_bottom = 1575.0
+theme_override_colors/font_color = Color(0.4, 0.35, 0.25, 1)
+theme_override_font_sizes/font_size = 11
+text = "INGREDIENTS [LOCKED]"
+horizontal_alignment = 1
+
+[node name="MaltHouse" type="StaticBody2D" parent="World"]
+position = Vector2(3160, 490)
+
+[node name="V" type="ColorRect" parent="World/MaltHouse"]
+offset_left = -195.0
+offset_top = -150.0
+offset_right = 195.0
+offset_bottom = 150.0
+color = Color(0.34, 0.28, 0.20, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/MaltHouse"]
+shape = SubResource("RS_malt")
+
+[node name="L" type="Label" parent="World/MaltHouse"]
+offset_left = -100.0
+offset_top = -12.0
+offset_right = 100.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.88, 0.78, 0.52, 1)
+theme_override_font_sizes/font_size = 14
+text = "MALT HOUSE"
+horizontal_alignment = 1
+
+[node name="L2" type="Label" parent="World/MaltHouse"]
+offset_left = -100.0
+offset_top = 40.0
+offset_right = 100.0
+offset_bottom = 58.0
+theme_override_colors/font_color = Color(0.6, 0.55, 0.4, 1)
+theme_override_font_sizes/font_size = 9
+text = "steep · germinate · dry · kiln"
+horizontal_alignment = 1
+
+[node name="Sidewalk" type="ColorRect" parent="World/MaltHouse"]
+offset_left = -199.0
+offset_top = 152.0
+offset_right = -59.0
+offset_bottom = 180.0
+color = Color(0.52, 0.52, 0.5, 1)
+
+[node name="DoorVisual" type="ColorRect" parent="World/MaltHouse"]
+offset_left = -108.0
+offset_top = -45.0
+offset_right = -92.0
+offset_bottom = 45.0
+color = Color(0.6, 0.45, 0.2, 1)
+
+[node name="EnterLbl" type="Label" parent="World/MaltHouse"]
+offset_left = -249.0
+offset_top = 208.0
+offset_right = -9.0
+offset_bottom = 224.0
+theme_override_colors/font_color = Color(0.95, 0.78, 0.35, 1)
+theme_override_font_sizes/font_size = 11
+text = "MALT HOUSE  ·  grain → malt"
+horizontal_alignment = 1
+
+[node name="Entrance" type="Area2D" parent="World/MaltHouse"]
+position = Vector2(-129, 150)
+script = ExtResource("2_door")
+target_scene = "res://scenes/malt_house.tscn"
+spawn_position = Vector2(340, 935)
+
+[node name="C" type="CollisionShape2D" parent="World/MaltHouse/Entrance"]
+shape = SubResource("RS_doorS")
+
+[node name="Exterior" type="Node2D" parent="World/MaltHouse"]
+script = ExtResource("51_exterior")
+kind = "malt_house"
+footprint = Rect2(2965, 340, 390, 300)
+id_flags = {"roof": true, "color": true, "props": true}
+
+[node name="Pelletizer" type="StaticBody2D" parent="World"]
+position = Vector2(3565, 530)
+
+[node name="V" type="ColorRect" parent="World/Pelletizer"]
+offset_left = -177.5
+offset_top = -110.0
+offset_right = 177.5
+offset_bottom = 110.0
+color = Color(0.30, 0.30, 0.26, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Pelletizer"]
+shape = SubResource("RS_pellet")
+
+[node name="L" type="Label" parent="World/Pelletizer"]
+offset_left = -100.0
+offset_top = -12.0
+offset_right = 100.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.7, 0.85, 0.6, 1)
+theme_override_font_sizes/font_size = 14
+text = "PELLETIZER"
+horizontal_alignment = 1
+
+[node name="L2" type="Label" parent="World/Pelletizer"]
+offset_left = -100.0
+offset_top = 40.0
+offset_right = 100.0
+offset_bottom = 58.0
+theme_override_colors/font_color = Color(0.55, 0.6, 0.5, 1)
+theme_override_font_sizes/font_size = 9
+text = "de-leaf · kiln · mill · pellet"
+horizontal_alignment = 1
+
+[node name="Sidewalk" type="ColorRect" parent="World/Pelletizer"]
+offset_left = -143.5
+offset_top = 112.0
+offset_right = -3.5
+offset_bottom = 140.0
+color = Color(0.52, 0.52, 0.5, 1)
+
+[node name="DoorVisual" type="ColorRect" parent="World/Pelletizer"]
+offset_left = -108.0
+offset_top = -45.0
+offset_right = -92.0
+offset_bottom = 45.0
+color = Color(0.6, 0.5, 0.2, 1)
+
+[node name="EnterLbl" type="Label" parent="World/Pelletizer"]
+offset_left = -193.5
+offset_top = 140.0
+offset_right = 46.5
+offset_bottom = 155.0
+theme_override_colors/font_color = Color(0.65, 0.86, 0.42, 1)
+theme_override_font_sizes/font_size = 11
+text = "HOP PELLETIZER  ·  hops → pellets"
+horizontal_alignment = 1
+
+[node name="Entrance" type="Area2D" parent="World/Pelletizer"]
+position = Vector2(-73.5, 110)
+script = ExtResource("2_door")
+target_scene = "res://scenes/pelletizer.tscn"
+spawn_position = Vector2(510, 935)
+
+[node name="C" type="CollisionShape2D" parent="World/Pelletizer/Entrance"]
+shape = SubResource("RS_doorS")
+
+[node name="Exterior" type="Node2D" parent="World/Pelletizer"]
+script = ExtResource("51_exterior")
+kind = "pelletizer"
+footprint = Rect2(3387.5, 420, 355, 220)
+id_flags = {"roof": true, "color": true, "props": true}
+
+[node name="SourWarehouse" type="StaticBody2D" parent="World"]
+position = Vector2(3300, -120)
+
+[node name="V" type="ColorRect" parent="World/SourWarehouse"]
+offset_left = -300.0
+offset_top = -220.0
+offset_right = 300.0
+offset_bottom = 220.0
+color = Color(0.26, 0.22, 0.28, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/SourWarehouse"]
+shape = SubResource("RS_sour")
+
+[node name="L" type="Label" parent="World/SourWarehouse"]
+offset_left = -300.0
+offset_top = -18.0
+offset_right = 300.0
+offset_bottom = 6.0
+theme_override_colors/font_color = Color(0.8, 0.7, 0.85, 1)
+theme_override_font_sizes/font_size = 18
+text = "SOUR WAREHOUSE"
+horizontal_alignment = 1
+
+[node name="L2" type="Label" parent="World/SourWarehouse"]
+offset_left = -300.0
+offset_top = 14.0
+offset_right = 300.0
+offset_bottom = 32.0
+theme_override_colors/font_color = Color(0.6, 0.55, 0.65, 1)
+theme_override_font_sizes/font_size = 10
+text = "coolship · barrels · own bottling line — quarantined (soon)"
+horizontal_alignment = 1
+
+[node name="Sidewalk" type="ColorRect" parent="World/SourWarehouse"]
+offset_left = -70.0
+offset_top = 220.0
+offset_right = 70.0
+offset_bottom = 250.0
+color = Color(0.52, 0.52, 0.5, 1)
+
+[node name="DoorVisual" type="ColorRect" parent="World/SourWarehouse"]
+offset_left = -70.0
+offset_top = 206.0
+offset_right = 70.0
+offset_bottom = 230.0
+color = Color(0.6, 0.45, 0.2, 1)
+
+[node name="EnterLbl" type="Label" parent="World/SourWarehouse"]
+offset_left = -70.0
+offset_top = 232.0
+offset_right = 70.0
+offset_bottom = 252.0
+theme_override_colors/font_color = Color(0.9, 0.7, 0.3, 1)
+theme_override_font_sizes/font_size = 12
+text = "ENTER"
+horizontal_alignment = 1
+
+[node name="Entrance" type="Area2D" parent="World/SourWarehouse"]
+position = Vector2(0, 235)
+script = ExtResource("2_door")
+target_scene = "res://scenes/sour_warehouse.tscn"
+spawn_position = Vector2(800, 915)
+
+[node name="C" type="CollisionShape2D" parent="World/SourWarehouse/Entrance"]
+shape = SubResource("RS_sourdoor")
+
+[node name="Exterior" type="Node2D" parent="World/SourWarehouse"]
+script = ExtResource("51_exterior")
+kind = "sour_warehouse"
+footprint = Rect2(3000, -340, 600, 440)
+id_flags = {"roof": true, "color": true, "props": true, "door_x": 3300.0}
+
+[node name="Forest" type="StaticBody2D" parent="World"]
+position = Vector2(3300, -760)
+
+[node name="V" type="ColorRect" parent="World/Forest"]
+offset_left = -100.0
+offset_top = -80.0
+offset_right = 100.0
+offset_bottom = 80.0
+color = Color(0.14, 0.28, 0.1, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Forest"]
+shape = SubResource("RS_forestbldg")
+
+[node name="L" type="Label" parent="World/Forest"]
+offset_left = -100.0
+offset_top = -12.0
+offset_right = 100.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.65, 0.9, 0.5, 1)
+theme_override_font_sizes/font_size = 14
+text = "THE FOREST"
+horizontal_alignment = 1
+
+[node name="L2" type="Label" parent="World/Forest"]
+offset_left = -100.0
+offset_top = 40.0
+offset_right = 100.0
+offset_bottom = 58.0
+theme_override_colors/font_color = Color(0.5, 0.65, 0.4, 1)
+theme_override_font_sizes/font_size = 9
+text = "chop · tap · forage · char"
+horizontal_alignment = 1
+
+[node name="Sidewalk" type="ColorRect" parent="World/Forest"]
+offset_left = -70.0
+offset_top = 85.0
+offset_right = 70.0
+offset_bottom = 115.0
+color = Color(0.52, 0.52, 0.5, 1)
+
+[node name="Trail" type="ColorRect" parent="World/Forest"]
+offset_left = -40.0
+offset_top = 112.0
+offset_right = 40.0
+offset_bottom = 215.0
+color = Color(0.42, 0.34, 0.22, 1)
+
+[node name="DoorVisual" type="ColorRect" parent="World/Forest"]
+offset_left = -70.0
+offset_top = 76.0
+offset_right = 70.0
+offset_bottom = 92.0
+color = Color(0.4, 0.6, 0.3, 1)
+
+[node name="EnterLbl" type="Label" parent="World/Forest"]
+offset_left = -70.0
+offset_top = 96.0
+offset_right = 70.0
+offset_bottom = 116.0
+theme_override_colors/font_color = Color(0.7, 0.9, 0.4, 1)
+theme_override_font_sizes/font_size = 12
+text = "ENTER"
+horizontal_alignment = 1
+
+[node name="Entrance" type="Area2D" parent="World/Forest"]
+position = Vector2(0, 100)
+script = ExtResource("2_door")
+target_scene = "res://scenes/forest.tscn"
+spawn_position = Vector2(160, 5600)
+
+[node name="C" type="CollisionShape2D" parent="World/Forest/Entrance"]
+shape = SubResource("RS_sourdoor")
+
+[node name="Nursery" type="StaticBody2D" parent="World"]
+position = Vector2(2500, 1040)
+
+[node name="V" type="ColorRect" parent="World/Nursery"]
+offset_left = -100.0
+offset_top = -80.0
+offset_right = 100.0
+offset_bottom = 80.0
+color = Color(0.16, 0.34, 0.26, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Nursery"]
+shape = SubResource("RS_forestbldg")
+
+[node name="L" type="Label" parent="World/Nursery"]
+offset_left = -100.0
+offset_top = -12.0
+offset_right = 100.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.6, 0.9, 0.65, 1)
+theme_override_font_sizes/font_size = 14
+text = "HOP NURSERY"
+horizontal_alignment = 1
+
+[node name="L2" type="Label" parent="World/Nursery"]
+offset_left = -100.0
+offset_top = 40.0
+offset_right = 100.0
+offset_bottom = 58.0
+theme_override_colors/font_color = Color(0.45, 0.65, 0.5, 1)
+theme_override_font_sizes/font_size = 9
+text = "breed · cross · isolate"
+horizontal_alignment = 1
+
+[node name="Sidewalk" type="ColorRect" parent="World/Nursery"]
+offset_left = -70.0
+offset_top = 85.0
+offset_right = 70.0
+offset_bottom = 115.0
+color = Color(0.52, 0.52, 0.5, 1)
+
+[node name="DoorVisual" type="ColorRect" parent="World/Nursery"]
+offset_left = -70.0
+offset_top = 76.0
+offset_right = 70.0
+offset_bottom = 92.0
+color = Color(0.35, 0.6, 0.45, 1)
+
+[node name="EnterLbl" type="Label" parent="World/Nursery"]
+offset_left = -70.0
+offset_top = 96.0
+offset_right = 70.0
+offset_bottom = 116.0
+theme_override_colors/font_color = Color(0.65, 0.9, 0.55, 1)
+theme_override_font_sizes/font_size = 12
+text = "ENTER"
+horizontal_alignment = 1
+
+[node name="Entrance" type="Area2D" parent="World/Nursery"]
+position = Vector2(0, 100)
+script = ExtResource("2_door")
+target_scene = "res://scenes/hop_nursery.tscn"
+spawn_position = Vector2(390, 420)
+
+[node name="C" type="CollisionShape2D" parent="World/Nursery/Entrance"]
+shape = SubResource("RS_sourdoor")
+
+[node name="Cave" type="StaticBody2D" parent="World"]
+position = Vector2(4300, 725)
+
+[node name="V" type="ColorRect" parent="World/Cave"]
+offset_left = -100.0
+offset_top = -90.0
+offset_right = 100.0
+offset_bottom = 90.0
+color = Color(0.22, 0.2, 0.22, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Cave"]
+shape = SubResource("RS_cavebldg")
+
+[node name="L" type="Label" parent="World/Cave"]
+offset_left = -100.0
+offset_top = -12.0
+offset_right = 100.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.7, 0.75, 0.8, 1)
+theme_override_font_sizes/font_size = 14
+text = "THE CAVE"
+horizontal_alignment = 1
+
+[node name="L2" type="Label" parent="World/Cave"]
+offset_left = -100.0
+offset_top = 40.0
+offset_right = 100.0
+offset_bottom = 58.0
+theme_override_colors/font_color = Color(0.55, 0.55, 0.6, 1)
+theme_override_font_sizes/font_size = 9
+text = "ore · stone · gold · cellar"
+horizontal_alignment = 1
+
+[node name="Sidewalk" type="ColorRect" parent="World/Cave"]
+offset_left = -125.0
+offset_top = -70.0
+offset_right = -95.0
+offset_bottom = 70.0
+color = Color(0.52, 0.52, 0.5, 1)
+
+[node name="DoorVisual" type="ColorRect" parent="World/Cave"]
+offset_left = -108.0
+offset_top = -45.0
+offset_right = -92.0
+offset_bottom = 45.0
+color = Color(0.4, 0.4, 0.45, 1)
+
+[node name="EnterLbl" type="Label" parent="World/Cave"]
+offset_left = -210.0
+offset_top = -9.0
+offset_right = -120.0
+offset_bottom = 9.0
+theme_override_colors/font_color = Color(0.75, 0.8, 0.9, 1)
+theme_override_font_sizes/font_size = 11
+text = "ENTER"
+horizontal_alignment = 1
+
+[node name="Entrance" type="Area2D" parent="World/Cave"]
+position = Vector2(-110, 0)
+script = ExtResource("2_door")
+target_scene = "res://scenes/cave.tscn"
+spawn_position = Vector2(1692, 2108)
+
+[node name="C" type="CollisionShape2D" parent="World/Cave/Entrance"]
+shape = SubResource("RS_maltdoor")
+
+[node name="Player" type="CharacterBody2D" parent="World"]
+position = Vector2(1100.0, 500.0)
+z_index = 5
+script = ExtResource("player_ctrl")
+
+[node name="Visual" type="ColorRect" parent="World/Player"]
+offset_left = -14.0
+offset_top = -28.0
+offset_right = 14.0
+offset_bottom = 28.0
+color = Color(0.2, 0.6, 0.9, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Player"]
+shape = SubResource("CircleShape2D_aaa")
+
+[node name="Label" type="Label" parent="World/Player"]
+offset_left = -40.0
+offset_top = -44.0
+offset_right = 40.0
+offset_bottom = -28.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "You"
+horizontal_alignment = 1
+
+[node name="DeliveryVan" type="Node2D" parent="World"]
+position = Vector2(1450, 1050)
+z_index = 4
+
+[node name="Body" type="ColorRect" parent="World/DeliveryVan"]
+offset_left = -52.0
+offset_top = -34.0
+offset_right = 52.0
+offset_bottom = 34.0
+color = Color(0.75, 0.32, 0.22, 1)
+
+[node name="Cab" type="ColorRect" parent="World/DeliveryVan"]
+offset_left = -46.0
+offset_top = -30.0
+offset_right = 46.0
+offset_bottom = -8.0
+color = Color(0.3, 0.55, 0.78, 1)
+
+[node name="Lbl" type="Label" parent="World/DeliveryVan"]
+offset_left = -90.0
+offset_top = 38.0
+offset_right = 90.0
+offset_bottom = 78.0
+theme_override_colors/font_color = Color(0.95, 0.85, 0.4, 1)
+theme_override_font_sizes/font_size = 13
+text = "DELIVERY VAN
+[ walk in to pick a drive ]"
+horizontal_alignment = 1
+
+[node name="CarDoor" type="Area2D" parent="World/DeliveryVan"]
+script = ExtResource("2_cardoor")
+
+[node name="C" type="CollisionShape2D" parent="World/DeliveryVan/CarDoor"]
+shape = SubResource("RS_car")
+
+[node name="CarrierHooks" type="Area2D" parent="World/Building"]
+position = Vector2(1210, 470)
+script = ExtResource("99_carrier")
+mode = "brewery"

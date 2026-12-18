@@ -1,0 +1,297 @@
+[gd_resource type="SpriteFrames" load_steps=14 format=3]
+
+; Brewer sprite frames, sliced from art/player/brewer_sheet.png (192x22, 12 cols
+; of 16x22). Sheet authored from the "Player Actions & Character" design.
+;   col 0-3  : FRONT idle / walk A / walk B / carry     (faces south)
+;   col 4-7  : BACK  idle / walk A / walk B / carry     (faces north)
+;   col 8-11 : SIDE  idle / walk A / walk B / carry     (faces east; west = flip_h)
+; Diagonals (se/ne) reuse the side view; run reuses walk; drag_hose reuses walk;
+; carry_case reuses the carry pose (the case itself is a separate node).
+
+[ext_resource type="Texture2D" path="res://art/player/brewer_sheet.png" id="sheet"]
+
+[sub_resource type="AtlasTexture" id="at0"]
+atlas = ExtResource("sheet")
+region = Rect2(0, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="at1"]
+atlas = ExtResource("sheet")
+region = Rect2(16, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="at2"]
+atlas = ExtResource("sheet")
+region = Rect2(32, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="at3"]
+atlas = ExtResource("sheet")
+region = Rect2(48, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="at4"]
+atlas = ExtResource("sheet")
+region = Rect2(64, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="at5"]
+atlas = ExtResource("sheet")
+region = Rect2(80, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="at6"]
+atlas = ExtResource("sheet")
+region = Rect2(96, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="at7"]
+atlas = ExtResource("sheet")
+region = Rect2(112, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="at8"]
+atlas = ExtResource("sheet")
+region = Rect2(128, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="at9"]
+atlas = ExtResource("sheet")
+region = Rect2(144, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="at10"]
+atlas = ExtResource("sheet")
+region = Rect2(160, 0, 16, 22)
+
+[sub_resource type="AtlasTexture" id="at11"]
+atlas = ExtResource("sheet")
+region = Rect2(176, 0, 16, 22)
+
+[resource]
+animations = [{
+"frames": [{"duration": 1.0, "texture": SubResource("at0")}],
+"loop": true,
+"name": &"idle_s",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}],
+"loop": true,
+"name": &"idle_se",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}],
+"loop": true,
+"name": &"idle_e",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}],
+"loop": true,
+"name": &"idle_ne",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at4")}],
+"loop": true,
+"name": &"idle_n",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at0")}, {"duration": 1.0, "texture": SubResource("at1")}, {"duration": 1.0, "texture": SubResource("at0")}, {"duration": 1.0, "texture": SubResource("at2")}],
+"loop": true,
+"name": &"walk_s",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at9")}, {"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at10")}],
+"loop": true,
+"name": &"walk_se",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at9")}, {"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at10")}],
+"loop": true,
+"name": &"walk_e",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at9")}, {"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at10")}],
+"loop": true,
+"name": &"walk_ne",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at4")}, {"duration": 1.0, "texture": SubResource("at5")}, {"duration": 1.0, "texture": SubResource("at4")}, {"duration": 1.0, "texture": SubResource("at6")}],
+"loop": true,
+"name": &"walk_n",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at0")}, {"duration": 1.0, "texture": SubResource("at1")}, {"duration": 1.0, "texture": SubResource("at0")}, {"duration": 1.0, "texture": SubResource("at2")}],
+"loop": true,
+"name": &"run_s",
+"speed": 10.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at9")}, {"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at10")}],
+"loop": true,
+"name": &"run_se",
+"speed": 10.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at9")}, {"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at10")}],
+"loop": true,
+"name": &"run_e",
+"speed": 10.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at9")}, {"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at10")}],
+"loop": true,
+"name": &"run_ne",
+"speed": 10.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at4")}, {"duration": 1.0, "texture": SubResource("at5")}, {"duration": 1.0, "texture": SubResource("at4")}, {"duration": 1.0, "texture": SubResource("at6")}],
+"loop": true,
+"name": &"run_n",
+"speed": 10.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at3")}],
+"loop": true,
+"name": &"carry_keg_idle_s",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at11")}],
+"loop": true,
+"name": &"carry_keg_idle_se",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at11")}],
+"loop": true,
+"name": &"carry_keg_idle_e",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at11")}],
+"loop": true,
+"name": &"carry_keg_idle_ne",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at7")}],
+"loop": true,
+"name": &"carry_keg_idle_n",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at3")}],
+"loop": true,
+"name": &"carry_keg_walk_s",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at11")}],
+"loop": true,
+"name": &"carry_keg_walk_se",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at11")}],
+"loop": true,
+"name": &"carry_keg_walk_e",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at11")}],
+"loop": true,
+"name": &"carry_keg_walk_ne",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at7")}],
+"loop": true,
+"name": &"carry_keg_walk_n",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at0")}],
+"loop": true,
+"name": &"drag_hose_idle_s",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}],
+"loop": true,
+"name": &"drag_hose_idle_se",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}],
+"loop": true,
+"name": &"drag_hose_idle_e",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}],
+"loop": true,
+"name": &"drag_hose_idle_ne",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at4")}],
+"loop": true,
+"name": &"drag_hose_idle_n",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at0")}, {"duration": 1.0, "texture": SubResource("at1")}, {"duration": 1.0, "texture": SubResource("at0")}, {"duration": 1.0, "texture": SubResource("at2")}],
+"loop": true,
+"name": &"drag_hose_walk_s",
+"speed": 6.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at9")}, {"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at10")}],
+"loop": true,
+"name": &"drag_hose_walk_se",
+"speed": 6.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at9")}, {"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at10")}],
+"loop": true,
+"name": &"drag_hose_walk_e",
+"speed": 6.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at9")}, {"duration": 1.0, "texture": SubResource("at8")}, {"duration": 1.0, "texture": SubResource("at10")}],
+"loop": true,
+"name": &"drag_hose_walk_ne",
+"speed": 6.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at4")}, {"duration": 1.0, "texture": SubResource("at5")}, {"duration": 1.0, "texture": SubResource("at4")}, {"duration": 1.0, "texture": SubResource("at6")}],
+"loop": true,
+"name": &"drag_hose_walk_n",
+"speed": 6.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at3")}],
+"loop": true,
+"name": &"carry_case_idle_s",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at11")}],
+"loop": true,
+"name": &"carry_case_idle_se",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at11")}],
+"loop": true,
+"name": &"carry_case_idle_e",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at11")}],
+"loop": true,
+"name": &"carry_case_idle_ne",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at7")}],
+"loop": true,
+"name": &"carry_case_idle_n",
+"speed": 4.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at3")}],
+"loop": true,
+"name": &"carry_case_walk_s",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at11")}],
+"loop": true,
+"name": &"carry_case_walk_se",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at11")}],
+"loop": true,
+"name": &"carry_case_walk_e",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at11")}],
+"loop": true,
+"name": &"carry_case_walk_ne",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at7")}],
+"loop": true,
+"name": &"carry_case_walk_n",
+"speed": 8.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at0")}],
+"loop": true,
+"name": &"sit_stool_s",
+"speed": 1.0
+}, {
+"frames": [{"duration": 1.0, "texture": SubResource("at8")}],
+"loop": true,
+"name": &"sit_desk_e",
+"speed": 1.0
+}]

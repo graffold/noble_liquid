@@ -1,0 +1,75 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[GROUND] mix (litter, meadow, tall, brambles, rock, mud): [3775, 1346, 1896, 311, 984, 588]
+[GROUND]   National ridge     [1129, 259, 95, 75, 257, 0]
+[GROUND]   Bluff and crag     [426, 0, 216, 25, 528, 0]
+[GROUND]   Crossroads glade   [618, 172, 151, 14, 0, 0]
+[GROUND]   Meadow and creek   [299, 826, 561, 44, 1, 0]
+[GROUND]   Old growth         [736, 0, 168, 104, 0, 0]
+[GROUND]   Home woods         [187, 89, 8, 6, 0, 0]
+[GROUND]   Boulders           [168, 0, 120, 24, 198, 0]
+[GROUND]   Lakeshore marsh    [212, 0, 577, 19, 0, 588]
+[GROUND] ok   every ground kind turns up
+[GROUND] ok   mud is a marsh thing
+[GROUND] ok   the crag is rocky, the old growth isn't
+[GROUND] ok   the meadow is mostly grass
+[GROUND] ok   brambles are patches, not walls (3.4% of the floor)
+[GROUND] ok   no brambles on a trail, spot, spring, the door or a bank (0)
+[GROUND] ok   creek bend + pine overlook sit in the open
+[GROUND] ok   behind the boulders / fern hollow hide a fridge better than the overlook (-0.06 / -0.03 vs 0.15)
+[GROUND] ok   Mill Creek is too deep to wade
+[GROUND] crossings: { "bridge": 1, "ford": 1, "stones": 3 }
+[GROUND] ok   trail bridge, the old ford, old stepping stones on the borough trails
+[GROUND]   flood 0: ford true, shallows true, oasis stones true, brook true
+[GROUND]   flood 1: ford true, shallows false, oasis stones true, brook true
+[GROUND]   flood 2: ford false, shallows false, oasis stones false, brook false
+[GROUND] ok   low water: wade the old ford and the shallows
+[GROUND] ok   water up: shallows shut, the ford + stepping stones still go
+[GROUND] ok   flood: ford, stones and brooks all shut
+[GROUND] ok   a trail bridge never shuts
+[GROUND] ok   frozen: walk across the ice
+[GROUND] ok   the hint says why the ford is shut
+[GROUND] ok   a rainy day: the water's up
+[GROUND] ok   days of rain: flood
+[GROUND] ok   winter + snow: low water, frozen over
+[GROUND] ok   found rock, tall grass, mud + meadow to walk on
+[GROUND] ok   tall grass + rock slow you, mud more, meadow's easy (0.85 0.85 0.70 1.05)
+[GROUND] ok   mud's worse after rain
+[GROUND] ok   rock: no track at all
+[GROUND] ok   tall grass bends more than short grass (31 vs 24)
+[GROUND] ok   a lane through tall grass lasts; short grass springs back (14 / 0)
+[GROUND] ok   wading the ford is slow, a bridge is quick
+[GROUND] ok   the water takes your tracks
+[GROUND] ok   standing on the bank
+[GROUND] ok   can't build away from the creek
+[GROUND] ok   stepping stones need stone
+[GROUND] ok   no way across here yet
+[GROUND] ok   laid stepping stones
+[GROUND] ok   now you can cross here
+[GROUND] ok   …until it floods
+[GROUND] ok   one crossing to a spot
+[GROUND]   bridge: 
+[GROUND] ok   built a footbridge (planks + beams)
+[GROUND] ok   a footbridge stays open in a flood
+[GROUND] ok   an oak felled by the creek drops across it: a log crossing
+[GROUND] ok   a tree felled far from water is just a tree
+[GROUND] ok   the log rots through after 45 days
+[GROUND] ok   brambles in reach
+[GROUND] ok   cleared a way through
+[GROUND] ok   left unwalked, the brambles grow back
+[GROUND] ok   built crossings + cleared brambles survive save/load
+[GROUND] ok   from the brewery door you can walk to every trailhead, spot, spring + the crossroads []
+[GROUND] ok   in a flood the north is cut off (no bridge yet)
+[GROUND] ok   …the connector's footbridge gets you over
+PLAYER READY!
+[GROUND] ok   scene: ground node with creek + bramble collision (114 / 255 shapes)
+[GROUND] ok   scene: ground art
+[GROUND] trees standing: 281
+[GROUND] ok   no trees in the water; still a real forest (281 trees)
+[GROUND] ok   the player starts on open ground
+[GROUND] PASS (0 failed)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

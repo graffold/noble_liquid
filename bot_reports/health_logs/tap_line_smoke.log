@@ -1,0 +1,77 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[TAPLINE] ok   fresh line: no penalty
+[TAPLINE] ok   day 14: still fine
+[TAPLINE] ok   day 15: overdue −5 per pint
+[TAPLINE] ok   inspector hook lists the overdue line
+[TAPLINE] ok   same family (IPA → Pale) = no carryover
+[TAPLINE] ok   plain → different family: −5
+[TAPLINE] ok   plain carryover gone after 1/10 keg
+[TAPLINE] ok   sour → IPA: −15
+[TAPLINE] ok   sour still there after 80 pints (3/4 keg = 93)
+[TAPLINE] ok   flavored → IPA: −10
+[TAPLINE] ok   can't clean while the taproom is open
+[TAPLINE] ok   no line cleaner → can't clean
+[TapLines] Cleaning T3 — soaking 60 min.
+[TAPLINE] ok   clean one line while closed
+[TAPLINE] ok   uses one fill of line cleaner (no cash)
+[TAPLINE] ok   line is soaking + offline
+[TAPLINE] ok   only one cleaning keg: second job refused
+[TAPLINE] ok   can't rinse before the soak is done
+[TAPLINE] ok   soak done → rinse
+[TapLines] Rinsed T3 — clean.
+[TAPLINE] ok   rinse
+[TAPLINE] ok   rinsed line is clean
+[TAPLINE] ok   5 lines won't fit 4 ports
+[TapLines] Cleaning T1, T2, T3, T4 — soaking 60 min.
+[TAPLINE] ok   clean 4 lines at once
+[TAPLINE] ok   all 4 offline
+[TapLines] Taproom opened before rinsing — 1 job(s) cut short.
+[TAPLINE] ok   opening cut the clean short
+[TAPLINE] ok   unrinsed: tastes of cleaner
+[TAPLINE] ok   cleaner taste gone after 3 pints
+[TapLines] Cleaning T2 — soaking 60 min.
+[TAPLINE] ok   cleaning job survives save/load
+[TAPLINE] ok   cleaning keg count saved
+[TAPLINE] ok   chemical order tops line cleaner up to 160 oz
+[TAPLINE] ok   the order costs money ($217)
+[TAPLINE] ok   line-cleaning bartender costs more ($176 vs $146)
+[TAPLINE] ok   only some bartender applicants can clean lines (74 of 200)
+[TAPLINE] ok   can_clean_lines saves
+[TAPLINE] ok   a bartender who can't clean lines doesn't
+[TapLines] Overnight: Ruthie Mott cleaned Taps 1, 2 and 3.
+[TAPLINE] ok   default: sour line always cleaned
+[TAPLINE] ok   default: + 2 lines from the queue (overdue, due in 1 day)
+[TAPLINE] ok   default: a line 11 days from due is left alone
+[TAPLINE] ok   3 lines on one keg = one fill of cleaner
+[TAPLINE] report: Ruthie Mott cleaned Taps 1, 2 and 3.
+[TapLines] Overnight: Ruthie Mott cleaned Taps 1 and 3.
+[TAPLINE] ok   1 line each: always-sour goes past the limit, then only the overdue line
+[TapLines] Overnight: Ruthie Mott cleaned Tap 6.
+[TAPLINE] ok   priority over 3 days: a tap due in 2 days still goes first
+[TapLines] Overnight: Ruthie Mott cleaned Tap 5.
+[TAPLINE] ok   priority over 1 day: the sour line beats a tap due in 2 days
+[TAPLINE] ok   no cleaning after flavored: line left as is
+[TapLines] Overnight: Ruthie Mott cleaned Tap 9.
+[TAPLINE] ok   always after a different style family
+[TAPLINE] ok   night off: nobody cleans
+[TapLines] Overnight: Ruthie Mott cleaned Tap 9.
+[TAPLINE] ok   turn that night on → cleaned
+[TAPLINE] ok   rules survive save/load
+[TAPLINE] ok   no line cleaner → staff can't clean
+[TapLines] Cleaning L4 — soaking 60 min.
+[TapLines] Overnight: Ruthie Mott rinsed Tap 4. Ruthie Mott cleaned Taps 2 and 8.
+[TAPLINE] ok   staff rinse a soak you left waiting
+[TAPLINE] ok   off the bar this week → no line cleaning
+WARNING: Player node not found in scene
+WARNING: Player node not found in scene
+[TAPLINE] ok   4 lines = this tap + next 3
+[TAPLINE] ok   near the end it shifts back (taps 3–6)
+[TAPLINE] ok   menu opens at a tap while closed
+[TAPLINE] ok   menu blocked while the taproom is open
+[TAPLINE] PASS (0 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

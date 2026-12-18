@@ -1,0 +1,53 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+=== 1. Day-one visibility (Management 0) ===
+  visible: name, wage, assignment
+
+=== 2. Chemistry: two headstrong workers ===
+  Climber ego 70 / Technician ego 70
+  lead fit (Technician on Cellar): 0.84
+
+=== 3. Thirty days ===
+  chemistry        -14.6  (discovered: false)
+  cohesion         53.7  STRAINED
+  Climber          69.7  restless
+  Technician       64.2  restless
+  Casual (grinder) 95.6  content   ← low ambition should stay content
+  Climber parts: growth 0.68  util 1.00  variety 0.67  chem 0.34
+  Climber wants: A team of their own, or a lead they can work with (Marta Oyelaran).
+
+=== 4. Distortion at Management 0 vs 80 ===
+  mgmt   0 → mood 'restless' (truth 'restless')
+  mgmt   0 → preview available: false
+  mgmt  80 → mood 'restless' (truth 'restless')
+  mgmt  80 → preview available: true
+  mgmt  80 → max staff 14, lead slots 4
+  visible: name, wage, assignment, mood_word, fulfil_growth, personality, skill_current, talent_cap, wants_line
+
+=== 5. Preview ===
+  ✓ Ruthie Vann: conflict resolved, growth unblocked
+  ✖ Marta Oyelaran: DEMOTED. Specialist, likely to give notice.
+  ✖ Lead fit for this team: 59%
+  ✓ Quality floor now: 32
+
+=== 6. Does distortion actually fire? ===
+  mgmt  0 → 29/60 misread, 17 of them optimistic
+  mgmt 45 → 29/60 misread, 23 of them optimistic
+  mgmt 80 →  0/60 misread, 0 of them optimistic
+
+=== 7. Departure, cascade and alumni ===
+  roster now 2  alumni 1
+  alumnus 'Ruthie Vann' reason 'growth' founds_brewery true
+  cascade → Technician 64.2 → 45.7   Casual 95.6 → 86.8
+  management XP banked from the loss: 85.6
+  growth diagnosis now unlocked: true
+
+=== 8. Save round-trip ===
+  employees 2  teams 1  relationships 1  alumni 1
+
+OK
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

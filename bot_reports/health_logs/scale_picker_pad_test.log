@@ -1,0 +1,142 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[TankValve] Ready: transfer_inlet at offset (0.0, 0.0)
+[BrewhouseManager] Tank lists refreshed. Fermentors: 4  Brights: 2
+[FermentorInteraction] Ready on FMT #1
+[FermentorInteraction] Ready on FMT #2
+[FermentorInteraction] Ready on FMT #3
+[FermentorInteraction] Ready on FMT #4
+[BrightTankInteraction] Ready on BT #1
+[BrightTankInteraction] Ready on BT #2
+[DEFilterInteraction] Ready on DE Filter #1
+[DEFilter] Ready — DE Filter #1 (5 BBL)
+[SwingPanel] 'Transfer Panel A' ready — 2 pathways, pair_id='main_bbt_to_pkg'
+[SwingPanel] 'Transfer Panel B' ready — 2 pathways, pair_id='main_bbt_to_pkg'
+[YeastKegInteraction] Ready on Yeast Keg #1
+PLAYER READY!
+[SaveSystem] load_scene_data() — no pending data (new game or nothing to load).
+[GameManager] Game started. Borough: VISTA_POINT
+[VesselInteraction] Ready on 'mash_tun'
+[VesselInteraction] Ready on 'boil_kettle'
+[TankValve] Ready: bottom_cone at offset (0.0, 30.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: bottom_cone at offset (0.0, 40.0)
+[TankValve] Ready: filter_inlet at offset (42.0, 5.0)
+[TankValve] Ready: filter_outlet at offset (-42.0, 5.0)
+[TankValve] Ready: bottom_drain at offset (-112.5, 0.0)
+[TankValve] Ready: bottom_drain at offset (-100.0, 0.0)
+[TankValve] Ready: pathway_1 at offset (-5.0, 21.5)
+[TankValve] Ready: pathway_2 at offset (5.0, 21.5)
+[SwingPanel] Paired 'Transfer Panel A' ↔ 'Transfer Panel B'
+[TankValve] Ready: pathway_1 at offset (-5.0, 21.5)
+[TankValve] Ready: pathway_2 at offset (5.0, 21.5)
+[SwingPanel] Paired 'Transfer Panel B' ↔ 'Transfer Panel A'
+[BeerKegInteraction] Ready on Beer Keg #1 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #2 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #3 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #4 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #5 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #6 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #7 (1/2 BBL)
+[BeerKegInteraction] Ready on Beer Keg #8 (1/2 BBL)
+[KegStorageManager] Spawned HalfBBLPallet with 8 kegs at (830.0, 1155.0)
+[BeerKegInteraction] Ready on Beer Keg #9 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #10 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #11 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #12 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #13 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #14 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #15 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #16 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #17 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #18 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #19 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #20 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #21 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #22 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #23 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #24 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #25 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #26 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #27 (1/6 BBL)
+[BeerKegInteraction] Ready on Beer Keg #28 (1/6 BBL)
+[KegStorageManager] Spawned SixtelPallet with 20 kegs at (740.0, 1155.0)
+[KegStorageManager] Spawned 8 half-BBL kegs, 20 sixtel kegs, + can & bottle pallets
+[KegStorageManager] Cooler zone created
+[KegStorageManager] Competition entry zone at (1050.0, 70.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+[TankValve] Ready: keg_input at offset (0.0, -15.0)
+PLAYER READY - MOVER CONNECTED!
+ok    found the grain scale + hop scale
+=== grain scale
+ok    picker opened
+ok    counts as a menu (MenuStack depth 0 -> 1)
+ok    lands on Start Weighing (focus: Start Weighing)
+ok    D-pad down off the last recipe reaches Start Weighing (focus: Start Weighing)
+ok    'Start Weighing' inside its panel and the screen
+ok    'Cancel' inside its panel and the screen
+ok    B closes it (depth back to 0)
+=== hop scale
+ok    picker opened
+ok    counts as a menu (MenuStack depth 0 -> 1)
+ok    lands on Start Weighing (focus: Start Weighing)
+ok    D-pad down off the last recipe reaches Start Weighing (focus: Start Weighing)
+ok    'Start Weighing' inside its panel and the screen
+ok    'Cancel' inside its panel and the screen
+ok    B closes it (depth back to 0)
+=== computer: Weigh Out Malt
+ok    D-pad selects a recipe (selected [0])
+ok    D-pad down off the list reaches Start Weighing (focus: Start Weighing)
+=== scale pickers on a pad: 0 fail(s)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)
+WARNING: The draw_rect() "width" argument has no effect when "filled" is "true".
+   at: draw_rect (scene/main/canvas_item.cpp:823)
+   GDScript backtrace (most recent call first):
+       [0] _draw (res://scripts/brewing/swing_panel.gd:101)

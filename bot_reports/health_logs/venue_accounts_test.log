@@ -1,0 +1,79 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+— roster —
+  ok   138 venues (3 busy boroughs × 32, The Heights 33 incl. the campus farmers' market, Maple Meadows 9): 138
+  ok   The Tap List is a craft bar in The Heights
+  ok   The Bierhaus is lager-only
+  ok   The Roadhouse is in Maple Meadows
+  ok   one chain grocery per busy borough, none in Maple Meadows
+  ok   The Heights lists its 33 venues
+— pitching —
+  ok   grocery listed first
+  ok   grocery won't meet below rep 55
+  ok   2 friendly pubs in the starting borough
+  ok   a friendly pub puts you straight on draft
+  ok   The Tap List starts with a case trial
+  ok   a restaurant takes a case trial
+  ok   a market takes a case trial
+  ok   can't pitch a venue that's already an account
+— the delivery manifest (Monday posts Tuesday's run) —
+  ok   Tuesday's manifest has a stop for each of the 4 accounts (4)
+  ok   Tuesday is ~40% of the market's week (2 of 5 cases)
+  ok   loading the truck takes cases off the pallet (400 → 395)
+  ok   …and they ride in the truck
+  ok   The Tap List is a drivable stop (it's on the Mill District map)
+  ok   the quick route delivered 4 stops and got paid ($270)
+  ok   the market has your cases on hand
+  ok   a stop with nothing on the truck isn't 'delivered' for $0 — it stays open
+— a good beer climbs the ladder over real delivery weeks (q85 hazy) —
+  ok   case trial passed — The Tap List put you on draft
+  ok   the restaurant put you on draft too
+  ok   the market keeps you on the shelf
+  ok   4 delivery weeks paid $4520
+  ok   no strikes for a good beer, delivered on time
+  ok   deliveries count as bbl poured (11.23 bbl)
+— late drop-off + a missed Thursday —
+  ok   an 8 PM drop-off is late — small relationship hit
+  ok   Thursday's manifest folds in Tuesday's undelivered stops
+  ok   undelivered Thursday stops roll to Friday
+  ok   one Friday stop per venue (no Tuesday duplicates)
+  ok   Friday night: missed deliveries hurt the relationship
+  ok   Sunday: venues that didn't get Thursday's beer ran short
+— stockout at an impatient bar —
+  ok   The Tap List (impatient) dropped you when nothing came
+  ok   the patient market is still an account
+  ok   the loss shows in the weekly report
+— the chain grocery —
+  ok   at rep 60 the grocery will meet
+  ok   pitching pays the $500 slotting fee
+  ok   a q70 lager the college crowd shrugs at isn't selling at full pace — delisted
+  ok   and they won't meet again for a while
+— drive mode: pull up to a marker and stop —
+  ok   a marker stands at The Tap List's curb
+  ok   the invoice book opens on The Tap List's page
+  ok   the page has a red number (63) and handwritten lines ([{ "qty": 2, "desc": "Cans 24pk – Haze Craze", "unit": 40.0, "amount": 80.0, "cargo": "can_case_full" }])
+  ok   To: says where it is (The Heights · central)
+  ok   the arrow points at the page's store
+  ok   driving past far away delivers nothing
+  ok   rolling through at speed doesn't drop off
+  ok   stopped at the marker → delivered, marker gone
+  ok   The Tap List has the cases
+  ok   its invoice page is stamped DELIVERED
+  ok   paid the invoice total ($80.00 vs $80.00)
+— ask: best seller —
+  ok   sending something other than your best seller sells slower (0.75 vs 0.94)
+  ok   an IPA on the Bierhaus's lager-only handle sells slower
+— save / load —
+  ok   account states survive save (trial)
+  ok   week counter survives save
+— Accounts tab builds —
+WARNING: Player node not found in scene
+WARNING: Player node not found in scene
+  ok   Accounts tab lists venues with Pitch buttons (29)
+  ok   refresh rebuilds the tab in place
+RESULT: PASS (0 fails)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)

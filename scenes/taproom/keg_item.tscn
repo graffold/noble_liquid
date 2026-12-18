@@ -1,0 +1,74 @@
+[gd_scene format=3 uid="uid://keg_item_taproom" load_steps=5]
+
+[ext_resource type="Script" path="res://scripts/taproom/keg_item.gd" id="1_ki"]
+
+[sub_resource type="RectangleShape2D" id="RS_keg_body"]
+size = Vector2(20, 28)
+
+[sub_resource type="RectangleShape2D" id="RS_keg_interact"]
+size = Vector2(36, 36)
+
+[sub_resource type="StyleBoxFlat" id="SB_keg_label"]
+bg_color = Color(0.12, 0.10, 0.08, 0.75)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+content_margin_left = 4
+content_margin_top = 2
+content_margin_right = 4
+content_margin_bottom = 2
+
+; ── Root ──────────────────────────────────────────────────────────────────────
+; Node2D with keg_item.gd. Spawned by KegStorage; re-parented to player on pickup.
+[node name="KegItem" type="Node2D"]
+script = ExtResource("1_ki")
+
+; ── Keg body (colored rect; modulate tinted with label_color at runtime) ──────
+[node name="Sprite2D" type="ColorRect" parent="."]
+offset_left = -10.0
+offset_top = -14.0
+offset_right = 10.0
+offset_bottom = 14.0
+color = Color(0.60, 0.62, 0.65, 1)
+
+; ── Keg top highlight line ────────────────────────────────────────────────────
+[node name="KegTop" type="ColorRect" parent="."]
+offset_left = -10.0
+offset_top = -14.0
+offset_right = 10.0
+offset_bottom = -11.0
+color = Color(0.80, 0.82, 0.85, 1)
+
+; ── Label color swatch (small rect on keg body, matches label_color) ──────────
+[node name="LabelSwatch" type="ColorRect" parent="."]
+offset_left = -6.0
+offset_top = -4.0
+offset_right = 6.0
+offset_bottom = 4.0
+color = Color(0.83, 0.66, 0.20, 1)
+
+; ── Beer name label (small, above keg) ────────────────────────────────────────
+[node name="BeerLabel" type="Label" parent="."]
+offset_left = -40.0
+offset_top = -32.0
+offset_right = 40.0
+offset_bottom = -16.0
+text = "Unknown\n?? pints"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_font_sizes/font_size = 7
+theme_override_colors/font_color = Color(1.0, 0.92, 0.65, 1)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.8)
+
+; ── InteractZone — player stands here to pick up the keg from floor ───────────
+; Only active when keg is NOT slotted and NOT carried.
+; keg_item.gd will disable this when keg is picked up/slotted.
+[node name="InteractZone" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 1
+
+[node name="Col" type="CollisionShape2D" parent="InteractZone"]
+shape = SubResource("RS_keg_interact")

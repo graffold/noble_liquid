@@ -1,0 +1,52 @@
+{
+ "plain": {
+  "surface": 0.8056,
+  "horizon": 0.5,
+  "sun_left": true
+ },
+ "bar": {
+  "surface": 0.8056,
+  "horizon": 0.5,
+  "sun_left": true
+ },
+ "mountain": {
+  "surface": 0.8056,
+  "horizon": 0.5,
+  "sun_left": true
+ },
+ "river": {
+  "surface": 0.8056,
+  "horizon": 0.5,
+  "sun_left": true
+ },
+ "sunset": {
+  "surface": 0.8056,
+  "horizon": 0.5,
+  "sun_left": true
+ },
+ "railyard": {
+  "surface": 0.8056,
+  "horizon": 0.5,
+  "sun_left": true
+ },
+ "campus": {
+  "surface": 0.8056,
+  "horizon": 0.5,
+  "sun_left": true
+ },
+ "observatory": {
+  "surface": 0.8056,
+  "horizon": 0.5,
+  "sun_left": true
+ },
+ "library": {
+  "surface": 0.8056,
+  "horizon": 0.5,
+  "sun_left": true
+ },
+ "mainst": {
+  "surface": 0.8056,
+  "horizon": 0.5,
+  "sun_left": true
+ }
+}

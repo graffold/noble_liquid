@@ -1,0 +1,80 @@
+Godot Engine v4.6.2.stable.official.71f334935 - https://godotengine.org
+
+[HoseSystem] Ready
+[SkillTreeDatabase] loaded 599 skill nodes across 41 trees
+[VALLEY] ok   a ring of 27 boulders round the still
+[VALLEY] ok   one gap in the rocks, on the west side
+[VALLEY] ok   still, buyer, cave back exit + hidden patches are all inside the ring
+[VALLEY] ok   the forest entrance is outside
+[VALLEY] ok   no trail runs into the valley (closest point 790 px)
+PLAYER READY!
+[VALLEY] ok   the forest has the still valley
+[VALLEY] ok   a mountain blocks the way in all round (8/8)
+[VALLEY] ok   a real ridge, not a fence: at least 110 px of rock all round
+[VALLEY] ok   the hollow is open, the mountain solid, one ravine through it
+[VALLEY] ok   you can walk up the ravine from the forest…
+[VALLEY] ok   …to an old rockfall plugging it
+[VALLEY] ok   nothing generated grows out of the mountain rock
+[VALLEY] ok   the forest has a mountain range
+[VALLEY] ok   the range is west of the still (the still sits on its east side)
+[VALLEY] ok   the charring pit, the forest entrance + Haze Hollow falls stay clear of it
+[VALLEY] ok   the farm trail goes round it
+[VALLEY] ok   off the trails the range is solid rock
+[VALLEY] ok   you can walk every trail up the mountain
+[VALLEY] ok   the pass goes all the way over, west foot to east foot (outside the hollow)
+[VALLEY] ok   two lookout peaks at the trail ends
+[VALLEY] ok   the still's ravine runs right through the range to its west foot
+[VALLEY] ok   herbs + berries along the mountain trails (5)
+[VALLEY] ok   no trees growing out of the rock ring
+[VALLEY] ok   the gap has a menu spot
+[VALLEY] ok   from the forest side you can't clear the rockfall
+[VALLEY] ok   from the still side you can
+[VALLEY] ok   the old still starts broken
+[VALLEY] ok   can't clear the gap before you've found the still
+[VALLEY] ok   walking up to it: found (once)
+[VALLEY] ok   the fix costs $900
+[VALLEY] ok   fixed it
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+PLAYER READY - MOVER CONNECTED!
+[VALLEY] ok   no water until the cave pipe's hooked up
+[VALLEY] ok   pump needs the pipe first
+[VALLEY] ok   cave pipe hooked up
+[VALLEY] ok   still no water: nothing pushes it up
+[VALLEY] FAIL battery pump at the spring ($300)
+[VALLEY] ok   cave water flowing
+[VALLEY] ok   mashing pumps water: battery 85%
+[VALLEY] ok   running the worm pumps water: battery 75%
+[VALLEY] ok   a flat battery stops the still
+[VALLEY] ok   swap in a charged battery ($20)
+[VALLEY] ok   cleared a path through the gap
+[VALLEY] ok   the brush gives 8 oak
+[VALLEY] ok   clearing it is noticed (+5)
+[VALLEY] ok   every day the open path adds +2
+[VALLEY] ok   the brush is gone: you can walk in from the forest
+[VALLEY] ok   reset clears the still + pump
+[VALLEY] ok   found / fixed / path / pump survive save + load
+[VALLEY] ok   old saves that already used the still keep it working
+[VALLEY] ok   old saves that never used it get the new valley
+[VALLEY] ok   Theo's two lessons are in the lesson database
+[VALLEY] ok   never a come-to-you visitor (starts from the cave)
+[VALLEY] ok   no Theo before the spring is found
+[VALLEY] ok   lesson steps can check the still (ms: conditions)
+[VALLEY] ok   ms: works for flags and methods
+[VALLEY] ok   Theo's starter kit (once): hookup pipe set aside for the still, off-books corn + malt, a charred log
+[VALLEY] ok   the kit's malt is enough to mash its corn
+[VALLEY] ok   spring found → Theo turns up (the reveal)
+[VALLEY] ok   only one lesson at a time
+[VALLEY] ok   no how-to until the still is fixed
+[VALLEY] ok   fixed → Theo shows you how to run her
+[VALLEY] FAIL (1 failures)
+
+ERROR: Non-existing or invalid boot splash at 'res://assets/branding/logo.svg'. The only supported format is PNG. Loading default splash.
+   at: setup_boot_logo (main/main.cpp:3827)
+ERROR: battery pump at the spring ($300)
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] _check (res://scripts/tests/still_valley_smoke.gd:22)
+       [1] _run (res://scripts/tests/still_valley_smoke.gd:199)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+   at: cleanup (core/object/object.cpp:2641)

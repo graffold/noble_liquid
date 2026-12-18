@@ -1,0 +1,456 @@
+[gd_scene format=3 load_steps=24]
+
+[ext_resource type="Script" path="res://scripts/brewing/sour_warehouse_scene.gd" id="21_sourscene"]
+
+[ext_resource type="Script" path="res://scripts/core/building_interior.gd" id="20_binterior"]
+[ext_resource type="Script" path="res://scripts/player/door.gd" id="1_door"]
+[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="8_player"]
+[ext_resource type="Script" path="res://scripts/brewing/coolship.gd" id="2_cool"]
+[ext_resource type="Script" path="res://scripts/logistics/forklift.gd" id="3_fork"]
+[ext_resource type="Script" path="res://scripts/logistics/barrel_pallet.gd" id="4_barrel"]
+[ext_resource type="Script" path="res://scripts/brewing/foeder.gd" id="5_foeder"]
+[ext_resource type="Script" path="res://scripts/ui/parts_sink_interaction.gd" id="6_sink"]
+[ext_resource type="Script" path="res://scripts/brewing/packaging_line.gd" id="7_bottler"]
+[ext_resource type="Script" path="res://scripts/brewing/air_intake_manifold.gd" id="9_manifold"]
+[ext_resource type="Script" path="res://scripts/brewing/sour_blend_tank.gd" id="10_blend"]
+
+[sub_resource type="RectangleShape2D" id="RS_player"]
+size = Vector2(28, 56)
+
+[sub_resource type="RectangleShape2D" id="RS_wtop"]
+size = Vector2(1420, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_wside"]
+size = Vector2(16, 920)
+
+[sub_resource type="RectangleShape2D" id="RS_wbot"]
+size = Vector2(630, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_door"]
+size = Vector2(140, 30)
+
+[sub_resource type="RectangleShape2D" id="RS_coolship"]
+size = Vector2(240, 104)
+
+[sub_resource type="CircleShape2D" id="RS_foeder"]
+radius = 47.0
+
+[sub_resource type="RectangleShape2D" id="RS_bottling"]
+size = Vector2(350, 90)
+
+[sub_resource type="RectangleShape2D" id="RS_barrels"]
+size = Vector2(300, 350)
+
+[sub_resource type="RectangleShape2D" id="RS_manifold"]
+size = Vector2(90, 50)
+
+[sub_resource type="RectangleShape2D" id="RectShape_blend"]
+size = Vector2(80, 60)
+
+[node name="SourWarehouse" type="Node2D"]
+script = ExtResource("21_sourscene")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="BuildingInterior" type="Node2D" parent="World"]
+script = ExtResource("20_binterior")
+
+[node name="Floor" type="ColorRect" parent="World"]
+offset_left = 100.0
+offset_top = 100.0
+offset_right = 1500.0
+offset_bottom = 1000.0
+color = Color(0.30, 0.30, 0.33, 1)
+
+[node name="Title" type="Label" parent="World"]
+offset_left = 500.0
+offset_top = 40.0
+offset_right = 1100.0
+offset_bottom = 70.0
+theme_override_colors/font_color = Color(0.8, 0.7, 0.85, 1)
+theme_override_font_sizes/font_size = 22
+text = "SOUR WAREHOUSE"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="World"]
+offset_left = 500.0
+offset_top = 70.0
+offset_right = 1100.0
+offset_bottom = 90.0
+theme_override_colors/font_color = Color(0.55, 0.5, 0.6, 1)
+theme_override_font_sizes/font_size = 11
+text = "Quarantined from the clean brewery — wild yeast lives here"
+horizontal_alignment = 1
+
+[node name="WallTop" type="StaticBody2D" parent="World"]
+position = Vector2(800, 108)
+
+[node name="V" type="ColorRect" parent="World/WallTop"]
+offset_left = -710.0
+offset_top = -8.0
+offset_right = 710.0
+offset_bottom = 8.0
+color = Color(0.22, 0.20, 0.24, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallTop"]
+shape = SubResource("RS_wtop")
+
+[node name="WallLeft" type="StaticBody2D" parent="World"]
+position = Vector2(108, 550)
+
+[node name="V" type="ColorRect" parent="World/WallLeft"]
+offset_left = -8.0
+offset_top = -460.0
+offset_right = 8.0
+offset_bottom = 460.0
+color = Color(0.22, 0.20, 0.24, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallLeft"]
+shape = SubResource("RS_wside")
+
+[node name="WallRight" type="StaticBody2D" parent="World"]
+position = Vector2(1492, 550)
+
+[node name="V" type="ColorRect" parent="World/WallRight"]
+offset_left = -8.0
+offset_top = -460.0
+offset_right = 8.0
+offset_bottom = 460.0
+color = Color(0.22, 0.20, 0.24, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallRight"]
+shape = SubResource("RS_wside")
+
+[node name="WallBotL" type="StaticBody2D" parent="World"]
+position = Vector2(415, 1008)
+
+[node name="V" type="ColorRect" parent="World/WallBotL"]
+offset_left = -315.0
+offset_top = -8.0
+offset_right = 315.0
+offset_bottom = 8.0
+color = Color(0.22, 0.20, 0.24, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallBotL"]
+shape = SubResource("RS_wbot")
+
+[node name="WallBotR" type="StaticBody2D" parent="World"]
+position = Vector2(1185, 1008)
+
+[node name="V" type="ColorRect" parent="World/WallBotR"]
+offset_left = -315.0
+offset_top = -8.0
+offset_right = 315.0
+offset_bottom = 8.0
+color = Color(0.22, 0.20, 0.24, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallBotR"]
+shape = SubResource("RS_wbot")
+
+[node name="DoorVisual" type="ColorRect" parent="World"]
+offset_left = 730.0
+offset_top = 994.0
+offset_right = 870.0
+offset_bottom = 1016.0
+color = Color(0.6, 0.45, 0.2, 1)
+
+[node name="DoorToOutside" type="Area2D" parent="World"]
+position = Vector2(800, 1005)
+script = ExtResource("1_door")
+target_scene = "res://scenes/outside.tscn"
+spawn_position = Vector2(3300, 175)
+
+[node name="C" type="CollisionShape2D" parent="World/DoorToOutside"]
+shape = SubResource("RS_door")
+
+[node name="ExitLbl" type="Label" parent="World"]
+offset_left = 720.0
+offset_top = 1018.0
+offset_right = 880.0
+offset_bottom = 1038.0
+theme_override_colors/font_color = Color(0.9, 0.7, 0.3, 1)
+theme_override_font_sizes/font_size = 13
+text = "EXIT"
+horizontal_alignment = 1
+
+[node name="Coolship" type="StaticBody2D" parent="World"]
+position = Vector2(365, 250)
+
+[node name="V" type="ColorRect" parent="World/Coolship"]
+offset_left = -200.0
+offset_top = -60.0
+offset_right = 200.0
+offset_bottom = 60.0
+color = Color(0.55, 0.58, 0.62, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Coolship"]
+shape = SubResource("RS_coolship")
+
+[node name="L" type="Label" parent="World/Coolship"]
+offset_left = -200.0
+offset_top = -12.0
+offset_right = 200.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.15, 0.15, 0.18, 1)
+theme_override_font_sizes/font_size = 14
+text = "COOLSHIP"
+horizontal_alignment = 1
+
+[node name="CoolshipInteract" type="Area2D" parent="World/Coolship"]
+script = ExtResource("2_cool")
+
+[node name="C" type="CollisionShape2D" parent="World/Coolship/CoolshipInteract"]
+shape = SubResource("RS_coolship")
+
+[node name="Foeder1" type="StaticBody2D" parent="World"]
+position = Vector2(400, 470)
+script = ExtResource("5_foeder")
+foeder_id = 1
+
+[node name="Visual" type="ColorRect" parent="World/Foeder1"]
+offset_left = -55.0
+offset_top = -55.0
+offset_right = 55.0
+offset_bottom = 55.0
+color = Color(0.45, 0.30, 0.18, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Foeder1"]
+shape = SubResource("RS_foeder")
+
+[node name="Label" type="Label" parent="World/Foeder1"]
+offset_left = -55.0
+offset_top = -10.0
+offset_right = 55.0
+offset_bottom = 10.0
+theme_override_colors/font_color = Color(0.95, 0.9, 0.8, 1)
+theme_override_font_sizes/font_size = 12
+text = "Foeder 1"
+horizontal_alignment = 1
+
+[node name="Foeder2" type="StaticBody2D" parent="World"]
+position = Vector2(700, 470)
+script = ExtResource("5_foeder")
+foeder_id = 2
+
+[node name="Visual" type="ColorRect" parent="World/Foeder2"]
+offset_left = -55.0
+offset_top = -55.0
+offset_right = 55.0
+offset_bottom = 55.0
+color = Color(0.45, 0.30, 0.18, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Foeder2"]
+shape = SubResource("RS_foeder")
+
+[node name="Label" type="Label" parent="World/Foeder2"]
+offset_left = -55.0
+offset_top = -10.0
+offset_right = 55.0
+offset_bottom = 10.0
+theme_override_colors/font_color = Color(0.95, 0.9, 0.8, 1)
+theme_override_font_sizes/font_size = 12
+text = "Foeder 2"
+horizontal_alignment = 1
+
+[node name="Foeder3" type="StaticBody2D" parent="World"]
+position = Vector2(1000, 470)
+script = ExtResource("5_foeder")
+foeder_id = 3
+
+[node name="Visual" type="ColorRect" parent="World/Foeder3"]
+offset_left = -55.0
+offset_top = -55.0
+offset_right = 55.0
+offset_bottom = 55.0
+color = Color(0.45, 0.30, 0.18, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Foeder3"]
+shape = SubResource("RS_foeder")
+
+[node name="Label" type="Label" parent="World/Foeder3"]
+offset_left = -55.0
+offset_top = -10.0
+offset_right = 55.0
+offset_bottom = 10.0
+theme_override_colors/font_color = Color(0.95, 0.9, 0.8, 1)
+theme_override_font_sizes/font_size = 12
+text = "Foeder 3"
+horizontal_alignment = 1
+
+[node name="BarrelAgingLbl" type="Label" parent="World"]
+offset_left = 1100.0
+offset_top = 300.0
+offset_right = 1450.0
+offset_bottom = 322.0
+theme_override_colors/font_color = Color(0.7, 0.6, 0.45, 1)
+theme_override_font_sizes/font_size = 13
+text = "BARREL AGING — stack with the forklift"
+horizontal_alignment = 1
+
+[node name="BarrelPallet1" type="AnimatableBody2D" parent="World"]
+position = Vector2(1200, 620)
+script = ExtResource("4_barrel")
+
+[node name="BarrelPallet2" type="AnimatableBody2D" parent="World"]
+position = Vector2(1340, 620)
+script = ExtResource("4_barrel")
+stack_count = 3
+
+[node name="BarrelPallet3" type="AnimatableBody2D" parent="World"]
+position = Vector2(1200, 460)
+script = ExtResource("4_barrel")
+stack_count = 8
+
+[node name="BlendTank" type="StaticBody2D" parent="World"]
+position = Vector2(980, 710)
+script = ExtResource("10_blend")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="World/BlendTank"]
+shape = SubResource("RectShape_blend")
+
+[node name="Label" type="Label" parent="World/BlendTank"]
+offset_left = -70.0
+offset_top = -110.0
+offset_right = 70.0
+offset_bottom = -60.0
+theme_override_font_sizes/font_size = 11
+horizontal_alignment = 1
+text = "Blending Tank"
+
+[node name="Bottling" type="StaticBody2D" parent="World"]
+position = Vector2(1250, 850)
+script = ExtResource("7_bottler")
+line_name = "Sour Bottler"
+line_type_export = 1
+bottle_750ml = true
+
+[node name="V" type="ColorRect" parent="World/Bottling"]
+offset_left = -175.0
+offset_top = -45.0
+offset_right = 175.0
+offset_bottom = 45.0
+color = Color(0.5, 0.5, 0.56, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/Bottling"]
+shape = SubResource("RS_bottling")
+
+[node name="L" type="Label" parent="World/Bottling"]
+offset_left = -175.0
+offset_top = -12.0
+offset_right = 175.0
+offset_bottom = 12.0
+theme_override_colors/font_color = Color(0.15, 0.15, 0.18, 1)
+theme_override_font_sizes/font_size = 13
+text = "BOTTLING LINE — 750ml"
+horizontal_alignment = 1
+
+[node name="Forklift" type="CharacterBody2D" parent="World"]
+position = Vector2(320, 800)
+script = ExtResource("3_fork")
+body_color = Color(0.95, 0.45, 0.1, 1)
+
+[node name="EmptyPallets" type="ColorRect" parent="World"]
+offset_left = 470.0
+offset_top = 820.0
+offset_right = 590.0
+offset_bottom = 900.0
+color = Color(0.5, 0.38, 0.22, 1)
+
+[node name="EmptyPalletsLbl" type="Label" parent="World"]
+offset_left = 460.0
+offset_top = 902.0
+offset_right = 600.0
+offset_bottom = 920.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "Empty pallets"
+horizontal_alignment = 1
+
+[node name="Bottles750" type="ColorRect" parent="World"]
+offset_left = 980.0
+offset_top = 830.0
+offset_right = 1040.0
+offset_bottom = 890.0
+color = Color(0.35, 0.5, 0.35, 1)
+
+[node name="Bottles750Lbl" type="Label" parent="World"]
+offset_left = 930.0
+offset_top = 892.0
+offset_right = 1090.0
+offset_bottom = 910.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "750ml bottles"
+horizontal_alignment = 1
+
+[node name="PartsSink" type="Area2D" parent="World"]
+position = Vector2(220, 880)
+script = ExtResource("6_sink")
+
+[node name="V" type="ColorRect" parent="World/PartsSink"]
+offset_left = -45.0
+offset_top = -25.0
+offset_right = 45.0
+offset_bottom = 25.0
+color = Color(0.45, 0.5, 0.55, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/PartsSink"]
+shape = SubResource("RS_door")
+
+[node name="L" type="Label" parent="World/PartsSink"]
+offset_left = -60.0
+offset_top = 28.0
+offset_right = 60.0
+offset_bottom = 46.0
+theme_override_colors/font_color = Color(0.7, 0.8, 0.85, 1)
+theme_override_font_sizes/font_size = 10
+text = "BREWERS SINK"
+horizontal_alignment = 1
+
+[node name="AirIntakeManifold" type="Area2D" parent="World"]
+position = Vector2(645, 250)
+script = ExtResource("9_manifold")
+
+[node name="V" type="ColorRect" parent="World/AirIntakeManifold"]
+offset_left = -45.0
+offset_top = -25.0
+offset_right = 45.0
+offset_bottom = 25.0
+color = Color(0.35, 0.42, 0.48, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/AirIntakeManifold"]
+shape = SubResource("RS_manifold")
+
+[node name="L" type="Label" parent="World/AirIntakeManifold"]
+offset_left = -60.0
+offset_top = 28.0
+offset_right = 60.0
+offset_bottom = 46.0
+theme_override_colors/font_color = Color(0.7, 0.8, 0.85, 1)
+theme_override_font_sizes/font_size = 10
+text = "AIR INTAKE MANIFOLD"
+horizontal_alignment = 1
+
+[node name="Player" type="CharacterBody2D" parent="World"]
+position = Vector2(800.0, 915.0)
+script = ExtResource("8_player")
+
+[node name="Visual" type="ColorRect" parent="World/Player"]
+offset_left = -14.0
+offset_top = -28.0
+offset_right = 14.0
+offset_bottom = 28.0
+color = Color(0.2, 0.6, 0.9, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Player"]
+shape = SubResource("RS_player")
+
+[node name="Label" type="Label" parent="World/Player"]
+offset_left = -40.0
+offset_top = -44.0
+offset_right = 40.0
+offset_bottom = -28.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "You"
+horizontal_alignment = 1
