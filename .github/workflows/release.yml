@@ -1,0 +1,106 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    name: Export ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: barichello/godot-ci:4.6
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            preset: macOS
+            out: build/mac/Noble Liquid.zip
+            upload: NobleLiquid-macOS.zip
+          - name: Linux
+            preset: Linux
+            out: build/linux/NobleLiquid.x86_64
+            upload: NobleLiquid-linux.tar.gz
+          - name: Windows
+            preset: Windows Desktop
+            out: build/windows/NobleLiquid.exe
+            upload: NobleLiquid-windows.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Export templates
+        run: |
+          mkdir -p "${HOME}/.local/share/godot/export_templates"
+          if [ ! -d "${HOME}/.local/share/godot/export_templates/4.6.stable" ]; then
+            cp -a /root/.local/share/godot/export_templates/4.6.stable "${HOME}/.local/share/godot/export_templates/"
+          fi
+
+      - name: Import project
+        run: godot --headless --path . --import --quit
+
+      - name: Export release
+        run: |
+          mkdir -p "$(dirname "${{ matrix.out }}")"
+          godot --headless --path . --export-release "${{ matrix.preset }}" "${{ matrix.out }}"
+          test -e "${{ matrix.out }}"
+
+      - name: Pack upload
+        run: |
+          case "${{ matrix.name }}" in
+            macOS)
+              cp "build/mac/Noble Liquid.zip" NobleLiquid-macOS.zip
+              unzip -l NobleLiquid-macOS.zip | grep -q "Noble Liquid.app"
+              ;;
+            Linux)
+              tar -C build/linux -czf NobleLiquid-linux.tar.gz NobleLiquid.x86_64
+              ;;
+            Windows)
+              (cd build/windows && zip -r ../../NobleLiquid-windows.zip .)
+              ;;
+          esac
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.upload }}
+          path: ${{ matrix.upload }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: export
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Noble Liquid ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/NobleLiquid-macOS.zip
+            dist/NobleLiquid-linux.tar.gz
+            dist/NobleLiquid-windows.zip
+          body: |
+            Playable build of Noble Liquid.
+
+            ```bash
+            curl -fsSL https://raw.githubusercontent.com/graffold/noble_liquid/main/install.sh | bash
+            ```
+
+            On a Mac, Homebrew works after the tap:
+
+            ```bash
+            brew tap graffold/noble-liquid https://github.com/graffold/noble_liquid
+            brew install --cask noble-liquid
+            ```

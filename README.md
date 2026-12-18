@@ -34,7 +34,26 @@ Brew a beer the long way. Weigh the grain, run the mash and the boil, knock the 
 
 Keyboard and a controller both work. Walk with WASD or the left stick. **E** or **A** uses whatever you are standing at.
 
-## Play it
+## Install
+
+Mac, Linux, or Windows (Git Bash):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/graffold/noble_liquid/main/install.sh | bash
+```
+
+That grabs the latest release. On a Mac the app lands in `~/Applications` and opens. On Linux the command is `noble-liquid`. On Windows the script prints the path to `NobleLiquid.exe`.
+
+Homebrew on a Mac, after a `v0.1.0` build exists:
+
+```bash
+brew tap graffold/noble-liquid https://github.com/graffold/noble_liquid
+brew install --cask noble-liquid
+```
+
+The tap is this repository. The first `brew install` works once the release workflow has published `NobleLiquid-macOS.zip`.
+
+## Play it from source
 
 You need [Godot 4.6](https://godotengine.org/).
 
