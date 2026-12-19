@@ -9,14 +9,18 @@ const GOLD := Color("F2CF7E")
 const PEACH := Color("F5B5A8")
 const INK := Color("22303A")
 const BOARD := Color("2F5F78")
+const BOARD_DARK := Color("1B3342")
 
 var force_visible := false
+var ready_to_use := false
+var ui_font: Font
 var _stick_id := -1
 var _stick_center := Vector2.ZERO
 var _knob := Vector2.ZERO
 var _radius := 78.0
 var _interact := Rect2()
 var _using_touch := false
+var _pulse := 0.0
 
 
 func _ready() -> void:
@@ -24,6 +28,13 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_refresh_visibility()
 	get_viewport().size_changed.connect(_refresh_visibility)
+
+
+func set_ready(value: bool) -> void:
+	if ready_to_use == value:
+		return
+	ready_to_use = value
+	queue_redraw()
 
 
 func _refresh_visibility() -> void:
@@ -38,6 +49,12 @@ func _notification(what: int) -> void:
 		queue_redraw()
 
 
+func _process(delta: float) -> void:
+	if visible and ready_to_use:
+		_pulse += delta * 5.0
+		queue_redraw()
+
+
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		_using_touch = true
@@ -48,7 +65,6 @@ func _input(event: InputEvent) -> void:
 		_drag_stick(event.position)
 		get_viewport().set_input_as_handled()
 	elif visible and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		# Narrow desktop windows still get the on-screen stick.
 		_handle_touch(0, event.position, event.pressed)
 		if _stick_id == 0 or _interact.has_point(event.position):
 			get_viewport().set_input_as_handled()
@@ -98,11 +114,16 @@ func _draw() -> void:
 	draw_arc(_stick_center, _radius, 0.0, TAU, 28, GOLD, 3.0, true)
 	draw_circle(_stick_center + _knob, _radius * 0.38, Color(GOLD, 0.9))
 	var box := StyleBoxFlat.new()
-	box.bg_color = PEACH
+	box.bg_color = GOLD if ready_to_use else PEACH
+	box.border_color = Color("FFF4D2") if ready_to_use else Color(PEACH, 0.0)
+	box.set_border_width_all(4 if ready_to_use else 0)
 	box.set_corner_radius_all(22)
+	if ready_to_use:
+		var glow := 8.0 + sin(_pulse) * 3.0
+		draw_rect(_interact.grow(glow), Color(GOLD, 0.22), false, 4.0)
 	draw_style_box(box, _interact)
-	var font := ThemeDB.fallback_font
+	var font := ui_font if ui_font else ThemeDB.fallback_font
 	var label := "E"
-	var fs := 36
+	var fs := 34
 	var ts := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	draw_string(font, _interact.position + Vector2((_interact.size.x - ts.x) * 0.5, (_interact.size.y + ts.y) * 0.42), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, INK)

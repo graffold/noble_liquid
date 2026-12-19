@@ -20,11 +20,13 @@ const PlayerScript := preload("res://scripts/player.gd")
 const TouchScript := preload("res://scripts/touch_pad.gd")
 const TeaserScript := preload("res://scripts/teaser_card.gd")
 const GlassScript := preload("res://scripts/glass.gd")
+const BadgeScript := preload("res://scripts/station_badge.gd")
 
 enum Step { GRAIN, MASH, BOIL, FERMENT, POUR, DONE }
 
 var _title_font: Font
-var _hand_font: Font
+var _ui_font: Font
+var _ui_bold: Font
 var _player: CharacterBody2D
 var _camera: Camera2D
 var _world: Node2D
@@ -53,13 +55,16 @@ var _fill := 0.0
 var _pouring := false
 var _near := ""
 var _stations: Dictionary = {}
+var _badges: Dictionary = {}
 var _publish_t := 0.0
 var _mash_open := false
+var _prompt_panel: PanelContainer
 
 
 func _ready() -> void:
-	_title_font = _load_font("res://fonts/FrederickaTheGreat-Regular.ttf")
-	_hand_font = _load_font("res://fonts/GochiHand-Regular.ttf")
+	_title_font = _load_font("res://fonts/ZillaSlab-Bold.ttf")
+	_ui_font = _load_ui_font(520.0)
+	_ui_bold = _load_ui_font(680.0)
 	_build_world()
 	_build_player()
 	_build_hud()
@@ -78,6 +83,14 @@ func _load_font(path: String) -> Font:
 	return ThemeDB.fallback_font
 
 
+func _load_ui_font(weight: float) -> Font:
+	var base := _load_font("res://fonts/Outfit.ttf")
+	var varied := FontVariation.new()
+	varied.base_font = base
+	varied.variation_opentype = {"wght": weight}
+	return varied
+
+
 func _build_world() -> void:
 	_world = Node2D.new()
 	_world.y_sort_enabled = true
@@ -89,29 +102,29 @@ func _build_world() -> void:
 	_wall_strip(820)
 
 	_add_sprite("res://assets/stations/desk.png", Vector2(150, 150), 1.0)
-	_add_station("mash", "res://assets/stations/brewhouse.png", Vector2(300, 250), Vector2(250, 90), "Mash / Boil")
+	_add_station("mash", "res://assets/stations/brewhouse.png", Vector2(300, 250), Vector2(250, 90), "Mash / Boil", 1.0, Vector2(0, 78))
 	_add_sprite("res://assets/stations/sack.png", Vector2(600, 214), 1.35)
 	_add_sprite("res://assets/stations/sack.png", Vector2(652, 232), 1.2)
-	_add_station("grain", "res://assets/stations/scale.png", Vector2(730, 268), Vector2(80, 54), "Grain Scale", 1.7)
-	_add_station("board", "res://assets/stations/chalkboard.png", Vector2(820, 168), Vector2(150, 44), "Chalkboard", 1.15)
-	_add_station("ferment", "res://assets/stations/fermentor.png", Vector2(220, 560), Vector2(70, 46), "Fermentor")
+	_add_station("grain", "res://assets/stations/scale.png", Vector2(730, 268), Vector2(80, 54), "Grain Scale", 1.7, Vector2(0, 86))
+	_add_station("board", "res://assets/stations/chalkboard.png", Vector2(820, 168), Vector2(150, 44), "Chalkboard", 1.15, Vector2(-8, -78))
+	_add_station("ferment", "res://assets/stations/fermentor.png", Vector2(220, 560), Vector2(70, 46), "Fermentor", 1.0, Vector2(42, 78))
 	_add_sprite("res://assets/stations/unitank.png", Vector2(360, 575), 1.0)
-	_add_station("bright", "res://assets/stations/bright_tank.png", Vector2(500, 575), Vector2(70, 46), "Bright Tank")
+	_add_station("bright", "res://assets/stations/bright_tank.png", Vector2(500, 575), Vector2(70, 46), "Bright Tank", 1.0, Vector2(0, 78))
 	_add_sprite("res://assets/stations/bay.png", Vector2(250, 980), 1.0)
 	_add_sprite("res://assets/stations/backbar.png", Vector2(520, 980), 1.05)
 	_add_sprite("res://assets/stations/faucet.png", Vector2(500, 1010), 1.1)
 	_add_sprite("res://assets/stations/tap_handle.png", Vector2(500, 978), 1.0)
 	_add_sprite("res://assets/stations/faucet.png", Vector2(560, 1010), 1.1)
 	_add_sprite("res://assets/stations/tap_handle.png", Vector2(560, 978), 1.0)
-	_add_station("tap", "res://assets/stations/bar.png", Vector2(500, 1120), Vector2(300, 36), "Taps")
+	_add_station("tap", "res://assets/stations/bar.png", Vector2(500, 1120), Vector2(300, 36), "Taps", 1.0, Vector2(0, -62))
 	_add_sprite("res://assets/stations/stool.png", Vector2(360, 1205), 1.0)
 	_add_sprite("res://assets/stations/stool.png", Vector2(450, 1205), 1.0)
 	_add_sprite("res://assets/stations/stool.png", Vector2(540, 1205), 1.0)
 	_add_sprite("res://assets/stations/stool.png", Vector2(630, 1205), 1.0)
-	_add_station("door", "res://assets/stations/door.png", Vector2(480, 1460), Vector2(70, 28), "Exit")
+	_add_station("door", "res://assets/stations/door.png", Vector2(480, 1460), Vector2(70, 28), "Exit", 1.0, Vector2(0, 78))
 
-	_add_label("BREWERY FLOOR", Vector2(36, 96), GOLD)
-	_add_label("TAPROOM", Vector2(36, 900), GOLD)
+	_add_room_label("BREWERY FLOOR", Vector2(48, 118))
+	_add_room_label("TAPROOM", Vector2(48, 912))
 	_block(Rect2(0, 0, WORLD.x, 36))
 	_block(Rect2(0, 0, 28, WORLD.y))
 	_block(Rect2(WORLD.x - 28, 0, 28, WORLD.y))
@@ -169,20 +182,25 @@ func _add_sprite(path: String, pos: Vector2, scale: float) -> Sprite2D:
 	return sprite
 
 
-func _add_station(id: String, path: String, pos: Vector2, body: Vector2, caption: String, scale: float = 1.0) -> void:
+func _add_station(id: String, path: String, pos: Vector2, body: Vector2, caption: String, scale: float = 1.0, badge_offset: Vector2 = Vector2(0, 72)) -> void:
 	var sprite := _add_sprite(path, pos, scale)
 	_stations[id] = pos + Vector2(0, body.y + 42.0)
-	_add_label(caption, pos + Vector2(-78, 36 * scale), CHALK)
+	var badge := Node2D.new()
+	badge.set_script(BadgeScript)
+	badge.position = pos + badge_offset
+	add_child(badge)
+	badge.call("setup", caption, _ui_bold)
+	_badges[id] = badge
 	sprite.z_index = 0
 
 
-func _add_label(text: String, pos: Vector2, color: Color) -> void:
+func _add_room_label(text: String, pos: Vector2) -> void:
 	var label := Label.new()
 	label.text = text
 	label.position = pos
-	label.add_theme_font_override("font", _hand_font)
+	label.add_theme_font_override("font", _ui_bold)
 	label.add_theme_font_size_override("font_size", 18)
-	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_color", GOLD)
 	label.z_index = 8
 	add_child(label)
 
@@ -223,32 +241,36 @@ func _build_hud() -> void:
 	var top := ColorRect.new()
 	top.color = Color(BOARD_DARK, 0.88)
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_bottom = 118
+	top.offset_bottom = 126
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(top)
 
-	var title := _hud_label("Noble Liquid", _title_font, 36, CHALK)
-	title.position = Vector2(18, 8)
-	title.size = Vector2(680, 42)
+	var title := _hud_label("Noble Liquid", _title_font, 40, CHALK)
+	title.position = Vector2(18, 10)
+	title.size = Vector2(684, 46)
 	_hud.add_child(title)
 
-	_objective = _hud_label("", _hand_font, 22, PEACH)
-	_objective.position = Vector2(18, 50)
+	_objective = _hud_label("", _ui_bold, 22, PEACH)
+	_objective.position = Vector2(18, 56)
 	_objective.size = Vector2(680, 28)
 	_hud.add_child(_objective)
 
-	_status = _hud_label("", _hand_font, 20, CHALK)
-	_status.position = Vector2(18, 80)
+	_status = _hud_label("", _ui_font, 18, CHALK)
+	_status.position = Vector2(18, 86)
 	_status.size = Vector2(680, 28)
 	_hud.add_child(_status)
 
-	_prompt = _hud_label("", _hand_font, 24, GOLD)
-	_prompt.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt.offset_left = -280
-	_prompt.offset_right = 280
-	_prompt.offset_top = -168
-	_prompt.offset_bottom = -128
-	_hud.add_child(_prompt)
+	_prompt_panel = PanelContainer.new()
+	_prompt_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_prompt_panel.offset_left = -210
+	_prompt_panel.offset_right = 210
+	_prompt_panel.offset_top = -196
+	_prompt_panel.offset_bottom = -148
+	_prompt_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_prompt_panel)
+	_prompt = _hud_label("", _ui_bold, 20, GOLD)
+	_prompt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_prompt_panel.add_child(_prompt)
 
 	_mash_panel = PanelContainer.new()
 	_mash_panel.visible = false
@@ -267,7 +289,7 @@ func _build_hud() -> void:
 	var mash_box := VBoxContainer.new()
 	mash_box.add_theme_constant_override("separation", 8)
 	_mash_panel.add_child(mash_box)
-	_heat_label = _hud_label("Hold the mash in the band", _hand_font, 22, CHALK)
+	_heat_label = _hud_label("Hold the mash in the band", _ui_bold, 20, CHALK)
 	mash_box.add_child(_heat_label)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -297,17 +319,20 @@ func _build_hud() -> void:
 	_teaser = PanelContainer.new()
 	_teaser.set_script(TeaserScript)
 	_teaser.set_anchors_preset(Control.PRESET_CENTER)
-	_teaser.offset_left = -230
-	_teaser.offset_right = 230
-	_teaser.offset_top = -280
-	_teaser.offset_bottom = 300
+	_teaser.offset_left = -220
+	_teaser.offset_right = 220
+	_teaser.offset_top = -236
+	_teaser.offset_bottom = 236
 	_hud.add_child(_teaser)
-	_teaser.call("setup", _title_font, _hand_font)
+	_teaser.call("setup", _title_font, _ui_font)
 	_teaser.connect("dismissed", _on_teaser_dismissed)
+	call_deferred("_fit_teaser")
+	get_viewport().size_changed.connect(_fit_teaser)
 
 	_touch = Control.new()
 	_touch.set_script(TouchScript)
 	_hud.add_child(_touch)
+	_touch.set("ui_font", _ui_bold)
 	_touch.connect("stick_changed", _on_stick)
 	_touch.connect("interact_pressed", _try_interact)
 	_touch.connect("tapped_world", _on_tap_world)
@@ -329,8 +354,8 @@ func _hud_button(text: String, fill: Color) -> Button:
 	button.text = text
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.custom_minimum_size = Vector2(0, 44)
-	button.add_theme_font_override("font", _hand_font)
-	button.add_theme_font_size_override("font_size", 22)
+	button.add_theme_font_override("font", _ui_bold)
+	button.add_theme_font_size_override("font_size", 20)
 	button.add_theme_color_override("font_color", INK)
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = fill
@@ -344,6 +369,7 @@ func _hud_button(text: String, fill: Color) -> Button:
 
 func _process(delta: float) -> void:
 	_near = _nearest_station()
+	_refresh_station_cues()
 	_tick_mash(delta)
 	_tick_boil(delta)
 	_tick_ferment(delta)
@@ -521,8 +547,23 @@ func _tick_pour(delta: float) -> void:
 		_open_teaser()
 
 
+func _fit_teaser() -> void:
+	if _teaser == null:
+		return
+	var view := get_viewport_rect().size
+	var width := clampf(view.x - 36.0, 280.0, 440.0)
+	_teaser.custom_minimum_size = Vector2(width, 0)
+	var height := maxf(_teaser.get_combined_minimum_size().y, 1.0)
+	_teaser.set_anchors_preset(Control.PRESET_CENTER)
+	_teaser.offset_left = -width * 0.5
+	_teaser.offset_right = width * 0.5
+	_teaser.offset_top = -height * 0.5
+	_teaser.offset_bottom = height * 0.5
+
+
 func _open_teaser() -> void:
 	_teaser.call("open_card")
+	call_deferred("_fit_teaser")
 	_player.set("input_locked", true)
 	_publish_state()
 
@@ -549,16 +590,54 @@ func _refresh_copy() -> void:
 			_objective.text = "The full brewery is on Mac, Windows, and Linux."
 
 
+func _target_station() -> String:
+	match _step:
+		Step.GRAIN:
+			return "grain"
+		Step.MASH, Step.BOIL:
+			return "mash"
+		Step.FERMENT:
+			return "ferment"
+		Step.POUR:
+			return "tap"
+		_:
+			return "door"
+
+
+func _refresh_station_cues() -> void:
+	var target := _target_station()
+	for id in _badges.keys():
+		_badges[id].call("set_state", str(id) == target, str(id) == _near)
+	if _touch:
+		_touch.call("set_ready", _near != "" and not _teaser.visible and not _mash_open)
+
+
 func _refresh_prompt() -> void:
 	if _teaser.visible:
 		_prompt.text = ""
+		_prompt_panel.visible = false
 		return
+	_prompt_panel.visible = true
+	var style := StyleBoxFlat.new()
+	style.set_corner_radius_all(14)
+	style.set_content_margin_all(8)
 	if _mash_open:
 		_prompt.text = "Heat and cool to hold the mash"
+		style.bg_color = Color(BOARD_DARK, 0.9)
+		_prompt.add_theme_color_override("font_color", GOLD)
+		_prompt_panel.add_theme_stylebox_override("panel", style)
 		return
 	if _near == "":
 		_prompt.text = "WASD or stick to walk"
+		style.bg_color = Color(BOARD_DARK, 0.72)
+		_prompt.add_theme_color_override("font_color", GOLD)
+		_prompt_panel.add_theme_stylebox_override("panel", style)
 		return
+	style.bg_color = Color("3A2A12", 0.92)
+	style.border_color = GOLD
+	style.set_border_width_all(2)
+	_prompt.add_theme_color_override("font_color", GOLD)
+	_prompt_panel.add_theme_stylebox_override("panel", style)
 	var verb := "Use"
 	match _near:
 		"grain":

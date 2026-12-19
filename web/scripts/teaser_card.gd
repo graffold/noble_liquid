@@ -42,10 +42,10 @@ func setup(title_font: Font, hand_font: Font) -> void:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(box)
 
-	var headline := _label("Get the Full Game", _title, CHALK, 34)
+	var headline := _label("Get the Full Game", _title, CHALK, 30)
 	headline.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(headline)
-	var body := _label("Mac, Windows, and Linux builds are on GitHub. Steam is coming soon.", _hand, CHALK, 22)
+	var body := _label("Mac, Windows, and Linux builds are on GitHub. Steam is coming soon.", _hand, CHALK, 18)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(body)
@@ -99,9 +99,9 @@ func _copy_brew_cmd() -> void:
 func _button(text: String, fill: Color) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(0, 44)
+	button.custom_minimum_size = Vector2(0, 42)
 	button.add_theme_font_override("font", _hand)
-	button.add_theme_font_size_override("font_size", 22)
+	button.add_theme_font_size_override("font_size", 18)
 	button.add_theme_color_override("font_color", INK)
 	button.add_theme_color_override("font_hover_color", INK)
 	button.add_theme_color_override("font_pressed_color", INK)

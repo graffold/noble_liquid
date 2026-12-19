@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://cp0457wqy4aja"
-path="res://.godot/imported/FrederickaTheGreat-Regular.ttf-c173d9334deb6cf858472c4e17a03a2b.fontdata"
+uid="uid://bs5uucsqn2f5e"
+path="res://.godot/imported/Outfit.ttf-a67c008a222eed50208dc0e7674924e0.fontdata"
 
 [deps]
 
-source_file="res://fonts/FrederickaTheGreat-Regular.ttf"
-dest_files=["res://.godot/imported/FrederickaTheGreat-Regular.ttf-c173d9334deb6cf858472c4e17a03a2b.fontdata"]
+source_file="res://fonts/Outfit.ttf"
+dest_files=["res://.godot/imported/Outfit.ttf-a67c008a222eed50208dc0e7674924e0.fontdata"]
 
 [params]
 

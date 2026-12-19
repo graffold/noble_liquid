@@ -55,7 +55,7 @@ Keyboard and a controller both work. Walk with WASD or the left stick. **E** or 
 
 [noble.graffold.com](https://noble.graffold.com) is a short walkable brewery teaser for a phone or a laptop. Walk the floor, weigh the grain, hold the mash, add hops, and pour the pint. The full brewery stays here.
 
-The page is built from [`web/`](web/). `./web/export_web.sh` rebuilds it on Linux or macOS, and `npx wrangler deploy` from `web/` publishes it.
+The page is built from [`web/`](web/). `./web/export_web.sh` rebuilds it on Linux or macOS, and `npx wrangler deploy` from `web/` publishes it. Titles use Zilla Slab; HUD and buttons use Outfit.
 
 ## Change the brewery
 

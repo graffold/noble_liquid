@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://boi7hpb0dmv1y"
-path="res://.godot/imported/GochiHand-Regular.ttf-2932c8680dd597bb30a09674ea166314.fontdata"
+uid="uid://7b7rld64klce"
+path="res://.godot/imported/ZillaSlab-Bold.ttf-a5fed3d97b8bafa84986f79c4dab650f.fontdata"
 
 [deps]
 
-source_file="res://fonts/GochiHand-Regular.ttf"
-dest_files=["res://.godot/imported/GochiHand-Regular.ttf-2932c8680dd597bb30a09674ea166314.fontdata"]
+source_file="res://fonts/ZillaSlab-Bold.ttf"
+dest_files=["res://.godot/imported/ZillaSlab-Bold.ttf-a5fed3d97b8bafa84986f79c4dab650f.fontdata"]
 
 [params]
 
