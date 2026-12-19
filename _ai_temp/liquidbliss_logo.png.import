@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cag3rreqjwn6d"
 path.s3tc="res://.godot/imported/liquidbliss_logo.png-460ee12fb0c2d56ee7355119b0e9fac9.s3tc.ctex"
+path.etc2="res://.godot/imported/liquidbliss_logo.png-460ee12fb0c2d56ee7355119b0e9fac9.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://_ai_temp/liquidbliss_logo.png"
-dest_files=["res://.godot/imported/liquidbliss_logo.png-460ee12fb0c2d56ee7355119b0e9fac9.s3tc.ctex"]
+dest_files=["res://.godot/imported/liquidbliss_logo.png-460ee12fb0c2d56ee7355119b0e9fac9.s3tc.ctex", "res://.godot/imported/liquidbliss_logo.png-460ee12fb0c2d56ee7355119b0e9fac9.etc2.ctex"]
 
 [params]
 

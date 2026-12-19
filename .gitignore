@@ -2,3 +2,4 @@ build/
 .godot/
 web/.godot/
 web/build/
+web/.wrangler/
