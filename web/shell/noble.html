@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: #FBF5F0;
+	background-color: #1B3342;
+	overflow: hidden;
+	touch-action: none;
+	font-family: Outfit, "Trebuchet MS", sans-serif;
+}
+
+#canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: #2f5f78;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+	z-index: 20;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false { display: none; }
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+#status-splash.use-filter--false { image-rendering: pixelated; }
+#status-progress, #status-notice { display: none; }
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: Outfit, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+
+@font-face {
+	font-family: "Zilla Slab";
+	src: url("ZillaSlab-Bold.ttf") format("truetype");
+	font-weight: 700;
+	font-display: swap;
+}
+@font-face {
+	font-family: Outfit;
+	src: url("Outfit.ttf") format("truetype");
+	font-weight: 100 900;
+	font-display: swap;
+}
+
+#overlay {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	z-index: 10;
+}
+
+#hud {
+	position: absolute;
+	top: calc(10px + env(safe-area-inset-top, 0px));
+	left: 12px;
+	right: 12px;
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.pill, #full-game, #dialog-action, .modal-btn, #touch-e, .mash-btn {
+	pointer-events: auto;
+	border: 0;
+	cursor: pointer;
+	font-family: Outfit, sans-serif;
+	font-weight: 700;
+}
+
+.pill {
+	background: #F2CF7E;
+	color: #22303A;
+	border-radius: 999px;
+	padding: 12px 18px;
+	font-size: 20px;
+	line-height: 1.15;
+	min-height: 52px;
+	box-shadow: 0 0 0 3px #8B5A3C, 0 0 0 6px #F2CF7E;
+}
+
+#full-game {
+	background: #24506A;
+	color: #FBF5F0;
+	border-radius: 16px;
+	padding: 12px 16px;
+	font-size: 20px;
+	min-height: 52px;
+	min-width: 128px;
+	box-shadow: 0 0 0 3px #F2CF7E;
+}
+
+#dialog {
+	position: absolute;
+	left: 10px;
+	right: 10px;
+	bottom: calc(156px + env(safe-area-inset-bottom, 0px));
+	display: none;
+	pointer-events: auto;
+	z-index: 12;
+}
+
+#dialog.open { display: block; }
+
+#nameplate {
+	display: inline-block;
+	background: #F2CF7E;
+	color: #22303A;
+	font-family: "Zilla Slab", Georgia, serif;
+	font-size: 22px;
+	letter-spacing: 0.04em;
+	padding: 8px 14px 7px;
+	border: 3px solid #8B5A3C;
+	border-bottom: 0;
+	border-radius: 10px 10px 0 0;
+	margin-left: 14px;
+}
+
+#dialog-box {
+	background: #1B3342;
+	border: 4px solid #F2CF7E;
+	outline: 4px solid #8B5A3C;
+	border-radius: 8px;
+	padding: 18px 18px 16px;
+	min-height: 168px;
+}
+
+#dialog-text {
+	margin: 0 0 14px;
+	color: #FBF5F0;
+	font-size: 24px;
+	line-height: 1.38;
+	font-weight: 560;
+}
+
+#dialog-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+#dialog-action {
+	background: #F2CF7E;
+	color: #22303A;
+	border-radius: 14px;
+	min-height: 54px;
+	padding: 10px 16px;
+	font-size: 22px;
+	flex: 1 1 auto;
+	white-space: nowrap;
+}
+
+#dialog-hint {
+	color: #F2CF7E;
+	font-size: 18px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+#dialog-arrow {
+	color: #F2CF7E;
+	font-size: 28px;
+	line-height: 1;
+	animation: bob 0.9s ease-in-out infinite;
+}
+
+@keyframes bob {
+	0%, 100% { transform: translateY(0); }
+	50% { transform: translateY(6px); }
+}
+
+#mash-row {
+	display: none;
+	gap: 10px;
+	margin-top: 4px;
+}
+#mash-row.show { display: flex; }
+.mash-btn {
+	flex: 1;
+	min-height: 54px;
+	border-radius: 14px;
+	font-size: 22px;
+	color: #22303A;
+}
+#mash-cool { background: #F5B5A8; }
+#mash-heat { background: #F2CF7E; }
+
+#touch-layer {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	z-index: 11;
+}
+#touch-layer.show { display: block; }
+
+#stick {
+	position: absolute;
+	left: 18px;
+	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+	width: 118px;
+	height: 118px;
+	border-radius: 50%;
+	background: rgba(47, 95, 120, 0.55);
+	border: 3px solid #F2CF7E;
+	pointer-events: auto;
+	touch-action: none;
+}
+#knob {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 46px;
+	height: 46px;
+	margin: -23px 0 0 -23px;
+	border-radius: 50%;
+	background: rgba(242, 207, 126, 0.92);
+}
+
+#touch-e {
+	position: absolute;
+	right: 18px;
+	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+	width: 84px;
+	height: 84px;
+	border-radius: 22px;
+	background: #F5B5A8;
+	color: #22303A;
+	font-size: 34px;
+	box-shadow: 0 0 0 3px transparent;
+}
+#touch-e.ready {
+	background: #F2CF7E;
+	box-shadow: 0 0 0 4px #FFF4D2;
+}
+
+#modal {
+	position: absolute;
+	inset: 0;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	padding: 16px;
+	background: rgba(16, 28, 36, 0.62);
+	pointer-events: auto;
+}
+#modal.open { display: flex; }
+
+#modal-card {
+	width: min(440px, 100%);
+	max-height: calc(100% - 24px);
+	overflow: auto;
+	background: #24506A;
+	border: 4px solid #F2CF7E;
+	outline: 4px solid #8B5A3C;
+	border-radius: 16px;
+	padding: 22px 18px 18px;
+}
+
+#modal-card h1 {
+	margin: 0 0 10px;
+	font-family: "Zilla Slab", Georgia, serif;
+	font-size: 32px;
+	line-height: 1.15;
+	color: #FBF5F0;
+}
+
+#modal-card p {
+	margin: 0 0 16px;
+	font-size: 22px;
+	line-height: 1.4;
+	color: #FBF5F0;
+}
+
+.modal-btn {
+	display: block;
+	width: 100%;
+	min-height: 56px;
+	margin: 0 0 10px;
+	border-radius: 14px;
+	font-size: 20px;
+	color: #22303A;
+	background: #F2CF7E;
+}
+.modal-btn.alt { background: #F5B5A8; }
+
+@media (min-width: 820px) {
+	#dialog {
+		left: 50%;
+		right: auto;
+		width: min(760px, calc(100% - 48px));
+		transform: translateX(-50%);
+		bottom: 28px;
+	}
+	#dialog-text { font-size: 26px; }
+	.pill, #full-game { font-size: 22px; }
+	#touch-layer { display: none !important; }
+}
+
+@media (max-width: 819px) {
+	#dialog { bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">Your browser does not support the canvas tag.</canvas>
+		<noscript>Your browser does not support JavaScript.</noscript>
+		<div id="status">
+			<img id="status-splash" class="$GODOT_SPLASH_CLASSES" src="$GODOT_SPLASH" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<div id="overlay" hidden>
+			<div id="hud">
+				<div class="pill" id="objective">1/4 · Grain Scale</div>
+				<button class="pill" id="full-game" type="button">Full Game</button>
+			</div>
+
+			<div id="dialog">
+				<div id="nameplate">BREWERY</div>
+				<div id="dialog-box">
+					<p id="dialog-text"></p>
+					<div id="mash-row">
+						<button class="mash-btn" id="mash-cool" type="button">Cool</button>
+						<button class="mash-btn" id="mash-heat" type="button">Heat</button>
+					</div>
+					<div id="dialog-row">
+						<button id="dialog-action" type="button">Let's brew</button>
+						<div id="dialog-hint">Tap or press E</div>
+						<div id="dialog-arrow" aria-hidden="true">▼</div>
+					</div>
+				</div>
+			</div>
+
+			<div id="touch-layer">
+				<div id="stick"><div id="knob"></div></div>
+				<button id="touch-e" type="button">E</button>
+			</div>
+
+			<div id="modal">
+				<div id="modal-card">
+					<h1>Get the Full Game</h1>
+					<p>Mac, Windows, and Linux builds are on GitHub. Steam is coming soon.</p>
+					<button class="modal-btn" id="btn-releases" type="button">Mac / Windows / Linux downloads</button>
+					<button class="modal-btn" id="btn-github" type="button">GitHub repo</button>
+					<button class="modal-btn alt" id="btn-install" type="button">Copy the install command</button>
+					<button class="modal-btn alt" id="btn-brew" type="button">Copy the Homebrew cask</button>
+					<button class="modal-btn alt" id="btn-steam" type="button">Steam coming soon</button>
+					<button class="modal-btn" id="btn-keep" type="button">Keep exploring</button>
+				</div>
+			</div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+const INSTALL = "curl -fsSL https://raw.githubusercontent.com/graffold/noble_liquid/main/install.sh | bash";
+const BREW = "brew tap graffold/noble-liquid https://github.com/graffold/noble_liquid\nbrew install --cask noble-liquid";
+
+function sendCmd(cmd) {
+	if (!window.NobleLiquidCmds) window.NobleLiquidCmds = [];
+	window.NobleLiquidCmds.push(cmd);
+}
+
+function isTouchUi() {
+	return window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 820 || navigator.maxTouchPoints > 0;
+}
+
+(function overlay() {
+	const root = document.getElementById("overlay");
+	const objective = document.getElementById("objective");
+	const dialog = document.getElementById("dialog");
+	const nameplate = document.getElementById("nameplate");
+	const text = document.getElementById("dialog-text");
+	const action = document.getElementById("dialog-action");
+	const mashRow = document.getElementById("mash-row");
+	const modal = document.getElementById("modal");
+	const touchLayer = document.getElementById("touch-layer");
+	const touchE = document.getElementById("touch-e");
+	const stick = document.getElementById("stick");
+	const knob = document.getElementById("knob");
+	let stickId = null;
+	let lastDialogKey = "";
+
+	function showTouch() {
+		const showTouchUi = isTouchUi() && !(window.NobleLiquid && window.NobleLiquid.teaser);
+		touchLayer.classList.toggle("show", showTouchUi);
+		touchLayer.style.display = showTouchUi ? "block" : "none";
+	}
+
+	function render() {
+		const state = window.NobleLiquid;
+		if (!state || !state.ready) {
+			requestAnimationFrame(render);
+			return;
+		}
+		root.hidden = false;
+		showTouch();
+		objective.textContent = state.objective || "1/4 · Grain Scale";
+		const teaser = !!state.teaser;
+		modal.classList.toggle("open", teaser);
+		const open = !!state.dialog_open && !teaser;
+		dialog.classList.toggle("open", open);
+		if (open) {
+			nameplate.textContent = state.speaker || "BREWERY";
+			text.textContent = state.text || "";
+			const mash = !!state.mash_open;
+			mashRow.classList.toggle("show", mash);
+			if (mash) {
+				action.style.display = "none";
+			} else if (state.action) {
+				action.style.display = "block";
+				action.textContent = state.action;
+			} else if (state.dialog_mode === "hint" || state.dialog_mode === "intro") {
+				action.style.display = "block";
+				action.textContent = state.dialog_mode === "intro" ? "Let's brew" : "Got it";
+			} else {
+				action.style.display = "block";
+				action.textContent = "Continue";
+			}
+		}
+		touchE.classList.toggle("ready", !!state.near && !teaser && !state.mash_open);
+		requestAnimationFrame(render);
+	}
+
+	function confirmDialog(ev) {
+		if (ev) {
+			ev.preventDefault();
+			ev.stopPropagation();
+		}
+		sendCmd({ confirm: true });
+	}
+
+	document.getElementById("full-game").addEventListener("click", (ev) => {
+		ev.preventDefault();
+		sendCmd({ teaser: true });
+	});
+	dialog.addEventListener("pointerup", (ev) => {
+		if (ev.target.closest("button")) return;
+		confirmDialog(ev);
+	});
+	action.addEventListener("click", confirmDialog);
+	document.getElementById("mash-cool").addEventListener("click", (ev) => {
+		ev.preventDefault();
+		sendCmd({ cool: true });
+	});
+	document.getElementById("mash-heat").addEventListener("click", (ev) => {
+		ev.preventDefault();
+		sendCmd({ heat: true });
+	});
+	touchE.addEventListener("pointerup", (ev) => {
+		ev.preventDefault();
+		ev.stopPropagation();
+		sendCmd({ interact: true });
+	});
+	document.getElementById("btn-releases").onclick = () => window.open("https://github.com/graffold/noble_liquid/releases", "_blank");
+	document.getElementById("btn-github").onclick = () => window.open("https://github.com/graffold/noble_liquid", "_blank");
+	document.getElementById("btn-install").onclick = async () => {
+		try { await navigator.clipboard.writeText(INSTALL); } catch (err) {}
+		document.getElementById("btn-install").textContent = "Copied install.sh command";
+	};
+	document.getElementById("btn-brew").onclick = async () => {
+		try { await navigator.clipboard.writeText(BREW); } catch (err) {}
+		document.getElementById("btn-brew").textContent = "Copied Homebrew commands";
+	};
+	document.getElementById("btn-steam").onclick = () => {
+		document.getElementById("btn-steam").textContent = "Steam is coming soon";
+	};
+	document.getElementById("btn-keep").onclick = () => sendCmd({ dismiss: true });
+
+	function stickVec(clientX, clientY) {
+		const rect = stick.getBoundingClientRect();
+		const cx = rect.left + rect.width / 2;
+		const cy = rect.top + rect.height / 2;
+		let dx = clientX - cx;
+		let dy = clientY - cy;
+		const radius = rect.width * 0.42;
+		const len = Math.hypot(dx, dy) || 1;
+		if (len > radius) {
+			dx = dx / len * radius;
+			dy = dy / len * radius;
+		}
+		knob.style.transform = "translate(" + dx + "px," + dy + "px)";
+		sendCmd({ stick: { x: dx / radius, y: dy / radius } });
+	}
+
+	function endStick() {
+		stickId = null;
+		knob.style.transform = "translate(0px, 0px)";
+		sendCmd({ stick: { x: 0, y: 0 } });
+	}
+
+	stick.addEventListener("pointerdown", (ev) => {
+		ev.preventDefault();
+		stickId = ev.pointerId;
+		stick.setPointerCapture(ev.pointerId);
+		stickVec(ev.clientX, ev.clientY);
+	});
+	stick.addEventListener("pointermove", (ev) => {
+		if (stickId !== ev.pointerId) return;
+		stickVec(ev.clientX, ev.clientY);
+	});
+	stick.addEventListener("pointerup", endStick);
+	stick.addEventListener("pointercancel", endStick);
+
+	window.addEventListener("resize", showTouch);
+	showTouch();
+	requestAnimationFrame(render);
+}());
+
+(function boot() {
+	const statusOverlay = document.getElementById("status");
+	const statusProgress = document.getElementById("status-progress");
+	const statusNotice = document.getElementById("status-notice");
+	let initializing = true;
+	let statusMode = "";
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) return;
+		if (mode === "hidden") {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = "visible";
+		statusProgress.style.display = mode === "progress" ? "block" : "none";
+		statusNotice.style.display = mode === "notice" ? "block" : "none";
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) statusNotice.removeChild(statusNotice.lastChild);
+		text.split("\n").forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement("br"));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) setStatusNotice(err.message);
+		else if (typeof err === "string") setStatusNotice(err);
+		else setStatusNotice("An unknown error occurred.");
+		setStatusMode("notice");
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+	if (missing.length !== 0) {
+		const missingMsg = "Error\nThe following features required to run Godot projects on the Web are missing:\n";
+		displayFailureNotice(missingMsg + missing.join("\n"));
+	} else {
+		setStatusMode("progress");
+		engine.startGame({
+			onProgress: function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute("value");
+					statusProgress.removeAttribute("max");
+				}
+			},
+		}).then(() => setStatusMode("hidden"), displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>

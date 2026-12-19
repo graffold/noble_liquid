@@ -4,7 +4,7 @@ The phone page at noble.graffold.com stays a small Godot export. The full brewer
 
 ## Play
 
-The page opens on a compact brewery floor and taproom. Walk with WASD, arrows, a phone stick, or tap-to-walk. **E**, Space, or the on-screen **E** button uses the station in front of you.
+The page opens on a compact brewery floor and taproom. Walk with WASD, arrows, a phone stick, or tap-to-walk. Station talk uses a large RPG dialog box. **E**, Space, Enter, the on-screen **E** button, or a tap on the dialog uses the station in front of you.
 
 Brew a pint in four short walks:
 

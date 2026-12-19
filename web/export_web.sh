@@ -39,6 +39,7 @@ rm -rf build
 mkdir -p build
 "$GODOT" --headless --path "$ROOT" --import --quit
 "$GODOT" --headless --path "$ROOT" --export-release "Web" "$ROOT/build/index.html"
+cp "$ROOT/fonts/Outfit.ttf" "$ROOT/fonts/ZillaSlab-Bold.ttf" "$ROOT/build/"
 
 compress_wasm() {
 	local py="$1"
@@ -107,15 +108,15 @@ from pathlib import Path
 path = Path("build/index.js")
 text = path.read_text()
 replacements = {
-    "return `${loadPath}.wasm`;": "return `${loadPath}.wasm?v=5`;",
-    "preloader.loadPromise(`${loadPath}.wasm`, size, true)": "preloader.loadPromise(`${loadPath}.wasm?v=5`, size, true)",
-    "this.preloadFile(pack, pack),": "this.preloadFile(`${pack}?v=5`, pack),",
+    "return `${loadPath}.wasm`;": "return `${loadPath}.wasm?v=6`;",
+    "preloader.loadPromise(`${loadPath}.wasm`, size, true)": "preloader.loadPromise(`${loadPath}.wasm?v=6`, size, true)",
+    "this.preloadFile(pack, pack),": "this.preloadFile(`${pack}?v=6`, pack),",
 }
 for old, new in replacements.items():
     if old not in text:
         raise SystemExit(f"could not cache-bust the wasm URL in index.js: {old}")
     text = text.replace(old, new, 1)
 path.write_text(text)
-print("cache-bust query set to v=5")
+print("cache-bust query set to v=6")
 PY
 echo "Ready in web/build. From web/: npx wrangler deploy"

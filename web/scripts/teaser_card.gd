@@ -31,21 +31,21 @@ func setup(title_font: Font, hand_font: Font) -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var panel := StyleBoxFlat.new()
 	panel.bg_color = BOARD_DARK
-	panel.border_color = WOOD
+	panel.border_color = GOLD
 	panel.set_border_width_all(8)
 	panel.set_corner_radius_all(18)
-	panel.set_content_margin_all(16)
+	panel.set_content_margin_all(20)
 	add_theme_stylebox_override("panel", panel)
 
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 12)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(box)
 
-	var headline := _label("Get the Full Game", _title, CHALK, 30)
+	var headline := _label("Get the Full Game", _title, CHALK, 36)
 	headline.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(headline)
-	var body := _label("Mac, Windows, and Linux builds are on GitHub. Steam is coming soon.", _hand, CHALK, 18)
+	var body := _label("Mac, Windows, and Linux builds are on GitHub. Steam is coming soon.", _hand, CHALK, 24)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(body)
@@ -99,16 +99,16 @@ func _copy_brew_cmd() -> void:
 func _button(text: String, fill: Color) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(0, 42)
+	button.custom_minimum_size = Vector2(0, 56)
 	button.add_theme_font_override("font", _hand)
-	button.add_theme_font_size_override("font_size", 18)
+	button.add_theme_font_size_override("font_size", 22)
 	button.add_theme_color_override("font_color", INK)
 	button.add_theme_color_override("font_hover_color", INK)
 	button.add_theme_color_override("font_pressed_color", INK)
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = fill
 	normal.set_corner_radius_all(14)
-	normal.set_content_margin_all(10)
+	normal.set_content_margin_all(12)
 	var hover := normal.duplicate() as StyleBoxFlat
 	hover.bg_color = fill.lightened(0.08)
 	var down := normal.duplicate() as StyleBoxFlat
