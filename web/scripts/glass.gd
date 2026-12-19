@@ -16,7 +16,7 @@ var _round := StyleBoxFlat.new()
 
 func _ready() -> void:
 	_round.anti_aliasing = true
-	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for _i in 8:
 		_fizz.append([randf(), randf(), randf_range(2.0, 4.5)])
 
