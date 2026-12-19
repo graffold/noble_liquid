@@ -14,7 +14,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="Noble Liquid (Copy for DC)"
+config/name="Noble Liquid"
 config/description="A cozy 2D brewing simulator by Tipsy Waffles"
 run/main_scene="res://scenes/title_screen.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
