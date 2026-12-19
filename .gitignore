@@ -1,2 +1,4 @@
 build/
 .godot/
+web/.godot/
+web/build/

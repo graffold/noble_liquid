@@ -32,34 +32,34 @@ Brew a beer the long way. Weigh the grain, run the mash and the boil, knock the 
 - **The taproom.** Flip the sign, tap a keg, pour a pint, and keep the glasses coming.
 - **Outside the walls.** A hop yard, a forest, a cave, and the people who show you how the place works.
 
-Keyboard and a controller both work. Walk with WASD or the left stick. **E** or **A** uses whatever you are standing at.
+## Play
 
-## Install
-
-Mac, Linux, or Windows (Git Bash):
+One command installs the app and opens it. The game is the whole install.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/graffold/noble_liquid/main/install.sh | bash
 ```
 
-That grabs the latest release. On a Mac the app lands in `~/Applications` and opens. On Linux the command is `noble-liquid`. On Windows the script prints the path to `NobleLiquid.exe`.
+On a Mac it lands in `~/Applications` and opens. On Linux the command is `noble-liquid`. On Windows, run that in Git Bash and it prints the path to `NobleLiquid.exe`.
 
-Homebrew on a Mac, after a `v0.1.0` build exists:
+Homebrew on a Mac:
 
 ```bash
 brew tap graffold/noble-liquid https://github.com/graffold/noble_liquid
 brew install --cask noble-liquid
 ```
 
-The tap is this repository. The first `brew install` works once the release workflow has published `NobleLiquid-macOS.zip`.
+Keyboard and a controller both work. Walk with WASD or the left stick. **E** or **A** uses whatever you are standing at. New Game drops you on the brewery floor at dawn.
 
-## Play it from source
+## Pour a pint
 
-You need [Godot 4.6](https://godotengine.org/).
+[noble.graffold.com](https://noble.graffold.com) is a short brew for a phone or a laptop. Weigh the grain, hold the mash, add hops, and pour the pint. The full brewery stays here.
 
-1. Open this folder as a project.
-2. Press Play. The title screen is the main scene.
-3. New Game drops you on the brewery floor at dawn.
+The page is built from [`web/`](web/). `./web/export_web.sh` rebuilds it, and `npx wrangler deploy` from `web/` publishes it.
+
+## Change the brewery
+
+Open this folder in [Godot 4.6](https://godotengine.org/) and press Play. The title screen is the main scene. That editor is for changing the game. Playing it is the app above.
 
 ## License
 

@@ -1,0 +1,22 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="Noble Liquid"
+config/description="Brew a short pint. The full brewery is on GitHub."
+run/main_scene="res://scenes/pour.tscn"
+config/features=PackedStringArray("4.6", "GL Compatibility")
+boot_splash/bg_color=Color(0.184, 0.373, 0.471, 1)
+
+[display]
+
+window/size/viewport_width=390
+window/size/viewport_height=780
+window/stretch/mode="disabled"
+window/handheld/orientation=6
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
