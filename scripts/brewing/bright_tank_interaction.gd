@@ -292,50 +292,10 @@ func _open_tank_menu() -> void:
 			_close_menu(layer))
 	layer.add_child(bg)
 
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(360, 0)
-	panel.anchor_left   = 0.5
-	panel.anchor_top    = 0.5
-	panel.anchor_right  = 0.5
-	panel.anchor_bottom = 0.5
-	panel.offset_left   = -180
-	panel.offset_right  = 180
-	# Centre vertically — panel height is driven by content, capped by scroll
-	panel.offset_top    = -200
-	panel.offset_bottom = 200
-	layer.add_child(panel)
-
-	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 8)
-	panel.add_child(outer)
-
-	var title := Label.new()
-	title.text = _tank.get_display_name()
-	title.add_theme_font_size_override("font_size", 20)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	outer.add_child(title)
-
-	var status := Label.new()
-	status.text = _get_status_text()
-	status.add_theme_font_size_override("font_size", 13)
-	status.add_theme_color_override("font_color", Color(0.7, 0.65, 0.55))
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	outer.add_child(status)
-
-	outer.add_child(HSeparator.new())
-
-	# Scrollable button area — cap at 300 px so the menu never overflows the screen
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size         = Vector2(0, 0)
-	scroll.size_flags_vertical         = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode      = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode        = ScrollContainer.SCROLL_MODE_AUTO
-	outer.add_child(scroll)
-
-	var vbox := VBoxContainer.new()
-	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 6)
-	scroll.add_child(vbox)
+	get_tree().current_scene.add_child(layer)
+	var chrome: Dictionary = TankMenuLayout.build(layer, _tank.get_display_name(), _get_status_text(), 360.0)
+	var vbox: VBoxContainer = chrome["body"]
+	var close_btn: Button = chrome["close_btn"]
 
 	for action in actions:
 		# Progress ("Carbonating 40%", "Keg zone: …") belongs on the status
@@ -358,15 +318,7 @@ func _open_tank_menu() -> void:
 			btn.pressed.connect(func(): _close_menu(layer))
 		vbox.add_child(btn)
 
-	outer.add_child(HSeparator.new())
-
-	var close_btn := Button.new()
-	close_btn.text = "Close"
-	close_btn.custom_minimum_size = Vector2(0, 34)
 	close_btn.pressed.connect(func(): _close_menu(layer))
-	outer.add_child(close_btn)
-
-	get_tree().current_scene.add_child(layer)
 
 func _close_menu(layer: CanvasLayer) -> void:
 	var ms = _tank.get_node_or_null("/root/MenuStack")

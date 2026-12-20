@@ -406,14 +406,14 @@ func _show_sani_setup() -> void:
 	else:
 		_add_label("Sanitizer charged.", 12, Color(0.6, 0.9, 0.6))
 		var _sani_speed_pct: float = SkillTreeDatabase.max_effect("CellarCIP", "SPEED", "percent", SkillTreeProgress.unlocked)
-		var _sani_label_min: int = maxi(3, int(roundf(10.0 * (1.0 - _sani_speed_pct / 100.0))))
+		var _sani_label_min: int = maxi(15, int(roundf(15.0 * (1.0 - _sani_speed_pct / 100.0))))
 		_add_button("Start Sanitizer Cycle  (%d min)" % _sani_label_min, func():
 			var d = _tank.get("cip_inputs")
 			if (d is Dictionary) and (d as Dictionary).is_empty():
 				_tank.set("cip_inputs", _collect_inputs())   # skipped-caustic path had no run
 			# CellarCIP Speed skill tree: same 5-20% cut as the caustic cycle.
 			var _cip_speed_pct: float = SkillTreeDatabase.max_effect("CellarCIP", "SPEED", "percent", SkillTreeProgress.unlocked)
-			var _sani_min: int = maxi(3, int(roundf(10.0 * (1.0 - _cip_speed_pct / 100.0))))
+			var _sani_min: int = maxi(15, int(roundf(15.0 * (1.0 - _cip_speed_pct / 100.0))))
 			_tank.start_cip_sani(_sani_min, _did_rinse)
 			_toast("%s: sanitizer running — ~%d min. It'll finish on its own." % [_tank.get_display_name(), _sani_min])
 			cip_complete.emit()

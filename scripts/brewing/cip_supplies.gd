@@ -338,14 +338,17 @@ func set_cip_status(tank_id: int, tank_name: String, phase: String, start_gm: fl
 func clear_cip_status(tank_id: int) -> void:
 	active_cips.erase(tank_id)
 
-# ── CIP clock (game-minutes, brew-step aware) ──────────────────────────────
-# Brew-day steps run on their own compressed clock (mash-in "takes" 30 game-min
-# but finishes in a few real seconds; boil = 2 game-min per real sec) and do NOT
-# push TimeManager forward, so a CIP running alongside a brew would barely move.
-# Every brew step credits the game-minutes it represents here, and every CIP
-# timer (tanks + HUD) reads now_gm() = TimeManager clock + this credit — so if
-# mashing in takes 30 game-min, every running CIP advances 30 min too.
+# ── CIP clock (world game-minutes) ────────────────────────────────────────
+# CIP cycles tick on TimeManager — the same clock the player sees. Brew
+# steps now spend those minutes on TimeManager (BrewhouseManager), so a
+# caustic / PAA cycle no longer finishes during a brief walk because a
+# compressed brew-step credit jumped the CIP clock ahead of the day.
+# cip_clock_credit is kept for old saves; new play does not add to it.
 var cip_clock_credit: float = 0.0
+
+## Calibrated cellar / FV CIP durations (game minutes).
+const CAUSTIC_CIP_MIN: int = 30
+const PAA_SANITIZE_MIN: int = 15
 
 ## Absolute CIP game-minute clock (monotonic). Use this for ALL CIP timing.
 func now_gm() -> float:
@@ -364,21 +367,10 @@ func has_running_cip() -> bool:
 				return true
 	return false
 
-## Brew steps call this with the game-minutes they just represented.
-## `real_delta` (seconds) is passed by CONTINUOUS steps (mash rest, boil,
-## whirlpool rest) that tick while the world clock is also running — the world
-## clock's own advance over that delta is subtracted so it isn't counted twice.
-func credit_brew_minutes(mins: float, real_delta: float = 0.0) -> void:
-	if mins <= 0.0 or not has_running_cip():
-		return
-	var world_min: float = 0.0
-	var tm = get_node_or_null("/root/TimeManager")
-	if tm != null and real_delta > 0.0 and not get_tree().paused:
-		world_min = real_delta * (float(tm.game_minutes_per_real_second()) if tm.has_method("game_minutes_per_real_second") \
-				else (1440.0 / float(tm.REAL_SECONDS_PER_DAY)) * float(tm.time_scale))
-	var extra: float = mins - world_min
-	if extra > 0.0:
-		cip_clock_credit += extra
+## Brew steps used to credit a compressed CIP clock. They now spend
+## TimeManager minutes instead, so this is a no-op kept for old callers.
+func credit_brew_minutes(_mins: float, _real_delta: float = 0.0) -> void:
+	return
 
 # ─── Save / Load ─────────────────────────────────────────────────────────────
 func get_save_data() -> Dictionary:

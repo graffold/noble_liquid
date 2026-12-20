@@ -331,8 +331,13 @@ func set_paint(p: Dictionary) -> void:
 func beer_fill_fraction() -> float:
 	if state == FermentorState.EMPTY or state == FermentorState.CLEANING:
 		return 0.0
+	# Partial fills (and a draining filter run) must read the live volume.
+	# A zero current_bbl used to fall through to "full", so a half-full FV
+	# never appeared to drop while beer left for the BBT.
 	if current_bbl > 0.0:
 		return clampf(current_bbl / maxf(capacity_bbl, 0.001), 0.0, 1.0)
+	if state == FermentorState.FILTERING:
+		return 0.0
 	return 1.0
 
 ## Walk-behind: fade the painted tank and show the beer inside (user 12-13).
@@ -1506,6 +1511,8 @@ func drain_bbl(amount: float) -> float:
 		return 0.0
 	var actual = minf(amount, current_bbl)
 	current_bbl -= actual
+	if batch_data.size() > 0:
+		batch_data["current_bbl"] = current_bbl
 	if current_bbl <= 0.0:
 		current_bbl = 0.0
 		state = FermentorState.CLEANING

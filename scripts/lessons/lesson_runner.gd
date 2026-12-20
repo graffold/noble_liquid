@@ -49,6 +49,11 @@ var _poll_timer: float = 0.0
 var _hud: CanvasLayer
 var _tracker: PanelContainer
 var _tracker_lbl: RichTextLabel
+var _tracker_dragging: bool = false
+var _tracker_drag_off: Vector2 = Vector2.ZERO
+## Default sits bottom-left so the computer tab strip (top of Brewer's Desk)
+## stays clickable while a brew tutorial task is active.
+const TRACKER_DEFAULT_POS := Vector2(12, -1)  # y filled from viewport
 var _bark: PanelContainer
 var _bark_lbl: RichTextLabel
 var _bark_left: float = 0.0
@@ -91,7 +96,55 @@ func _ready() -> void:
 			_fire("taproom_opened" if open else "taproom_closed", {}))
 
 
+func _place_tracker_default() -> void:
+	if _tracker == null:
+		return
+	var vp: Vector2 = _tracker.get_viewport_rect().size
+	_tracker.position = Vector2(12.0, maxf(80.0, vp.y - 160.0))
+	_clamp_tracker()
+
+func _clamp_tracker() -> void:
+	if _tracker == null:
+		return
+	var vp: Vector2 = _tracker.get_viewport_rect().size
+	var sz: Vector2 = _tracker.size
+	if sz.x < 8.0:
+		sz = Vector2(320, 90)
+	_tracker.position.x = clampf(_tracker.position.x, 8.0, maxf(8.0, vp.x - sz.x - 8.0))
+	_tracker.position.y = clampf(_tracker.position.y, 8.0, maxf(8.0, vp.y - sz.y - 8.0))
+
+## Keep the tutorial box off the computer tab strip while Brewer's Desk is open.
+func _nudge_tracker_off_computer() -> void:
+	if _tracker == null or not _tracker.visible:
+		return
+	var scene = get_tree().current_scene if get_tree() else null
+	if scene == null or scene.find_child("ComputerMenu", true, false) == null:
+		_tracker.mouse_filter = Control.MOUSE_FILTER_STOP
+		return
+	# Clicks must reach the computer tabs while the tutorial box is up.
+	_tracker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vp: Vector2 = _tracker.get_viewport_rect().size
+	# Computer tabs sit along the top of the desk overlay — park the box low.
+	if _tracker.position.y < vp.y * 0.45:
+		_tracker.position.y = maxf(80.0, vp.y - _tracker.size.y - 24.0)
+		_clamp_tracker()
+
+func _on_tracker_gui_input(event: InputEvent) -> void:
+	if _tracker == null:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_tracker_dragging = event.pressed
+		if event.pressed:
+			_tracker_drag_off = _tracker.get_local_mouse_position()
+		_tracker.accept_event()
+	elif event is InputEventMouseMotion and _tracker_dragging:
+		_tracker.position += event.relative
+		_clamp_tracker()
+		_tracker.accept_event()
+
 func _process(delta: float) -> void:
+	if _tracker != null and _tracker.visible:
+		_nudge_tracker_off_computer()
 	if _bark_left > 0.0:
 		_bark_left -= delta
 		if _bark_left <= 0.0:
@@ -867,13 +920,14 @@ func _build_hud() -> void:
 	add_child(_hud)
 
 	_tracker = PanelContainer.new()
-	_tracker.anchor_left = 1.0
-	_tracker.anchor_right = 1.0
-	_tracker.offset_left = -330
-	_tracker.offset_right = -12
-	_tracker.offset_top = 64
-	_tracker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tracker.name = "BrewTutorialBox"
+	_tracker.anchor_left = 0.0
+	_tracker.anchor_top = 0.0
+	_tracker.anchor_right = 0.0
+	_tracker.anchor_bottom = 0.0
+	_tracker.mouse_filter = Control.MOUSE_FILTER_STOP
 	_tracker.visible = false
+	_tracker.gui_input.connect(_on_tracker_gui_input)
 	_hud.add_child(_tracker)
 	_tracker_lbl = RichTextLabel.new()
 	_tracker_lbl.bbcode_enabled = true
@@ -881,6 +935,7 @@ func _build_hud() -> void:
 	_tracker_lbl.custom_minimum_size = Vector2(300, 0)
 	_tracker_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tracker.add_child(_tracker_lbl)
+	_place_tracker_default()
 
 	_bark = PanelContainer.new()
 	_bark.anchor_left = 0.5
@@ -902,8 +957,10 @@ func _set_tracker(npc: String, objective: String) -> void:
 	if objective == "":
 		_tracker.visible = false
 		return
-	_tracker_lbl.text = "[color=#e8c46a]%s[/color]\n%s" % [npc if npc != "" else "Task", objective]
+	_tracker_lbl.text = "[color=#e8c46a]%s[/color]\n%s\n[color=#9a9588]Drag to move[/color]" % [npc if npc != "" else "Task", objective]
 	_tracker.visible = true
+	_clamp_tracker()
+	_nudge_tracker_off_computer()
 
 ## A short non-blocking line on screen (works over minigames and menus).
 func bark(npc: String, text: String, seconds: float = 4.0) -> void:

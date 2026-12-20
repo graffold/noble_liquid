@@ -59,6 +59,8 @@ func start_filtering(batch_data: Dictionary, turbidity_factors, fv: Node = null,
 	_source_fv = fv
 	_target_bbt = bbt
 	var batch_bbl = batch_data.get("current_bbl", 5.0)
+	if fv != null and is_instance_valid(fv) and float(fv.get("current_bbl")) > 0.0:
+		batch_bbl = float(fv.get("current_bbl"))
 
 	# A fresh tank fills from empty; a half-filtered tank of the same brew is topped up.
 	if _target_bbt != null and is_instance_valid(_target_bbt) and _target_bbt.has_method("begin_filter_run"):

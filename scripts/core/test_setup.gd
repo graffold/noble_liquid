@@ -200,27 +200,4 @@ static func _stage_whirlpool_brew(mgr: Node, size: int) -> void:
 ## A plausible American Pale Ale sized to the brewhouse. Enough keys for the
 ## whirlpool, knockout, and fermentation code paths to run cleanly.
 static func _pale_ale_recipe(size: int) -> Dictionary:
-	var spec := BrewhouseSpec.for_size(size)
-	var grain := float(spec.grain_min_lbs + spec.grain_max_lbs) / 2.0
-	return {
-		"name":            "Test Pale Ale",
-		"mode":            "easy",
-		"style":           "American Pale Ale",
-		"brewhouse_size":  size,
-		"mill_type":       spec.base_mill_type,
-		"grain_total_lbs": grain,
-		"base_malt":       "American 2-Row",
-		"base_malt_pct":   90.0,
-		"specialty_malts": [{ "name": "C-40", "pct": 10.0 }],
-		"hop_additions":   [{ "boil_min": 60, "ibu": 40, "rows": [
-			{ "hop": "Cascade", "weight": "%.2f lbs" % maxf(grain * 0.01, 0.25) },
-		] }],
-		"dry_hops":        [{ "hop": "Centennial", "lbs": maxf(grain * 0.006, 0.25) }],
-		"yeast":           "Pacific Hoppy",
-		"target_ibu":      40,
-		"ibu_pct":         50.0,
-		"est_srm":         "6.0",
-		"est_abv":         "5.40 %",
-		"est_volume":      "%.1f BBL" % (float(size) * 0.85),
-		"label_color":     "d4a832ff",
-	}
+	return DefaultRecipes.pale_ale(size)

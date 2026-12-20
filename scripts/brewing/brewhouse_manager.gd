@@ -87,32 +87,47 @@ var _grain_out_elapsed: float = 0.0
 var _grain_out_key: String = ""
 
 # ─── Mash Rest ───────────────────────────────────────────────────────────
-## Duration of the mash rest in seconds (5 for testing, will be longer later).
+## Fallback mash-rest wait (real seconds) if the clock rate is unavailable.
 const MASH_REST_DURATION_SEC: float = 5.0
-## Game-minutes the mash rest represents (credited to background CIPs).
-const MASH_REST_GAME_MIN: float = 60.0
-## Game-minutes each ONE-SHOT brew step represents, credited to any running
-## CIP when the step completes (indexed by BrewStep). Timed steps (mash rest,
-## boil, whirlpool rest) are 0 here — they credit continuously as they tick;
-## the whirlpool spin is credited in start_whirlpool_rest().
-const STEP_GAME_MIN: Array = [
-	10.0,  # TRANSFER_MALT
-	30.0,  # MASH_IN
-	0.0,   # MASH_REST  (continuous)
-	60.0,  # LAUTER     (+ stuck-mash time penalty)
-	30.0,  # HEAT_TO_BOIL
-	0.0,   # BOIL       (continuous)
-	0.0,   # WHIRLPOOL  (spin on start + rest continuous)
-	30.0,  # KNOCKOUT
-]
 
-## Advance every running background CIP by `mins` brew-day game-minutes.
-func _credit_cip(mins: float, real_delta: float = 0.0) -> void:
-	if auto_brew_active:
-		return  # off-screen employee brew — no hands-on time passing
-	var cs = get_node_or_null("/root/CipSupplies")
-	if cs != null and cs.has_method("credit_brew_minutes"):
-		cs.credit_brew_minutes(mins, real_delta)
+## Game-minutes this brewhouse spends on one matrix step.
+func _step_game_min(step_key: String) -> float:
+	return BrewhouseTimeMatrix.step_minutes(size_bbl, step_key)
+
+## Game-minutes the mash rest represents (from the brewhouse time matrix).
+func mash_rest_game_min() -> float:
+	return _step_game_min("mash_rest")
+
+## One-shot brew-step minutes (indexed by BrewStep). Timed steps are 0 here
+## — they spend world-clock minutes continuously as they tick.
+func _one_shot_step_min(step: int) -> float:
+	match step:
+		BrewStep.TRANSFER_MALT:
+			return _step_game_min("grain")
+		BrewStep.MASH_IN:
+			return _step_game_min("mash_in")
+		BrewStep.LAUTER:
+			return _step_game_min("lauter")
+		BrewStep.HEAT_TO_BOIL:
+			return _step_game_min("heat")
+		BrewStep.KNOCKOUT:
+			return _step_game_min("ko")
+	return 0.0
+
+## Advance the world clock by brew-day game-minutes. CIP timers read
+## TimeManager, so a CIP running alongside a brew ticks on the same clock
+## the player sees — walking to the cooler no longer finishes a PAA cycle
+## early, and a full brew actually moves the day forward.
+func _spend_brew_minutes(mins: float) -> void:
+	if auto_brew_active or mins <= 0.0:
+		return
+	var tm = get_node_or_null("/root/TimeManager")
+	if tm != null and tm.has_method("spend_minutes"):
+		tm.spend_minutes(mins)
+
+## Kept so older callers still compile; CIP now follows TimeManager.
+func _credit_cip(mins: float, _real_delta: float = 0.0) -> void:
+	_spend_brew_minutes(mins)
 
 ## Timer tracking mash rest progress.
 var _mash_rest_elapsed: float = 0.0
@@ -125,7 +140,7 @@ var _mash_rest_active: bool = false
 var whirlpool_rest_active: bool = false
 var whirlpool_rest_done: bool = false          # True once target rest time reached
 var _whirlpool_rest_elapsed_sec: float = 0.0   # Real seconds elapsed
-var _whirlpool_rest_target_min: float = 25.0   # Player-chosen rest time (game minutes)
+var _whirlpool_rest_target_min: float = 15.0   # Player-chosen rest time (game minutes)
 var _whirlpool_spin_score: float = 0.0         # Spin quality from minigame
 var _whirlpool_spin_minutes: float = 0.0       # How long they spun
 var _whirlpool_wort_srm: float = 8.0
@@ -216,9 +231,9 @@ func _roll_quantity_bbl(tree_key: String, base_bbl: float) -> float:
 func _process(delta: float) -> void:
 	if _mash_rest_active:
 		_mash_rest_elapsed += delta
-		# The rest stands in for MASH_REST_GAME_MIN game-minutes — feed them to
-		# any background CIP proportionally as the rest ticks.
-		_credit_cip(MASH_REST_GAME_MIN * delta / maxf(_effective_mash_rest_duration(), 0.01), delta)
+		# The rest stands in for mash_rest_game_min() world-clock minutes —
+		# spend them as the rest ticks so CIP and the day clock stay in sync.
+		_spend_brew_minutes(mash_rest_game_min() * delta / maxf(_effective_mash_rest_duration(), 0.01))
 		if _mash_rest_elapsed >= _effective_mash_rest_duration():
 			_mash_rest_active = false
 			mash_rest_complete.emit()
@@ -228,7 +243,7 @@ func _process(delta: float) -> void:
 
 	if whirlpool_rest_active and not whirlpool_rest_done:
 		_whirlpool_rest_elapsed_sec += delta
-		_credit_cip(delta * WHIRLPOOL_TIME_SCALE, delta)
+		_spend_brew_minutes(delta * WHIRLPOOL_TIME_SCALE)
 		var game_min = _whirlpool_rest_elapsed_sec * WHIRLPOOL_TIME_SCALE
 		if game_min >= _whirlpool_rest_target_min:
 			whirlpool_rest_done = true
@@ -243,7 +258,7 @@ func _process(delta: float) -> void:
 
 	if boil_active:
 		_boil_elapsed_sec += delta
-		_credit_cip(delta * _effective_boil_time_scale(), delta)
+		_spend_brew_minutes(delta * _effective_boil_time_scale())
 		var boil_game_min = _boil_elapsed_sec * _effective_boil_time_scale()
 		if boil_game_min >= _boil_target_min:
 			# Auto-add any boil-tier addition the player never got to, so the
@@ -804,12 +819,12 @@ func on_mash_in_complete() -> void:
 
 func complete_step() -> void:
 	# One-shot steps (minigames / player actions) finish in seconds but stand in
-	# for real brew-day time — advance any background CIP by that much.
-	if current_step >= 0 and current_step < STEP_GAME_MIN.size():
-		var mins: float = float(STEP_GAME_MIN[current_step])
+	# for real brew-day time — advance the world clock by that much.
+	if current_step >= 0:
+		var mins: float = _one_shot_step_min(current_step)
 		if current_step == BrewStep.LAUTER:
 			mins += float(lauter_time_penalty_min)
-		_credit_cip(mins)
+		_spend_brew_minutes(mins)
 	step_completed.emit(BrewStep.keys()[current_step])
 	current_step += 1
 	step_changed.emit(current_step)
@@ -824,7 +839,7 @@ func complete_step() -> void:
 func start_whirlpool_rest(spin_score: float, spin_minutes: float, rest_target_minutes: float, wort_srm: float, start_hour: int) -> void:
 	_whirlpool_spin_score = spin_score
 	_whirlpool_spin_minutes = spin_minutes
-	_credit_cip(spin_minutes)   # the spin minigame paused the world — credit its minutes
+	_spend_brew_minutes(spin_minutes)   # the spin minigame paused the world — spend its minutes
 	_whirlpool_rest_target_min = rest_target_minutes
 	# BrewWhirlpool Speed skill tree shortens the required rest time.
 	var wp_speed_pct: float = _skill_percent("BrewWhirlpool", "SPEED")
@@ -926,7 +941,8 @@ func start_boil(target_minutes: float = 60.0) -> void:
 	if current_step != BrewStep.BOIL:
 		push_warning("[BrewhouseManager] start_boil called but current step is not BOIL")
 		return
-	_boil_target_min = clampf(target_minutes, 60.0, 90.0)
+	var boil_default: float = _step_game_min("boil")
+	_boil_target_min = clampf(target_minutes if target_minutes > 0.0 else boil_default, 60.0, 90.0)
 	_boil_elapsed_sec = 0.0
 	boil_active = true
 	_boil_batch_consumed = false
@@ -1690,7 +1706,7 @@ func _finish_brew(auto_tank: FermentorTank = null) -> void:
 		else:
 			active_recipe["srm"] = str(active_recipe.get("est_srm", "0")).to_float()
 
-		# bbl volume — recipe stores "est_volume" as a string like "3.5 BBL"
+		# bbl volume — recipe stores "est_volume" as a string like "4.5 BBL"
 		# This is the actual beer output, NOT the full brewhouse capacity
 		if not active_recipe.has("bbl"):
 			var vol_str: String = str(active_recipe.get("est_volume", ""))
@@ -1699,6 +1715,16 @@ func _finish_brew(auto_tank: FermentorTank = null) -> void:
 				active_recipe["bbl"] = vol_str.to_float()
 			else:
 				active_recipe["bbl"] = float(active_recipe.get("brewhouse_size", 5.0))
+		# Starter / default recipes charge enough water that typical losses
+		# still leave the KO floor (≥ 4.5 BBL on the 5 BBL rig).
+		var _is_default_recipe: bool = bool(active_recipe.get("starter_brand", false)) \
+				or float(active_recipe.get("target_ko_bbl", 0.0)) > 0.0
+		if _is_default_recipe:
+			var _water_need: float = DefaultRecipes.water_bbl_for_ko(size_bbl)
+			if float(active_recipe.get("water_bbl", 0.0)) < _water_need:
+				active_recipe["water_bbl"] = _water_need
+			if float(active_recipe.get("bbl", 0.0)) < _water_need:
+				active_recipe["bbl"] = maxf(float(active_recipe.get("bbl", 0.0)), _water_need)
 
 		# ── Lauter retention loss: wort absorbed by the spent grain bed / left
 		# behind in the lauter tun. Real brewing rule of thumb is roughly 0.08
@@ -1788,6 +1814,13 @@ func _finish_brew(auto_tank: FermentorTank = null) -> void:
 		# batch. BrewKnockout is handled above instead — it saves loss rather
 		# than adding volume from nowhere, since you can't knock out more beer
 		# than you actually brewed. ──
+		# Starter / default recipes keep at least the calibrated KO volume.
+		var _ko_floor: float = float(active_recipe.get("target_ko_bbl", 0.0))
+		if _ko_floor <= 0.0 and bool(active_recipe.get("starter_brand", false)):
+			_ko_floor = DefaultRecipes.min_ko_bbl(size_bbl)
+		if _ko_floor > 0.0 and active_recipe.has("bbl") and float(active_recipe["bbl"]) < _ko_floor:
+			active_recipe["bbl"] = _ko_floor
+
 		var _base_bbl_for_bonus: float = float(active_recipe.get("bbl", 0.0))
 		for _qty_tree in ["BrewMilling", "BrewMash", "BrewLautering", "BrewBoil", "BrewWhirlpool"]:
 			var _bonus_bbl: float = _roll_quantity_bbl(_qty_tree, _base_bbl_for_bonus)

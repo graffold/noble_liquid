@@ -395,39 +395,6 @@ func _open_tank_menu() -> void:
 			_close_menu(layer))
 	layer.add_child(bg)
 
-	var vp_y: float = _tank.get_viewport_rect().size.y
-	var half_h: float = clampf(vp_y * 0.38, 160.0, 300.0)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(380, 0)
-	panel.anchor_left = 0.5
-	panel.anchor_top = 0.5
-	panel.anchor_right = 0.5
-	panel.anchor_bottom = 0.5
-	panel.offset_left = -190
-	panel.offset_top = -half_h
-	panel.offset_right = 190
-	panel.offset_bottom = half_h
-	layer.add_child(panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
-	panel.add_child(vbox)
-
-	# Title
-	var title := Label.new()
-	title.text = _tank.get_display_name()
-	title.add_theme_font_size_override("font_size", 20)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(title)
-
-	# Status line
-	var status := Label.new()
-	status.text = _get_status_text()
-	status.add_theme_font_size_override("font_size", 13)
-	status.add_theme_color_override("font_color", Color(0.7, 0.65, 0.55))
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vbox.add_child(status)
-
 	# The next step (cool / harvest / cold crash / filter) goes on top, gold + flashing.
 	var next_idx: int = _next_step_index(actions)
 	if next_idx > 0:
@@ -436,15 +403,10 @@ func _open_tank_menu() -> void:
 		actions.insert(0, na)
 		next_idx = 0
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	vbox.add_child(scroll)
-	var buttons := VBoxContainer.new()
-	buttons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	buttons.add_theme_constant_override("separation", 6)
-	scroll.add_child(buttons)
+	get_tree().current_scene.add_child(layer)
+	var chrome: Dictionary = TankMenuLayout.build(layer, _tank.get_display_name(), _get_status_text(), 380.0)
+	var buttons: VBoxContainer = chrome["body"]
+	var close_btn: Button = chrome["close_btn"]
 
 	# Action buttons
 	for ai in actions.size():
@@ -473,14 +435,7 @@ func _open_tank_menu() -> void:
 			btn.pressed.connect(func(): _close_menu(layer))
 		buttons.add_child(btn)
 
-	# Close button
-	var close_btn := Button.new()
-	close_btn.text = "Close"
-	close_btn.custom_minimum_size = Vector2(0, 34)
 	close_btn.pressed.connect(func(): _close_menu(layer))
-	vbox.add_child(close_btn)
-
-	get_tree().current_scene.add_child(layer)
 
 func _close_menu(layer: CanvasLayer) -> void:
 	var ms = _tank.get_node_or_null("/root/MenuStack")

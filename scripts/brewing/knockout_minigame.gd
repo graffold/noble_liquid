@@ -1516,7 +1516,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## nothing else (camera zoom, menu focus) sees these presses.
 ## Keyboard (user 11-30: no mouse): the ARROW keys do the same as the D-pad —
 ## they stop walking the player for the whole KO (WASD still walks) — and
-## Enter / pad Start presses Start Knockout, then Done when it's over.
+## Enter / pad Start presses Start Knockout. Completion auto-closes after the score.
 func _input(event: InputEvent) -> void:
 	if not world_mode or _aldc_pour_open:
 		return
@@ -2368,10 +2368,21 @@ func _complete_knockout() -> void:
 	_accuracy_label.add_theme_color_override("font_color", col)
 	_accuracy_label.text = result_text
 
-	_close_button.text = "Done  [Start / Enter]" if world_mode else "Done"
+	# KO is complete as soon as the transfer finishes — show the score and
+	# close without a second Done click. The notice stays up briefly so the
+	# player can read temp / overall, then the minigame frees itself.
+	_close_button.text = "Knockout complete"
+	_close_button.visible = false
 	if world_mode and _sel_label != null:
-		_sel_label.text = "Knockout done — Start / Enter closes it"
+		_sel_label.text = "Knockout complete"
 	knockout_complete.emit(result)
+	var gm_ko = get_node_or_null("/root/GameManager")
+	if gm_ko and gm_ko.has_method("show_toast"):
+		gm_ko.show_toast("Knockout complete — %s" % grade, 4.0)
+	get_tree().create_timer(2.4).timeout.connect(func():
+		if is_instance_valid(self) and _phase == Phase.COMPLETE:
+			_on_close()
+	)
 
 
 # ─── Accuracy Calculation ────────────────────────────────────────────────────
@@ -2788,7 +2799,8 @@ class KoStatus extends PanelContainer:
 		var s: Dictionary = ko.ko_status()
 		var done: bool = ko.is_complete()
 		_start.visible = ko.is_ready_to_start()
-		_cancel.text = "Done" if done else "Cancel"
+		_cancel.text = "Cancel"
+		_cancel.visible = not done
 		# temperature
 		var tgt: float = s["target_f"]
 		_target.text = "pitch at %.0f°F" % tgt
