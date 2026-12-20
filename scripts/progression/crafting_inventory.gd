@@ -33,6 +33,9 @@ func _ready() -> void:
 	counts["quartz"]     = 10
 	counts["soda_ash"]   = 10
 	counts["limestone"]  = 10
+	counts["slate"]      = 8
+	counts["marble"]     = 6
+	counts["copper"]     = 8
 	_give_run_kit()
 	_give_water_test_kit()
 

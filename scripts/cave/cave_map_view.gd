@@ -145,6 +145,12 @@ var _level_sphere_visuals: Array = []   # translucent spheres at each CaveState.
 var _player_marker: MeshInstance3D
 var _facing_arrow: MeshInstance3D
 var _pipe_visuals: Array = []   # MeshInstance3D segments, rebuilt on CaveState.cell_changed
+var _flow_arrows: Array = []    # directional flow arrows along each pipe segment
+var _loop_highlights: Array = []  # tanks + pipe segments of the selected cellar loop
+var _legend_panel: PanelContainer
+var _loop_panel: PanelContainer
+var _loop_list_vbox: VBoxContainer
+var _pending_pipe_role: String = ""
 var _grey_visuals: Array = []    # cleared-rock cubes (player-dug, non-cavern)
 var _cavern_visuals: Array = []  # discovered Wild Yeast Cavern cubes
 var _beam_visuals: Array = []    # placed boards/beams — thin planks near the cell ceiling
@@ -179,6 +185,9 @@ var _is_orbiting: bool = false
 var _cam_yaw: float = 0.0
 var _cam_pitch: float = -25.0
 var _cam_distance: float = 1.8
+## Smooth zoom target — camera distance lerps toward this so scroll/bumper
+## zoom eases instead of jumping. Builder mode uses the closer BUILDER bounds.
+var _cam_distance_target: float = 1.8
 
 ## View-switch focus beat state (see FOCUS_* consts above).
 var _view_switch_focus_active: bool = false
@@ -299,6 +308,7 @@ func end_view_switch_focus() -> void:
 	await tw.finished
 	_cam_yaw = _pre_focus_yaw           # snap back exactly — avoid float drift over repeated switches
 	_cam_distance = _pre_focus_distance
+	_cam_distance_target = _pre_focus_distance
 	_update_camera_position()
 	visible = _focus_was_visible
 	_view_switch_focus_active = false
@@ -357,6 +367,8 @@ func _build_ui() -> void:
 	_sub_viewport_container.add_child(_sub_viewport)
 
 	_build_builder_palette()
+	_build_legend_panel()
+	_build_loop_panel()
 
 	_build_3d_scene()
 
@@ -399,7 +411,7 @@ func _build_builder_palette() -> void:
 	vbox.add_child(title)
 
 	var hint := Label.new()
-	hint.text = "Click a glowing green END (the Cave Entrance Manifold counts as one) to select it — it turns white. Pick a part below, rotate if needed, then press Place. The new part's own unused ends light up green next, ready to continue. Right-drag to spin the view, middle-drag to pan it, scroll to zoom."
+	hint.text = "Click a glowing green END (the Cave Entrance Manifold counts as one) to select it — it turns white. Pick a part below, rotate if needed, then press Place. The new part's own unused ends light up green next, ready to continue. Right-drag to spin the view, middle-drag to pan it, scroll to zoom. Builder zoom goes way in so every valve and pipe role is readable."
 	hint.add_theme_font_size_override("font_size", 10)
 	hint.add_theme_color_override("font_color", Color(0.6, 0.65, 0.7))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -487,6 +499,25 @@ func _populate_palette() -> void:
 		btn.add_theme_color_override("font_color", Color(0.9, 0.85, 0.4) if is_current else Color(0.85, 0.85, 0.85))
 		var captured_part: int = int(entry["part"])
 		btn.pressed.connect(func(): _on_palette_button_pressed(captured_part))
+		_palette_list_vbox.add_child(btn)
+	_add_role_tag_buttons()
+
+func _add_role_tag_buttons() -> void:
+	var cap := Label.new()
+	cap.text = "Pipe role tag"
+	cap.add_theme_font_size_override("font_size", 12)
+	_palette_list_vbox.add_child(cap)
+	for role in CavePipeRoles.ROLES:
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(0, 28)
+		btn.text = "%s  [%s]" % [CavePipeRoles.label_for_role(role), CavePipeRoles.badge_for_role(role)]
+		btn.add_theme_color_override("font_color", CavePipeRoles.color_for_role(role))
+		var captured: String = role
+		btn.pressed.connect(func():
+			_pending_pipe_role = captured
+			if _builder_status_label:
+				_builder_status_label.text = "Next pipe tagged %s." % CavePipeRoles.label_for_role(captured)
+				_builder_status_label.visible = true)
 		_palette_list_vbox.add_child(btn)
 
 func _on_palette_button_pressed(part: int) -> void:
@@ -615,6 +646,15 @@ func enter_builder_mode() -> void:
 	_rebuild_cell_indicators()
 	_rebuild_cavern_labels()
 	_rebuild_path_highlight()
+	_rebuild_pipe_visuals()
+	_cam_distance_target = CavePipeRoles.clamp_builder_zoom(CavePipeRoles.BUILDER_ZOOM_DEFAULT)
+	_cam_distance = CavePipeRoles.BUILDER_ZOOM_MIN + (CavePipeRoles.BUILDER_ZOOM_DEFAULT - CavePipeRoles.BUILDER_ZOOM_MIN)
+	_update_camera_position()
+	if _legend_panel:
+		_legend_panel.visible = true
+	if _loop_panel:
+		_loop_panel.visible = true
+		_refresh_loop_panel()
 
 func exit_builder_mode() -> void:
 	if not builder_mode_active:
@@ -633,6 +673,13 @@ func exit_builder_mode() -> void:
 	_set_builder_visual_mode(false)
 	_rebuild_cavern_labels()
 	_rebuild_path_highlight()
+	_rebuild_pipe_visuals()
+	_cam_distance_target = CavePipeRoles.clamp_map_zoom(_cam_distance)
+	if _legend_panel:
+		_legend_panel.visible = false
+	if _loop_panel:
+		_loop_panel.visible = false
+	_clear_loop_highlights()
 	var ms = get_node_or_null("/root/MenuStack")
 	if ms:
 		ms.pop()
@@ -898,6 +945,10 @@ func _rebuild_pipe_visuals() -> void:
 		if is_instance_valid(m):
 			m.queue_free()
 	_pipe_visuals.clear()
+	for m in _flow_arrows:
+		if is_instance_valid(m):
+			m.queue_free()
+	_flow_arrows.clear()
 	var cs = get_node_or_null("/root/CaveState")
 	if cs == null or _scene_root == null:
 		return
@@ -929,7 +980,13 @@ func _rebuild_pipe_visuals() -> void:
 				continue
 			drawn[key] = true
 			var blocked: bool = not cs.is_valve_open(c.x, c.y, c.z) or not cs.is_valve_open(n.x, n.y, n.z)
-			_pipe_visuals.append(_make_pipe_segment(_normalized(c, cs), _normalized(n, cs), blocked))
+			var role: String = CavePipeRoles.role_for_cell(cs, c)
+			var a3 := _normalized(c, cs)
+			var b3 := _normalized(n, cs)
+			_pipe_visuals.append(_make_pipe_segment(a3, b3, blocked, role))
+			if builder_mode_active and not blocked:
+				_flow_arrows.append(_make_flow_arrow(a3, b3, role))
+	_rebuild_loop_highlight()
 
 func _edge_key(a: Vector3i, b: Vector3i) -> String:
 	var lo := a
@@ -939,21 +996,45 @@ func _edge_key(a: Vector3i, b: Vector3i) -> String:
 		hi = a
 	return "%s|%s" % [lo, hi]
 
-func _make_pipe_segment(a: Vector3, b: Vector3, blocked: bool) -> MeshInstance3D:
+func _make_pipe_segment(a: Vector3, b: Vector3, blocked: bool, role: String = "") -> MeshInstance3D:
 	var mesh_inst := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.004
-	cyl.bottom_radius = 0.004
+	var thick: float = 0.007 if builder_mode_active else 0.004
+	cyl.top_radius = thick
+	cyl.bottom_radius = thick
 	cyl.height = maxf(a.distance_to(b), 0.001)
 	mesh_inst.mesh = cyl
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.8, 0.25, 0.2) if blocked else Color(0.6, 0.63, 0.66)
+	var role_color: Color = CavePipeRoles.color_for_role(role) if role != "" else Color(0.6, 0.63, 0.66)
+	mat.albedo_color = CavePipeRoles.COLOR_BLOCKED if blocked else role_color
 	mat.emission_enabled = true
 	mat.emission = mat.albedo_color
-	mat.emission_energy_multiplier = 0.6
+	mat.emission_energy_multiplier = 0.85 if builder_mode_active else 0.6
 	mesh_inst.material_override = mat
 	mesh_inst.position = (a + b) / 2.0
 	var dir: Vector3 = (b - a)
+	if dir.length() > 0.0001:
+		mesh_inst.basis = _rotation_from_to(Vector3.UP, dir.normalized())
+	_scene_root.add_child(mesh_inst)
+	return mesh_inst
+
+## Directional flow arrow sitting on a pipe segment so the player can see
+## which way yeast / air / CIP / transfer is meant to run.
+func _make_flow_arrow(a: Vector3, b: Vector3, role: String) -> MeshInstance3D:
+	var mesh_inst := MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 0.012
+	cone.height = 0.028
+	mesh_inst.mesh = cone
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = CavePipeRoles.color_for_role(role)
+	mat.emission_enabled = true
+	mat.emission = mat.albedo_color
+	mat.emission_energy_multiplier = 1.1
+	mesh_inst.material_override = mat
+	var dir: Vector3 = (b - a)
+	mesh_inst.position = a.lerp(b, 0.62)
 	if dir.length() > 0.0001:
 		mesh_inst.basis = _rotation_from_to(Vector3.UP, dir.normalized())
 	_scene_root.add_child(mesh_inst)
@@ -1323,7 +1404,23 @@ func _on_place_pressed() -> void:
 			var idx2: int = clampi(_part_preview.rotation_steps if _part_preview else 0, 0, options2.size() - 1)
 			ok = controller._try_place_pipe_part(source_cell2 + d2, _pending_builder_part, options2[idx2])
 	if ok:
+		_tag_placed_role(cs)
 		_cancel_selection()
+
+func _tag_placed_role(cs) -> void:
+	if _pending_pipe_role == "" or cs == null or not cs.has_method("set_pipe_role"):
+		return
+	var cell := Vector3i.ZERO
+	if _editing_cell.has("cell"):
+		cell = _editing_cell["cell"]
+	elif _selected_source.has("cell"):
+		cell = _selected_source["cell"] + _selected_source["dir"]
+	else:
+		return
+	cs.set_pipe_role(cell.x, cell.y, cell.z, _pending_pipe_role)
+	var loops = get_node_or_null("/root/CellarLoops")
+	if loops and String(loops.selected_loop_id) != "":
+		loops.assign_pipe(String(loops.selected_loop_id), "%d,%d,%d" % [cell.x, cell.y, cell.z])
 
 func _cancel_selection() -> void:
 	_selected_source = {}
@@ -1413,6 +1510,10 @@ func _process(delta: float) -> void:
 	elif not _view_switch_focus_active:
 		_pad_stick_orbit(delta)
 		_pad_trigger_zoom(delta)
+	# Smooth zoom: ease camera distance toward the target set by scroll / bumpers.
+	# View-switch focus tweens _cam_distance directly, so leave that beat alone.
+	if not _view_switch_focus_active:
+		_cam_distance = lerpf(_cam_distance, _cam_distance_target, minf(1.0, delta * CavePipeRoles.ZOOM_SMOOTH))
 	# Keeps the 3D camera transform in sync with _cam_yaw/_cam_pitch/_cam_distance
 	# every frame, not just right after a drag/scroll input — needed so a Tween
 	# animating _cam_yaw directly (see begin/end_view_switch_focus) actually
@@ -1505,7 +1606,14 @@ func _pan_camera(rel: Vector2) -> void:
 
 func _recenter_camera() -> void:
 	_cam_target = Vector3.ZERO
+	_cam_distance_target = CavePipeRoles.BUILDER_ZOOM_DEFAULT if builder_mode_active else 1.8
 	_update_camera_position()
+
+func _nudge_zoom(delta_dist: float) -> void:
+	if builder_mode_active:
+		_cam_distance_target = CavePipeRoles.clamp_builder_zoom(_cam_distance_target + delta_dist)
+	else:
+		_cam_distance_target = CavePipeRoles.clamp_map_zoom(_cam_distance_target + delta_dist)
 
 func _widget_rect_has_point(pos: Vector2) -> bool:
 	return _sub_viewport_container != null and _sub_viewport_container.get_global_rect().has_point(pos)
@@ -1518,7 +1626,13 @@ func _widget_rect_has_point(pos: Vector2) -> bool:
 ## screen EXCEPT literally over the palette panel on the right.
 func _drag_start_allowed(pos: Vector2) -> bool:
 	if builder_mode_active:
-		return _palette_panel == null or not _palette_panel.get_global_rect().has_point(pos)
+		if _palette_panel and _palette_panel.get_global_rect().has_point(pos):
+			return false
+		if _legend_panel and _legend_panel.visible and _legend_panel.get_global_rect().has_point(pos):
+			return false
+		if _loop_panel and _loop_panel.visible and _loop_panel.get_global_rect().has_point(pos):
+			return false
+		return true
 	return _widget_rect_has_point(pos)
 
 func _input(event: InputEvent) -> void:
@@ -1558,12 +1672,10 @@ func _input(event: InputEvent) -> void:
 			else:
 				_is_panning = false
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and _drag_start_allowed(event.position):
-			_cam_distance = maxf(_cam_distance - 0.1, 0.6)
-			_update_camera_position()
+			_nudge_zoom(-0.08 if builder_mode_active else -0.1)
 			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and _drag_start_allowed(event.position):
-			_cam_distance = minf(_cam_distance + 0.1, 5.0)
-			_update_camera_position()
+			_nudge_zoom(0.08 if builder_mode_active else 0.1)
 			get_viewport().set_input_as_handled()
 
 	if event is InputEventMouseMotion:
@@ -1649,7 +1761,7 @@ func _pad_trigger_zoom(delta: float) -> void:
 	for pad in _pad_ids():
 		z += Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT) - Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT)
 	if absf(z) > 0.1:
-		_cam_distance = clampf(_cam_distance + z * 1.6 * delta, 0.6, 5.0)
+		_cam_distance_target = CavePipeRoles.clamp_map_zoom(_cam_distance_target + z * 1.6 * delta)
 
 ## Connected pads, plus device 0 when none report in (headless tests feed it).
 func _pad_ids() -> Array:
@@ -1670,7 +1782,7 @@ func _pad_orbit(delta: float) -> void:
 	if absf(spin) > 0.1:
 		_cam_yaw -= spin * 120.0 * delta
 	if zoom != 0.0:
-		_cam_distance = clampf(_cam_distance + signf(zoom) * 1.5 * delta, 0.6, 5.0)
+		_nudge_zoom(signf(zoom) * 1.5 * delta)
 
 # ─── Pyramid outline (user 11-30) ────────────────────────────────────────────
 ## Normalized (x0, z0, x1, z1) of a floor's rectangle.
@@ -1709,3 +1821,179 @@ func _add_frustum(st: SurfaceTool, top: Rect2, yt: float, bot: Rect2, yb: float)
 func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	for v in [a, b, c, a, c, d]:
 		st.add_vertex(v)
+
+# ─── Role legend + cellar loops (Phase 3B) ────────────────────────────────
+func _build_legend_panel() -> void:
+	_legend_panel = PanelContainer.new()
+	_legend_panel.visible = false
+	_legend_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_legend_panel.offset_left = 28
+	_legend_panel.offset_top = 28
+	_legend_panel.offset_right = 280
+	_legend_panel.offset_bottom = 168
+	add_child(_legend_panel)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	_legend_panel.add_child(vbox)
+	var title := Label.new()
+	title.text = "Pipe Legend"
+	title.add_theme_font_size_override("font_size", 13)
+	vbox.add_child(title)
+	for entry in CavePipeRoles.LEGEND:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		vbox.add_child(row)
+		var swatch := ColorRect.new()
+		swatch.custom_minimum_size = Vector2(16, 16)
+		swatch.color = CavePipeRoles.color_for_role(String(entry["role"]))
+		row.add_child(swatch)
+		var badge := Label.new()
+		badge.text = "[%s]  %s" % [String(entry["badge"]), String(entry["label"])]
+		badge.add_theme_font_size_override("font_size", 12)
+		badge.add_theme_color_override("font_color", CavePipeRoles.color_for_role(String(entry["role"])))
+		row.add_child(badge)
+
+func _build_loop_panel() -> void:
+	_loop_panel = PanelContainer.new()
+	_loop_panel.visible = false
+	_loop_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_loop_panel.offset_left = -300
+	_loop_panel.offset_top = 28
+	_loop_panel.offset_right = -28
+	_loop_panel.offset_bottom = 420
+	add_child(_loop_panel)
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 6)
+	_loop_panel.add_child(vbox)
+	var title := Label.new()
+	title.text = "Cellar Loops"
+	title.add_theme_font_size_override("font_size", 14)
+	vbox.add_child(title)
+	var hint := Label.new()
+	hint.text = "Name a loop, combine tanks onto it, then highlight every tank and pipe on that loop. 1 active operation per loop."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 11)
+	vbox.add_child(hint)
+	var new_btn := Button.new()
+	new_btn.text = "New named loop"
+	new_btn.pressed.connect(_on_new_loop_pressed)
+	vbox.add_child(new_btn)
+	var combine_btn := Button.new()
+	combine_btn.text = "Combine tanks onto loop"
+	combine_btn.pressed.connect(_on_combine_tanks_pressed)
+	vbox.add_child(combine_btn)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(0, 220)
+	vbox.add_child(scroll)
+	_loop_list_vbox = VBoxContainer.new()
+	_loop_list_vbox.add_theme_constant_override("separation", 4)
+	scroll.add_child(_loop_list_vbox)
+	var loops = get_node_or_null("/root/CellarLoops")
+	if loops and not loops.changed.is_connected(_refresh_loop_panel):
+		loops.changed.connect(_refresh_loop_panel)
+
+func _refresh_loop_panel() -> void:
+	if _loop_list_vbox == null:
+		return
+	for child in _loop_list_vbox.get_children():
+		child.queue_free()
+	var loops = get_node_or_null("/root/CellarLoops")
+	if loops == null:
+		return
+	for loop_id in loops.loop_ids():
+		var loop: Dictionary = loops.get_loop(String(loop_id))
+		var btn := Button.new()
+		var selected: bool = String(loops.selected_loop_id) == String(loop_id)
+		btn.text = "%s%s  (%d tanks)" % ["▶ " if selected else "", String(loop.get("name", loop_id)), (loop.get("tanks", []) as Array).size()]
+		var captured := String(loop_id)
+		btn.pressed.connect(func():
+			loops.select_loop(captured)
+			_rebuild_loop_highlight())
+		_loop_list_vbox.add_child(btn)
+	if String(loops.selected_loop_id) != "":
+		for upgrade in [CellarLoops.UPGRADE_DUAL, CellarLoops.UPGRADE_VALVES, CellarLoops.UPGRADE_CIP, CellarLoops.UPGRADE_YEAST]:
+			var ub := Button.new()
+			var installed: bool = loops.has_upgrade(String(loops.selected_loop_id), upgrade)
+			ub.text = "%s%s" % [String(CellarLoops.UPGRADE_LABELS[upgrade]), " ✓" if installed else ""]
+			ub.disabled = installed
+			var captured_up: String = upgrade
+			ub.pressed.connect(func():
+				var why: String = loops.install_upgrade(String(loops.selected_loop_id), captured_up)
+				if why != "" and _builder_status_label:
+					_builder_status_label.text = why
+					_builder_status_label.visible = true
+				_refresh_loop_panel())
+			_loop_list_vbox.add_child(ub)
+		var start_btn := Button.new()
+		start_btn.text = "Start transfer (1 op / loop)"
+		start_btn.pressed.connect(func():
+			var why: String = loops.start_operation(String(loops.selected_loop_id), "transfer")
+			if _builder_status_label:
+				_builder_status_label.text = why if why != "" else "Transfer running on this loop."
+				_builder_status_label.visible = true)
+		_loop_list_vbox.add_child(start_btn)
+	_rebuild_loop_highlight()
+
+func _on_new_loop_pressed() -> void:
+	var loops = get_node_or_null("/root/CellarLoops")
+	if loops == null:
+		return
+	loops.create_loop("Cellar Loop %d" % (loops.loop_ids().size() + 1))
+	_refresh_loop_panel()
+
+func _on_combine_tanks_pressed() -> void:
+	var loops = get_node_or_null("/root/CellarLoops")
+	if loops == null:
+		return
+	if String(loops.selected_loop_id) == "":
+		loops.create_loop("Cellar Loop %d" % (loops.loop_ids().size() + 1))
+	var tanks: Array = loops.known_tank_ids()
+	if tanks.is_empty():
+		tanks = ["FV-1", "FV-2", "BBT-1"]
+	loops.combine_tanks(String(loops.selected_loop_id), tanks)
+	_refresh_loop_panel()
+
+func _clear_loop_highlights() -> void:
+	for m in _loop_highlights:
+		if is_instance_valid(m):
+			m.queue_free()
+	_loop_highlights.clear()
+
+func _rebuild_loop_highlight() -> void:
+	_clear_loop_highlights()
+	if not builder_mode_active or _scene_root == null:
+		return
+	var loops = get_node_or_null("/root/CellarLoops")
+	var cs = get_node_or_null("/root/CaveState")
+	if loops == null or cs == null or String(loops.selected_loop_id) == "":
+		return
+	for key in loops.highlight_pipes(String(loops.selected_loop_id)):
+		var parts := String(key).split(",")
+		if parts.size() != 3:
+			continue
+		var cell := Vector3i(int(parts[0]), int(parts[1]), int(parts[2]))
+		_loop_highlights.append(_make_loop_marker(_normalized(cell, cs), Color(1.0, 0.92, 0.35)))
+	# Tank markers sit along the entrance pocket so combined tanks stay visible
+	# even when the brewery tanks themselves aren't in the cave volume.
+	var tanks: Array = loops.highlight_tanks(String(loops.selected_loop_id))
+	var pocket: Array = cs.entrance_pocket_cells()
+	for i in tanks.size():
+		var cell: Vector3i = pocket[i % maxi(pocket.size(), 1)] if not pocket.is_empty() else Vector3i.ZERO
+		_loop_highlights.append(_make_loop_marker(_normalized(cell, cs) + Vector3(0, 0.04, 0), Color(0.95, 0.55, 0.2)))
+
+func _make_loop_marker(pos: Vector3, color: Color) -> MeshInstance3D:
+	var mesh_inst := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.018
+	sphere.height = 0.036
+	mesh_inst.mesh = sphere
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 1.4
+	mesh_inst.material_override = mat
+	mesh_inst.position = pos
+	_scene_root.add_child(mesh_inst)
+	return mesh_inst

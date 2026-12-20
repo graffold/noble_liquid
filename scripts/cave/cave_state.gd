@@ -361,6 +361,7 @@ const ORE_CHANCE_MAX := 0.6
 const ENTRANCE_ORES: Array = [
 	{"var": "copper", "w": 3},
 	{"var": "quartz", "w": 2},
+	{"var": "slate", "w": 2},
 ]
 const MID_ORES: Array = [
 	{"var": "iron_ore", "w": 4},
@@ -370,6 +371,8 @@ const MID_ORES: Array = [
 	{"var": "gravel", "w": 3},
 	{"var": "large_stone", "w": 2},
 	{"var": "pebbles", "w": 3},
+	{"var": "slate", "w": 2},
+	{"var": "marble", "w": 2},
 ]
 const DEEP_ORES: Array = [
 	{"var": "tin_ore", "w": 3},
@@ -390,9 +393,9 @@ const BAND3_ORE_SHARE := 0.22   # of ore squares on a Band 3 floor
 ##   Band 5: lithium (spodumene) + water-clear quartz crystal.
 ## Shares are of ORE squares on that band's floors.
 const BAND_SPECIALS := {
-	0: [["quartz", 0.35]],
-	1: [["zinc_ore", 0.07], ["malachite", 0.04]],
-	2: [["graphite", 0.07], ["ochre", 0.06], ["bat_guano", 0.06], ["saltpeter", 0.05]],
+	0: [["quartz", 0.35], ["slate", 0.12]],
+	1: [["zinc_ore", 0.07], ["malachite", 0.04], ["marble", 0.10]],
+	2: [["graphite", 0.07], ["ochre", 0.06], ["bat_guano", 0.06], ["saltpeter", 0.05], ["slate", 0.08]],
 	3: [["rock_salt", 0.12]],
 	4: [["lead_ore", 0.08], ["silver_ore", 0.04], ["azurite", 0.04], ["zinc_ore", 0.06]],
 	5: [["lithium_ore", 0.07], ["quartz_crystal", 0.05]],
@@ -1819,7 +1822,7 @@ func place_pipe_part(col: int, row: int, depth: int, part: int, ports: Array) ->
 		return false
 	if PIPES_REQUIRE_BEAM and not has_beam(col, row, depth):
 		return false
-	_pipe_cells[Vector3i(col, row, depth)] = { "part": part, "open": true, "ports": ports.duplicate() }
+	_pipe_cells[Vector3i(col, row, depth)] = { "part": part, "open": true, "ports": ports.duplicate(), "role": "" }
 	_invalidate_pipe_reachability()
 	cell_changed.emit(col, row, depth)
 	return true
@@ -1975,6 +1978,29 @@ func ports_at(col: int, row: int, depth: int) -> Array:
 ## Every piped cell (any part type) — for the cave map's pathway rendering.
 func piped_cells() -> Array:
 	return _pipe_cells.keys()
+
+## Optional player tag: "cip" / "transfer" / "yeast" / "airflow". Empty = auto.
+func pipe_role_at(col: int, row: int, depth: int) -> String:
+	var key := Vector3i(col, row, depth)
+	if not _pipe_cells.has(key):
+		return ""
+	return String(_pipe_cells[key].get("role", ""))
+
+func set_pipe_role(col: int, row: int, depth: int, role: String) -> bool:
+	var key := Vector3i(col, row, depth)
+	if not _pipe_cells.has(key):
+		return false
+	_pipe_cells[key]["role"] = role
+	cell_changed.emit(col, row, depth)
+	return true
+
+func is_intake_cell(cell: Vector3i) -> bool:
+	_rebuild_pipe_reachability()
+	return _intake_reachable_cache.has(cell)
+
+func is_exhaust_cell(cell: Vector3i) -> bool:
+	_rebuild_pipe_reachability()
+	return _exhaust_reachable_cache.has(cell)
 
 ## Every entrance-pocket cell's open ends — each {cell, dir} pair where dir
 ## leads OUTSIDE the pocket. These are the manifold's permanently-available
@@ -2516,6 +2542,7 @@ func get_save_data() -> Dictionary:
 			ports_out.append("%d,%d,%d" % [p.x, p.y, p.z])
 		pipes_out["%d,%d,%d" % [k.x, k.y, k.z]] = {
 			"part": int(entry.get("part", PipePartType.STRAIGHT)), "open": bool(entry.get("open", true)), "ports": ports_out,
+			"role": String(entry.get("role", "")),
 		}
 	return {
 		"seed": _seed, "modified": mod_out, "beams": beams_out,
@@ -2589,6 +2616,7 @@ func load_save_data(data: Dictionary) -> void:
 				needs_port_backfill.append(cell_key)
 			_pipe_cells[cell_key] = {
 				"part": int(entry.get("part", PipePartType.STRAIGHT)), "open": bool(entry.get("open", true)), "ports": ports,
+				"role": String(entry.get("role", "")),
 			}
 	else:
 		# Legacy saves (pre-valve/junction pass) only had a flat "piped" bool

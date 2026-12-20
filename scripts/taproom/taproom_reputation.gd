@@ -342,8 +342,10 @@ func compute_daily_rating() -> float:
 	var fresh_pts := fresh_sum / n
 	# H. Staff skill (0–10): best bartender skill 0..10
 	var staff_pts := clampf(float(_bartender_skill()), 0.0, 10.0)
+	# I. Cave-stone / copper decor beauty (folded in, capped so service still leads)
+	var beauty_pts := clampf(CaveTaproomDecor.taproom_beauty_score() * 0.15, 0.0, 8.0)
 
-	return clampf(pour_pts + glass_pts + wait_pts + seat_pts + clean_pts + line_pts + fresh_pts + staff_pts, 0.0, 100.0)
+	return clampf(pour_pts + glass_pts + wait_pts + seat_pts + clean_pts + line_pts + fresh_pts + staff_pts + beauty_pts, 0.0, 100.0)
 
 ## Average satisfaction per beer FAMILY served today → { family: avg_sat }.
 func compute_family_scores() -> Dictionary:

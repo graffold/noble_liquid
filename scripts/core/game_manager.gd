@@ -44,6 +44,9 @@ var bar_style: String = "rustic":
 ## wall_decor_changed after changing it so the wall redraws.
 signal wall_decor_changed
 var taproom_wall_decor: Array = []
+## Cave-sourced taproom decorations (CaveTaproomDecor catalog ids). Persisted.
+signal cave_decor_changed
+var taproom_cave_decor: Array = []
 ## Potted plants on the taproom tables + the bar top between seats (TablePlants):
 ## {spot_id: {plant, pot}}, spot "table:<TableN>" or "bar:<StoolN>" (gap right of that
 ## stool). Persisted; emit table_plants_changed after changing it.
