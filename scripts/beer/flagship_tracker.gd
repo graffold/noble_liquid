@@ -39,6 +39,14 @@ const STYLE_PROMOTE_BATCHES   := 5
 const STYLE_PROMOTE_AVG       := 78.0
 const FAMILY_PROMOTE_REP      := 75.0
 const FEST_WIN_QUALITY        := 80.0
+## PDF #15: fest wins and medals feed Flagship score (prestige).
+const FEST_WIN_PRESTIGE       := 50.0
+const GOLD_PRESTIGE           := 40.0
+const SILVER_PRESTIGE         := 24.0
+const BRONZE_PRESTIGE         := 12.0
+const MEDAL_GOLD              := 90.0
+const MEDAL_SILVER            := 80.0
+const MEDAL_BRONZE            := 70.0
 
 ## Daily wholesale income per flagship, by scope (scaled by reputation at payout).
 const SCOPE_WHOLESALE := { Scope.BRAND: 50.0, Scope.STYLE: 110.0, Scope.FAMILY: 200.0 }
@@ -549,17 +557,21 @@ func _fest_judged(fest_name: String, year: int) -> bool:
 	return not lr.is_empty() and int(lr.get("year", -1)) == year
 
 func _judge_fest(fest, cur_year: int, notes: Array) -> void:
-	# 2) Your entry = the best beer of the fest's styles placed in the Competition
-	#    Entry zone. Falls back to your best brewed example if nothing was placed.
+	# 2) Your entry = morning picker (beers from anywhere in the brewery), else
+	#    the Competition Entry zone, else the best brewed example of a crowned style.
 	var entry_style := ""
+	var entry_brand := ""
 	var entry_q := -1.0
-	var placed := _zone_entries_for_styles(fest.styles)
+	var placed := _morning_entries_for_styles(fest.styles)
+	if placed.is_empty():
+		placed = _zone_entries_for_styles(fest.styles)
 	if not placed.is_empty():
 		for e in placed:
 			var q := float(e.get("quality", 0.0))
 			if q > entry_q:
 				entry_q = q
 				entry_style = str(e.get("style", ""))
+				entry_brand = str(e.get("brand", ""))
 	else:
 		for style in fest.styles:
 			var best := _best_brew_for_style(str(style))
@@ -567,6 +579,7 @@ func _judge_fest(fest, cur_year: int, notes: Array) -> void:
 			if q > entry_q:
 				entry_q = q
 				entry_style = str(style)
+				entry_brand = str(best.get("brand", ""))
 	# BrandMastery MEDAL CHANCES: "better odds" = a small edge on the judges' table.
 	if entry_q >= 0.0:
 		entry_q += _medal_chance_bonus()
@@ -596,7 +609,25 @@ func _judge_fest(fest, cur_year: int, notes: Array) -> void:
 		host_year[fest.event_name] = cur_year + 1
 		notes.append("📅 You'll host %s at your brewery next year (Year %d)." % [fest.event_name, cur_year + 1])
 		flagship_changed.emit()
+	if entry_q >= 0.0:
+		record_fest_rewards(entry_brand, entry_style, str(fest.event_name), entry_q, win_style != "", notes)
 	return
+
+## Morning picker entries whose style is one the fest crowns.
+func _morning_entries_for_styles(styles: Array) -> Array:
+	var fm = get_node_or_null("/root/FestMorning")
+	var raw: Array = []
+	if fm and fm.has_method("entries_for_today"):
+		raw = fm.entries_for_today()
+	elif fm and fm.get("selected_entries") is Array and not (fm.selected_entries as Array).is_empty():
+		raw = fm.selected_entries
+	if raw.is_empty() and not entry_cache.is_empty():
+		raw = entry_cache
+	var out: Array = []
+	for e in raw:
+		if str(e.get("style", "")) in styles:
+			out.append(e)
+	return out
 
 ## Beers placed in the Competition Entry zone whose style is one the fest crowns.
 func _zone_entries_for_styles(styles: Array) -> Array:
@@ -618,6 +649,47 @@ func set_category_skill(on: bool) -> void:
 ## style — e.g. only the Amber Ale, not the whole Irish FEST). With the category
 ## skill upgrade, the win grants FAMILY scope instead. Promotes an existing
 ## flagship of that style/family, or claims a free slot (replacing the weakest).
+## Score → Gold / Silver / Bronze / "" using the same bands as CUP medals.
+func medal_for_score(score: float) -> String:
+	if score >= MEDAL_GOLD:
+		return "Gold"
+	if score >= MEDAL_SILVER:
+		return "Silver"
+	if score >= MEDAL_BRONZE:
+		return "Bronze"
+	return ""
+
+## Record Fest Winner (+50) and Gold (+40) / Silver / Bronze on the beer so
+## auto-flagship prestige and later Livery award stamps can read them.
+func record_fest_rewards(brand: String, style: String, fest_name: String, score: float, fest_win: bool, notes: Array) -> void:
+	if brand == "":
+		var best := _best_brew_for_style(style)
+		brand = str(best.get("brand", style))
+	var medal := medal_for_score(score)
+	var bstats = get_node_or_null("/root/BeerStats")
+	if bstats and bstats.has_method("note_award"):
+		if medal != "":
+			bstats.note_award(brand, fest_name, score, medal)
+		elif fest_win:
+			bstats.note_award(brand, fest_name, score, "Won")
+	var prestige := 0.0
+	if fest_win:
+		prestige += FEST_WIN_PRESTIGE
+	match medal:
+		"Gold":
+			prestige += GOLD_PRESTIGE
+		"Silver":
+			prestige += SILVER_PRESTIGE
+		"Bronze":
+			prestige += BRONZE_PRESTIGE
+	if prestige > 0.0:
+		add_prestige(brand, style, prestige, notes)
+		if fest_win:
+			notes.append("🏆 Fest Winner — %s earns +%.0f Flagship score." % [brand, FEST_WIN_PRESTIGE])
+		if medal != "":
+			notes.append("%s medal — %s (+%.0f Flagship score)." % [medal, brand, prestige - (FEST_WIN_PRESTIGE if fest_win else 0.0)])
+	flagship_changed.emit()
+
 func award_fest_flagship(style: String, fest_name: String, notes: Array) -> void:
 	var won = _best_brew_for_style(style)
 	var bstats = get_node_or_null("/root/BeerStats")

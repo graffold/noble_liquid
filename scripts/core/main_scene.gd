@@ -197,6 +197,11 @@ func _ready() -> void:
 			var prompt := CanvasLayer.new()
 			prompt.set_script(prompt_script)
 			add_child(prompt)
+	else:
+		# Loading a save already sitting on a Fest / Cup day: show the morning prompt.
+		var fest_am = get_node_or_null("/root/FestMorning")
+		if fest_am and fest_am.has_method("prompt_if_needed"):
+			fest_am.prompt_if_needed.call_deferred()
 
 	# Plan A: react to taproom mode flips (lighting + later: brewing lock, customers)
 	if not GameManager.taproom_mode_changed.is_connected(_on_taproom_mode_changed):
