@@ -130,6 +130,7 @@ func save_game() -> void:
 		data["brand_color"]      = gm.brand_color.to_html()
 		data["bar_style"]        = gm.bar_style
 		data["taproom_wall_decor"] = gm.taproom_wall_decor
+		data["taproom_cave_decor"] = gm.taproom_cave_decor
 		data["taproom_table_plants"] = gm.taproom_table_plants
 		data["desk_style"]       = gm.desk_style
 		data["computer_style"]   = gm.computer_style
@@ -253,6 +254,7 @@ func save_game() -> void:
 		"cave_seasons":           "/root/CaveSeasons",
 		"paint":                  "/root/PaintState",
 		"headlamp":               "/root/HeadlampState",
+		"cellar_loops":           "/root/CellarLoops",
 	}
 	for key in _autoloads:
 		var node = get_node_or_null(_autoloads[key])
@@ -666,6 +668,10 @@ func load_game() -> bool:
 		gm.bar_style = str(data.get("bar_style", "rustic"))
 		var wd = data.get("taproom_wall_decor", [])
 		gm.taproom_wall_decor = (wd as Array).duplicate(true) if wd is Array else []
+		var cd = data.get("taproom_cave_decor", [])
+		gm.taproom_cave_decor = (cd as Array).duplicate(true) if cd is Array else []
+		if gm.has_signal("cave_decor_changed"):
+			gm.cave_decor_changed.emit()
 		gm.wall_decor_changed.emit()
 		var tpl = data.get("taproom_table_plants", {})
 		gm.taproom_table_plants = (tpl as Dictionary).duplicate(true) if tpl is Dictionary else {}
@@ -789,6 +795,7 @@ func load_game() -> bool:
 		"cave_seasons":           "/root/CaveSeasons",
 		"paint":                  "/root/PaintState",
 		"headlamp":               "/root/HeadlampState",
+		"cellar_loops":           "/root/CellarLoops",
 	}
 	for key in _autoloads:
 		var node = get_node_or_null(_autoloads[key])

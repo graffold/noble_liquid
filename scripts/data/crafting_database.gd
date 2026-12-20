@@ -45,6 +45,8 @@ static func _build() -> void:
 		_make("Quartz",        "quartz",        G, "Base for glass"),
 		_make("Soda Ash",      "soda_ash",      G, "Glass flux — mined, or burnt from wood at the charring pit"),
 		_make("Limestone",     "limestone",     G, "Glass stabilizer"),
+		_make("Cave Slate",    "slate",         S, "Cleft cave slate — taproom bar tops and mosaics"),
+		_make("Cave Marble",   "marble",        S, "Veined cave marble — flight rails and mosaics"),
 		_make("Fire Bricks",   "fire_brick",    S, "Furnace / kiln"),
 
 		# ── Raw wood ──────────────────────────────────────────
@@ -155,6 +157,11 @@ static func _build() -> void:
 		_make("Small Solar Panel",   "small_solar_panel",  AP, "Silicon + glass + copper contacts — at home it recharges a flat battery a day (less when it rains)"),
 		_make("Iron Pickaxe",        "iron_pickaxe",       AP, "3 iron bars + 1 plank — breaks HARD cave rock (kept, not used up)"),
 		_make("Steel Pickaxe",       "steel_pickaxe",      AP, "3 stainless bars + 1 steel sheet + 1 plank — breaks the veined TOUGH rock deep down (and hard rock)"),
+		_make("Hammered Copper Bar Top", "hammered_copper_bar_top", AP, "8 copper + 2 limestone — warm patinated copper bar top with riveted brass trim"),
+		_make("Slate & Copper-Inlay Bar Top", "slate_copper_inlay_bar_top", AP, "6 slate + 4 copper — dark cleft slate with flush copper channel strips"),
+		_make("Veined Cave Marble Flight Rail", "veined_cave_marble_flight_rail", AP, "6 marble + 3 copper — polished cave marble with a recessed copper drip tray"),
+		_make("Cave Rock Mosaic", "cave_rock_mosaic", AP, "4 slate + 3 marble + 2 quartz + 2 copper — geometric cave-stone mosaic"),
+		_make("Raw Quartz & Copper Accents", "raw_quartz_copper_accents", AP, "4 quartz + 1 quartz crystal + 3 copper — backlit quartz sconce and hammered copper draft tower"),
 
 		# ── Swing Panels ──────────────────────────────────────────
 		# Each recipe produces ONE endpoint; you need TWO to make a working pair.

@@ -159,6 +159,7 @@ CaveFreight="*res://scripts/cave/cave_freight.gd"
 CaveSeasons="*res://scripts/cave/cave_seasons.gd"
 PaintState="*res://scripts/cave/paint_state.gd"
 HeadlampState="*res://scripts/cave/headlamp_state.gd"
+CellarLoops="*res://scripts/cave/cellar_loops.gd"
 
 [display]
 

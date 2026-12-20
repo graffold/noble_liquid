@@ -153,6 +153,7 @@ func _ready() -> void:
 	_spawn_heat_exchanger()
 	TaproomBarArt.ensure(self)   # 3D bar counter + stools in the chosen style
 	TaproomBackWall.ensure(self) # back wall face (open view) — posters, signs, chalkboard hang here
+	CaveTaproomDecorView.ensure(self)  # cave slate / marble / quartz / copper taproom pieces
 	PatioArea.ensure(self)       # OUTDOOR taproom past the patio door: container bar, picnic tables, fence (user 12-04)
 	ServingStation.ensure(self)  # bar mat + brace rails where poured pints wait (no stool in front)
 	GlassStorageArt.ensure(self) # 3D glass storage (per style) showing the stored glasses

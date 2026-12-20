@@ -765,6 +765,20 @@ func _build_taproom_style_tab() -> void:
 				self.visible = true
 				_refresh_taproom_tab()))
 	page.add_child(decor_btn)
+	# Cave stone & copper taproom decorations (slate / marble / quartz / copper)
+	var cave_decor_btn := Button.new()
+	var n_cave: int = (gm.get("taproom_cave_decor") as Array).size() if gm else 0
+	cave_decor_btn.text = "Cave Stone Decor  (%d piece%s)" % [n_cave, "" if n_cave == 1 else "s"]
+	cave_decor_btn.custom_minimum_size = Vector2(240, 44)
+	cave_decor_btn.tooltip_text = "Craft hammered copper, slate, marble, mosaic, and quartz taproom pieces from cave stone"
+	cave_decor_btn.pressed.connect(func():
+		self.visible = false
+		var cat := CaveDecorCatalog.open(get_tree().current_scene)
+		cat.closed.connect(func():
+			if is_instance_valid(self):
+				self.visible = true
+				_refresh_taproom_tab()))
+	page.add_child(cave_decor_btn)
 	# Add a tap (back wall or a side wall) — TapLayout placement mode
 	page.add_child(HSeparator.new())
 	var taps_lbl := Label.new()

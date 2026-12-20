@@ -202,6 +202,12 @@ static func _build() -> void:
 		_placeable("forklift",     "Forklift",          "metal", {"steel_sheet": 6, "iron_bar": 8, "pipe": 4, "valve": 2}),
 		_placeable("coldbox",      "Coldbox Walk-In",   "metal", {"steel_sheet": 6, "insulation": 4}),
 		_placeable("tapbox",       "Tapbox",            "metal", {"steel_sheet": 2, "insulation": 2, "tap": 2}),
+		# Cave-sourced taproom decor (slate / marble / quartz / copper).
+		_placeable("hammered_copper_bar_top", "Hammered Copper Bar Top", "metal", {"copper": 8, "limestone": 2}),
+		_placeable("slate_copper_inlay_bar_top", "Slate & Copper-Inlay Bar Top", "metal", {"slate": 6, "copper": 4}),
+		_placeable("veined_cave_marble_flight_rail", "Veined Cave Marble Flight Rail", "metal", {"marble": 6, "copper": 3}),
+		_placeable("cave_rock_mosaic", "Cave Rock Mosaic", "metal", {"slate": 4, "marble": 3, "quartz": 2, "copper": 2}),
+		_placeable("raw_quartz_copper_accents", "Raw Quartz & Copper Accents", "metal", {"quartz": 4, "quartz_crystal": 1, "copper": 3}),
 	]
 
 	_glass_prep = [

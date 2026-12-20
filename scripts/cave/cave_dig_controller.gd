@@ -735,7 +735,8 @@ func _refresh_pipe_visual(u: int, v: int, cell3: Vector3i) -> void:
 		return
 	var open: bool = cs.is_valve_open(cell3.x, cell3.y, cell3.z)
 	var ports: Array = cs.ports_at(cell3.x, cell3.y, cell3.z)
-	var mark := _make_pipe_part_marker(part, open, ports)
+	var role: String = CavePipeRoles.role_for_cell(cs, cell3)
+	var mark := _make_pipe_part_marker(part, open, ports, role)
 	_world.add_child(mark)
 	mark.position = GRID_ORIGIN + Vector2(u * CELL_W + 12, v * CELL_H + CELL_H / 2.0)
 	_pipe_visuals[key] = mark
@@ -763,9 +764,9 @@ func _port_dir_to_screen_offset(off: Vector3i) -> Vector2i:
 ## this fixes). A port along the CURRENT view's fixed/invisible axis (depth
 ## in Front View, col in Side View) simply isn't drawn — it still exists,
 ## just isn't representable on this particular 2D slice.
-func _make_pipe_part_marker(part: int, open: bool, ports: Array) -> Node2D:
+func _make_pipe_part_marker(part: int, open: bool, ports: Array, role: String = "") -> Node2D:
 	var marker := Node2D.new()
-	var stub_color := Color(0.55, 0.58, 0.62)
+	var stub_color := CavePipeRoles.color_for_role(role) if role != "" else Color(0.55, 0.58, 0.62)
 	var stub_thick := 5.0
 	var stub_len := 20.0
 	var half_w := (CELL_W - 24) / 2.0
