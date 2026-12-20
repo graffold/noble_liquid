@@ -1350,7 +1350,13 @@ func _draw_chunk_art(ci: Node2D, cx0: int, cy0: int) -> void:
 						ci.draw_circle(q, 2.5, Color(0.18, 0.13, 0.07))
 	items.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
 	for it in items:
-		_sprite(ci, str(it[1]), it[2], it[3], float(it[4]))
+		var key := str(it[1])
+		var mod: Color = it[3]
+		# Layer 1: decorative background foliage stays muted / cooler so interactive
+		# plants (outlined + colour-popped) read as the ones you can pick.
+		if key.begins_with("fern_") or key.begins_with("grass_") or key.begins_with("reeds_") or key.begins_with("bramble"):
+			mod = PlantReadability.mute_bg(mod)
+		_sprite(ci, key, it[2], mod, float(it[4]))
 
 # ── creek art ─────────────────────────────────────────────────────────────────
 func _thick(pts: PackedVector2Array, half: float, col: Color) -> void:

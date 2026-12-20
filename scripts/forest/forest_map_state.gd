@@ -37,6 +37,8 @@ const _TS = preload("res://scripts/forest/trail_state.gd")
 
 var _bits := PackedByteArray()      # COLS * ROWS, 1 = sketched
 var seen: Dictionary = {}           # lookout id → day first sketched from
+var last_new_cells: Array = []      # Vector2i cells from the latest scenic sketch
+var scenic_sketching: bool = false  # true while a lookout sketch cue is playing
 
 func _ready() -> void:
 	reset()
@@ -45,6 +47,8 @@ func reset() -> void:
 	_bits = PackedByteArray()
 	_bits.resize(COLS * ROWS)
 	seen = {}
+	last_new_cells = []
+	scenic_sketching = false
 
 # ── where's high? ─────────────────────────────────────────────────────────────
 static var _lookouts: Array = []
@@ -114,6 +118,7 @@ func has_any() -> bool:
 ## Sketch everything within `radius` of `at`. Returns how many cells were new.
 func reveal(at: Vector2, radius: float) -> int:
 	var n := 0
+	var newly: Array = []
 	var c0 := cell_of(at - Vector2(radius, radius))
 	var c1 := cell_of(at + Vector2(radius, radius))
 	for y in range(c0.y, c1.y + 1):
@@ -121,10 +126,21 @@ func reveal(at: Vector2, radius: float) -> int:
 			var i: int = y * COLS + x
 			if _bits[i] == 0 and cell_center(Vector2i(x, y)).distance_to(at) <= radius:
 				_bits[i] = 1
+				newly.append(Vector2i(x, y))
 				n += 1
 	if n > 0:
+		last_new_cells = newly
 		changed.emit()
 	return n
+
+## Scenic-view hook: sketch from a lookout and flag the map-drawing cue.
+func scenic_sketch(l: Dictionary, at: Vector2 = Vector2.INF) -> int:
+	scenic_sketching = true
+	var n: int = reveal_from(l, at)
+	return n
+
+func end_scenic_sketch() -> void:
+	scenic_sketching = false
 
 ## Standing on lookout `l` (from height_at): sketch the view. New cells, 0 if nothing new.
 func reveal_from(l: Dictionary, at: Vector2 = Vector2.INF) -> int:

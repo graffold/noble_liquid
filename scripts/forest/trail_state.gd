@@ -111,6 +111,126 @@ const SPRINGS: Dictionary = {
 }
 ## Limestone (Deepstone Dark) comes from the cave — built in its own session.
 
+## Playtest kit headroom on top of the measured farthest-water run (Phase 2C).
+const WATER_KIT_HEADROOM := 1.25
+
+static func polyline_length(pts: Array) -> float:
+	var n := 0.0
+	for i in range(1, pts.size()):
+		n += (pts[i] as Vector2).distance_to(pts[i - 1] as Vector2)
+	return n
+
+static func dist_to_polyline(p: Vector2, path: Array) -> float:
+	var best := INF
+	for i in range(path.size() - 1):
+		var a: Vector2 = path[i]
+		var b: Vector2 = path[i + 1]
+		var ab := b - a
+		var t := 0.0 if ab.length_squared() < 0.001 else clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+static func closest_on_polyline(p: Vector2, path: Array) -> Vector2:
+	var best := p
+	var best_d := INF
+	for i in range(path.size() - 1):
+		var a: Vector2 = path[i]
+		var b: Vector2 = path[i + 1]
+		var ab := b - a
+		var t := 0.0 if ab.length_squared() < 0.001 else clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		var q: Vector2 = a + ab * t
+		var d := p.distance_to(q)
+		if d < best_d:
+			best_d = d
+			best = q
+	return best
+
+## Drawn pipe run: spring → east stub → south to the brewery exit line → door.
+static func pipe_run_points(w: String) -> Array:
+	var sp: Vector2 = SPRINGS[w].pos
+	var end := FOREST_EXIT + Vector2(0, -40)
+	return [sp + Vector2(96, 6), Vector2(sp.x + 96.0, end.y), end]
+
+## Walked pathway: forest door → connector → along the trail → off-trail spur to the spring.
+static func pathway_points(w: String) -> Array:
+	var sp: Dictionary = SPRINGS[w]
+	var trail: String = str(sp.trail)
+	var path: Array = TRAILS[trail].path
+	var join: Vector2 = closest_on_polyline(sp.pos, path)
+	var pts: Array = connector_points(trail)
+	# walk the trail from the trailhead toward the join
+	var acc: Array = [path[0]]
+	var reached := false
+	for i in range(path.size() - 1):
+		acc.append(path[i + 1])
+		var a: Vector2 = path[i]
+		var b: Vector2 = path[i + 1]
+		var ab := b - a
+		var t := 0.0 if ab.length_squared() < 0.001 else clampf((join - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		if join.distance_to(a + ab * t) < 1.5:
+			acc[acc.size() - 1] = join
+			reached = true
+			break
+	if not reached:
+		acc.append(join)
+	pts.append_array(acc)
+	pts.append(sp.pos)
+	return pts
+
+static func tiles_for_length(length_px: float) -> int:
+	return int(ceil(length_px / WEAR_CELL))
+
+static func spring_pipe_tiles(w: String) -> int:
+	return tiles_for_length(polyline_length(pipe_run_points(w)))
+
+static func spring_path_tiles(w: String) -> int:
+	return tiles_for_length(polyline_length(pathway_points(w)))
+
+static func spring_run_tiles(w: String) -> int:
+	return maxi(spring_pipe_tiles(w), spring_path_tiles(w))
+
+## Farthest forest water source by tile/segment run from the brewery door.
+static func farthest_water_source() -> Dictionary:
+	var best := {}
+	var best_tiles := -1
+	for w in SPRINGS:
+		var tiles := spring_run_tiles(str(w))
+		if tiles > best_tiles:
+			best_tiles = tiles
+			best = {
+				"id": str(w),
+				"name": str(SPRINGS[w].name),
+				"trail": str(SPRINGS[w].trail),
+				"pos": SPRINGS[w].pos,
+				"pipe_tiles": spring_pipe_tiles(str(w)),
+				"path_tiles": spring_path_tiles(str(w)),
+				"tiles": tiles,
+				"pipe_px": polyline_length(pipe_run_points(str(w))),
+				"path_px": polyline_length(pathway_points(str(w))),
+			}
+	return best
+
+## Starting stone / wood / pipes / pump that cover the farthest water run + headroom.
+static func starting_water_kit() -> Dictionary:
+	var far: Dictionary = farthest_water_source()
+	var tiles: int = int(far.get("tiles", 0))
+	var need: int = int(ceil(float(tiles) * WATER_KIT_HEADROOM))
+	var trail: String = str(far.get("trail", "national"))
+	var connect: Dictionary = TRAILS.get(trail, {}).get("connect", {})
+	var oak: int = int(connect.get("oak_wood", 0))
+	var stone: int = int(connect.get("large_stone", 0))
+	var gravel_connect: int = int(connect.get("gravel", 0))
+	return {
+		"water_pump_kit": 1,
+		"pipe": need,
+		"gravel": maxi(need, gravel_connect + 8),
+		"oak_wood": maxi(need, oak + 8),
+		"large_stone": maxi(stone + 4, 10),
+		"tiles": tiles,
+		"need": need,
+		"source": str(far.get("id", "")),
+	}
+
 # ── Pumps (user 11-21): a piped spring needs a PUMP at the source to push water
 # to the brewery, and the pump must be RUNNING when the Water Station fills its
 # tanks from that water. Two kinds:
@@ -909,13 +1029,16 @@ func install_pump(w: String, kind: String) -> String:
 	if why != "":
 		return why
 	var inv_k = get_node_or_null("/root/CraftingInventory")
+	var used_kit := false
 	if kind == "battery" and inv_k and inv_k.remove(PUMP_KIT_ITEM, 1):
-		pass   # free — one of the starter pump kits
+		used_kit = true   # free — one of the starter pump kits
 	else:
 		var econ0 = get_node_or_null("/root/EconomyManager")
 		if econ0:
 			econ0.spend_money(float(PUMPS[kind].price))
-	pumps[w] = {"kind": kind, "on": false, "charge": 100.0, "last_min": _now_min(),
+	# Starter pump kits go in already running so a new game can fill water immediately.
+	var started_on: bool = kind == "battery" and used_kit
+	pumps[w] = {"kind": kind, "on": started_on, "charge": 100.0, "last_min": _now_min(),
 			"scheduled": false, "schedule": DEFAULT_SCHEDULE.duplicate()}
 	_spend_minutes(45.0)
 	_note("Put a %s on the %s." % [str(PUMPS[kind].name).to_lower(), str(SPRINGS[w].name)])

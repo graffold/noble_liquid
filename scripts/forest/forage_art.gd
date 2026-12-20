@@ -14,6 +14,14 @@ var frac: float = 1.0
 var blossom: bool = false
 ## wild volunteer sapling: "" (not one) / "alive" / "dead" (frost) / "dug"
 var vol_state: String = ""
+var _cue_t: float = 0.0
+
+func _ready() -> void:
+	set_process(true)
+
+func _process(delta: float) -> void:
+	_cue_t += delta
+	queue_redraw()
 
 func set_volunteer(s: String) -> void:
 	if s != vol_state:
@@ -30,15 +38,28 @@ func _rand(k: int) -> float:
 	return float(abs(hash([seed_i, k])) % 1000) / 1000.0
 
 func _draw() -> void:
+	var host := get_parent()
+	while host and not (host is ForageNode):
+		host = host.get_parent()
+	var dist := PlantReadability.dist_to_player(host as Node2D) if host is Node2D else INF
+	var bounce := 0.0
+	if dist <= PlantReadability.CLOSE_RANGE:
+		bounce = -2.4 * (0.5 + 0.5 * sin(_cue_t * 5.0))
+	draw_set_transform(Vector2(0, bounce), 0.0, Vector2.ONE)
 	var fd: Dictionary = FruitDB.by_item(yield_var)
 	if vol_state != "":
 		_draw_sapling(fd)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		PlantReadability.draw_cues(self, dist, _cue_t, seed_i, bounce)
 		return
 	if not fd.is_empty() and str(fd.get("where", "")) != "legacy":
 		_draw_fruit_plant(fd)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		PlantReadability.draw_cues(self, dist, _cue_t, seed_i, bounce)
 		return
+	draw_circle(Vector2(2, 4), 16.2, PlantReadability.OUTLINE)
 	draw_circle(Vector2(2, 4), 15.0, Color(0, 0, 0, 0.22))
-	var leaf := Color(0.2, 0.42, 0.16)
+	var leaf := PlantReadability.pop_color(Color(0.2, 0.42, 0.16))
 	for k in 6:
 		var a := TAU * k / 6.0 + _rand(1)
 		draw_circle(Vector2.from_angle(a) * 8.0, 8.0, leaf)
@@ -53,11 +74,13 @@ func _draw() -> void:
 	for k in 5:
 		var a2 := TAU * _rand(10 + k)
 		draw_circle(Vector2.from_angle(a2) * (3.0 + _rand(20 + k) * 8.0), r, dot)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	PlantReadability.draw_cues(self, dist, _cue_t, seed_i, bounce)
 
 func _draw_fruit_plant(fd: Dictionary) -> void:
 	var plant := str(fd.get("plant", "bush"))
 	var col: Color = fd.get("color", Color.RED)
-	var leaf := Color(0.19, 0.4, 0.16).lerp(Color(0.28, 0.36, 0.14), _rand(2))
+	var leaf := PlantReadability.pop_color(Color(0.19, 0.4, 0.16).lerp(Color(0.28, 0.36, 0.14), _rand(2)))
 	var radius := 9.0
 	var spread := 8.0
 	var dots := 7
