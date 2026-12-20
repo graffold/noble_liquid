@@ -4132,7 +4132,7 @@ func _add_equipment_row(item: Dictionary, em) -> void:
 		desc.text = item["description"]
 		desc.add_theme_color_override("font_color", Color(0.6, 0.58, 0.5))
 	else:
-		desc.text = "Needs a %d BBL brewhouse" % int(item["required_bbl"]) if item.has("required_bbl") else "Requires larger brewhouse"
+		desc.text = String(item.get("lock_tooltip", "Needs a %d BBL brewhouse" % int(item["required_bbl"]) if item.has("required_bbl") else "Requires larger brewhouse"))
 		desc.add_theme_color_override("font_color", Color(0.5, 0.35, 0.3))
 	desc.add_theme_font_size_override("font_size", 11)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -4147,7 +4147,7 @@ func _add_equipment_row(item: Dictionary, em) -> void:
 		buy_btn.disabled = true
 	elif not is_available:
 		buy_btn.disabled = true
-		buy_btn.tooltip_text = "Too large for your brewhouse"
+		buy_btn.tooltip_text = String(item.get("lock_tooltip", "Needs a %d BBL brewhouse" % int(item["required_bbl"]) if item.has("required_bbl") else "Too large for your brewhouse"))
 	else:
 		var can_buy = em != null and em.can_afford(item["price"])
 		buy_btn.disabled = not can_buy
@@ -4164,6 +4164,10 @@ func _buy_equipment(item: Dictionary) -> void:
 	if em == null or not em.can_afford(item["price"]):
 		_equip_toast("Not enough money!")
 		return
+	if item.has("capacity_bbl") and TankFarm.is_outdoor_or_roof_tank(int(item["capacity_bbl"])):
+		if not TankFarm.tank_unlocked(self, int(item["capacity_bbl"])):
+			_equip_toast(TankFarm.tank_lock_reason(self, int(item["capacity_bbl"])))
+			return
 
 	# ── Buy a consumable additive (enzyme) — adds oz to IngredientInventory ──
 	if item.get("type") == "additive":

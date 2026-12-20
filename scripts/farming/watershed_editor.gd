@@ -48,6 +48,9 @@ const FARMLAND_MIN := 3.0
 # Grow a building one 100px square at a time (wall outside + floor inside).
 const BUILD_COST := 150.0
 const BUILD_MIN := 20.0
+const PREPARE_MIN := 25.0
+const HEAVY_MIN := 40.0
+const RETROFIT_MIN := 35.0
 
 ## Display name for a pad, from the ExpansionDefs registry ("West Bay" etc).
 func _pad_name(key: String) -> String:
@@ -57,6 +60,11 @@ func _pad_name(key: String) -> String:
 var _pad_buttons: Dictionary = {}   # bay_id -> Button
 var _toggle_btn: Button             # "Landscaping"
 var _topo_btn: Button               # "Topographic View"
+var _prepare_btn: Button
+var _level_btn: Button
+var _heavy_btn: Button
+var _retrofit_btn: Button
+var _plot_hint: Label
 var _build_wall: String = "wood"    # material picked for the next room square
 var _build_floor: String = "concrete"
 var _wall_btn: Button
@@ -137,7 +145,7 @@ func _build_hud() -> void:
 	_palette.anchor_left = 0.5
 	_palette.anchor_right = 0.5
 	_palette.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_palette.offset_top = -200.0
+	_palette.offset_top = -248.0
 	_palette.offset_bottom = -10.0
 	_palette.visible = false
 	# Solid background so the date/time HUD behind it doesn't show through.
@@ -196,6 +204,33 @@ func _build_hud() -> void:
 	done.pressed.connect(_toggle_edit)
 	row.add_child(done)
 
+	# Plot row: brewery-adjacent ground uses Prepare for Expansion instead of Dig / Level Ground.
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 8)
+	prow.alignment = BoxContainer.ALIGNMENT_CENTER
+	_plot_hint = Label.new()
+	_plot_hint.text = "Plot: "
+	_plot_hint.add_theme_color_override("font_color", Color(0.8, 0.75, 0.6))
+	_plot_hint.add_theme_font_size_override("font_size", 12)
+	prow.add_child(_plot_hint)
+	_prepare_btn = Button.new()
+	_prepare_btn.custom_minimum_size = Vector2(210, 36)
+	_prepare_btn.pressed.connect(_prepare_hovered_plot)
+	prow.add_child(_prepare_btn)
+	_level_btn = Button.new()
+	_level_btn.text = "Level Ground  $%d" % int(LEVEL_COST)
+	_level_btn.custom_minimum_size = Vector2(170, 36)
+	_level_btn.pressed.connect(_level_hovered_ground)
+	prow.add_child(_level_btn)
+	_heavy_btn = Button.new()
+	_heavy_btn.custom_minimum_size = Vector2(230, 36)
+	_heavy_btn.pressed.connect(_heavy_hovered_plot)
+	prow.add_child(_heavy_btn)
+	_retrofit_btn = Button.new()
+	_retrofit_btn.custom_minimum_size = Vector2(230, 36)
+	_retrofit_btn.pressed.connect(_retrofit_hovered_roof)
+	prow.add_child(_retrofit_btn)
+
 	# Second row: pour a brewery-expansion foundation on the leveled pad.
 	var frow := HBoxContainer.new()
 	frow.add_theme_constant_override("separation", 8)
@@ -223,6 +258,7 @@ func _build_hud() -> void:
 	# Re-parent: wrap the existing row + the foundation + material rows in a VBox.
 	_palette.remove_child(row)
 	vb.add_child(row)
+	vb.add_child(prow)
 	vb.add_child(frow)
 	vb.add_child(mrow)
 	_palette.add_child(vb)
@@ -253,6 +289,7 @@ func _toggle_edit() -> void:
 	if _editing:
 		_refresh_balance()
 		_refresh_pad_buttons()
+		_refresh_plot_buttons()
 		var guide = get_node_or_null("/root/BuildGuide")
 		if guide and guide.has_method("arm"):
 			guide.arm()   # opening a build mode starts the first-build walkthrough
@@ -295,17 +332,19 @@ func _process(delta: float) -> void:
 		_flash_t = maxf(0.0, _flash_t - delta)
 		queue_redraw()
 	# Highlight the tile under the cursor while a tool is armed.
-	if _editing and _mgr != null and _tool != "":
-		if _tool == "farmland" or _tool == "build":
-			# These have their own fine cursor; redraw to track the mouse.
-			if _cell != Vector2i(-1, -1):
-				_cell = Vector2i(-1, -1)
-			queue_redraw()
-		else:
-			var cc := _cursor_cell()
-			if cc != _cell:
-				_cell = cc
+	if _editing and _mgr != null:
+		_refresh_plot_buttons()
+		if _tool != "":
+			if _tool == "farmland" or _tool == "build":
+				# These have their own fine cursor; redraw to track the mouse.
+				if _cell != Vector2i(-1, -1):
+					_cell = Vector2i(-1, -1)
 				queue_redraw()
+			else:
+				var cc := _cursor_cell()
+				if cc != _cell:
+					_cell = cc
+					queue_redraw()
 
 # Uses _input (not _unhandled_input) so it beats the player's click handler, which
 # marks mouse clicks handled. When we act on a field click we consume it too, so
@@ -355,6 +394,9 @@ func _paint_at_cursor() -> void:
 	if _stroke.has(cell):
 		return   # already shaped this tile in the current stroke
 	_stroke[cell] = true
+	if _watershed_cell_near_brewery(cell):
+		_toast("Near the brewery, use Prepare for Expansion instead of Dig / Level Ground.")
+		return
 	_apply_tool(cell, _tool)
 
 ## Claim the 100px square under the cursor as a new room square for whichever
@@ -611,6 +653,133 @@ func _charge(cost: float, minutes: float) -> bool:
 	return true
 
 ## Relabel + enable/disable each pad button for its current build stage.
+func _cursor_out_cell() -> Vector2i:
+	var sg = get_node_or_null("/root/SiteGrid")
+	if sg == null:
+		return Vector2i(-999, -999)
+	return sg.out_cell_at(get_global_mouse_position())
+
+func _watershed_cell_near_brewery(cell: Vector2i) -> bool:
+	var sg = get_node_or_null("/root/SiteGrid")
+	if sg == null or _mgr == null:
+		return false
+	var origin: Vector2 = _mgr.cell_origin(cell.x, cell.y)
+	var rect := Rect2(origin, Vector2(_mgr.CELL_PX, _mgr.CELL_PX))
+	var c0: Vector2i = sg.out_cell_at(rect.position)
+	var c1: Vector2i = sg.out_cell_at(rect.end - Vector2(1, 1))
+	for r in range(mini(c0.y, c1.y), maxi(c0.y, c1.y) + 1):
+		for c in range(mini(c0.x, c1.x), maxi(c0.x, c1.x) + 1):
+			if sg.is_near_brewery(Vector2i(c, r)):
+				return true
+	return false
+
+func _refresh_plot_buttons() -> void:
+	var sg = get_node_or_null("/root/SiteGrid")
+	if sg == null or _prepare_btn == null:
+		return
+	var cell: Vector2i = _cursor_out_cell()
+	var actions: Array = sg.plot_actions_for(cell)
+	var near: bool = sg.is_near_brewery(cell)
+	_prepare_btn.visible = near
+	_level_btn.visible = not near
+	_prepare_btn.text = "Prepare for Expansion  $%d" % int(sg.PREPARE_EXPANSION_COST)
+	_prepare_btn.disabled = not sg.can_claim_square("brewery", cell)
+	_prepare_btn.tooltip_text = "Join this plot to the brewery. Newly adjacent outer plots become eligible next."
+	_level_btn.disabled = near
+	_level_btn.tooltip_text = "Level Ground is for plots away from the brewery."
+	_heavy_btn.text = "Heavy Foundation  $%d" % int(sg.HEAVY_FOUNDATION_COST)
+	_heavy_btn.disabled = sg.is_building_square("brewery", cell) or sg.is_heavy_prep(cell)
+	_heavy_btn.tooltip_text = "Reinforced earth for outdoor / roof-supported tanks. Costs more than building expansion."
+	_retrofit_btn.text = "Retrofit Tank Roof  $%d" % int(sg.ROOF_RETROFIT_COST)
+	_retrofit_btn.disabled = not sg.is_building_square("brewery", cell) or sg.is_tank_roof("brewery", cell)
+	_retrofit_btn.tooltip_text = "Reinforce this existing roof section so outdoor/roof tanks can mount here."
+	if _plot_hint:
+		var bits: PackedStringArray = PackedStringArray()
+		for a in actions:
+			bits.append(str(a))
+		_plot_hint.text = "Plot: %s" % ", ".join(bits)
+
+func _prepare_hovered_plot() -> void:
+	var sg = get_node_or_null("/root/SiteGrid")
+	if sg == null:
+		return
+	var cell: Vector2i = _cursor_out_cell()
+	if not sg.is_near_brewery(cell):
+		_toast("Prepare for Expansion only works on plots next to the brewery.")
+		return
+	if not sg.can_claim_square("brewery", cell):
+		_toast("That plot can't join the brewery yet.")
+		return
+	if not _charge(sg.PREPARE_EXPANSION_COST, PREPARE_MIN):
+		return
+	if not sg.prepare_for_expansion(cell, _build_wall, _build_floor):
+		_toast("Couldn't prepare that plot.")
+		return
+	_refresh_balance()
+	_refresh_plot_buttons()
+	_toast("Prepared for expansion — that square is now part of the brewery.")
+	queue_redraw()
+
+func _level_hovered_ground() -> void:
+	var sg = get_node_or_null("/root/SiteGrid")
+	var cell: Vector2i = _cursor_out_cell()
+	if sg != null and sg.is_near_brewery(cell):
+		_toast("Near the brewery, use Prepare for Expansion instead of Dig / Level Ground.")
+		return
+	var wcell := _cursor_cell()
+	if wcell.x < 0 or _mgr == null or not _mgr.in_bounds(wcell.x, wcell.y):
+		_toast("Hover a ground plot to Level Ground.")
+		return
+	if not _charge(LEVEL_COST, LEVEL_MIN):
+		return
+	var elev: int = _mgr.elevation_at(wcell.x, wcell.y)
+	_mgr.set_elevation(wcell.x, wcell.y, elev)
+	_refresh_balance()
+	_toast("Level Ground — plot graded.")
+	queue_redraw()
+
+func _heavy_hovered_plot() -> void:
+	var sg = get_node_or_null("/root/SiteGrid")
+	if sg == null:
+		return
+	var cell: Vector2i = _cursor_out_cell()
+	if sg.is_building_square("brewery", cell):
+		_toast("That's already building — retrofit the roof instead.")
+		return
+	if sg.is_heavy_prep(cell):
+		_toast("That pad already has a heavy foundation.")
+		return
+	if not _charge(sg.HEAVY_FOUNDATION_COST, HEAVY_MIN):
+		return
+	if not sg.heavy_prep_square(cell):
+		_toast("Heavy foundation only next to a building.")
+		return
+	_refresh_balance()
+	_refresh_plot_buttons()
+	_toast("Heavy foundation in — outdoor/roof tanks can sit on this reinforced pad.")
+	queue_redraw()
+
+func _retrofit_hovered_roof() -> void:
+	var sg = get_node_or_null("/root/SiteGrid")
+	if sg == null:
+		return
+	var cell: Vector2i = _cursor_out_cell()
+	if not sg.is_building_square("brewery", cell):
+		_toast("Hover an existing brewery roof square to retrofit it.")
+		return
+	if sg.is_tank_roof("brewery", cell):
+		_toast("That roof section is already tank-ready.")
+		return
+	if not _charge(sg.ROOF_RETROFIT_COST, RETROFIT_MIN):
+		return
+	if not sg.retrofit_tank_roof("brewery", cell):
+		_toast("Couldn't retrofit that roof section.")
+		return
+	_refresh_balance()
+	_refresh_plot_buttons()
+	_toast("Tank roof retrofitted — this section can hold outdoor/roof tanks.")
+	queue_redraw()
+
 func _refresh_pad_buttons() -> void:
 	var sg = get_node_or_null("/root/SiteGrid")
 	for key in _pad_buttons:

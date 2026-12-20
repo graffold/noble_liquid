@@ -416,6 +416,17 @@ const _DIRS4 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1
 
 # Claimed expansion squares per building: building -> { "col,row": true }.
 var room_squares: Dictionary = {}
+
+# Standard brewery-adjacent prep (same cash as Build Room). Heavy outdoor/roof
+# tank pads cost more; existing roof squares need a paid retrofit before tanks.
+const PREPARE_EXPANSION_COST := 150.0
+const HEAVY_FOUNDATION_COST := 450.0
+const ROOF_RETROFIT_COST := 350.0
+
+# Reinforced earth under outdoor / roof-supported tank pads: "col,row" -> true.
+var heavy_prep: Dictionary = {}
+# Tank-ready roof sections: building -> { "col,row": true }.
+var tank_roofs: Dictionary = {}
 ## 11-30 the sour warehouse moved north by this many outside cells (BCELL px each)
 const SOUR_MOVE_CELLS := 5
 
@@ -440,6 +451,108 @@ func is_claimed_square(building: String, cell: Vector2i) -> bool:
 ## Part of the building (core or a claimed expansion square).
 func is_building_square(building: String, cell: Vector2i) -> bool:
 	return _is_core_square(building, cell) or is_claimed_square(building, cell)
+
+## Every 100px square that currently belongs to `building` (core + claimed).
+func building_squares(building: String) -> Array:
+	var out: Array = claimed_squares(building)
+	var base: Rect2 = ExpansionDefs.outside_base(building)
+	if base.size == Vector2.ZERO:
+		return out
+	var c0 := floori(base.position.x / BCELL) - 1
+	var r0 := floori(base.position.y / BCELL) - 1
+	var c1 := ceili(base.end.x / BCELL) + 1
+	var r1 := ceili(base.end.y / BCELL) + 1
+	for r in range(r0, r1 + 1):
+		for c in range(c0, c1 + 1):
+			var cell := Vector2i(c, r)
+			if _is_core_square(building, cell):
+				out.append(cell)
+	return out
+
+## True if `cell` sits just outside the CURRENT brewery footprint. Recalculated
+## from live building squares so newly claimed tiles expose a fresh outer ring.
+func is_near_brewery(cell: Vector2i) -> bool:
+	if is_building_square("brewery", cell):
+		return false
+	return is_near_building("brewery", cell)
+
+func is_near_building(building: String, cell: Vector2i) -> bool:
+	if is_building_square(building, cell):
+		return false
+	if _in_no_build(cell):
+		return false
+	for d in _DIRS4:
+		if is_building_square(building, cell + d):
+			return true
+	return false
+
+## Unclaimed squares orthogonally adjacent to the brewery right now.
+func brewery_adjacent_squares() -> Array:
+	var seen: Dictionary = {}
+	var out: Array = []
+	for cell in building_squares("brewery"):
+		for d in _DIRS4:
+			var nb: Vector2i = cell + d
+			var key := _bkey(nb)
+			if seen.has(key):
+				continue
+			seen[key] = true
+			if is_near_brewery(nb):
+				out.append(nb)
+	return out
+
+## Buttons for an outside plot: brewery-adjacent ground uses one Prepare action
+## instead of Dig / Level Ground. Far plots keep the landscaping pair.
+func plot_actions_for(cell: Vector2i) -> Array:
+	if is_near_brewery(cell):
+		return ["Prepare for Expansion"]
+	return ["Dig", "Level Ground"]
+
+## Immediately add a brewery-adjacent square to the building (standard expansion).
+func prepare_for_expansion(cell: Vector2i, wall: String = "wood", floor: String = "concrete") -> bool:
+	if not can_claim_square("brewery", cell):
+		return false
+	return claim_square("brewery", cell, wall, floor)
+
+func is_heavy_prep(cell: Vector2i) -> bool:
+	return heavy_prep.has(_bkey(cell))
+
+## Reinforced earth / foundation for heavy outdoor or roof-supported tanks.
+func heavy_prep_square(cell: Vector2i) -> bool:
+	if is_building_square("brewery", cell):
+		return false
+	if _in_no_build(cell):
+		return false
+	heavy_prep[_bkey(cell)] = true
+	changed.emit()
+	return true
+
+func is_tank_roof(building: String, cell: Vector2i) -> bool:
+	return tank_roofs.get(building, {}).has(_bkey(cell))
+
+## Paid retrofit: flip an existing brewery roof square to tank-ready.
+func retrofit_tank_roof(building: String, cell: Vector2i) -> bool:
+	if not is_building_square(building, cell):
+		return false
+	if is_tank_roof(building, cell):
+		return false
+	if not tank_roofs.has(building):
+		tank_roofs[building] = {}
+	tank_roofs[building][_bkey(cell)] = true
+	changed.emit()
+	return true
+
+## True if the interior/outside point sits on a retrofitted tank-ready roof square.
+func is_tank_roof_at(building: String, world_pos: Vector2) -> bool:
+	var sq = expansion_square_at(building, world_pos)
+	if sq != null:
+		return is_tank_roof(building, sq)
+	for cell in building_squares(building):
+		if interior_cell_rect(building, cell).has_point(world_pos):
+			return is_tank_roof(building, cell)
+		if out_cell_rect(cell).has_point(world_pos):
+			return is_tank_roof(building, cell)
+	return false
 
 # Zones the player can't build on (the street/off-map — everything west of x80).
 const NO_BUILD_ZONES := [Rect2(-8000.0, -8000.0, 8080.0, 20000.0)]
@@ -985,6 +1098,8 @@ func get_save_data() -> Dictionary:
 		"cold_layout_v": COLD_LAYOUT_V,
 		"cold_units": cold_units,
 		"room_squares": room_squares.duplicate(true),
+		"heavy_prep": heavy_prep.keys(),
+		"tank_roofs": tank_roofs.duplicate(true),
 		"sour_moved_v": 1,
 		"interior_floor": interior_floor.duplicate(true),
 		"interior_floor_color": interior_floor_color.duplicate(true),
@@ -1028,6 +1143,10 @@ func load_save_data(d: Dictionary) -> void:
 			_core[Vector2i(int(p[0]), int(p[1]))] = true
 	bays = _migrate_bay_keys(d.get("bays", {}).duplicate(true))
 	room_squares = d.get("room_squares", {}).duplicate(true)
+	heavy_prep.clear()
+	for hk in d.get("heavy_prep", []):
+		heavy_prep[String(hk)] = true
+	tank_roofs = d.get("tank_roofs", {}).duplicate(true)
 	# The sour warehouse moved 400 px north (user 11-30): its expansion squares go with it.
 	if int(d.get("sour_moved_v", 0)) < 1 and room_squares.has("sour"):
 		var moved := {}

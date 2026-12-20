@@ -113,4 +113,4 @@ func _in_brewery() -> bool:
 func _next_step_text() -> String:
 	if _in_brewery():
 		return "To grow the building, head OUTSIDE and open Landscaping."
-	return "Arm 'Build Room', pick a Wall + Floor, then click a square next to a building."
+	return "On plots next to the brewery, use Prepare for Expansion. Other buildings: arm Build Room, pick Wall + Floor, then click an adjacent square."
