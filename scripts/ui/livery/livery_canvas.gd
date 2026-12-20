@@ -692,7 +692,9 @@ func _draw_element(el: Dictionary, L: Geo, selected: bool) -> void:
 	var skew_y := float(el.get("skew_y", 0.0))
 	var outline := bool(el.get("outline", false))
 	var outline_w := float(el.get("outline_width", 4.0))
-	for poly: PackedVector2Array in LiveryShapeLibrary.polygons(str(el.get("shape", "circle"))):
+	# Outline mode strokes the unioned outer silhouette so composite shapes
+	# (pine, cloud, beehive, trophies…) never show interior part seams.
+	for poly: PackedVector2Array in LiveryShapeLibrary.draw_polygons(str(el.get("shape", "circle")), outline):
 		_fill_unit_polygon(poly, Vector2(cxs, ys), sx_px, sy_px, fs, rot, skew_x, skew_y, col, col2, gradient, outline, outline_w, str(el.get("finish", "standard")))
 	if selected:
 		_draw_select_rings(_shape_rings(el, L))      # the vinyl's own outline, not a box
@@ -984,7 +986,8 @@ func _shape_rings(el: Dictionary, L: Geo) -> Array:
 	var kx := float(el.get("skew_x", 0.0))
 	var ky := float(el.get("skew_y", 0.0))
 	var out: Array = []
-	for poly: PackedVector2Array in LiveryShapeLibrary.polygons(str(el.get("shape", "circle"))):
+	var outline := bool(el.get("outline", false))
+	for poly: PackedVector2Array in LiveryShapeLibrary.draw_polygons(str(el.get("shape", "circle")), outline):
 		var ring := PackedVector2Array()
 		for p in poly:
 			var sp := Vector2(p.x + kx * p.y, p.y + ky * p.x)

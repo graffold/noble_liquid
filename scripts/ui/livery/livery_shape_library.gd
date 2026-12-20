@@ -16,12 +16,40 @@ extends RefCounted
 const CATEGORIES := {
 	"Primitives": ["circle", "square", "triangle", "diamond", "star", "hexagon", "octagon", "half_circle", "heart", "cross"],
 	"Patterns":   ["checker", "stripes"],
-	"Brewing":    ["hop", "hop_long", "barley", "pint", "barrel"],
-	"Nature":     ["leaf", "mountain", "sun", "moon", "raindrop", "cloud", "waves", "tree", "pine", "tall_grass", "campfire"],
+	"Brewing":    [
+		"hop", "hop_long", "barley", "pint", "barrel",
+		"fermentor_vertical", "fermentor_horizontal", "brewhouse", "mash_paddle",
+		"tri_clamp", "beer_mug", "pint_glass", "bottle", "can", "tap_fountain",
+		"side_pull_tap", "cask", "bottle_opener", "bottle_cap",
+	],
+	"Nature":     ["leaf", "mountain", "sun", "moon", "raindrop", "cloud", "waves", "tree", "pine", "pine_tree", "tall_grass", "campfire"],
 	"Animals":    ["paw", "fish", "bird", "cat", "wolf", "rabbit", "bee"],
-	"Symbols":    ["flag", "compass", "anchor", "spiderweb", "beehive", "bridge"],
+	"Symbols":    ["flag", "compass", "anchor", "spiderweb", "beehive", "bridge", "bridge_modern", "bridge_covered", "bridge_suspension", "bridge_stone_arch"],
 	"Farm":       ["barn", "field", "road", "river"],
 	"Crest":      ["shield", "lion"],
+	"Bar Games & Sports": ["dartboard", "dart", "cornhole_board", "cornhole_bags", "football", "hockey_sticks"],
+	"Framing & Can Design": [
+		"shield", "crest", "ribbon", "banner", "wheat_stalks", "hop_vines", "oak_leaves",
+		"stripes_bold", "checker_band", "sunburst", "color_block", "beer_mascot",
+		"celtic_knot", "flames", "mosaic_cave", "prohibition",
+	],
+	"Characters & Props": ["skull", "hop_head_skull", "eyeglasses", "safety_goggles", "hat", "hardhat"],
+	"Competition Unlocks": [],
+}
+
+const DISPLAY_NAMES := {
+	"pine": "Pine",
+	"pine_tree": "Pine Tree",
+	"bridge": "Bridge",
+	"bridge_modern": "Modern Bridge",
+	"bridge_covered": "Covered Bridge",
+	"bridge_suspension": "Suspension Bridge",
+	"bridge_stone_arch": "Stone Arch Bridge",
+	"pint": "Pint",
+	"pint_glass": "Pint Glass",
+	"half_circle": "Half Circle",
+	"hop_long": "Hop Long",
+	"tall_grass": "Tall Grass",
 }
 
 # "glass:<recipe_var>" — a placeable glass silhouette generated from the SAME
@@ -36,11 +64,33 @@ static func glass_ids() -> Array:
 		out.append(GLASS_PREFIX + r.output)
 	return out
 
-## Categories including a dynamic "Glassware" group (the real craftable glasses).
+## Categories including Glassware and the live Competition Unlocks stamp list.
 static func categories() -> Dictionary:
 	var c: Dictionary = CATEGORIES.duplicate(true)
 	c["Glassware"] = glass_ids()
+	c["Competition Unlocks"] = LiveryAwardStamps.all_ids()
 	return c
+
+## Shape ids the palette should show for a category filter + search string.
+static func filtered_ids(category: String, query: String) -> Array:
+	var cats := categories()
+	var ids: Array = []
+	if category == "" or category == "All":
+		for cat in cats:
+			for id in cats[cat]:
+				if not ids.has(id):
+					ids.append(id)
+	elif cats.has(category):
+		ids = (cats[category] as Array).duplicate()
+	var q := query.strip_edges().to_lower()
+	if q == "":
+		return ids
+	var out: Array = []
+	for id in ids:
+		var label := display_name(str(id)).to_lower()
+		if q in str(id).to_lower() or q in label:
+			out.append(id)
+	return out
 
 static func all_ids() -> Array:
 	var out: Array = []
@@ -53,6 +103,12 @@ static func display_name(id: String) -> String:
 	if id.begins_with(GLASS_PREFIX):
 		var r = CraftingRecipeDatabase.find_glass_shape(id.substr(GLASS_PREFIX.length()))
 		return r.display_name if r else id.capitalize()
+	if LiveryAwardStamps.is_award_id(id):
+		return LiveryAwardStamps.display_name(id)
+	if LiveryShapeExtra.has(id):
+		return LiveryShapeExtra.display_name(id)
+	if DISPLAY_NAMES.has(id):
+		return str(DISPLAY_NAMES[id])
 	return id.capitalize()
 
 # Returns Array[PackedVector2Array] in unit space for the given shape id.
@@ -81,7 +137,7 @@ static func polygons(id: String) -> Array:
 		"cloud":    return _cloud()
 		"waves":    return _waves()
 		"tree":     return _tree()
-		"pine":     return _pine()
+		"pine", "pine_tree": return _pine()
 		"tall_grass": return _tall_grass()
 		"campfire": return _campfire()
 		"paw":      return _paw()
@@ -96,7 +152,10 @@ static func polygons(id: String) -> Array:
 		"anchor":   return _anchor()
 		"spiderweb": return _spiderweb()
 		"beehive":  return _beehive()
-		"bridge":   return _bridge()
+		"bridge", "bridge_stone_arch": return _bridge_stone_arch()
+		"bridge_modern": return _bridge_modern()
+		"bridge_covered": return _bridge_covered()
+		"bridge_suspension": return _bridge_suspension()
 		"barn":     return [_barn()]
 		"field":    return _field()
 		"road":     return [_road()]
@@ -104,11 +163,71 @@ static func polygons(id: String) -> Array:
 		"shield":   return [_shield()]
 		"lion":     return _lion()
 		_:
+			if LiveryAwardStamps.is_award_id(id):
+				return LiveryAwardStamps.polygons(id)
+			if LiveryShapeExtra.has(id):
+				return LiveryShapeExtra.polygons(id)
 			if id.begins_with(GLASS_PREFIX):
 				var r = CraftingRecipeDatabase.find_glass_shape(id.substr(GLASS_PREFIX.length()))
 				if r:
 					return [_glass_from_profile(r.target_widths, r.target_heights)]
 			return [_ngon(40)]
+
+## Polygons the renderer should stroke in outline mode: overlapping parts are
+## unioned so only the outer silhouette is drawn (no interior triangle / circle seams).
+static func draw_polygons(id: String, outline: bool) -> Array:
+	var polys := polygons(id)
+	if outline:
+		return outline_polygons(polys)
+	return polys
+
+static func outline_polygons(polys: Array) -> Array:
+	return union_overlapping(polys)
+
+## Union overlapping polygons with Geometry2D.merge_polygons. Disjoint parts
+## (checker squares, stripe bands) stay separate so their own outlines remain.
+static func union_overlapping(polys: Array) -> Array:
+	var items: Array = []
+	for p in polys:
+		if p is PackedVector2Array and (p as PackedVector2Array).size() >= 3:
+			items.append(_clean_poly(p))
+	if items.size() <= 1:
+		return items
+	var guard := 0
+	var changed := true
+	while changed and guard < 48:
+		changed = false
+		guard += 1
+		var next: Array = []
+		var used: Array = []
+		used.resize(items.size())
+		for i in items.size():
+			used[i] = false
+		for i in items.size():
+			if bool(used[i]):
+				continue
+			var a: PackedVector2Array = items[i]
+			used[i] = true
+			for j in range(i + 1, items.size()):
+				if bool(used[j]):
+					continue
+				var merged: Array = Geometry2D.merge_polygons(a, items[j])
+				if merged.size() == 1 and merged[0] is PackedVector2Array and (merged[0] as PackedVector2Array).size() >= 3:
+					a = merged[0]
+					used[j] = true
+					changed = true
+			next.append(a)
+		items = next
+	return items
+
+static func _clean_poly(p: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for v in p:
+		if out.is_empty() or out[out.size() - 1].distance_to(v) > 0.00001:
+			out.append(v)
+	if out.size() >= 2 and out[0].distance_to(out[out.size() - 1]) <= 0.00001:
+		out.remove_at(out.size() - 1)
+	return out
 
 # ─── Baked clip-art vinyls ───────────────────────────────────────────────────
 # Detailed shapes (hops traced from hand-drawn art, barrel, leaf) live in a data
@@ -409,12 +528,25 @@ static func _stripes() -> Array:
 	return polys
 
 # ─── Brewing / nature ─────────────────────────────────────────────────────────
+static func _cubic(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float) -> Vector2:
+	var u := 1.0 - t
+	return p0 * (u * u * u) + p1 * (3.0 * u * u * t) + p2 * (3.0 * u * t * t) + p3 * (t * t * t)
+
+# Smooth teardrop: cubic-bezier shoulders into a circular bulb, no kinked joins.
 static func _raindrop() -> PackedVector2Array:
-	var pts := PackedVector2Array([Vector2(0.0, -0.5)])
-	var n := 24
+	var pts := PackedVector2Array()
+	var tip := Vector2(0.0, -0.50)
+	var left := Vector2(-0.32, 0.10)
+	var right := Vector2(0.32, 0.10)
+	var n := 16
 	for i in range(n + 1):
-		var ang := lerpf(deg_to_rad(-55.0), deg_to_rad(235.0), float(i) / float(n))
-		pts.append(Vector2(cos(ang) * 0.34, 0.14 + sin(ang) * 0.34))
+		pts.append(_cubic(tip, Vector2(-0.02, -0.28), Vector2(-0.30, -0.10), left, float(i) / float(n)))
+	var bulb_n := 22
+	for i in range(1, bulb_n):
+		var a := lerpf(PI, 0.0, float(i) / float(bulb_n))
+		pts.append(Vector2(cos(a) * 0.32, 0.10 + sin(a) * 0.32))
+	for i in range(n + 1):
+		pts.append(_cubic(right, Vector2(0.30, -0.10), Vector2(0.02, -0.28), tip, float(i) / float(n)))
 	return pts
 
 static func _cloud() -> Array:
@@ -425,20 +557,47 @@ static func _cloud() -> Array:
 		_oval(Vector2(-0.02, 0.13), 0.34, 0.13),
 	]
 
+# Stylized curling ocean / river crests — each layer is a filled ribbon with a
+# hooked lip, stacked so the silhouette reads as water rather than sine strips.
 static func _waves() -> Array:
-	var polys: Array = []
-	var steps := 24
-	for row in range(3):
-		var y0 := -0.32 + float(row) * 0.30
-		var strip := PackedVector2Array()
-		for i in range(steps + 1):
-			var t := float(i) / float(steps)
-			strip.append(Vector2(lerpf(-0.5, 0.5, t), y0 + sin(t * TAU * 1.5) * 0.06))
-		for i in range(steps, -1, -1):
-			var t := float(i) / float(steps)
-			strip.append(Vector2(lerpf(-0.5, 0.5, t), y0 + 0.09 + sin(t * TAU * 1.5) * 0.06))
-		polys.append(strip)
-	return polys
+	return [
+		_wave_crest(-0.28, 0.00, 1.00),
+		_wave_curl(-0.28, 1.00),
+		_wave_crest(-0.02, 0.18, 0.92),
+		_wave_curl(-0.02, 0.92),
+		_wave_crest(0.24, 0.34, 0.84),
+		_wave_curl(0.24, 0.84),
+	]
+
+static func _wave_crest(y_base: float, phase: float, scale: float) -> PackedVector2Array:
+	var top := PackedVector2Array()
+	var bot := PackedVector2Array()
+	var steps := 26
+	for i in range(steps + 1):
+		var t := float(i) / float(steps)
+		var x := lerpf(-0.50, 0.38, t) * scale
+		var y := y_base + sin((t + phase) * TAU) * 0.055 * scale
+		top.append(Vector2(x, y))
+		bot.append(Vector2(x, y + 0.12 * scale))
+	var pts := PackedVector2Array()
+	for p in top:
+		pts.append(p)
+	for i in range(bot.size() - 1, -1, -1):
+		pts.append(bot[i])
+	return pts
+
+static func _wave_curl(y_base: float, scale: float) -> PackedVector2Array:
+	# Separate hooked lip that overlaps the crest so outline union hides the seam.
+	var pts := PackedVector2Array()
+	var c := Vector2(0.34 * scale, y_base - 0.02 * scale)
+	var n := 14
+	for i in range(n + 1):
+		var a := lerpf(PI * 0.05, PI * 1.35, float(i) / float(n))
+		pts.append(c + Vector2(cos(a) * 0.13, -sin(a) * 0.13) * scale)
+	for i in range(n, -1, -1):
+		var a := lerpf(PI * 0.05, PI * 1.35, float(i) / float(n))
+		pts.append(c + Vector2(cos(a) * 0.05, -sin(a) * 0.05) * scale)
+	return pts
 
 static func _tree() -> Array:
 	return [
@@ -535,20 +694,73 @@ static func _beehive() -> Array:
 		polys.append(_oval(Vector2(0.0, lerpf(0.40, -0.34, t)), lerpf(0.42, 0.13, t), 0.10))
 	return polys
 
-static func _bridge() -> Array:
+static func _bridge_stone_arch() -> Array:
+	# Masonry arch: thick voussoir ring, deck, and squat piers.
 	var polys: Array = []
-	polys.append(PackedVector2Array([Vector2(-0.5, -0.30), Vector2(0.5, -0.30), Vector2(0.5, -0.16), Vector2(-0.5, -0.16)]))
+	polys.append(PackedVector2Array([Vector2(-0.50, -0.28), Vector2(0.50, -0.28), Vector2(0.50, -0.14), Vector2(-0.50, -0.14)]))
 	var arch := PackedVector2Array()
-	var n := 20
+	var n := 22
 	for i in range(n + 1):
 		var a := lerpf(0.0, PI, float(i) / float(n))
-		arch.append(Vector2(cos(a) * 0.42, -0.16 + sin(a) * 0.40))
+		arch.append(Vector2(cos(a) * 0.40, -0.14 + sin(a) * 0.42))
 	for i in range(n, -1, -1):
 		var a := lerpf(0.0, PI, float(i) / float(n))
-		arch.append(Vector2(cos(a) * 0.30, -0.16 + sin(a) * 0.28))
+		arch.append(Vector2(cos(a) * 0.26, -0.14 + sin(a) * 0.28))
 	polys.append(arch)
-	polys.append(PackedVector2Array([Vector2(-0.46, -0.16), Vector2(-0.34, -0.16), Vector2(-0.34, 0.42), Vector2(-0.46, 0.42)]))
-	polys.append(PackedVector2Array([Vector2(0.34, -0.16), Vector2(0.46, -0.16), Vector2(0.46, 0.42), Vector2(0.34, 0.42)]))
+	polys.append(PackedVector2Array([Vector2(-0.50, -0.14), Vector2(-0.34, -0.14), Vector2(-0.34, 0.46), Vector2(-0.50, 0.46)]))
+	polys.append(PackedVector2Array([Vector2(0.34, -0.14), Vector2(0.50, -0.14), Vector2(0.50, 0.46), Vector2(0.34, 0.46)]))
+	return polys
+
+static func _bridge_modern() -> Array:
+	# Flat girder deck on slim piers with a shallow under-curve.
+	return [
+		PackedVector2Array([Vector2(-0.50, -0.18), Vector2(0.50, -0.18), Vector2(0.50, -0.08), Vector2(-0.50, -0.08)]),
+		PackedVector2Array([Vector2(-0.46, -0.08), Vector2(-0.38, -0.08), Vector2(-0.38, 0.46), Vector2(-0.46, 0.46)]),
+		PackedVector2Array([Vector2(0.38, -0.08), Vector2(0.46, -0.08), Vector2(0.46, 0.46), Vector2(0.38, 0.46)]),
+		PackedVector2Array([Vector2(-0.08, -0.08), Vector2(0.08, -0.08), Vector2(0.06, 0.46), Vector2(-0.06, 0.46)]),
+		PackedVector2Array([
+			Vector2(-0.38, -0.08), Vector2(0.38, -0.08), Vector2(0.30, 0.10), Vector2(-0.30, 0.10),
+		]),
+	]
+
+static func _bridge_covered() -> Array:
+	# Barn-like covered span: pitched roof, side walls, deck, and short piers.
+	return [
+		PackedVector2Array([
+			Vector2(-0.48, -0.08), Vector2(-0.36, -0.36), Vector2(0.36, -0.36), Vector2(0.48, -0.08),
+		]),
+		PackedVector2Array([Vector2(-0.44, -0.08), Vector2(-0.36, -0.08), Vector2(-0.36, 0.22), Vector2(-0.44, 0.22)]),
+		PackedVector2Array([Vector2(0.36, -0.08), Vector2(0.44, -0.08), Vector2(0.44, 0.22), Vector2(0.36, 0.22)]),
+		PackedVector2Array([Vector2(-0.48, 0.18), Vector2(0.48, 0.18), Vector2(0.48, 0.28), Vector2(-0.48, 0.28)]),
+		PackedVector2Array([Vector2(-0.40, 0.28), Vector2(-0.30, 0.28), Vector2(-0.30, 0.48), Vector2(-0.40, 0.48)]),
+		PackedVector2Array([Vector2(0.30, 0.28), Vector2(0.40, 0.28), Vector2(0.40, 0.48), Vector2(0.30, 0.48)]),
+	]
+
+static func _bridge_suspension() -> Array:
+	# Twin towers, catenary main cables, hangers, and a thin deck.
+	var polys: Array = []
+	polys.append(PackedVector2Array([Vector2(-0.50, 0.10), Vector2(0.50, 0.10), Vector2(0.50, 0.20), Vector2(-0.50, 0.20)]))
+	polys.append(PackedVector2Array([Vector2(-0.28, -0.46), Vector2(-0.18, -0.46), Vector2(-0.18, 0.46), Vector2(-0.28, 0.46)]))
+	polys.append(PackedVector2Array([Vector2(0.18, -0.46), Vector2(0.28, -0.46), Vector2(0.28, 0.46), Vector2(0.18, 0.46)]))
+	var cable := PackedVector2Array()
+	var n := 20
+	for i in range(n + 1):
+		var t := float(i) / float(n)
+		var x := lerpf(-0.50, 0.50, t)
+		var y := -0.42 + 0.46 * pow(2.0 * t - 1.0, 2.0)
+		cable.append(Vector2(x, y))
+	for i in range(n, -1, -1):
+		var t := float(i) / float(n)
+		var x := lerpf(-0.50, 0.50, t)
+		var y := -0.42 + 0.46 * pow(2.0 * t - 1.0, 2.0) + 0.05
+		cable.append(Vector2(x, y))
+	polys.append(cable)
+	for t: float in [0.18, 0.32, 0.50, 0.68, 0.82]:
+		var x := lerpf(-0.50, 0.50, t)
+		var y := -0.42 + 0.46 * pow(2.0 * t - 1.0, 2.0)
+		polys.append(PackedVector2Array([
+			Vector2(x - 0.012, y), Vector2(x + 0.012, y), Vector2(x + 0.012, 0.10), Vector2(x - 0.012, 0.10),
+		]))
 	return polys
 
 static func _barn() -> PackedVector2Array:
