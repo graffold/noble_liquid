@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+		<title>Noble Liquid</title>
+		<link rel="stylesheet" href="css/play.css?v=7">
+	</head>
+	<body>
+		<canvas id="game-canvas" width="960" height="640">Noble Liquid brewery floor</canvas>
+
+		<section id="title-screen" class="screen open" aria-label="Title">
+			<div class="chalkboard">
+				<h1>Noble Liquid</h1>
+				<p>A cozy brewery, run by you. Mash the grain, mind the fermentors, and open the taproom.</p>
+				<div class="tap-row">
+					<button class="primary" id="btn-quick-start" type="button">Quick Start</button>
+					<button class="secondary" id="btn-new-game" type="button">New Game</button>
+					<button class="ghost" id="btn-download" type="button">Desktop Download</button>
+				</div>
+			</div>
+		</section>
+
+		<section id="setup-tier" class="screen" aria-label="New Game setup">
+			<div class="chalkboard">
+				<h1>New Game</h1>
+				<p>Pick a setup tier. Fast jumps onto the floor. Medium is a compact name, brewer, and logo. Detailed keeps the full custom path.</p>
+				<div class="choice-row">
+					<button id="btn-fast" type="button">Fast (Instant Play)</button>
+					<button class="secondary" id="btn-medium" type="button">Medium (Quick Essentials)</button>
+					<button class="ghost" id="btn-detailed" type="button">Detailed (Full Custom)</button>
+				</div>
+			</div>
+		</section>
+
+		<section id="medium-setup" class="screen" aria-label="Medium setup">
+			<div class="chalkboard">
+				<h1>Medium setup</h1>
+				<p>Compact brewery name plus brewer and logo presets.</p>
+				<label>Brewery name <input id="medium-name" value="Liquid Bliss"></label>
+				<div class="preset-row" id="medium-names"></div>
+				<div class="preset-row" id="medium-logos"></div>
+				<div class="preset-row" id="medium-brewers"></div>
+				<button id="btn-medium-open" type="button">Open the brewery</button>
+			</div>
+		</section>
+
+		<section id="detailed-setup" class="screen" aria-label="Detailed setup">
+			<div class="chalkboard">
+				<h1>Detailed setup</h1>
+				<p>Name the brewery, then restyle later from Brand if you want a quicker start next time.</p>
+				<label>Brewery name <input id="detailed-name" value="Hearth &amp; Kettle"></label>
+				<button id="btn-detailed-open" type="button">Open the brewery</button>
+			</div>
+		</section>
+
+		<div id="hud">
+			<div class="hud-pill" id="hud-name">Liquid Bliss</div>
+			<div class="hud-pill" id="hud-cash">$2400</div>
+			<div class="hud-pill" id="hud-day">Mar 1</div>
+			<div class="hud-pill" id="hud-prestige">Prestige 0</div>
+			<button class="hud-pill" id="btn-brand" type="button">Brand</button>
+			<button class="hud-pill" id="btn-equipment" type="button">Equipment</button>
+			<button class="hud-pill" id="btn-tanks" type="button">Tanks</button>
+			<button class="hud-pill" id="btn-brew-start" type="button">Start Brew</button>
+			<button class="hud-pill" id="btn-ko" type="button">Knockout</button>
+			<button class="hud-pill" id="btn-filter" type="button">Filter</button>
+			<button class="hud-pill" id="btn-cip-caustic" type="button">Caustic 30m</button>
+			<button class="hud-pill" id="btn-cip-paa" type="button">PAA 15m</button>
+			<button class="hud-pill" id="btn-fest" type="button">Beer Fest</button>
+		</div>
+
+		<nav class="area-nav" id="area-nav">
+			<button type="button" data-area="floor">Floor</button>
+			<button type="button" data-area="taproom">Taproom</button>
+			<button type="button" data-area="forest">Forest</button>
+			<button type="button" data-area="breeding">Breeding</button>
+			<button type="button" data-area="cave">Cave</button>
+			<button type="button" data-area="yard">Outside</button>
+		</nav>
+
+		<aside id="brew-tutorial">
+			<h2>Brewing tutorial</h2>
+			<p id="tutorial-copy">Weigh grain, mash, boil, then knockout at 4.5 BBL. Drag this card if it covers a tank.</p>
+		</aside>
+
+		<aside id="tank-menu">
+			<button id="tank-menu-close" type="button">Close</button>
+			<div id="tank-menu-scroll"></div>
+		</aside>
+
+		<aside id="brand-panel">
+			<h2 class="brand-title">Brewery Brand</h2>
+			<p>Rename the brewery, pick a logo, or restyle your brewer any time.</p>
+			<label>Rename <input id="brand-name"></label>
+			<div class="preset-row" id="brand-logos"></div>
+			<div class="preset-row" id="brand-brewers"></div>
+			<button id="btn-brand-save" type="button">Save Brand</button>
+		</aside>
+
+		<aside id="place-panel">
+			<h2>Equipment</h2>
+			<p>Green footprint is clear. Red is blocked. Rotate before you set the tank down.</p>
+			<div class="choice-row">
+				<button id="btn-place" type="button">Preview FV</button>
+				<button class="secondary" id="btn-rotate" type="button">Rotate</button>
+				<button id="btn-place-ok" type="button">Place</button>
+				<button class="secondary" id="btn-stack" type="button">Stack Bottom / Middle / Top</button>
+			</div>
+			<div class="choice-row">
+				<button id="btn-buy-brewhouse" type="button">Add Brewhouse</button>
+				<button class="secondary" id="btn-move-brewhouse" type="button">Move Brewhouse</button>
+				<button class="ghost" id="btn-sell-brewhouse" type="button">Sell Brewhouse</button>
+			</div>
+		</aside>
+
+		<aside id="order-dropdown">
+			<h2>Waiting orders</h2>
+			<div id="order-list"></div>
+		</aside>
+
+		<aside id="comment-log">
+			<h2>Taproom Comment Log</h2>
+			<div id="comment-scroll"></div>
+		</aside>
+
+		<div id="catty-meter">Catty Social Media · tier 1/4 · Bold choice.</div>
+		<button id="btn-catty" class="hud-pill" type="button" style="position:fixed;left:50%;bottom:64px;transform:translateX(-50%);display:none;">Post</button>
+
+		<aside id="forest-map">
+			<h2>Forest map</h2>
+			<p>Press M anywhere in the forest. Starting water pump and springs are marked, plus hidden off-trail taproom clearings.</p>
+		</aside>
+
+		<aside id="fest-panel">
+			<h2>Beer Fest / Irish FEST</h2>
+			<p>Morning event. Enter a beer from any area. Flagship pays +50 Fest and Gold pays +40.</p>
+			<div id="fest-beers" class="choice-row"></div>
+			<button class="ghost" id="fest-stay" type="button">Stay at brewery</button>
+		</aside>
+
+		<aside id="spider-wrap">
+			<h2>Hop Breeding Bench</h2>
+			<p>Dr. Aris Thorne · diploid XX × XY crossing. Spider graph shows AA% and flavor axes. X-Flavor stays clamped -10..+10.</p>
+			<canvas id="spider-graph" width="480" height="280"></canvas>
+			<p id="spider-notes">Fruit co-cultivation can add +15% Citrus.</p>
+			<div class="choice-row">
+				<button id="btn-cross-hop" type="button">Cross XX × XY</button>
+				<button class="secondary" id="btn-fruit" type="button">Plant orange (+15% Citrus)</button>
+			</div>
+		</aside>
+
+		<aside id="cave-loops">
+			<h2>Cave Pipe Loops</h2>
+			<p id="loop-name">North Cellar</p>
+			<p>Yeast amber, Airflow cyan, CIP magenta, Transfer copper. Zoom with the cave view.</p>
+			<div class="choice-row">
+				<button id="btn-upgrade-dual" type="button">Dual-Outlet</button>
+				<button class="secondary" id="btn-upgrade-valves" type="button">Automated Valves</button>
+				<button class="ghost" id="btn-upgrade-yeast" type="button">Dedicated Yeast Loop</button>
+				<button id="btn-decor" type="button">Craft Hammered Copper Bar Top</button>
+			</div>
+		</aside>
+
+		<aside id="expand-panel">
+			<h2>Outside Expansion</h2>
+			<p>Adjacent plots use one Prepare for Expansion button. Reinforced earth is $450 vs $150. Roof retrofit is $350.</p>
+			<p class="lock-tip" id="lock-tip">Needs a 100 BBL brewhouse for 400 BBL outdoor tanks.</p>
+			<div class="choice-row">
+				<button id="btn-prepare" type="button">Prepare for Expansion $150</button>
+				<button class="secondary" id="btn-heavy" type="button">Reinforced earth $450</button>
+				<button class="ghost" id="btn-roof" type="button">Roof retrofit $350</button>
+			</div>
+		</aside>
+
+		<div id="download-banner">
+			<button class="hud-pill" id="btn-download-hud" type="button" onclick="document.getElementById('download-modal').classList.add('open')">Full Game</button>
+		</div>
+
+		<section id="download-modal" class="screen" aria-label="Desktop download">
+			<div class="modal-card">
+				<h1>Get the Full Game</h1>
+				<p>Download the latest macOS .dmg, plus Windows and Linux builds, from GitHub releases.</p>
+				<p>Homebrew: <code>brew tap graffold/noble-liquid https://github.com/graffold/noble_liquid && brew install --cask noble-liquid</code></p>
+				<button class="primary" id="btn-releases" type="button">Latest downloads</button>
+				<button class="ghost" id="btn-keep" type="button">Keep playing</button>
+			</div>
+		</section>
+
+		<div id="toast" role="status" aria-live="polite"></div>
+
+		<script src="js/data.js?v=7"></script>
+		<script src="js/state.js?v=7"></script>
+		<script src="js/render.js?v=7"></script>
+		<script src="js/app.js?v=7"></script>
+	</body>
+</html>

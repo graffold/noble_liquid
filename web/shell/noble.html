@@ -625,7 +625,7 @@ body {
 			<div id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
 				<div id="modal-card">
 					<h1 id="modal-title">Get the Full Game</h1>
-					<p>Mac, Windows, and Linux builds are on GitHub. Steam is coming soon.</p>
+					<p>Latest macOS .dmg, plus Windows and Linux builds, are on GitHub. Steam is coming soon.</p>
 					<button class="modal-btn primary pressable" id="btn-releases" type="button">Mac / Windows / Linux downloads</button>
 					<div class="modal-secondary">
 						<button class="modal-btn secondary pressable" id="btn-install" type="button">Copy install command</button>
@@ -766,7 +766,7 @@ function isTouchUi() {
 		ev.stopPropagation();
 		sendCmd({ interact: true });
 	});
-	document.getElementById("btn-releases").onclick = () => window.open("https://github.com/graffold/noble_liquid/releases", "_blank");
+	document.getElementById("btn-releases").onclick = () => window.open("https://github.com/graffold/noble_liquid/releases/latest", "_blank");
 	document.getElementById("btn-github").onclick = () => window.open("https://github.com/graffold/noble_liquid", "_blank");
 	installBtn.onclick = () => copyCommand(installBtn, INSTALL, "Copy install command");
 	brewBtn.onclick = () => copyCommand(brewBtn, BREW, "Copy Homebrew cask");
