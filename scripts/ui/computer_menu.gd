@@ -186,6 +186,7 @@ func _build_ui() -> void:
 	_build_brewtown_tab()
 	_build_staff_tab()
 	_build_marketing_tab()
+	_build_brand_tab()
 	_build_taproom_style_tab()
 	_build_desk_style_tab()
 	tabs.add_child(PaintShopPage.new())   # (12-02) tank + pipe colours from cave minerals
@@ -681,6 +682,128 @@ func _refresh_marketing_tab() -> void:
 		if child.name == "Marketing":
 			child.queue_free()
 	_build_marketing_tab()
+
+
+# --- Tab: Brand (rename, logo, brewer look) -----------------------------------
+# Fast / Medium new games skip the setup overlays, so the same three
+# customizations stay reachable here after Day 1.
+func _build_brand_tab() -> void:
+	var page := VBoxContainer.new()
+	page.name = "Brand"
+	page.add_theme_constant_override("separation", 8)
+	tabs.add_child(page)
+
+	var title := Label.new()
+	title.text = "Brewery Brand"
+	title.add_theme_font_size_override("font_size", 20)
+	page.add_child(title)
+
+	var gm = get_node_or_null("/root/GameManager")
+	var sub := Label.new()
+	sub.text = "Now pouring as %s. Rename the brewery, edit the logo, or restyle your brewer any time." % [
+		str(gm.brewery_name) if gm else "your brewery"]
+	sub.add_theme_font_size_override("font_size", 13)
+	sub.add_theme_color_override("font_color", Color(0.6, 0.58, 0.5))
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(sub)
+
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	page.add_child(name_row)
+	var name_edit := LineEdit.new()
+	name_edit.text = str(gm.brewery_name) if gm else "Liquid Bliss"
+	name_edit.placeholder_text = "Brewery name"
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_edit.custom_minimum_size = Vector2(0, 40)
+	name_row.add_child(name_edit)
+	var rename_btn := Button.new()
+	rename_btn.text = "Rename brewery"
+	rename_btn.custom_minimum_size = Vector2(180, 40)
+	rename_btn.pressed.connect(func():
+		var g = get_node_or_null("/root/GameManager")
+		if g == null:
+			return
+		var next := name_edit.text.strip_edges()
+		g.brewery_name = next if next != "" else g.brewery_name
+		_save_brand()
+		_refresh_brand_tab())
+	name_row.add_child(rename_btn)
+
+	var logo_btn := Button.new()
+	logo_btn.text = "Edit logo / livery"
+	logo_btn.custom_minimum_size = Vector2(240, 44)
+	logo_btn.pressed.connect(_open_brand_logo_editor)
+	page.add_child(logo_btn)
+
+	var look_btn := Button.new()
+	look_btn.text = "Restyle your brewer"
+	look_btn.custom_minimum_size = Vector2(240, 44)
+	look_btn.pressed.connect(_open_brand_character_creator)
+	page.add_child(look_btn)
+
+
+func _refresh_brand_tab() -> void:
+	for child in tabs.get_children():
+		if child.name == "Brand":
+			child.queue_free()
+	_build_brand_tab()
+
+
+func _save_brand() -> void:
+	var ss = get_node_or_null("/root/SaveSystem")
+	if ss and ss.has_method("save_game"):
+		ss.save_game()
+
+
+func _open_brand_logo_editor() -> void:
+	var editor_script: Script = load("res://scripts/ui/livery/livery_editor.gd")
+	if editor_script == null:
+		return
+	var gm = get_node_or_null("/root/GameManager")
+	var editor: CanvasLayer = CanvasLayer.new()
+	editor.set_script(editor_script)
+	editor.setup(0, gm.brewery_logo if gm else {})   # 0 = Mode.LOGO
+	editor.design_saved.connect(func(d: Dictionary):
+		if gm:
+			gm.brewery_logo = d
+		_save_brand()
+		if is_instance_valid(self):
+			self.visible = true
+			_refresh_brand_tab())
+	editor.canceled.connect(func():
+		if is_instance_valid(self):
+			self.visible = true)
+	self.visible = false
+	var host := get_tree().current_scene
+	if host:
+		host.add_child(editor)
+	else:
+		self.visible = true
+
+
+func _open_brand_character_creator() -> void:
+	var scene: PackedScene = load("res://scenes/character_creator.tscn")
+	if scene == null:
+		return
+	var overlay := CanvasLayer.new()
+	overlay.layer = 95
+	overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	var creator := scene.instantiate()
+	CharacterCreator.as_overlay = true
+	CharacterCreator.back_scene = ""
+	CharacterCreator.overlay_host = overlay
+	CharacterCreator.on_done = func():
+		_save_brand()
+		if is_instance_valid(self):
+			self.visible = true
+	overlay.add_child(creator)
+	self.visible = false
+	var host := get_tree().current_scene
+	if host:
+		host.add_child(overlay)
+	else:
+		self.visible = true
+
 
 
 # --- Tab: Taproom (style) -----------------------------------------------------
