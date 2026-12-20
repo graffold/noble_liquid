@@ -61,8 +61,16 @@ const WALL_LEFT_X: float = 20.0
 const WALL_BOT_Y: float = 1200.0
 const WALL_TOUCH_TOLERANCE: float = 30.0
 
-## The ghost preview ColorRect.
+## Invisible sizing rect kept so placement math still has a Visual-sized handle.
+## The player sees the full-mesh clone on `_ghost_root`, not this box.
 var _ghost: ColorRect = null
+
+## How many visual nodes the current ghost cloned (0 = fell back to the box).
+var _ghost_visual_count: int = 0
+
+## Saved visibility / collision while the real equipment is hidden for a move.
+var _hidden_canvas: Dictionary = {}
+var _disabled_shapes: Array = []
 
 ## The ghost label.
 var _ghost_label: Label = null
@@ -81,6 +89,9 @@ const PLACEMENT_MARGIN: float = 10.0
 ## Ceiling height (ft) — the master constraint on how tall a horizontal-tank stack
 ## can grow (diameter+leg per tank). Standard brewery ceiling per the sizing spec.
 const CEILING_FT: float = 20.0
+
+## Horizontal tanks snap-stack at most 3 high: Bottom / Middle / Top.
+const MAX_HORIZONTAL_STACK: int = 3
 
 ## Brewery floor area — TANKS/vessels can be placed anywhere inside this rect.
 ## Must match the SiteGrid default brewery footprint: 11 cols × 12 rows of 100px
@@ -196,11 +207,10 @@ func start_move(vessel: Node2D, bounds: Rect2 = Rect2(), wall_only: bool = false
 	if ms and ms.has_method("clear"):
 		ms.clear()
 
-	# Hide the real vessel visual (keep collision off so it doesn't block placement)
-	_set_vessel_visible(vessel, false)
-
-	# Create ghost preview
+	# Create the full-mesh ghost from the live visuals, THEN hide the real piece
+	# so the clone still sees legs, ports, and art.
 	_create_ghost(vessel)
+	_set_vessel_visible(vessel, false)
 
 	# Show hint
 	_create_hint()
@@ -343,6 +353,7 @@ func _input(event: InputEvent) -> void:
 		if _moving_vessel != null and _moving_vessel.has_method("rotate_front_cw"):
 			_moving_vessel.rotate_front_cw()
 			_refresh_ghost_size()
+			_rebuild_ghost_visuals()
 			_reposition_front_ghost()
 			get_viewport().set_input_as_handled()
 
@@ -451,7 +462,7 @@ func _create_ghost(vessel: Node2D) -> void:
 	_ghost.size = _vsize(visual)
 	# Position offset matches the Visual's offset
 	_ghost.position = _vpos(visual)
-	_ghost.color = Color(0.3, 0.8, 0.3, 0.5)  # green = valid
+	_ghost.color = Color(0.3, 0.8, 0.3, 0.0)  # sizing handle only — full mesh is the preview
 	_ghost.z_index = 100
 	_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -471,8 +482,18 @@ func _create_ghost(vessel: Node2D) -> void:
 	ghost_container.name = "VesselGhost"
 	ghost_container.z_index = 100
 	ghost_container.global_position = _original_pos
+	ghost_container.rotation = vessel.rotation
+	ghost_container.scale = vessel.scale
 	ghost_container.add_child(_ghost)
 	ghost_container.add_child(_ghost_label)
+
+	# Full tank / equipment mesh (legs, ports, art, child vessels) — not a bare box.
+	_ghost_visual_count = EquipmentGhost.clone_visuals(vessel, ghost_container)
+	if _ghost_visual_count <= 0:
+		# Fallback so placement still has a visible preview if a piece has no art.
+		_ghost.color = Color(0.3, 0.8, 0.3, 0.5)
+	EquipmentGhost.tint(ghost_container, true)
+	EquipmentGhost.disarm(ghost_container)
 
 	# Keg-zone front preview — only for tanks that carry a front_dir (BBTs).
 	if vessel.get("front_dir") != null:
@@ -489,15 +510,23 @@ func _update_ghost_position(world_pos: Vector2) -> void:
 	if _ghost_root != null and is_instance_valid(_ghost_root):
 		_ghost_root.global_position = world_pos
 
-	# Update color based on validity
-	if _is_placement_valid(world_pos):
-		_ghost.color = Color(0.3, 0.8, 0.3, 0.5)  # green
+	# Update color based on validity — tint the full mesh, not a footprint box.
+	var valid := _is_placement_valid(world_pos)
+	if _ghost_root != null and is_instance_valid(_ghost_root):
+		EquipmentGhost.tint(_ghost_root, valid)
+	if _ghost:
+		if _ghost_visual_count <= 0:
+			_ghost.color = Color(0.3, 0.8, 0.3, 0.5) if valid else Color(0.8, 0.2, 0.2, 0.5)
+		else:
+			_ghost.color = Color(0.3, 0.8, 0.3, 0.0)
+	if valid:
 		if _hint_label:
 			_hint_label.text = "Click / E / A to place  •  Right-click / Esc / B to cancel"
 			if _moving_vessel != null and _moving_vessel.has_method("rotate_front_cw"):
 				_hint_label.text += "  •  R / Y to rotate front"
+			if _stack_target(world_pos) != null:
+				_hint_label.text = "Snap onto the stack  •  " + _hint_label.text
 	else:
-		_ghost.color = Color(0.8, 0.2, 0.2, 0.5)  # red
 		if _hint_label:
 			_hint_label.text = "Can't place: %s" % _reject_reason
 
@@ -748,8 +777,10 @@ func _stack_target(world_pos: Vector2) -> FermentorTank:
 		var rect := Rect2(ft.global_position + vis.position, vis.size)
 		if not rect.has_point(world_pos):
 			continue
-		# Ceiling: adding one more tank must still fit under the ceiling.
+		# Stack cap: Bottom / Middle / Top only (and still respect ceiling height).
 		var new_count: int = ft.stack_members().size() + 1
+		if new_count > MAX_HORIZONTAL_STACK:
+			continue
 		if float(new_count) * (mv.height_ft + 1.0) > CEILING_FT:
 			continue
 		return ft
@@ -784,20 +815,39 @@ func _screen_to_world(screen_pos: Vector2) -> Vector2:
 	return canvas_transform.affine_inverse() * screen_pos
 
 func _set_vessel_visible(vessel: Node2D, vis: bool) -> void:
-	# Hide/show every visual child (ColorRect + Label) and disable any collision
-	# so the picked-up fixture vanishes and doesn't block the player. Works for
-	# both tanks (Visual/Label/Col) and fixtures (DeskVisual/DeskTitle, etc.).
-	for c in vessel.get_children():
-		if c.has_meta("fixture_art"):
-			# Blender art (desk, sinks, glass storage) hides while carried
-			(c as CanvasItem).visible = vis
-		elif c is ColorRect or c is Label:
-			# placeholder rects the art replaced stay hidden when put back down
-			if vis and c.has_meta("keep_hidden"):
-				continue
-			c.visible = vis
-		elif c is CollisionShape2D:
-			c.disabled = not vis
+	# Hide/show the whole piece (sprites, legs, ports, child vessels) and disable
+	# collision so the picked-up equipment vanishes and doesn't block placement.
+	if vessel == null:
+		return
+	if not vis:
+		_hidden_canvas.clear()
+		_disabled_shapes.clear()
+		_hide_equipment_tree(vessel)
+		return
+	for id in _hidden_canvas.keys():
+		var node = instance_from_id(int(id))
+		if node is CanvasItem and is_instance_valid(node):
+			(node as CanvasItem).visible = bool(_hidden_canvas[id])
+	for shape in _disabled_shapes:
+		if shape is CollisionShape2D and is_instance_valid(shape):
+			(shape as CollisionShape2D).disabled = false
+	_hidden_canvas.clear()
+	_disabled_shapes.clear()
+
+func _hide_equipment_tree(node: Node) -> void:
+	if node == null:
+		return
+	if node is CollisionShape2D:
+		var col := node as CollisionShape2D
+		if not col.disabled:
+			col.disabled = true
+			_disabled_shapes.append(col)
+	if node is CanvasItem and node != _ghost_root:
+		var ci := node as CanvasItem
+		_hidden_canvas[ci.get_instance_id()] = ci.visible
+		ci.visible = false
+	for c in node.get_children():
+		_hide_equipment_tree(c)
 
 func _cleanup() -> void:
 	is_moving = false
@@ -813,6 +863,9 @@ func _cleanup() -> void:
 	_ghost = null
 	_ghost_label = null
 	_front_ghost = null
+	_ghost_visual_count = 0
+	_hidden_canvas.clear()
+	_disabled_shapes.clear()
 	# Remove hint
 	if _hint_layer and is_instance_valid(_hint_layer):
 		_hint_layer.queue_free()
@@ -844,6 +897,28 @@ func _refresh_ghost_size() -> void:
 	if _ghost_label:
 		_ghost_label.position = Vector2(visual.position.x, visual.position.y + visual.size.y + 2)
 		_ghost_label.size = Vector2(visual.size.x, 16)
+	if _ghost_root != null and is_instance_valid(_ghost_root) and _moving_vessel != null:
+		_ghost_root.rotation = _moving_vessel.rotation
+		_ghost_root.scale = _moving_vessel.scale
+
+## Rebuild the cloned mesh after a rotate so orientation stays exact.
+func _rebuild_ghost_visuals() -> void:
+	if _ghost_root == null or not is_instance_valid(_ghost_root) or _moving_vessel == null:
+		return
+	var keep: Array = []
+	for c in _ghost_root.get_children():
+		if c == _ghost or c == _ghost_label or c == _front_ghost:
+			keep.append(c)
+		else:
+			_ghost_root.remove_child(c)
+			c.free()
+	# The real piece is hidden while moving — flash it visible just long enough
+	# to clone the current orientation, then hide it again.
+	_set_vessel_visible(_moving_vessel, true)
+	_ghost_visual_count = EquipmentGhost.clone_visuals(_moving_vessel, _ghost_root)
+	_set_vessel_visible(_moving_vessel, false)
+	EquipmentGhost.tint(_ghost_root, true)
+	EquipmentGhost.disarm(_ghost_root)
 
 ## World-axis size / offset of a Visual rect. Taproom fixtures sit in the TURNED
 ## World/Taproom (TaproomView, 90°), so their footprint reads sideways in the world.

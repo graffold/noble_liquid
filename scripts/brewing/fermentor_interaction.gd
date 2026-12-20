@@ -267,12 +267,7 @@ func _interaction_of(tank) -> Node:
 
 ## Picker label for a tank at stack position `idx` of `count` (Bottom / Middle / Top).
 func _stack_label(tank, idx: int, count: int) -> String:
-	var pos_txt := "Bottom"
-	if idx == count - 1:
-		pos_txt = "Top"
-	elif idx > 0:
-		pos_txt = "Middle %d" % idx
-	return "%s · %s" % [tank.get_display_name(), pos_txt]
+	return HorizontalStackPicker.tank_status_label(tank, idx, count)
 
 # ─── Input Handling (3 ways to interact) ─────────────────────────────────
 
@@ -297,7 +292,7 @@ func _on_area_input_event(_viewport, event: InputEvent, _shape_idx) -> void:
 		if _find_active_hose_drag() != null:
 			return
 		print("[FermentorInteraction] Area click on FMT #%d" % _tank.tank_id)
-		_open_tank_menu()
+		_open_tank_or_stack_picker()
 
 ## Way 3: Primary input handler — catches E-key and click on visual
 ## Uses _input (fires before _unhandled_input) so it doesn't get eaten.
@@ -317,7 +312,7 @@ func _input(event: InputEvent) -> void:
 			if _find_active_hose_drag() != null:
 				return
 			print("[FermentorInteraction] _input() click on FMT #%d" % _tank.tank_id)
-			_open_tank_menu()
+			_open_tank_or_stack_picker()
 			get_viewport().set_input_as_handled()
 			return
 
@@ -337,7 +332,7 @@ func interact_from_manager() -> void:
 	if _find_active_hose_drag() == null and _try_open_valve_manager_shortcut():
 		return
 	print("[FermentorInteraction] interact_from_manager() on FMT #%d" % _tank.tank_id)
-	_open_tank_menu()
+	_open_tank_or_stack_picker()
 
 ## Check if a viewport click position lands on this tank's Visual rect.
 func _is_click_on_tank(viewport_pos: Vector2) -> bool:
@@ -364,6 +359,14 @@ func _is_player_near() -> bool:
 	return dist < 160.0
 
 # ─── Tank Menu ──────────────────────────────────────────────────────────
+
+## Clicking a stacked horizontal column opens Top / Middle / Bottom first.
+func _open_tank_or_stack_picker() -> void:
+	if _tank != null and _tank.has_method("is_horizontal") and _tank.is_horizontal() \
+			and _tank.has_method("stack_members") and _tank.stack_members().size() > 1:
+		if HorizontalStackPicker.open_for_tank(_tank):
+			return
+	_open_tank_menu()
 
 func _open_tank_menu() -> void:
 	if GameManager.block_brewing_if_taproom():
@@ -4022,7 +4025,7 @@ func _any_menu_open() -> bool:
 			   "YeastHarvestPopup", "YeastInfoPopup", "YeastPitchPopup",
 			   "YeastKegMenu", "BeerKegMenu", "WasteOutMinigame",
 			   "PartsConnectionMenu", "PartsBuilder3D", "ValveChoicePopup",
-			   "PartsEditPopup", "ValveManagerPopup"]:
+			   "PartsEditPopup", "ValveManagerPopup", "HorizontalStackPicker"]:
 		var node = scene.find_child(mn, true, false)
 		if node != null and not node.is_queued_for_deletion():
 			return true

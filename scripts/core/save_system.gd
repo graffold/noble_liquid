@@ -43,6 +43,8 @@ const BREWERY_EQUIP_KEYS := [
 	"brewhouse_manager", "grain_out_pending", "grain_out_days_waiting",
 	"fermentor_tanks", "bright_tanks", "vessels", "connectable_parts",
 	"beer_kegs", "yeast_kegs", "pallets", "filters",
+	"brewhouses", "brewhouse_primary_pos", "brewhouse_primary_mill",
+	"brewhouse_primary_paint", "brewhouse_primary_size", "brewhouse_primary_sold",
 ]
 
 # Which slot is currently being played (0, 1, or 2). Set by the title screen.
@@ -397,10 +399,19 @@ func _gather_scene_data() -> Dictionary:
 	data["filters"] = filter_data
 
 	# Bought (dynamic) brewhouses — size + position. The primary/OG brewhouse is
-	# hand-placed in the scene, so it isn't saved here.
+	# hand-placed in the scene, so it isn't saved here unless it was sold and
+	# another rig was promoted.
 	var bh_list: Array = []
+	var primary_alive := false
 	for site in get_tree().get_nodes_in_group("brewhouse_site"):
-		if site.get_meta("is_dynamic", false):
+		if site.get("is_primary"):
+			primary_alive = true
+			data["brewhouse_primary_pos"] = [site.position.x, site.position.y]
+			data["brewhouse_primary_mill"] = String(site.mill_type)
+			data["brewhouse_primary_paint"] = site.get("paint")
+			data["brewhouse_primary_size"] = int(site.size_bbl)
+			continue
+		if site.get_meta("is_dynamic", false) or not site.get("is_primary"):
 			var _entry := {"size_bbl": int(site.size_bbl),
 				"position_x": site.position.x, "position_y": site.position.y,
 				"mill_type": String(site.mill_type),
@@ -411,10 +422,7 @@ func _gather_scene_data() -> Dictionary:
 				if _m != null and _m.has_method("get_save_data"):
 					_entry["manager"] = _m.get_save_data()
 			bh_list.append(_entry)
-		elif site.get("is_primary"):
-			data["brewhouse_primary_pos"] = [site.position.x, site.position.y]
-			data["brewhouse_primary_mill"] = String(site.mill_type)
-			data["brewhouse_primary_paint"] = site.get("paint")
+	data["brewhouse_primary_sold"] = not primary_alive
 	data["brewhouses"] = bh_list
 
 	# Connectable parts (pipes, valves, couplers, etc.) — player-placed
@@ -835,6 +843,8 @@ func load_scene_data() -> void:
 
 	# ── Bought brewhouses — respawn each saved one, then build EVERY site (OG +
 	#    bought) for its own size before restoring vessel contents below. ──
+	if bool(data.get("brewhouse_primary_sold", false)):
+		_drop_scene_primary_brewhouse()
 	if data.has("brewhouses"):
 		var _brewery = get_tree().current_scene.get_node_or_null("World/Brewery")
 		if _brewery:
@@ -856,6 +866,12 @@ func load_scene_data() -> void:
 					_s.set_meta("_saved_manager", _bh["manager"])
 				_s.position = Vector2(_bh.get("position_x", 300.0), _bh.get("position_y", 780.0))
 				_brewery.add_child(_s)
+	if bool(data.get("brewhouse_primary_sold", false)):
+		_promote_loaded_primary()
+	if data.has("brewhouse_primary_size"):
+		for _psz in get_tree().get_nodes_in_group("brewhouse_site"):
+			if _psz.get("is_primary"):
+				_psz.set("size_bbl", int(data["brewhouse_primary_size"]))
 	if data.has("brewhouse_primary_pos"):
 		var _pp = data["brewhouse_primary_pos"]
 		for _s2 in get_tree().get_nodes_in_group("brewhouse_site"):
@@ -883,7 +899,10 @@ func load_scene_data() -> void:
 		if bm == null:
 			continue
 		if _bh_site.get("is_primary"):
-			if data.has("brewhouse_manager"):
+			if _bh_site.has_meta("_saved_manager"):
+				_restore_brewhouse_mgr(bm, _bh_site.get_meta("_saved_manager"))
+				_bh_site.remove_meta("_saved_manager")
+			elif data.has("brewhouse_manager"):
 				_restore_brewhouse_mgr(bm, data["brewhouse_manager"])
 			else:
 				# Legacy fallback — old saves only had grain_out fields
@@ -1070,6 +1089,32 @@ func load_scene_data() -> void:
 		bm_refresh.refresh_tank_lists()
 
 	print("[SaveSystem] Scene data restored.")
+
+## Remove the hand-placed starter brewhouse after it was sold.
+func _drop_scene_primary_brewhouse() -> void:
+	for s in get_tree().get_nodes_in_group("brewhouse_site"):
+		if s.get("is_primary"):
+			s.remove_from_group("brewhouse_site")
+			if s.get_parent():
+				s.get_parent().remove_child(s)
+			s.free()
+	var scene := get_tree().current_scene
+	if scene:
+		var bhi = scene.find_child("BrewhouseInteraction", true, false)
+		if bhi:
+			bhi.set("input_pickable", false)
+			if bhi is CanvasItem:
+				(bhi as CanvasItem).visible = false
+
+## After the starter rig was sold, the first remaining saved brewhouse becomes primary.
+func _promote_loaded_primary() -> void:
+	var sites := get_tree().get_nodes_in_group("brewhouse_site")
+	if sites.is_empty():
+		return
+	var site = sites[0]
+	site.set("is_primary", true)
+	if site.has_method("_attach_wort_pump"):
+		site.call_deferred("_attach_wort_pump")
 
 ## Restore one BrewhouseManager's brew state + its vessel visuals. Used per rig so
 ## concurrent brews reload independently (each manager targets its own vessels).
