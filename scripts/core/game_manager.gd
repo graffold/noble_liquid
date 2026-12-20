@@ -108,6 +108,11 @@ func upgrade_bar_capacity(extra: int) -> void:
 # Set by the title screen's slot picker before switching to main.tscn.
 # true = brand-new save, false = loading existing save.
 var is_new_game: bool = true
+## "fast" | "medium" | "detailed" — chosen on the title screen for a new game.
+var new_game_setup_tier: String = "detailed"
+## Fast / Medium already applied a starter identity, so main.tscn skips the
+## naming → livery → character-creator overlay chain.
+var skip_setup_overlays: bool = false
 
 # ─── Brew-day mini-game accuracy tracking ────────────────────────────────────
 # These persist across the current brew so True to Brand can be computed at knockout.

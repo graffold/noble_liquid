@@ -189,15 +189,22 @@ func _ready() -> void:
 		SaveSystem.ko_test_pending = false
 		(func(): TestSetup.stage_ko_test(get_tree())).call_deferred()
 
-	# Brand-new game: ask the player to name their brewery (and optionally the
-	# farm). Runs once — clear the flag so re-entering the brewery doesn't re-ask.
+	# Brand-new game: Detailed asks the player to name their brewery (and
+	# optionally the farm). Fast / Medium already applied a starter identity,
+	# so they skip the overlay chain and land on Day 1. Runs once — clear the
+	# flag so re-entering the brewery doesn't re-ask.
 	if GameManager.is_new_game:
 		GameManager.is_new_game = false
-		var prompt_script: Script = load("res://scripts/ui/brewery_naming_prompt.gd")
-		if prompt_script:
-			var prompt := CanvasLayer.new()
-			prompt.set_script(prompt_script)
-			add_child(prompt)
+		var skip_overlays: bool = GameManager.skip_setup_overlays
+		GameManager.skip_setup_overlays = false
+		if skip_overlays:
+			call_deferred("_save_started_game")
+		else:
+			var prompt_script: Script = load("res://scripts/ui/brewery_naming_prompt.gd")
+			if prompt_script:
+				var prompt := CanvasLayer.new()
+				prompt.set_script(prompt_script)
+				add_child(prompt)
 	else:
 		# Loading a save already sitting on a Fest / Cup day: show the morning prompt.
 		var fest_am = get_node_or_null("/root/FestMorning")
@@ -216,6 +223,15 @@ func _ready() -> void:
 	var tv := get_node_or_null("/root/TaproomView")
 	if tv:
 		tv.set_turned(GameManager.is_taproom_mode() and tv.player_in_taproom(true), false)
+
+## Fast / Medium new games skip the naming chain, so persist the starter
+## identity once the brewery scene (and its deferred spawners) are up.
+func _save_started_game() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if SaveSystem.active_slot >= 0:
+		SaveSystem.save_game()
+
 
 func _on_taproom_mode_changed(is_open: bool) -> void:
 	_apply_mode_lighting(is_open)

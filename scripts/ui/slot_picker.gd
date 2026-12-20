@@ -7,6 +7,8 @@
 # Each slot shows a preview: brewery name, day/year, and money — or "Empty Slot".
 extends Control
 
+const NewGameSetupScript = preload("res://scripts/core/new_game_setup.gd")
+
 # ─── Node references (set via unique names in the scene) ───────────────────
 @onready var slot_buttons: Array[Button] = [%Slot0, %Slot1, %Slot2, %Slot3, %Slot4]
 @onready var back_btn: Button = %BackButton
@@ -16,12 +18,14 @@ extends Control
 @onready var confirm_no: Button = %ConfirmNo
 
 var _mode: String = "new"        # "new" or "load"
+var _setup_tier: String = "detailed"  # Fast fallback uses "fast"; Detailed uses "detailed"
 var _pending_slot: int = -1      # slot waiting for overwrite confirmation
 var _return_focus: Control = null   # title button to highlight again when we close
 
 # ─── Public: called by title_screen.gd ──────────────────────────────────────
-func open(mode: String) -> void:
+func open(mode: String, setup_tier: String = "detailed") -> void:
 	_mode = mode
+	_setup_tier = setup_tier
 	# Remember the title button that opened us — the highlight goes back there.
 	_return_focus = get_viewport().gui_get_focus_owner()
 	_refresh_slots()
@@ -175,17 +179,19 @@ func _wire_focus_loop() -> void:
 
 # ─── Launch the game ────────────────────────────────────────────────────────
 func _start_game(slot: int, is_new: bool) -> void:
-	SaveSystem.active_slot = slot
 	if is_new:
-		SaveSystem.save_label = ""      # a new game in this slot isn't the old test save
+		# Fast (all slots full) and Detailed both land here after a slot is chosen.
+		NewGameSetupScript.launch_new_game(get_tree(), slot, _setup_tier)
+		return
 
-	if not is_new:
-		# Load existing data into managers before switching scenes
-		SaveSystem.load_game()
+	SaveSystem.active_slot = slot
+	# Load existing data into managers before switching scenes
+	SaveSystem.load_game()
 
 	# Tell GameManager whether this is a fresh start so it knows
 	# whether to run the new-game setup or just resume.
-	GameManager.is_new_game = is_new
+	GameManager.is_new_game = false
+	GameManager.skip_setup_overlays = false
 
 	# Switch to the main gameplay scene behind the pour loading screen
 	# (12-08 Noble Liquid look: a pint fills as main.tscn loads, with a Brewer's Tip).
