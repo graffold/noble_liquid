@@ -849,6 +849,7 @@ func _spawn_specific(type: int, from_line: bool = false) -> bool:
 	if npc.has_method("set_seat"):
 		npc.set_seat(seat_pos, _exit_point)
 	_apply_bar_reach(npc, seat_pos)
+	_assign_seat_badge(npc, seat_pos)
 
 	# Connect signals
 	if npc.has_signal("customer_left"):
@@ -921,6 +922,7 @@ func _spawn_party(size: int) -> void:
 		if npc.has_method("set_seat"):
 			npc.set_seat(positions[i], _exit_point)
 		_apply_bar_reach(npc, positions[i])
+		_assign_seat_badge(npc, positions[i])
 		if npc.has_signal("customer_left"):
 			npc.customer_left.connect(_on_customer_left)
 		if npc.has_signal("togo_purchase"):
@@ -1193,6 +1195,22 @@ func load_save_data(data: Dictionary) -> void:
 	var saved: Dictionary = data.get("borough_affinity", {})
 	for k in saved:
 		borough_affinity[k] = float(saved[k])
+
+## Shared table / bar badge so the order dropdown and the guest match (T1, B2…).
+func _assign_seat_badge(npc: Node, seat_pos: Vector2) -> void:
+	if npc == null or not npc.has_method("set_seat_badge"):
+		return
+	npc.set_seat_badge(_badge_for_seat(seat_pos))
+
+func _badge_for_seat(seat_pos: Vector2) -> String:
+	for i in _bar_seats.size():
+		if (_bar_seats[i]["pos"] as Vector2).distance_to(seat_pos) < 4.0:
+			return "B%d" % (i + 1)
+	for ti in _tables.size():
+		for s in _tables[ti]:
+			if (s["pos"] as Vector2).distance_to(seat_pos) < 4.0:
+				return "T%d" % (ti + 1)
+	return "?"
 
 ## Bar-stool customers are served across the counter (longer reach than a table).
 func _apply_bar_reach(npc: Node, seat_pos: Vector2) -> void:

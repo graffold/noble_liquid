@@ -332,6 +332,14 @@ func _open_taproom_systems() -> void:
 		tickets.name = "OrderTicketsHUD"
 		_taproom_systems.add_child(tickets)
 
+	# Persistent comment log — delivered-beer reactions stay readable after a rush.
+	var clog_script = load("res://scripts/taproom/taproom_comment_log.gd")
+	if clog_script:
+		var clog := CanvasLayer.new()
+		clog.set_script(clog_script)
+		clog.name = "TaproomCommentLog"
+		_taproom_systems.add_child(clog)
+
 	print("[MainScene] Taproom opened — %d bar + %d tables, customers incoming." % [bar_seats.size(), tables.size()])
 
 func _close_taproom_systems() -> void:
