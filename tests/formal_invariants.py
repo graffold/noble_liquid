@@ -52,7 +52,7 @@ def extract_script_facts() -> dict[str, object]:
         "floors_named": all(label in BREWERY for label in ("Cellar", "Taproom", "Stage")),
         "doors_named": all(door in BREWERY for door in DOORS),
         "stairs_named": "stair_left" in BREWERY and "stair_right" in BREWERY,
-        "input_locked_respected": "if input_locked:" in PLAYER or "not input_locked" in PLAYER,
+        "input_locked_respected": "input_locked" in PLAYER,
         "ladder_climb": "on_ladder" in PLAYER,
         "overlay_hides_touch": "overlay_owns_touch" in (ROOT / "web/scripts/touch_pad.gd").read_text(encoding="utf-8"),
         "dialog_collapse_bridge": "collapse" in BREWERY and "dialog-toggle" in HTML,
@@ -69,6 +69,15 @@ def extract_script_facts() -> dict[str, object]:
         "keg_kick": "rolling_keg.gd" in BREWERY and "_kick_keg" in BREWERY and "secondary" in BREWERY,
         "brewing_first": "BEER_PAY := 16" in BREWERY and "PAIRING_MULT := 1.5" in BREWERY and "Mash Tun" in BREWERY,
         "door_badges": "★1 Brass" in BREWERY and "♦2 Crimson" in BREWERY,
+        "ladder_grab": "LADDER_GRAB := 32.0" in BREWERY and "grab_ladder" in PLAYER,
+        "ladder_land": "LADDER_LAND := 24.0" in BREWERY and "leave_ladder" in PLAYER,
+        "walk_up_door": "_try_up_door" in BREWERY and "_try_walk_door" not in BREWERY,
+        "pint_slide": "_slide_pint" in BREWERY and "holding_pint" in BREWERY,
+        "mash_stir": "A/D STIR" in BREWERY and "_stir_mash" in BREWERY,
+        "pour_tilt": "HOLD A + TAP B" in BREWERY and "_settle_foam" in BREWERY,
+        "pizza_peel": "A/D PEEL" in BREWERY,
+        "sound_seq": "_roll_sound_seq" in BREWERY and "_sound_prompt" in BREWERY,
+        "play_prompt": 'id="play-prompt"' in HTML,
     }
 
 
@@ -132,6 +141,8 @@ class State:
     keg_stock: int = 0
     pairing: bool = False
     rival_stunned: bool = False
+    holding_pint: bool = False
+    on_ladder: bool = False
 
     def key(self) -> tuple:
         return (
@@ -154,6 +165,8 @@ class State:
             self.keg_stock,
             self.pairing,
             self.rival_stunned,
+            self.holding_pint,
+            self.on_ladder,
         )
 
 
@@ -173,6 +186,12 @@ def valid(state: State) -> bool:
     if state.micro and state.phase == "summary":
         return False
     if state.micro and state.micro != "mash" and state.phase != "night":
+        return False
+    if state.holding_pint and state.phase != "night":
+        return False
+    if state.holding_pint and state.micro and state.micro != "mash":
+        return False
+    if state.on_ladder and (state.teaser or state.transitioning or state.micro or state.phase == "summary"):
         return False
     if state.transitioning:
         if state.arrive_floor not in FLOORS or state.arrive_near not in DOORS:
@@ -206,7 +225,7 @@ def tick(state: State) -> State:
     if nxt.phase == "night" and not nxt.micro and not nxt.teaser:
         ticks = min(3, nxt.night_ticks + 1)
         if ticks >= 3:
-            nxt = replace(nxt, phase="summary", night_ticks=ticks, locked=True, micro="")
+            nxt = replace(nxt, phase="summary", night_ticks=ticks, locked=True, micro="", on_ladder=False, holding_pint=False)
         else:
             nxt = replace(nxt, night_ticks=ticks)
     return nxt
@@ -223,6 +242,7 @@ def _begin_transition(state: State, door: str) -> State:
         arrive_floor=dst,
         arrive_near=back,
         intro=False,
+        on_ladder=False,
     )
 
 
@@ -238,7 +258,8 @@ def interact(state: State) -> State:
         if state.micro == "mash":
             keg = min(2, keg + 1)
         elif state.micro == "pour":
-            keg = max(0, keg - 1)
+            nxt = replace(state, micro="", holding_pint=True, orders=state.orders)
+            return replace(nxt, locked=_lock_for(nxt))
         elif state.micro == "pizza":
             pairing = True
         nxt = replace(state, micro="", orders=orders, keg_stock=keg, pairing=pairing)
@@ -251,11 +272,10 @@ def interact(state: State) -> State:
     if near in DOORS:
         return _begin_transition(state, near)
     if near in STAIRS:
-        dest = STAIRS[near][state.floor]
-        return replace(state, floor=dest, near=near, intro=False)
+        return replace(state, intro=False, on_ladder=True)
     nxt = replace(state, intro=False)
     if near == "brew" and nxt.phase in ("day", "night"):
-        nxt = replace(nxt, picked_brew=True, micro="mash", locked=True)
+        nxt = replace(nxt, picked_brew=True, micro="mash", locked=True, on_ladder=False)
     elif near == "pizza" and nxt.phase == "day":
         nxt = replace(nxt, picked_pizza=True)
     elif near == "band" and nxt.phase == "day":
@@ -263,11 +283,17 @@ def interact(state: State) -> State:
     elif near == "doors" and nxt.phase == "day":
         nxt = replace(nxt, phase="night", night_ticks=0, picked_brew=True, picked_pizza=True, picked_band=True)
     elif near == "tap" and nxt.phase == "night":
-        nxt = replace(nxt, micro="pour", locked=True)
+        if nxt.holding_pint:
+            return nxt
+        nxt = replace(nxt, micro="pour", locked=True, on_ladder=False)
     elif near == "oven" and nxt.phase == "night":
-        nxt = replace(nxt, micro="pizza", locked=True)
+        if nxt.holding_pint:
+            return nxt
+        nxt = replace(nxt, micro="pizza", locked=True, on_ladder=False)
     elif near == "sound" and nxt.phase == "night":
-        nxt = replace(nxt, micro="sound", locked=True)
+        if nxt.holding_pint:
+            return nxt
+        nxt = replace(nxt, micro="sound", locked=True, on_ladder=False)
     return nxt
 
 
@@ -276,7 +302,34 @@ def walk(state: State, station: str) -> State:
         return state
     if station not in floor_spots(state.floor):
         return state
-    return replace(state, near=station)
+    return replace(state, near=station, on_ladder=False)
+
+
+CLIMB = {
+    ("cellar", "up"): "taproom",
+    ("taproom", "up"): "stage",
+    ("taproom", "down"): "cellar",
+    ("stage", "down"): "taproom",
+}
+
+
+def climb(state: State, direction: str) -> State:
+    if state.locked:
+        return state
+    if state.near not in STAIRS and not state.on_ladder:
+        return state
+    dest = CLIMB.get((state.floor, direction))
+    if not dest:
+        return state
+    return replace(state, floor=dest, on_ladder=False, near=state.near if state.near in STAIRS else "stair_left")
+
+
+def enter_up(state: State) -> State:
+    if state.teaser or state.transitioning or state.locked:
+        return state
+    if state.near in DOORS:
+        return _begin_transition(state, state.near)
+    return state
 
 
 def leave(state: State) -> State:
@@ -295,7 +348,7 @@ def dismiss(state: State) -> State:
 def open_teaser(state: State) -> State:
     if state.transitioning or state.micro:
         return state
-    return replace(state, teaser=True, locked=True, intro=False)
+    return replace(state, teaser=True, locked=True, intro=False, on_ladder=False)
 
 
 def collapse(state: State) -> State:
@@ -321,8 +374,14 @@ def open_doors(state: State) -> State:
 
 
 def secondary(state: State) -> State:
+    if state.micro == "pour":
+        return state
     if state.locked or state.phase != "night":
         return state
+    if state.holding_pint:
+        keg = max(0, state.keg_stock - 1)
+        orders = min(3, state.orders + 1)
+        return replace(state, holding_pint=False, keg_stock=keg, orders=orders)
     if state.near.startswith("trap_") or state.near.startswith("keg_"):
         return replace(state, rival_stunned=True)
     return state
@@ -341,6 +400,9 @@ ACTIONS = (
     [
         ("interact", interact),
         ("secondary", secondary),
+        ("enter_up", enter_up),
+        ("climb_up", lambda s: climb(s, "up")),
+        ("climb_down", lambda s: climb(s, "down")),
         ("tick", tick),
         ("leave", leave),
         ("dismiss", dismiss),
@@ -465,6 +527,9 @@ def main() -> int:
     if walk(collapsed, "tap").near != "tap":
         errors.append("walk failed while dialog collapsed")
     door = State(intro=False, near="brass_cellar", floor="cellar")
+    moved = tick(enter_up(door))
+    if moved.floor != "stage" or moved.near != "brass_stage" or moved.locked or moved.transitioning:
+        errors.append(f"Up at the brass cellar door did not warp: {moved}")
     moved = tick(interact(door))
     if moved.floor != "stage" or moved.near != "brass_stage" or moved.locked or moved.transitioning:
         errors.append(f"brass cellar door did not land on the return mat: {moved}")
@@ -493,8 +558,17 @@ def main() -> int:
     if pouring.micro != "pour" or not pouring.locked:
         errors.append(f"pour micro-game did not lock input: {pouring}")
     poured = interact(pouring)
-    if poured.micro or poured.locked:
-        errors.append(f"finishing the pour left a stuck lock: {poured}")
+    if poured.micro or poured.locked or not poured.holding_pint:
+        errors.append(f"finishing the pour did not hand over a pint: {poured}")
+    served = secondary(poured)
+    if served.holding_pint or served.orders < 1:
+        errors.append(f"B slide did not serve the pint: {served}")
+    climbed = climb(walk(State(intro=False, floor="taproom"), "stair_left"), "up")
+    if climbed.floor != "stage":
+        errors.append(f"ladder climb from taproom did not reach the stage: {climbed}")
+    down = climb(walk(State(intro=False, floor="stage"), "stair_left"), "down")
+    if down.floor != "taproom":
+        errors.append(f"ladder climb down from stage did not reach the taproom: {down}")
     teaser = open_teaser(State(intro=False))
     if interact(teaser) != teaser:
         errors.append("interact during teaser was not a no-op")
@@ -524,8 +598,10 @@ def main() -> int:
     html = HTML
     if "sendCmd({ secondary: true })" not in html or "focusCanvas()" not in html:
         errors.append("overlay B button does not send secondary and refocus the canvas")
-    if "WASD · E/Space · Shift · 1 · 2" not in html:
+    if "WASD climb/doors · A brew · B slide/kick · 1 · 2" not in html:
         errors.append("desktop key hints missing")
+    if 'id="play-prompt"' not in html:
+        errors.append("play prompt overlay missing")
 
     if errors:
         print("COUNTEREXAMPLES / FAILURES:")

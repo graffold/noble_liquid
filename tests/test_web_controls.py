@@ -61,7 +61,7 @@ def test_desktop_keyboard_maps_wasd_and_action_keys() -> None:
     assert 'is_action_pressed("action_1")' in brewery
     assert 'is_action_pressed("action_2")' in brewery
     assert "on_ladder" in player
-    assert "WASD · E/Space · Shift · 1 · 2" in html
+    assert "WASD climb/doors · A brew · B slide/kick · 1 · 2" in html
 
 
 def test_overlay_buttons_refocus_the_canvas() -> None:

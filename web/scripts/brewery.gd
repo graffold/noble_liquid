@@ -13,6 +13,8 @@ const INK := Color("22303A")
 const AMBER_GLOW := Color("E89430")
 const REACH := 78.0
 const DOOR_REACH := 52.0
+const LADDER_GRAB := 32.0
+const LADDER_LAND := 24.0
 const FADE_TIME := 0.10
 const NIGHT_SECONDS := 105.0
 const POUR_SECONDS := 2.4
@@ -87,6 +89,7 @@ var _objective_pill: Label
 var _room_pill: Label
 var _full_game_btn: Button
 var _banner: Label
+var _prompt_label: Label
 var _fade: Control
 var _micro_panel: Control
 var _micro_label: Label
@@ -157,6 +160,27 @@ var _micro_t := 0.0
 var _micro_hold := false
 var _pour_fill := 0.0
 var _holding_e := false
+var _prompt := ""
+var _holding_pint := false
+var _sliding_pint := false
+var _pint_x := 0.0
+var _pint_dir := 1.0
+var _pint_sprite: Sprite2D
+var _ladder_id := ""
+var _door_flash := 0.0
+var _mash_temp := 0.18
+var _mash_stir := 0
+var _mash_last := 0
+var _hop_needle := 0.0
+var _foam := 0.0
+var _tilt := 0.0
+var _peel := 0.5
+var _hotspot := 0.5
+var _pizza_in_zone := 0.0
+var _sound_seq: Array = []
+var _sound_i := 0
+var _micro_banner := ""
+var _demo_freeze := false
 
 
 func _ready() -> void:
@@ -396,7 +420,7 @@ func _build_player() -> void:
 	_player.add_child(_camera)
 	get_viewport().size_changed.connect(_fit_camera)
 	_fit_camera()
-	_sync_floor()
+	_player.set("floor_y", FLOOR_Y[_floor])
 
 
 func _on_player_step() -> void:
@@ -423,6 +447,12 @@ func _build_hud() -> void:
 	_banner.size = Vector2(360, 48)
 	_banner.visible = false
 	_hud.add_child(_banner)
+
+	_prompt_label = _hud_label("", _ui_bold, 20, GOLD)
+	_prompt_label.position = Vector2(440, 86)
+	_prompt_label.size = Vector2(400, 36)
+	_prompt_label.visible = false
+	_hud.add_child(_prompt_label)
 
 	_objective_pill = _hud_label("", _ui_bold, 28, INK)
 	_objective_pill.position = Vector2(16, 16)
@@ -555,6 +585,7 @@ func _build_hud() -> void:
 		_dialog_root.visible = false
 		_teaser.visible = false
 		_banner.visible = false
+		_prompt_label.visible = false
 		_micro_panel.visible = false
 		_summary_panel.visible = false
 	_fit_dialog()
@@ -590,6 +621,11 @@ func _hud_button(text: String, fill: Color) -> Button:
 	return button
 
 
+func _physics_process(_delta: float) -> void:
+	if _player:
+		_tick_ladder()
+
+
 func _process(delta: float) -> void:
 	_door_grace = maxf(0.0, _door_grace - delta)
 	_stun_grace = maxf(0.0, _stun_grace - delta)
@@ -605,20 +641,26 @@ func _process(delta: float) -> void:
 		_poll_web_commands()
 		_fit_camera()
 		return
+	if _demo_freeze and (_move_dir().length() > 0.2 or Input.is_action_pressed("interact") or Input.is_action_pressed("secondary") or Input.is_action_pressed("action_1") or Input.is_action_pressed("action_2")):
+		_demo_freeze = false
 	_fx_t += delta
+	_door_flash = maxf(0.0, _door_flash - delta)
 	_tick_room_anim()
 	_tick_transition(delta)
-	_sync_floor()
+	_tick_ladder()
 	_refresh_stair_stations()
 	_refresh_keg_stations()
 	_near = _nearest_station()
 	_maybe_collapse_for_door()
-	_try_walk_door()
+	_try_up_door()
 	_tick_traps(delta)
 	_tick_kegs(delta)
+	_tick_pint(delta)
 	_tick_rivals()
 	_tick_night(delta)
+	_holding_e = Input.is_action_pressed("interact") or _micro_hold
 	_tick_micro(delta)
+	_refresh_prompt()
 	_refresh_station_cues()
 	_refresh_dialog()
 	_arrow_t += delta * 5.0
@@ -629,6 +671,9 @@ func _process(delta: float) -> void:
 		if not _overlay_owns_ui:
 			_banner.visible = _banner_t > 0.0
 			_banner.text = _banner_text
+	if _prompt_label and not _overlay_owns_ui:
+		_prompt_label.visible = _prompt != ""
+		_prompt_label.text = _prompt
 	_publish_t += delta
 	if _publish_t >= 0.08:
 		_publish_t = 0.0
@@ -636,7 +681,6 @@ func _process(delta: float) -> void:
 	_poll_web_commands()
 	if _stick_from_overlay.length() > 0.18:
 		_player.call("set_touch_dir", _stick_from_overlay)
-	_holding_e = Input.is_action_pressed("interact") or _micro_hold
 	_fit_camera()
 	_apply_shake()
 
@@ -735,9 +779,24 @@ func _refresh_stair_stations() -> void:
 		_stations[stair_id] = Vector2(STAIRS[stair_id]["x"], FLOOR_Y[_floor])
 
 
-func _on_ladder() -> bool:
+func _move_dir() -> Vector2:
+	if _player == null:
+		return Vector2.ZERO
+	if _stick_from_overlay.length() > 0.18:
+		return _stick_from_overlay
+	return Input.get_vector("move_left", "move_right", "move_up", "move_down")
+
+
+func _nearest_ladder() -> String:
 	var x := _player.global_position.x
-	return absf(x - 70.0) < 28.0 or absf(x - 1210.0) < 28.0
+	var best := ""
+	var best_d := LADDER_GRAB
+	for stair_id in STAIRS.keys():
+		var d: float = absf(x - float(STAIRS[stair_id]["x"]))
+		if d <= best_d:
+			best_d = d
+			best = str(stair_id)
+	return best
 
 
 func _floor_from_y(y: float) -> String:
@@ -748,17 +807,89 @@ func _floor_from_y(y: float) -> String:
 	return "cellar"
 
 
-func _sync_floor() -> void:
-	var ladder := _on_ladder()
-	_player.set("on_ladder", ladder)
+func _landing_floor(y: float) -> String:
+	var best := "taproom"
+	var best_d := 9999.0
+	for floor_id in FLOORS:
+		var d: float = absf(y - float(FLOOR_Y[floor_id]))
+		if d < best_d:
+			best_d = d
+			best = str(floor_id)
+	if best_d <= LADDER_LAND:
+		return best
+	return ""
+
+
+func _can_climb_from(floor_id: String, going_up: bool) -> bool:
+	if going_up:
+		return floor_id != "stage"
+	return floor_id != "cellar"
+
+
+func _tick_ladder() -> void:
+	if _player == null:
+		return
 	_player.set("climb_min", FLOOR_Y["stage"])
 	_player.set("climb_max", FLOOR_Y["cellar"])
-	if ladder:
+	if _transitioning or _teaser_open() or _micro != "" or _phase == Phase.SUMMARY:
+		if bool(_player.get("on_ladder")):
+			_dismount_ladder(_floor, 0.0)
+		else:
+			_player.set("floor_y", FLOOR_Y[_floor])
+			_player.global_position.y = FLOOR_Y[_floor]
+		return
+	var climbing := bool(_player.get("on_ladder"))
+	var dir := _move_dir()
+	if climbing:
+		_player.global_position.x = float(_player.get("ladder_x"))
 		_floor = _floor_from_y(_player.global_position.y)
-		_player.set("floor_y", FLOOR_Y[_floor])
-	else:
-		_player.set("floor_y", FLOOR_Y[_floor])
-		_player.global_position.y = FLOOR_Y[_floor]
+		var land := _landing_floor(_player.global_position.y)
+		var at_top: bool = _player.global_position.y <= float(FLOOR_Y["stage"]) + 1.0
+		var at_bot: bool = _player.global_position.y >= float(FLOOR_Y["cellar"]) - 1.0
+		if land != "":
+			_floor = land
+			if absf(dir.x) > 0.35:
+				_dismount_ladder(land, dir.x)
+				return
+			if (at_top and dir.y <= 0.08) or (at_bot and dir.y >= -0.08):
+				_dismount_ladder(land, 0.0)
+				return
+			if (land == "stage" and dir.y < -0.2) or (land == "cellar" and dir.y > 0.2):
+				_dismount_ladder(land, 0.0)
+				return
+		return
+	_player.set("floor_y", FLOOR_Y[_floor])
+	_player.global_position.y = FLOOR_Y[_floor]
+	var ladder := _nearest_ladder()
+	if ladder == "":
+		return
+	var want_up := dir.y < -0.35
+	var want_down := dir.y > 0.35
+	if want_up and _can_climb_from(_floor, true):
+		_grab_ladder(ladder)
+	elif want_down and _can_climb_from(_floor, false):
+		_grab_ladder(ladder)
+
+
+func _grab_ladder(stair_id: String) -> void:
+	_ladder_id = stair_id
+	var x: float = float(STAIRS[stair_id]["x"])
+	_player.call("grab_ladder", x)
+	_player.set("floor_y", FLOOR_Y[_floor])
+
+
+func _dismount_ladder(floor_id: String, dir_x: float) -> void:
+	_floor = floor_id
+	var land_x := INF
+	if absf(dir_x) > 0.2:
+		land_x = _player.global_position.x + (18.0 if dir_x > 0.0 else -18.0)
+	_player.call("leave_ladder", FLOOR_Y[floor_id], land_x)
+	_ladder_id = ""
+	_refresh_copy()
+
+
+func _sync_floor() -> void:
+	_tick_ladder()
 
 
 func _tick_room_anim() -> void:
@@ -854,13 +985,19 @@ func _maybe_collapse_for_door() -> void:
 		_door_dialog_armed = false
 
 
-func _try_walk_door() -> void:
+func _try_up_door() -> void:
 	if _transitioning or _door_grace > 0.0 or _teaser_open() or _intro_open or _micro != "":
+		return
+	if bool(_player.get("on_ladder")):
 		return
 	if not DOORS.has(_near):
 		return
+	var dir := _move_dir()
+	if dir.y >= -0.45:
+		return
 	var door: Dictionary = DOORS[_near]
-	if _player.global_position.distance_to(door["pos"]) <= 34.0:
+	if _player.global_position.distance_to(door["pos"]) <= DOOR_REACH:
+		_door_flash = 0.18
 		_begin_transition(_near)
 
 
@@ -875,7 +1012,7 @@ func _try_interact() -> void:
 		_play_again()
 		return
 	if _micro != "":
-		_micro_action()
+		_micro_action("a")
 		return
 	if _intro_open:
 		_intro_open = false
@@ -900,7 +1037,11 @@ func _try_interact() -> void:
 		"doors":
 			_open_night()
 		"tap":
-			_start_micro("pour")
+			if _holding_pint:
+				_banner_text = "Slide the pint with B"
+				_banner_t = 0.8
+			else:
+				_start_micro("pour")
 		"oven":
 			_start_micro("pizza")
 		"sound":
@@ -918,6 +1059,10 @@ func _try_secondary() -> void:
 	if _transitioning or _teaser_open() or _intro_open or _phase == Phase.SUMMARY:
 		return
 	if _micro != "":
+		_micro_action("b")
+		return
+	if _holding_pint:
+		_slide_pint()
 		return
 	var keg := _nearby_keg()
 	if keg:
@@ -937,7 +1082,10 @@ func _try_secondary() -> void:
 func _try_action_1() -> void:
 	if _teaser_open() or _transitioning:
 		return
-	if _dialog_open:
+	if _micro != "":
+		_micro_action("1")
+		return
+	if _dialog_open and _dialog_mode != "micro":
 		_toggle_dialog()
 		return
 	_check_batch()
@@ -945,6 +1093,9 @@ func _try_action_1() -> void:
 
 func _try_action_2() -> void:
 	if _teaser_open() or _transitioning or _phase == Phase.SUMMARY:
+		return
+	if _micro != "":
+		_micro_action("2")
 		return
 	if _phase == Phase.DAY:
 		_open_night()
@@ -1181,51 +1332,143 @@ func _start_micro(kind: String) -> void:
 		return
 	if kind == "mash" and _phase == Phase.SUMMARY:
 		return
+	if kind == "pour" and _holding_pint:
+		_banner_text = "Slide the pint with B"
+		_banner_t = 0.8
+		return
 	_micro = kind
 	_micro_t = 0.0
 	_pour_fill = 0.0
+	_mash_temp = 0.18
+	_mash_stir = 0
+	_mash_last = 0
+	_hop_needle = 0.0
+	_foam = 0.08
+	_tilt = 0.0
+	_peel = 0.5
+	_hotspot = 0.5
+	_pizza_in_zone = 0.0
+	_sound_i = 0
+	_sound_seq = _roll_sound_seq()
+	_micro_banner = ""
 	_sync_input_lock()
+
+
+func _roll_sound_seq() -> Array:
+	var keys := ["a", "b", "1", "2"]
+	var seq: Array = []
+	var last := ""
+	for _i in 3:
+		var pick: String = keys[randi() % keys.size()]
+		if pick == last:
+			pick = keys[(keys.find(pick) + 1) % keys.size()]
+		seq.append(pick)
+		last = pick
+	return seq
 
 
 func _tick_micro(delta: float) -> void:
 	if _micro == "":
 		return
+	if _demo_freeze:
+		if not _overlay_owns_ui and _micro_label:
+			_micro_label.text = _micro_copy()
+		return
 	_micro_t += delta
-	if _micro == "pour":
+	var dir := _move_dir()
+	if _micro == "mash":
+		_mash_temp = maxf(0.0, _mash_temp - delta * 0.16)
+		if Input.is_action_just_pressed("move_left"):
+			_stir_mash(-1)
+		elif Input.is_action_just_pressed("move_right"):
+			_stir_mash(1)
+		elif dir.x < -0.55 and _mash_last != -1:
+			_stir_mash(-1)
+		elif dir.x > 0.55 and _mash_last != 1:
+			_stir_mash(1)
+		elif absf(dir.x) < 0.25:
+			_mash_last = 0
+		_hop_needle = 0.5 + 0.5 * sin(_micro_t * 4.2)
+		if _micro_t >= 4.4:
+			_finish_micro(_mash_temp >= 0.55)
+	elif _micro == "pour":
 		if _holding_e:
 			_pour_fill = minf(1.0, _pour_fill + delta / POUR_SECONDS)
-		elif _pour_fill > 0.04 and not _micro_hold:
+			_foam = minf(1.0, _foam + delta * (0.42 + absf(_tilt) * 0.2))
+			_tilt = move_toward(_tilt, 0.0, delta * 0.7)
+		if Input.is_action_just_pressed("move_left") or Input.is_action_just_pressed("move_right"):
+			_settle_foam()
+		if _pour_fill >= 0.995:
 			_resolve_pour()
-		if _micro_t >= POUR_SECONDS + 1.2 and not _micro_hold:
+		elif _pour_fill > 0.08 and not _holding_e and not _micro_hold:
 			_resolve_pour()
-	elif _micro == "pizza" and _micro_t >= PIZZA_SECONDS + 0.6:
-		_finish_micro(false)
-	elif _micro == "sound" and _micro_t >= SOUND_SECONDS + 0.8:
-		_finish_micro(false)
-	elif _micro == "mash" and _micro_t >= MASH_SECONDS + 0.7:
-		_finish_micro(false)
+		elif _micro_t >= POUR_SECONDS + 2.4 and not _holding_e and not _micro_hold:
+			_resolve_pour()
+	elif _micro == "pizza":
+		_hotspot = 0.5 + 0.32 * sin(_micro_t * 2.4)
+		_peel = clampf(_peel + dir.x * delta * 0.85, 0.08, 0.92)
+		if absf(_peel - _hotspot) <= 0.16:
+			_pizza_in_zone += delta
+		if _micro_t >= 4.2:
+			_finish_micro(_pizza_in_zone >= 1.35)
+	elif _micro == "sound":
+		if _micro_t >= 4.6:
+			_finish_micro(false)
 	if not _overlay_owns_ui and _micro_label:
 		_micro_label.text = _micro_copy()
 
 
-func _micro_action() -> void:
+func _stir_mash(side: int) -> void:
+	if _mash_last == side:
+		return
+	_mash_last = side
+	_mash_stir += 1
+	_mash_temp = minf(1.0, _mash_temp + 0.11)
+	_player.call("react")
+
+
+func _settle_foam() -> void:
+	_tilt = 1.0 if _move_dir().x >= 0.0 else -1.0
+	_foam = maxf(0.0, _foam - 0.16)
+	_player.call("react")
+
+
+func _micro_action(button: String) -> void:
 	if _micro == "pour":
+		if button == "b" or button == "left" or button == "right":
+			_settle_foam()
 		return
 	if _micro == "pizza":
-		var sweet := _micro_t >= 1.45 and _micro_t <= 2.15
-		_finish_micro(sweet)
-	elif _micro == "sound":
-		var needle := fmod(_micro_t * 1.35, 1.0)
-		var sweet := needle >= 0.42 and needle <= 0.62
-		_finish_micro(sweet)
-	elif _micro == "mash":
-		var sweet := _micro_t >= 1.30 and _micro_t <= 2.00
-		_finish_micro(sweet)
+		if button == "a":
+			var sweet := _pizza_in_zone >= 1.35 and _micro_t >= 1.6
+			_finish_micro(sweet)
+		return
+	if _micro == "sound":
+		if _sound_i >= _sound_seq.size():
+			return
+		if button == str(_sound_seq[_sound_i]):
+			_sound_i += 1
+			_player.call("react")
+			if _sound_i >= _sound_seq.size():
+				_finish_micro(true)
+		else:
+			_finish_micro(false)
+		return
+	if _micro == "mash":
+		if button == "a":
+			if _mash_temp < 0.55:
+				return
+			var hop_hot := _hop_needle >= 0.42 and _hop_needle <= 0.62
+			var sweet := _mash_temp >= 0.62 and hop_hot
+			_finish_micro(sweet or _mash_temp >= 0.78)
 
 
 func _resolve_pour() -> void:
-	var sweet := _pour_fill >= 0.72 and _pour_fill <= 0.94
-	_finish_micro(sweet)
+	var fill_ok := _pour_fill >= 0.72 and _pour_fill <= 0.94
+	var foam_ok := _foam <= 0.34
+	_finish_micro(fill_ok and foam_ok)
+	if fill_ok and foam_ok:
+		_micro_banner = "PERFECT!"
 
 
 func _finish_micro(success: bool) -> void:
@@ -1241,6 +1484,14 @@ func _finish_micro(success: bool) -> void:
 		return
 	if kind == "mash":
 		_charge_keg()
+		return
+	if kind == "pour":
+		_holding_pint = true
+		_player.set("holding_pint", true)
+		_banner_text = "PERFECT!" if _foam <= 0.22 else "Pint up! Slide with B"
+		_banner_t = 1.1
+		_perfect(_player.global_position)
+		_spawn_fx("foam", _player.global_position + Vector2(0, -18), CHALK)
 		return
 	if kind == "pizza":
 		_pairing_t = PAIRING_SECONDS
@@ -1300,9 +1551,9 @@ func _finish_micro(success: bool) -> void:
 
 func _charge_keg() -> void:
 	var stars := 1
-	if _micro_t >= 1.45 and _micro_t <= 1.85:
+	if _mash_stir >= 8 and _mash_temp >= 0.78:
 		stars = 3
-	elif _micro_t >= 1.30 and _micro_t <= 2.00:
+	elif _mash_stir >= 5 and _mash_temp >= 0.62:
 		stars = 2
 	_keg_stars = stars
 	_keg_stock = mini(6, _keg_stock + 3)
@@ -1325,12 +1576,169 @@ func _synergy_hit(kind: String) -> bool:
 
 func _micro_copy() -> String:
 	if _micro == "pour":
-		return "Hold A to tilt-pour  %d%%" % int(_pour_fill * 100.0)
+		return "HOLD A + TAP B   fill %d%%  foam %d%%" % [int(_pour_fill * 100.0), int(_foam * 100.0)]
 	if _micro == "pizza":
-		return "Pull the pie to spark a pairing rush"
+		return "A/D keep the peel in the flame, then A flick"
 	if _micro == "mash":
-		return "Mash and hop: tap A in the copper band"
-	return "Tame the amp for a vibe rush"
+		return "A/D STIR  %d%%   then A in the hop gold" % int(_mash_temp * 100.0)
+	if _micro == "sound":
+		return "Encore: %s" % _sound_prompt()
+	return ""
+
+
+func _sound_prompt() -> String:
+	var bits: PackedStringArray = []
+	for i in _sound_seq.size():
+		var token := str(_sound_seq[i]).to_upper()
+		if i < _sound_i:
+			bits.append("·")
+		elif i == _sound_i:
+			bits.append("[%s]" % token)
+		else:
+			bits.append(token)
+	return " → ".join(bits)
+
+
+func _slide_pint() -> void:
+	if not _holding_pint or _sliding_pint:
+		return
+	_holding_pint = false
+	_player.set("holding_pint", false)
+	_sliding_pint = true
+	_pint_dir = 1.0 if _player.facing.x >= 0.0 else -1.0
+	_pint_x = _player.global_position.x + _pint_dir * 18.0
+	if _pint_sprite == null or not is_instance_valid(_pint_sprite):
+		_pint_sprite = Sprite2D.new()
+		_pint_sprite.texture = load("res://assets/sprites/props/pint.png")
+		_pint_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_pint_sprite.scale = Vector2(1.8, 1.8)
+		_pint_sprite.z_index = 9
+		add_child(_pint_sprite)
+	_pint_sprite.visible = true
+	_pint_sprite.position = Vector2(_pint_x, FLOOR_Y[_floor] - 18.0)
+	_player.call("react")
+	_banner_text = "Slide!"
+	_banner_t = 0.4
+	_publish_state()
+
+
+func _tick_pint(delta: float) -> void:
+	if not _sliding_pint:
+		if _pint_sprite and is_instance_valid(_pint_sprite):
+			_pint_sprite.visible = false
+		return
+	_pint_x += _pint_dir * 520.0 * delta
+	if _pint_sprite and is_instance_valid(_pint_sprite):
+		_pint_sprite.position = Vector2(_pint_x, FLOOR_Y["taproom"] - 18.0)
+		_pint_sprite.rotation += _pint_dir * delta * 8.0
+	var served := false
+	for body in _crowd:
+		if not is_instance_valid(body):
+			continue
+		if absf(body.position.y - FLOOR_Y["taproom"]) > 28.0:
+			continue
+		if absf(body.position.x - _pint_x) <= 28.0:
+			served = true
+			_burst(body.position + Vector2(0, -16), CHALK)
+			break
+	if served:
+		_sliding_pint = false
+		if _pint_sprite:
+			_pint_sprite.visible = false
+		_serve_pint()
+		return
+	if _pint_x < 80.0 or _pint_x > 1200.0:
+		_sliding_pint = false
+		if _pint_sprite:
+			_pint_sprite.visible = false
+		_combo = 0
+		_banner_text = "Pint spilled"
+		_banner_t = 0.8
+
+
+func _serve_pint() -> void:
+	var pay := BEER_PAY + _keg_stars * 4 + _combo * 2
+	if _keg_stock > 0:
+		_keg_stock -= 1
+	else:
+		pay = int(pay * 0.55)
+	if _pairing_t > 0.0:
+		pay = int(round(float(pay) * PAIRING_MULT))
+	if _vibe_rush_t > 0.0:
+		pay += 8
+	if _synergy_hit("pour"):
+		pay = int(pay * 1.25)
+		_vibe = minf(1.0, _vibe + 0.18)
+	else:
+		_vibe = minf(1.0, _vibe + 0.08)
+	if _vibe >= 1.0:
+		_golden = 8.0
+		_vibe = 0.35
+		_banner_text = "Golden Hour!"
+		_banner_t = 1.4
+	if _golden > 0.0:
+		pay *= 2
+	_cash += pay
+	_orders += 1
+	_beer_orders += 1
+	_combo += 1
+	if _order_kind != "":
+		_order_kind = ""
+	_spawn_fx("foam", Vector2(_pint_x, FLOOR_Y["taproom"] - 18.0), CHALK)
+	_perfect(Vector2(_pint_x, FLOOR_Y["taproom"]))
+	_banner_text = "Cheers! +$%d" % pay
+	_banner_t = 1.0
+	_publish_state()
+
+
+func _refresh_prompt() -> void:
+	_prompt = ""
+	if _teaser_open() or _transitioning or _phase == Phase.SUMMARY:
+		return
+	if _micro == "mash":
+		_prompt = "A/D STIR"
+		return
+	if _micro == "pour":
+		_prompt = "HOLD A + TAP B"
+		return
+	if _micro == "pizza":
+		_prompt = "A/D PEEL"
+		return
+	if _micro == "sound":
+		_prompt = _sound_prompt()
+		return
+	if bool(_player.get("on_ladder")):
+		_prompt = "A/D DISMOUNT"
+		return
+	if _holding_pint:
+		_prompt = "B SLIDE PINT"
+		return
+	if _nearest_ladder() != "":
+		_prompt = "↑↓ LADDER"
+		return
+	if DOORS.has(_near):
+		_prompt = "↑ DOOR"
+		return
+	if _nearby_keg():
+		_prompt = "B KICK KEG"
+		return
+	if _near.begins_with("trap_"):
+		_prompt = "B DROP TRAP"
+		return
+	if _near == "tap" and _phase == Phase.NIGHT:
+		_prompt = "A POUR"
+		return
+	if _near == "brew":
+		_prompt = "A MASH"
+		return
+	if _near == "oven" and _phase == Phase.NIGHT:
+		_prompt = "A PEEL"
+		return
+	if _near == "sound" and _phase == Phase.NIGHT:
+		_prompt = "A ENCORE"
+		return
+	if _near != "":
+		_prompt = "A USE"
 
 
 func _drop_trap(id: String) -> void:
@@ -1389,6 +1797,9 @@ func _maybe_bump(rival: Node2D) -> void:
 func _end_night() -> void:
 	_phase = Phase.SUMMARY
 	_micro = ""
+	_holding_pint = false
+	_sliding_pint = false
+	_player.set("holding_pint", false)
 	_order_kind = ""
 	_clear_night_cast()
 	_sync_input_lock()
@@ -1411,6 +1822,10 @@ func _play_again() -> void:
 	_beer_orders = 0
 	_player.position = Vector2(640, FLOOR_Y["taproom"])
 	_player.call("halt")
+	_player.call("leave_ladder", FLOOR_Y["taproom"])
+	_holding_pint = false
+	_player.set("holding_pint", false)
+	_sliding_pint = false
 	_spawn_loose_kegs()
 	_sync_input_lock()
 	_refresh_copy()
@@ -1428,7 +1843,7 @@ func _begin_transition(door_id: String) -> void:
 	_transitioning = true
 	_fade_phase = 1
 	_fade_t = 0.0
-	_banner_text = "SLAM!"
+	_banner_text = "OPEN!"
 	_banner_t = 0.28
 	_shake = 0.12
 	_player.call("halt")
@@ -1467,6 +1882,8 @@ func _finish_transition_swap() -> void:
 	_player.position = arrival["pos"] + Vector2(36, 0)
 	_player.call("halt")
 	_player.call("face", Vector2.RIGHT)
+	_stun_grace = 0.95
+	_door_flash = 0.22
 	_sync_floor()
 	_banner_text = str(FLOOR_LABEL[dest])
 	_banner_t = 1.2
@@ -1478,7 +1895,7 @@ func _finish_transition_swap() -> void:
 func _teaser_open() -> bool:
 	if _overlay_owns_ui:
 		return _teaser_wanted
-	return _teaser.visible
+	return _teaser != null and _teaser.visible
 
 
 func _fit_teaser() -> void:
@@ -1639,7 +2056,7 @@ func _refresh_dialog() -> void:
 		_dialog_mode = "micro"
 		_dialog_speaker = _speaker_for("brew" if _micro == "mash" else ("tap" if _micro == "pour" else ("oven" if _micro == "pizza" else "sound")))
 		_dialog_text = _micro_copy()
-		_dialog_action_label = "Hold" if _micro == "pour" else "Hit it"
+		_dialog_action_label = "Hold A" if _micro == "pour" else ("Stir" if _micro == "mash" else "Play")
 	elif _intro_open:
 		_dialog_open = true
 		_dialog_mode = "intro"
@@ -1654,7 +2071,7 @@ func _refresh_dialog() -> void:
 	elif _dialog_mode == "hint":
 		_dialog_open = true
 		_dialog_speaker = "BREWERY"
-		_dialog_text = "Walk with WASD, A to brew or pour, B to kick a keg or drop a trap."
+		_dialog_text = "WASD walk and climb. Up enters doors. A brews and pours. B slides pints and kicks kegs."
 		_dialog_action_label = "Got it"
 	else:
 		_dialog_open = false
@@ -1693,11 +2110,11 @@ func _synergy_ready() -> bool:
 
 func _fill_station_dialog(id: String) -> void:
 	if DOORS.has(id):
-		_dialog_text = "Duck through the warp door, or walk in."
+		_dialog_text = "Press Up to duck through the warp door."
 		_dialog_action_label = "Enter"
 		return
 	if STAIRS.has(id):
-		_dialog_text = "Stairs run the height of the house. Hold Up or Down to climb."
+		_dialog_text = "Hold Up or Down near the ladder to snap on and climb. Left or Right steps off at a floor."
 		_dialog_action_label = ""
 		return
 	if id.begins_with("trap_"):
@@ -1710,7 +2127,7 @@ func _fill_station_dialog(id: String) -> void:
 		return
 	match id:
 		"brew":
-			_dialog_text = "Flagship is %s. Mash and hop the copper tun to charge a fresh keg." % BREWS[_brew]
+			_dialog_text = "Flagship is %s. A/D stir the copper mash, then A in the hop gold." % BREWS[_brew]
 			_dialog_action_label = "Mash Batch"
 		"pizza":
 			_dialog_text = "Side special is %s. A hot pie pairs with pints for bigger beer tips." % PIZZAS[_pizza]
@@ -1727,13 +2144,13 @@ func _fill_station_dialog(id: String) -> void:
 				_dialog_text = "Night service is already rolling."
 				_dialog_action_label = ""
 		"tap":
-			_dialog_text = "Tilt-pour %s from the charged keg. Hold A, release in the foam." % BREWS[_brew]
+			_dialog_text = "Tilt-pour %s. Hold A, tap B to settle foam, then B to slide the pint." % BREWS[_brew]
 			_dialog_action_label = "Pour Pint" if _phase == Phase.NIGHT else ""
 		"oven":
-			_dialog_text = "Pull a hot pie. Pairing makes salty pizza sell more pints."
+			_dialog_text = "A/D keep the peel in the flame, then A to flick a pairing pie."
 			_dialog_action_label = "Pull Pie" if _phase == Phase.NIGHT else ""
 		"sound":
-			_dialog_text = "Tame the amp. An encore rush makes the room order more beer."
+			_dialog_text = "Hit the 3-note A/B/1/2 cue to tame feedback and start a vibe rush."
 			_dialog_action_label = "Tame Amp" if _phase == Phase.NIGHT else ""
 		_:
 			_dialog_text = "The floor is humming."
@@ -1771,6 +2188,20 @@ func _publish_state() -> void:
 		"micro": _micro,
 		"micro_t": _micro_t,
 		"pour_fill": _pour_fill,
+		"foam": _foam,
+		"tilt": _tilt,
+		"mash_temp": _mash_temp,
+		"mash_stir": _mash_stir,
+		"hop_needle": _hop_needle,
+		"peel": _peel,
+		"hotspot": _hotspot,
+		"sound_seq": _sound_seq,
+		"sound_i": _sound_i,
+		"prompt": _prompt,
+		"on_ladder": bool(_player.get("on_ladder")),
+		"holding_pint": _holding_pint,
+		"sliding_pint": _sliding_pint,
+		"input_locked": bool(_player.get("input_locked")),
 		"night_t": _night_t,
 		"cash": _cash,
 		"orders": _orders,
@@ -1803,6 +2234,7 @@ func _poll_one_web_command() -> bool:
 	if typeof(data) != TYPE_DICTIONARY:
 		return true
 	var cmd: Dictionary = data
+	_demo_freeze = false
 	if cmd.has("walk"):
 		var walk: Variant = cmd["walk"]
 		if typeof(walk) == TYPE_DICTIONARY:
@@ -1870,7 +2302,8 @@ func _apply_shot_hook() -> void:
 func _apply_shot(shot: String) -> void:
 	_intro_open = false
 	_dialog_collapsed = true
-	if shot == "night" or shot == "pour" or shot == "keg":
+	_demo_freeze = shot in ["pour", "mash", "pizza", "sound", "ladder", "slide"]
+	if shot == "night" or shot == "pour" or shot == "keg" or shot == "slide" or shot == "pizza" or shot == "sound":
 		_picked_brew = true
 		_picked_pizza = true
 		_picked_band = true
@@ -1882,9 +2315,47 @@ func _apply_shot(shot: String) -> void:
 		_floor = "taproom"
 		_player.position = Vector2(480, FLOOR_Y["taproom"])
 		_start_micro("pour")
-		_pour_fill = 0.78
+		_pour_fill = 0.82
+		_foam = 0.46
+		_tilt = 0.7
 		_micro_t = 1.6
 		_micro_hold = true
+		_dialog_collapsed = true
+	if shot == "slide":
+		_floor = "taproom"
+		_player.position = Vector2(500, FLOOR_Y["taproom"])
+		_holding_pint = true
+		_player.set("holding_pint", true)
+		_order_kind = "beer"
+		_banner_text = "B SLIDE PINT"
+		_banner_t = 8.0
+	if shot == "pizza":
+		_floor = "taproom"
+		_player.position = Vector2(780, FLOOR_Y["taproom"])
+		_start_micro("pizza")
+		_peel = 0.46
+		_hotspot = 0.52
+		_pizza_in_zone = 0.8
+		_micro_t = 1.1
+	if shot == "sound":
+		_floor = "stage"
+		_player.position = Vector2(900, FLOOR_Y["stage"])
+		_start_micro("sound")
+		_sound_seq = ["a", "b", "1"]
+		_sound_i = 0
+	if shot == "ladder":
+		_intro_open = false
+		_floor = "taproom"
+		_player.position = Vector2(70, 340)
+		_grab_ladder("stair_left")
+		_dialog_collapsed = true
+	if shot == "mash":
+		_floor = "cellar"
+		_player.position = Vector2(420, FLOOR_Y["cellar"])
+		_start_micro("mash")
+		_mash_temp = 0.7
+		_mash_stir = 6
+		_micro_t = 1.2
 	if shot == "night" or shot == "keg":
 		_order_kind = "beer"
 		_order_t = 12.0
@@ -1902,7 +2373,7 @@ func _apply_shot(shot: String) -> void:
 			_bonk_rival(_rivals[0], "KEG!")
 			_banner_text = "KEG!"
 			_banner_t = 8.0
-	if shot == "day" or shot == "mobile":
+	if shot == "day" or shot == "mobile" or shot == "mash":
 		_floor = "cellar"
 		_player.position = Vector2(420, FLOOR_Y["cellar"])
 		_dialog_collapsed = shot == "mobile"

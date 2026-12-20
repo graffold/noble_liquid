@@ -530,6 +530,25 @@ body {
 	z-index: 14;
 }
 
+#play-prompt {
+	display: none;
+	position: absolute;
+	left: 50%;
+	top: calc(112px + env(safe-area-inset-top, 0px));
+	transform: translateX(-50%);
+	background: var(--gold);
+	color: var(--ink);
+	font-size: 18px;
+	font-weight: 700;
+	padding: 8px 16px;
+	border-radius: 999px;
+	box-shadow: 0 0 0 3px var(--wood);
+	pointer-events: none;
+	white-space: nowrap;
+	z-index: 14;
+}
+#play-prompt.show { display: block; }
+
 #modal {
 	position: absolute;
 	inset: 0;
@@ -749,6 +768,34 @@ body {
 	border-right: 2px solid var(--gold-hot);
 }
 
+#micro-foam-meter {
+	display: none;
+	position: relative;
+	height: 18px;
+	margin-top: 10px;
+	border-radius: 999px;
+	background: var(--slate);
+	overflow: hidden;
+	box-shadow: 0 0 0 3px var(--wood);
+}
+#micro-foam-meter.show { display: block; }
+#micro-foam {
+	height: 100%;
+	width: 0%;
+	background: var(--cream);
+}
+
+#micro-notes {
+	display: none;
+	margin-top: 12px;
+	color: var(--gold);
+	font-size: 22px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-align: center;
+}
+#micro-notes.show { display: block; }
+
 #play-again {
 	display: flex;
 	align-items: center;
@@ -889,7 +936,7 @@ body {
 					</div>
 					<div id="dialog-row">
 						<button class="pressable" id="dialog-action" type="button">Let's brew</button>
-						<div id="dialog-hint">Tap A or press E</div>
+						<div id="dialog-hint">A / Space</div>
 						<div id="dialog-arrow" aria-hidden="true">▼</div>
 					</div>
 				</div>
@@ -904,7 +951,8 @@ body {
 					<button class="pressable" id="touch-a" type="button" aria-label="A, primary action">A</button>
 				</div>
 			</div>
-			<div id="key-hints">WASD · E/Space · Shift · 1 · 2</div>
+			<div id="key-hints">WASD climb/doors · A brew · B slide/kick · 1 · 2</div>
+			<div id="play-prompt"></div>
 
 			<div id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
 				<div id="modal-card">
@@ -922,8 +970,10 @@ body {
 			</div>
 			<div id="microgame" aria-live="polite">
 				<div id="micro-title">Taproom Pour</div>
-				<p id="micro-copy">Hold E, release in the foam.</p>
+				<p id="micro-copy">Hold A, tap B to settle foam.</p>
 				<div id="micro-meter"><div id="micro-fill"></div><div id="micro-zone"></div></div>
+				<div id="micro-foam-meter"><div id="micro-foam"></div></div>
+				<div id="micro-notes"></div>
 			</div>
 			<div id="summary" role="dialog" aria-labelledby="summary-title">
 				<div id="summary-title">Last Call</div>
@@ -948,7 +998,11 @@ function sendCmd(cmd) {
 
 function focusCanvas() {
 	const canvas = document.getElementById("canvas");
-	if (canvas && typeof canvas.focus === "function") canvas.focus();
+	if (!canvas) return;
+	if (!canvas.hasAttribute("tabindex")) canvas.setAttribute("tabindex", "0");
+	const active = document.activeElement;
+	if (active && active !== canvas && typeof active.blur === "function") active.blur();
+	if (typeof canvas.focus === "function") canvas.focus();
 }
 
 function isTouchUi() {
@@ -985,6 +1039,10 @@ function isTouchUi() {
 	const touch1 = document.getElementById("touch-1");
 	const touch2 = document.getElementById("touch-2");
 	const keyHints = document.getElementById("key-hints");
+	const playPrompt = document.getElementById("play-prompt");
+	const microFoamMeter = document.getElementById("micro-foam-meter");
+	const microFoam = document.getElementById("micro-foam");
+	const microNotes = document.getElementById("micro-notes");
 	const stick = document.getElementById("stick");
 	const knob = document.getElementById("knob");
 	const toast = document.getElementById("toast");
@@ -1015,28 +1073,39 @@ function isTouchUi() {
 		openDoors.classList.toggle("show", state.phase === "day" && !teaser);
 		const micro = state.micro || "";
 		microgame.classList.toggle("show", !!micro && !teaser);
+		if (playPrompt) {
+			const prompt = (!teaser && state.prompt) ? state.prompt : "";
+			playPrompt.textContent = prompt;
+			playPrompt.classList.toggle("show", !!prompt);
+		}
 		if (micro) {
-			microTitle.textContent = micro === "pour" ? "Tilt-Pour" : (micro === "pizza" ? "Pizza Pairing" : (micro === "mash" ? "Mash & Hop" : "Amp Tame"));
+			microTitle.textContent = micro === "pour" ? "Tilt-Pour" : (micro === "pizza" ? "Pizza Peel" : (micro === "mash" ? "Mash & Hop" : "Soundboard"));
 			microCopy.textContent = state.text || "";
+			microFoamMeter.classList.toggle("show", micro === "pour");
+			microNotes.classList.toggle("show", micro === "sound");
 			if (micro === "pour") {
 				microFill.style.width = Math.round(Math.min(1, state.pour_fill || 0) * 100) + "%";
 				microZone.style.left = "72%";
 				microZone.style.width = "22%";
+				microFoam.style.width = Math.round(Math.min(1, state.foam || 0) * 100) + "%";
 			} else if (micro === "mash") {
-				const t = Math.min(1, (state.micro_t || 0) / 2.6);
-				microFill.style.width = Math.round(t * 100) + "%";
-				microZone.style.left = "50%";
-				microZone.style.width = "27%";
+				microFill.style.width = Math.round(Math.min(1, state.mash_temp || 0) * 100) + "%";
+				microZone.style.left = "62%";
+				microZone.style.width = "26%";
 			} else if (micro === "pizza") {
-				const t = Math.min(1, (state.micro_t || 0) / 2.8);
-				microFill.style.width = Math.round(t * 100) + "%";
-				microZone.style.left = "52%";
-				microZone.style.width = "25%";
+				microFill.style.width = Math.round(Math.min(1, state.peel || 0) * 100) + "%";
+				microZone.style.left = Math.round(((state.hotspot || 0.5) - 0.16) * 100) + "%";
+				microZone.style.width = "32%";
 			} else {
-				const needle = ((state.micro_t || 0) * 1.35) % 1;
-				microFill.style.width = Math.round(needle * 100) + "%";
-				microZone.style.left = "42%";
-				microZone.style.width = "20%";
+				microFill.style.width = Math.round(((state.sound_i || 0) / 3) * 100) + "%";
+				microZone.style.left = "0%";
+				microZone.style.width = "0%";
+				const seq = state.sound_seq || [];
+				const idx = state.sound_i || 0;
+				microNotes.textContent = seq.map((note, i) => {
+					const token = String(note).toUpperCase();
+					return i === idx ? "[" + token + "]" : token;
+				}).join(" → ");
 			}
 		}
 		summary.classList.toggle("show", state.phase === "summary" && !teaser);
@@ -1249,9 +1318,10 @@ function isTouchUi() {
 	});
 
 	window.addEventListener("resize", showTouch);
+	window.addEventListener("pointerup", () => focusCanvas());
 	window.addEventListener("keydown", (ev) => {
 		const key = ev.key;
-		if (key === "w" || key === "a" || key === "s" || key === "d" || key === "W" || key === "A" || key === "S" || key === "D" || key === "e" || key === "E" || key === " " || key === "j" || key === "J" || key === "Shift" || key === "k" || key === "K" || key === "q" || key === "Q" || key === "1" || key === "2") {
+		if (key === "w" || key === "a" || key === "s" || key === "d" || key === "W" || key === "A" || key === "S" || key === "D" || key === "e" || key === "E" || key === " " || key === "j" || key === "J" || key === "Shift" || key === "k" || key === "K" || key === "q" || key === "Q" || key === "1" || key === "2" || key === "ArrowUp" || key === "ArrowDown" || key === "ArrowLeft" || key === "ArrowRight") {
 			focusCanvas();
 		}
 	});

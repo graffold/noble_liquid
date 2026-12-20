@@ -54,8 +54,8 @@ def test_mobile_body_text_css_floor_is_at_least_18px() -> None:
 def test_cache_bust_query_is_consistent() -> None:
     script = read("web/export_web.sh")
     versions = set(re.findall(r"\?v=(\d+)", script))
-    assert versions == {"10"}
-    assert script.count("?v=10") >= 3
+    assert versions == {"11"}
+    assert script.count("?v=11") >= 3
 
 
 def test_export_script_enforces_cloudflare_and_pck_caps() -> None:

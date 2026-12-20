@@ -1,15 +1,16 @@
 extends CharacterBody2D
 ## Side-view brewer. Keyboard, virtual stick, and tap-to-walk share one mover.
-## Floors lock Y unless the brewer is on a stair/ladder.
+## Floors lock Y unless the brewer is climbing a ladder.
 
 const SPEED := 228.0
 const DASH_SPEED := 392.0
-const CLIMB := 196.0
+const CLIMB := 210.0
 const ACCEL := 1680.0
 const FRICTION := 2100.0
 const ARRIVE := 10.0
 const STEP_TIME := 0.11
 const DASH_TIME := 0.16
+const WALL_PAD := 56.0
 
 signal stepped
 signal turned
@@ -22,8 +23,11 @@ var on_ladder := false
 var floor_y := 430.0
 var climb_min := 200.0
 var climb_max := 680.0
+var ladder_x := 70.0
+var holding_pint := false
 
 var _sprite: Sprite2D
+var _pint: Sprite2D
 var _idle := {}
 var _walk := {}
 var _anim_t := 0.0
@@ -58,6 +62,15 @@ func _ready() -> void:
 	_sprite.offset = Vector2(0, -16)
 	_sprite.scale = _base_scale
 	add_child(_sprite)
+	_pint = Sprite2D.new()
+	_pint.texture = load("res://assets/sprites/props/pint.png")
+	_pint.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_pint.centered = true
+	_pint.scale = Vector2(1.7, 1.7)
+	_pint.position = Vector2(14, -22)
+	_pint.visible = false
+	_pint.z_index = 2
+	add_child(_pint)
 	var col := CollisionShape2D.new()
 	var shape := RectangleShape2D.new()
 	shape.size = Vector2(16, 18)
@@ -81,29 +94,34 @@ func _frames(facing_name: String) -> Array:
 	return frames
 
 
+func read_dir() -> Vector2:
+	if input_locked or _stun > 0.0:
+		return Vector2.ZERO
+	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if touch_dir.length() > 0.18:
+		return touch_dir
+	if walk_target is Vector2:
+		var to_target: Vector2 = walk_target - global_position
+		if to_target.length() <= ARRIVE:
+			walk_target = null
+			return Vector2.ZERO
+		return to_target.normalized()
+	return dir
+
+
 func _physics_process(delta: float) -> void:
 	_stun = maxf(0.0, _stun - delta)
 	_dash = maxf(0.0, _dash - delta)
-	var dir := Vector2.ZERO
-	if not input_locked and _stun <= 0.0:
-		dir = Input.get_vector("move_left", "move_right", "move_up", "move_down")
-		if touch_dir.length() > 0.18:
-			dir = touch_dir
-			walk_target = null
-		elif walk_target is Vector2:
-			var to_target: Vector2 = walk_target - global_position
-			if to_target.length() <= ARRIVE:
-				walk_target = null
-			else:
-				dir = to_target.normalized()
+	var dir := read_dir()
 	if dir.length() > 1.0:
 		dir = dir.normalized()
 	if on_ladder:
-		var wish := Vector2(dir.x * SPEED * 0.45, dir.y * CLIMB)
-		if dir.length() > 0.08:
+		var wish := Vector2(0.0, dir.y * CLIMB)
+		if absf(dir.y) > 0.08:
 			velocity = velocity.move_toward(wish, ACCEL * delta)
 		else:
 			velocity = velocity.move_toward(Vector2.ZERO, FRICTION * delta)
+		velocity.x = 0.0
 	else:
 		var pace := DASH_SPEED if _dash > 0.0 else SPEED
 		var wish := Vector2(dir.x * pace, 0.0)
@@ -118,15 +136,17 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_corner_slide(dir, before)
 	if on_ladder:
+		global_position.x = ladder_x
 		global_position.y = clampf(global_position.y, climb_min, climb_max)
 	else:
 		global_position.y = floor_y
+		global_position.x = clampf(global_position.x, WALL_PAD, 1280.0 - WALL_PAD)
 	var moving := velocity.length() > 18.0
 	if moving:
 		var prev_face := facing
-		if on_ladder and absf(velocity.y) > absf(velocity.x):
+		if on_ladder and absf(velocity.y) > 8.0:
 			facing = Vector2.UP if velocity.y < 0.0 else Vector2.DOWN
-		else:
+		elif absf(velocity.x) > 8.0:
 			facing = Vector2.RIGHT if velocity.x >= 0.0 else Vector2.LEFT
 		if facing.dot(prev_face) < 0.35:
 			turned.emit()
@@ -138,10 +158,16 @@ func _physics_process(delta: float) -> void:
 				stepped.emit()
 	_breath += delta * (7.2 if moving else 2.4)
 	_react = maxf(0.0, _react - delta * 4.6)
+	_pint.visible = holding_pint
+	if holding_pint:
+		_pint.position = Vector2(14.0 if facing.x >= 0.0 else -14.0, -22.0 - sin(_breath) * 1.2)
+		_pint.modulate = Color(1.15, 1.05, 0.72)
 	_apply_pose(moving)
 
 
 func _corner_slide(dir: Vector2, before: Vector2) -> void:
+	if on_ladder:
+		return
 	if dir.length() < 0.08:
 		return
 	if get_slide_collision_count() == 0:
@@ -149,15 +175,33 @@ func _corner_slide(dir: Vector2, before: Vector2) -> void:
 	if global_position.distance_to(before) > 1.2:
 		return
 	var saved := global_position
-	var axis := Vector2(dir.x, 0.0) if absf(dir.x) >= absf(dir.y) else Vector2(0.0, dir.y)
-	if not on_ladder:
-		axis = Vector2(dir.x, 0.0)
+	var axis := Vector2(dir.x, 0.0)
 	if axis.length() < 0.08:
 		return
 	velocity = axis.normalized() * maxf(velocity.length(), SPEED * 0.55)
 	move_and_slide()
 	if global_position.distance_to(saved) < 0.35:
 		global_position = saved
+
+
+func grab_ladder(x: float) -> void:
+	on_ladder = true
+	ladder_x = x
+	global_position.x = x
+	velocity.x = 0.0
+	walk_target = null
+	_dash = 0.0
+
+
+func leave_ladder(land_y: float, land_x: float = INF) -> void:
+	on_ladder = false
+	floor_y = land_y
+	global_position.y = land_y
+	if land_x != INF:
+		global_position.x = land_x
+	global_position.x = clampf(global_position.x, WALL_PAD, 1280.0 - WALL_PAD)
+	velocity = Vector2.ZERO
+	walk_target = null
 
 
 func set_touch_dir(dir: Vector2) -> void:
@@ -184,7 +228,7 @@ func stun(seconds: float = 0.85) -> void:
 
 
 func dash() -> void:
-	if input_locked or _stun > 0.0:
+	if input_locked or _stun > 0.0 or on_ladder:
 		return
 	_dash = DASH_TIME
 	_react = 1.0
