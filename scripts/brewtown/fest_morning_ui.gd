@@ -1,0 +1,153 @@
+# fest_morning_ui.gd — start-of-day Fest/Cup modal and cross-area beer picker.
+class_name FestMorningUI
+extends CanvasLayer
+
+const COL_HEAD := Color(1.0, 0.85, 0.45)
+const COL_DIM := Color(0.72, 0.70, 0.64)
+const COL_GOOD := Color(0.55, 0.9, 0.55)
+
+var mode := "prompt"   # prompt / picker
+var _picked: Dictionary = {}   # brand -> beer dict
+
+var _panel: PanelContainer
+var _head: Label
+var _body: VBoxContainer
+
+func _fm():
+	return get_node_or_null("/root/FestMorning")
+
+func _ready() -> void:
+	layer = 30
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(dim)
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size = Vector2(640, 0)
+	add_child(_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	_panel.add_child(box)
+	_head = Label.new()
+	_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_head.add_theme_font_size_override("font_size", 24)
+	_head.add_theme_color_override("font_color", COL_HEAD)
+	box.add_child(_head)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(600, 360)
+	box.add_child(scroll)
+	_body = VBoxContainer.new()
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_body)
+
+func open_mode(m: String) -> void:
+	mode = m
+	refresh()
+	_recenter.call_deferred()
+
+func refresh() -> void:
+	for c in _body.get_children():
+		c.queue_free()
+	var fm = _fm()
+	var ev: Dictionary = fm.todays_event() if fm else {}
+	if mode == "picker":
+		_build_picker(ev)
+	else:
+		_build_prompt(ev)
+	_recenter.call_deferred()
+	_focus_first.call_deferred()
+
+func _build_prompt(ev: Dictionary) -> void:
+	var kind := str(ev.get("kind", "FEST"))
+	var nm := str(ev.get("name", "Competition"))
+	_head.text = "🏆 %s is today" % nm
+	_text("The %s is on. You can go, enter beer from anywhere in the brewery, and attend the awards — or stay and brew." % kind.to_lower(), COL_DIM)
+	if str(ev.get("host", "")) != "":
+		var host := str(ev["host"])
+		_text("Held at %s." % ("your brewery" if host == "player" else host), COL_HEAD)
+	var go_label := "Go to Fest" if kind == "FEST" else "Enter Cup"
+	_btn(go_label, func():
+		var fm = _fm()
+		if fm:
+			fm.begin_entry())
+	_btn("Stay at brewery", func():
+		var fm = _fm()
+		if fm:
+			fm.skip())
+
+func _build_picker(ev: Dictionary) -> void:
+	var kind := str(ev.get("kind", "FEST"))
+	var nm := str(ev.get("name", "Competition"))
+	_head.text = "Bring beer — %s" % nm
+	_text("Every beer stored across the brewery is listed: BBTs, kegs, cold box, cellar, packaged.", COL_DIM)
+	var styles: Array = []
+	var event = ev.get("event", null)
+	if event != null and event.get("styles") != null:
+		styles = event.styles
+	if not styles.is_empty():
+		_text("Crowned styles: %s" % ", ".join(styles), COL_HEAD)
+	var fm = _fm()
+	# FestInventory lists beers stored outside the current room too.
+	var beers: Array = fm.available_beers() if fm else []
+	if beers.is_empty():
+		_text("No stored beer found. You can still go and watch.", COL_DIM)
+	var cap := 6 if kind == "CUP" else maxi(1, styles.size())
+	_text("Select up to %d beer%s to enter." % [cap, "" if cap == 1 else "s"], COL_DIM)
+	for beer in beers:
+		var brand := str(beer.get("brand", ""))
+		var on: bool = _picked.has(brand)
+		var areas: Array = beer.get("areas", [])
+		var eligible := styles.is_empty() or str(beer.get("style", "")) in styles
+		var mark := "☑" if on else "☐"
+		var tag := "" if eligible else "  (off-style)"
+		var label := "%s  %s  ·  %s  ·  %.1f  ·  %s%s" % [
+			mark, brand, str(beer.get("style", "")), float(beer.get("quality", 0.0)),
+			", ".join(areas), tag]
+		_btn(label, func():
+			_toggle(beer, cap))
+	_btn("Enter these beers and go", func():
+		var chosen: Array = []
+		for b in _picked:
+			chosen.append(_picked[b])
+		var fm2 = _fm()
+		if fm2:
+			fm2.confirm_go(chosen))
+	_btn("‹ Back", func(): open_mode("prompt"))
+
+func _toggle(beer: Dictionary, cap: int) -> void:
+	var brand := str(beer.get("brand", ""))
+	if _picked.has(brand):
+		_picked.erase(brand)
+	elif _picked.size() < cap:
+		_picked[brand] = beer
+	refresh()
+
+func _text(t: String, col: Color = Color(0.92, 0.9, 0.84), size: int = 16) -> void:
+	var l := Label.new()
+	l.text = t
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(580, 0)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	_body.add_child(l)
+
+func _btn(label: String, cb: Callable) -> void:
+	var b := Button.new()
+	b.text = label
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.pressed.connect(cb)
+	_body.add_child(b)
+
+func _recenter() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var ms := _panel.get_combined_minimum_size()
+	_panel.size = ms
+	_panel.position = ((vp - ms) * 0.5).max(Vector2(0, 8))
+
+func _focus_first() -> void:
+	for c in _body.get_children():
+		if c is Button and not (c as Button).disabled:
+			(c as Button).grab_focus()
+			return

@@ -370,21 +370,32 @@ func _build_notebook() -> void:
 func _build_ceremony() -> void:
 	var fd = _fd()
 	var c: Dictionary = fd.ceremony
-	_text("🏅 AWARDS — %s" % fd.fest, COL_HEAD, 20)
+	_text("🏅 AWARDS CEREMONY — %s" % fd.fest, COL_HEAD, 22)
 	if c.is_empty():
-		_text("The judges are still tasting.", COL_DIM)
+		_text("The judges are still tasting. The hall goes quiet.", COL_DIM)
 	else:
+		_text("The envelopes are open. Category medals, then the Fest Winner.", COL_DIM, 15)
 		var icons := ["🥇", "🥈", "🥉"]
+		var names := ["Gold", "Silver", "Bronze"]
 		for m in c["medals"]:
 			var nm := str(m[1])
 			var you := nm == "You"
-			_text("%s  %s  —  %.1f" % [icons[int(m[0]) - 1], "YOU" if you else nm, float(m[2])],
+			var idx := int(m[0]) - 1
+			_text("%s  %s  ·  %s  —  %.1f" % [icons[idx], names[idx], "YOU" if you else nm, float(m[2])],
 				COL_GOOD if you else Color(0.92, 0.9, 0.84), 18)
 		if float(c["you_score"]) < 0.0:
 			_text("You had no entry this year.", COL_DIM)
 		else:
 			_text("You placed %s of %d (%.1f)." % [FH.ordinal(int(c["place"])), int(c["field_n"]), float(c["you_score"])])
+			var ym := str(c.get("your_medal", ""))
+			if ym != "":
+				_text("Your beer takes %s." % ym, COL_GOOD, 18)
 		var w := str(c["winner"])
+		if w == FH.PLAYER or bool(c.get("fest_winner", false)):
+			_text("🏆 FEST WINNER — YOUR BREWERY", COL_HEAD, 22)
+			_text("The room stands. Next year the fest comes home.", COL_GOOD, 16)
+		else:
+			_text("🏆 FEST WINNER — %s" % w, COL_HEAD, 20)
 		_text("Next year's %s will be held at %s." % [fd.fest, "YOUR brewery" if w == FH.PLAYER else w], COL_HEAD)
 	_btn("Done", func(): open_mode("menu"))
 

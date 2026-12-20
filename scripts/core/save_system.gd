@@ -229,6 +229,7 @@ func save_game() -> void:
 		"brew_town_usa":          "/root/BrewTownUSA",
 		"fest_hosts":             "/root/FestHosts",
 		"fest_day":               "/root/FestDay",
+		"fest_morning":           "/root/FestMorning",
 		"brewery_openings":       "/root/BreweryOpenings",
 		"skill_tree_progress":    "/root/SkillTreeProgress",
 		"taproom_events":         "/root/TaproomEventsState",
@@ -764,6 +765,7 @@ func load_game() -> bool:
 		"brew_town_usa":          "/root/BrewTownUSA",
 		"fest_hosts":             "/root/FestHosts",
 		"fest_day":               "/root/FestDay",
+		"fest_morning":           "/root/FestMorning",
 		"brewery_openings":       "/root/BreweryOpenings",
 		"skill_tree_progress":    "/root/SkillTreeProgress",
 		"taproom_events":         "/root/TaproomEventsState",
@@ -812,7 +814,7 @@ func load_game() -> bool:
 	if trs and not data.has("trails") and trs.has_method("reset"):
 		trs.reset()
 	var ccs = get_node_or_null("/root/CaveCellarState")
-	for pk in [["social_feed", "/root/SocialFeed"], ["fest_hosts", "/root/FestHosts"], ["fest_day", "/root/FestDay"], ["brewery_openings", "/root/BreweryOpenings"], ["carry", "/root/CarryState"], ["pantry", "/root/PantryState"], ["greenhouse", "/root/GreenhouseState"], ["cave_freight", "/root/CaveFreight"], ["cave_seasons", "/root/CaveSeasons"], ["paint", "/root/PaintState"], ["headlamp", "/root/HeadlampState"], ["forest_life", "/root/ForestLife"], ["forest_plants", "/root/ForestPlants"], ["forest_map", "/root/ForestMapState"]]:
+	for pk in [["social_feed", "/root/SocialFeed"], ["fest_hosts", "/root/FestHosts"], ["fest_day", "/root/FestDay"], ["fest_morning", "/root/FestMorning"], ["brewery_openings", "/root/BreweryOpenings"], ["carry", "/root/CarryState"], ["pantry", "/root/PantryState"], ["greenhouse", "/root/GreenhouseState"], ["cave_freight", "/root/CaveFreight"], ["cave_seasons", "/root/CaveSeasons"], ["paint", "/root/PaintState"], ["headlamp", "/root/HeadlampState"], ["forest_life", "/root/ForestLife"], ["forest_plants", "/root/ForestPlants"], ["forest_map", "/root/ForestMapState"]]:
 		var pn = get_node_or_null(pk[1])
 		if pn and not data.has(pk[0]) and pn.has_method("reset"):
 			pn.reset()

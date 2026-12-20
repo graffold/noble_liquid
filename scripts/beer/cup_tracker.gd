@@ -36,6 +36,8 @@ const GRAND_FAM   := 5.0
 # ── State (persisted) ─────────────────────────────────────────────────────────
 ## CUP keys already judged (so a day isn't double-resolved): { "year:CupName": true }.
 var resolved: Dictionary = {}
+## Morning picker entries (cross-area). Used when the player entered from the Cup prompt.
+var morning_entries: Array = []
 
 # ── Reading the physical entry zone ───────────────────────────────────────────
 
@@ -50,10 +52,17 @@ func style_allowed(cup, style: String) -> bool:
 ## full kegs / cases the player placed there that pass the restriction. Deduped
 ## by brand, best quality first, capped at MAX_ENTRIES. [{brand, style, quality}].
 func zone_entries(cup) -> Array:
-	var zone = get_tree().get_first_node_in_group("competition_entry_zone")
-	if zone == null or not zone.has_method("get_entries"):
-		return []
-	var raw: Array = zone.get_entries()
+	var raw: Array = []
+	var fm = get_node_or_null("/root/FestMorning")
+	if fm and fm.has_method("entries_for_today") and not fm.entries_for_today().is_empty():
+		raw = fm.entries_for_today()
+	elif not morning_entries.is_empty():
+		raw = morning_entries.duplicate(true)
+	else:
+		var zone = get_tree().get_first_node_in_group("competition_entry_zone")
+		if zone == null or not zone.has_method("get_entries"):
+			return []
+		raw = zone.get_entries()
 	raw.sort_custom(func(a, b): return float(a["quality"]) > float(b["quality"]))
 	var seen := {}
 	var out: Array = []
@@ -193,7 +202,8 @@ func _family_of(style: String) -> String:
 # ── Save / Load ───────────────────────────────────────────────────────────────
 
 func get_save_data() -> Dictionary:
-	return { "resolved": resolved.duplicate() }
+	return { "resolved": resolved.duplicate(), "morning_entries": morning_entries.duplicate(true) }
 
 func load_save_data(data: Dictionary) -> void:
 	resolved = data.get("resolved", {})
+	morning_entries = data.get("morning_entries", [])

@@ -727,8 +727,12 @@ func run_ceremony() -> Dictionary:
 	var medals: Array = []
 	for i in mini(3, rows.size()):
 		medals.append([i + 1, rows[i][0], rows[i][1]])
+	var medal := ""
+	if ft and ft.has_method("medal_for_score") and pq >= 0.0:
+		medal = str(ft.medal_for_score(pq))
 	ceremony = {"medals": medals, "place": int(lr.get("place", 0)), "field_n": int(lr.get("field_n", rows.size())),
-		"winner": str(lr.get("winner", "")), "you_score": pq, "notes": notes}
+		"winner": str(lr.get("winner", "")), "you_score": pq, "notes": notes,
+		"your_medal": medal, "fest_winner": pq >= 0.0 and int(lr.get("place", 0)) == 1}
 	changed.emit()
 	return ceremony
 

@@ -980,6 +980,11 @@ func _show_morning_toast() -> void:
 	if wp and wp.has_method("prompt_pending") and wp.prompt_pending():
 		_open_weekly_planner()
 
+	# Fest / Cup morning: wake-up on the event day offers Go to Fest.
+	var fest_am = get_node_or_null("/root/FestMorning")
+	if fest_am and fest_am.has_method("prompt_if_needed"):
+		fest_am.prompt_if_needed()
+
 
 func _open_weekly_planner() -> void:
 	var scene = get_tree().current_scene
