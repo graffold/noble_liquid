@@ -137,6 +137,7 @@ func save_game() -> void:
 		data["radio_style"]      = gm.radio_style
 		data["livery_palette"]   = gm.livery_palette
 		data["saved_logos"]      = gm.saved_logos
+		data["unlocked_award_stamps"] = gm.unlocked_award_stamps
 		data["gauge_style"]      = gm.gauge_style
 		data["starting_borough"] = gm.starting_borough
 		data["bar_pint_capacity"] = gm.bar_pint_capacity
@@ -681,6 +682,8 @@ func load_game() -> bool:
 		gm.radio_style = str(data.get("radio_style", "tape"))
 		gm.livery_palette = data.get("livery_palette", gm.livery_palette)
 		gm.saved_logos = data.get("saved_logos", gm.saved_logos)
+		var stamps = data.get("unlocked_award_stamps", [])
+		gm.unlocked_award_stamps = (stamps as Array).duplicate() if stamps is Array else []
 		gm.gauge_style = data.get("gauge_style", {})
 		gm.starting_borough = clampi(int(data.get("starting_borough", 3)), 0, 4)
 		# serving station slots drive the capacity; older saves derive it (5 pints = 1 slot)
@@ -801,6 +804,8 @@ func load_game() -> bool:
 		var node = get_node_or_null(_autoloads[key])
 		if node and node.has_method("load_save_data") and data.has(key):
 			node.load_save_data(data[key])
+	# Rebuild livery award stamps from persisted unlocks + BeerStats rows.
+	LiveryAwardStamps.reconcile()
 	# Saves from before tap lines existed: start every line clean.
 	var tls = get_node_or_null("/root/TapLineState")
 	if tls and not data.has("tap_lines") and tls.has_method("reset"):

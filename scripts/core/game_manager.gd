@@ -74,6 +74,9 @@ var livery_palette: Array = ["ffffffff", "000000ff", "d4a832ff", "8b1e1eff", "1e
 ## Each entry is { "name": String, "design": <LiveryDesign dict> }. Persisted so
 ## a saved logo (e.g. the brewery mark) can be dropped onto cans/bottles later.
 var saved_logos: Array = []
+## Competition award vinyls unlocked by Fest wins and Cup medals. Stamp ids
+## such as "award_irish_fest_cup". Persisted; rebuilt from BeerStats on load.
+var unlocked_award_stamps: Array = []
 ## Dash gauge look (CarGauge.DEFAULT_STYLE keys: face, face_color, rim, needle, art_alpha). Edited from the driving pause menu.
 var gauge_style: Dictionary = {}
 var starting_borough: int = Borough.VISTA_POINT

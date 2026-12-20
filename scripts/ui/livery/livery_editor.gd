@@ -44,6 +44,10 @@ var _finish_row: Control    # cans only
 var _glass_row: Control     # bottles only
 var _srm_row: Control       # clear glass only
 var _title_label: Label
+var _shape_category: String = "All"
+var _shape_query: String = ""
+var _shape_grid_host: VBoxContainer
+var _shape_cat_row: HFlowContainer
 
 # ─── Public API (call before add_child) ──────────────────────────────────────
 func setup(p_mode: int, existing: Dictionary = {}) -> void:
@@ -373,25 +377,104 @@ func _open_color_dialog(initial: Color, on_apply: Callable) -> void:
 	d.cancelled.connect(func(): on_apply.call(initial))     # revert
 
 func _build_shape_section(parent: Control) -> void:
+	LiveryAwardStamps.reconcile()
 	_header(parent, "VINYL SHAPES")
-	var _cats := LiveryShapeLibrary.categories()
-	for cat in _cats:
-		var cl := Label.new()
-		cl.text = cat
-		cl.add_theme_font_size_override("font_size", 12)
-		cl.add_theme_color_override("font_color", Color(0.6, 0.56, 0.45))
-		parent.add_child(cl)
-		var grid := GridContainer.new()
-		grid.columns = 3
-		grid.add_theme_constant_override("h_separation", 6)
-		grid.add_theme_constant_override("v_separation", 6)
-		parent.add_child(grid)
-		for id in _cats[cat]:
-			var b := Button.new()
-			b.text = LiveryShapeLibrary.display_name(id)
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.pressed.connect(func(): _add_shape(id))
-			grid.add_child(b)
+	var search := LineEdit.new()
+	search.placeholder_text = "Search shapes…"
+	search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	search.text_changed.connect(func(t: String):
+		_shape_query = t
+		_rebuild_shape_grid()
+	)
+	parent.add_child(search)
+
+	_shape_cat_row = HFlowContainer.new()
+	_shape_cat_row.add_theme_constant_override("h_separation", 4)
+	_shape_cat_row.add_theme_constant_override("v_separation", 4)
+	parent.add_child(_shape_cat_row)
+	_rebuild_shape_categories()
+
+	_shape_grid_host = VBoxContainer.new()
+	_shape_grid_host.add_theme_constant_override("separation", 6)
+	parent.add_child(_shape_grid_host)
+	_rebuild_shape_grid()
+
+func _rebuild_shape_categories() -> void:
+	if _shape_cat_row == null:
+		return
+	for c in _shape_cat_row.get_children():
+		c.queue_free()
+	var names: Array = ["All"]
+	for cat in LiveryShapeLibrary.categories():
+		names.append(cat)
+	for cat_name in names:
+		var b := Button.new()
+		b.text = str(cat_name)
+		b.toggle_mode = true
+		b.button_pressed = _shape_category == str(cat_name)
+		b.focus_mode = Control.FOCUS_ALL
+		b.custom_minimum_size = Vector2(0, 28)
+		b.add_theme_font_size_override("font_size", 11)
+		var picked := str(cat_name)
+		b.pressed.connect(func():
+			_shape_category = picked
+			_rebuild_shape_categories()
+			_rebuild_shape_grid()
+		)
+		_shape_cat_row.add_child(b)
+
+func _rebuild_shape_grid() -> void:
+	if _shape_grid_host == null:
+		return
+	for c in _shape_grid_host.get_children():
+		c.queue_free()
+	var ids: Array = LiveryShapeLibrary.filtered_ids(_shape_category, _shape_query)
+	if ids.is_empty():
+		var empty := Label.new()
+		empty.text = "No shapes match that search."
+		empty.add_theme_font_size_override("font_size", 11)
+		empty.add_theme_color_override("font_color", Color(0.6, 0.56, 0.45))
+		_shape_grid_host.add_child(empty)
+		return
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	_shape_grid_host.add_child(grid)
+	for raw_id in ids:
+		var id := str(raw_id)
+		var locked := LiveryAwardStamps.is_award_id(id) and not LiveryAwardStamps.is_unlocked(id)
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(0, 52)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.focus_mode = Control.FOCUS_ALL
+		b.clip_contents = true
+		var thumb := LiveryShapeThumb.new()
+		thumb.setup(id, locked)
+		thumb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		thumb.offset_left = 4
+		thumb.offset_top = 4
+		thumb.offset_right = -4
+		thumb.offset_bottom = -4
+		b.add_child(thumb)
+		if locked:
+			b.tooltip_text = LiveryAwardStamps.lock_reason(id)
+			b.modulate = Color(0.75, 0.75, 0.75)
+		else:
+			b.tooltip_text = LiveryShapeLibrary.display_name(id)
+		b.pressed.connect(func(): _add_shape(id))
+		cell.add_child(b)
+		var cap := Label.new()
+		cap.text = ("🔒 " if locked else "") + LiveryShapeLibrary.display_name(id)
+		cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cap.add_theme_font_size_override("font_size", 10)
+		cap.add_theme_color_override("font_color", Color(0.72, 0.68, 0.55) if not locked else Color(0.55, 0.50, 0.40))
+		cap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cell.add_child(cap)
+		grid.add_child(cell)
 
 func _build_text_section(parent: Control) -> void:
 	_header(parent, "TEXT")
@@ -529,6 +612,8 @@ func _build_selected_section(parent: Control) -> void:
 
 # ─── Element ops ─────────────────────────────────────────────────────────────
 func _add_shape(id: String) -> void:
+	if LiveryAwardStamps.is_award_id(id) and not LiveryAwardStamps.is_unlocked(id):
+		return
 	_add_element(LiveryDesign.new_shape(id))
 
 func _add_element(el: Dictionary) -> void:

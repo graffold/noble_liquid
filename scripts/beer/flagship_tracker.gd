@@ -682,6 +682,8 @@ func record_fest_rewards(brand: String, style: String, fest_name: String, score:
 			prestige += SILVER_PRESTIGE
 		"Bronze":
 			prestige += BRONZE_PRESTIGE
+	if fest_win:
+		LiveryAwardStamps.unlock_fest_win(fest_name)
 	if prestige > 0.0:
 		add_prestige(brand, style, prestige, notes)
 		if fest_win:

@@ -65,6 +65,7 @@ func note_award(beer: String, event: String, score: float, medal: String) -> voi
 	var tm = get_node_or_null("/root/TimeManager")
 	(_entry(beer)["awards"] as Array).append({ "event": event, "score": score, "medal": medal,
 		"year": int(tm.year) if tm else 1 })
+	LiveryAwardStamps.note_award(event, medal)
 
 # ── Queries ──────────────────────────────────────────────────────────────────
 
