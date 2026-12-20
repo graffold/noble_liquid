@@ -163,7 +163,7 @@ components:
 
 ## Overview
 
-Noble Liquid is a cozy brewery you run yourself. The web slice at noble.graffold.com is a three-floor corner building: cellar brewhouse, taproom pizza kitchen, and upstairs stage. Day prep is untimed. Night service is a short rush of pours, pies, and amp tames. The chrome around that floor should feel like a well-kept taproom sign, not a generic game overlay and not a SaaS landing page.
+Noble Liquid is a cozy brewery you run yourself. The web teaser at noble.graffold.com is a short walk across epoxy and tavern wood: weigh grain, hold a mash, rest a fermentor, pour a pint. The chrome around that floor should feel like a well-kept taproom sign, not a generic game overlay and not a SaaS landing page.
 
 The material is warm tavern wood (`#8B5A3C`), brass and gold (`#F2CF7E`), cream (`#FBF5F0`), and deep navy/slate (`#1B3342`, `#24506A`). Titles and speaker nameplates use Zilla Slab. HUD, dialog body, and buttons use Outfit. Dialogs are tactile RPG panels: gold fill, wood outer ring, navy board, a nameplate sitting on the top edge.
 
@@ -197,7 +197,7 @@ Use `-webkit-font-smoothing: antialiased` and `text-rendering: geometricPrecisio
 
 Mobile first. The walking floor is the product. HUD sits in the top safe area: objective left, Full Game right, both the same 52px height, vertically centered type, `box-sizing: border-box`.
 
-The objective pill failed that test when it was a `div` with `content-box` sizing: `min-height: 52px` plus 12px padding became 76px, and the label sat high with empty gold underneath. Every overlay control uses `border-box`, flex centering, and nowrap on HUD labels. The room pill sits with the objective and Full Game chips and may wrap onto a second HUD line on a narrow phone.
+The objective pill failed that test when it was a `div` with `content-box` sizing: `min-height: 52px` plus 12px padding became 76px, and the label sat high with empty gold underneath. Every overlay control uses `border-box`, flex centering, and nowrap on HUD labels.
 
 Touch targets are at least 48×48px. HUD pills and modal buttons are 52–56px. The E button is 84px. The stick is 118px.
 
@@ -252,9 +252,8 @@ Do not invent reviews, player counts, or Steam dates. Do not add a newsletter, a
 Overlay source: `web/shell/noble.html`.
 
 - **HUD objective** → gold pill, ink type, wood/gold ring, one line, same height as Full Game.
-- **Room pill** → slate chip, cream type, gold ring. Shows Cellar, Taproom, or Stage.
 - **Full Game** → slate chip, cream type, gold ring. Opens the download card.
-- **RPG dialog** → nameplate + navy board. One primary action. Hint “Tap or press E” is supporting, not a second CTA. Mash uses Cool (peach) and Heat (gold). A 48px Hide/Show control collapses the board to a speaker pill so the floor stays walkable.
+- **RPG dialog** → nameplate + navy board. One primary action. Hint “Tap or press E” is supporting, not a second CTA. Mash uses Cool (peach) and Heat (gold).
 - **Touch stick** → translucent board well, gold ring, gold knob. Pressed state darkens the well slightly.
 - **E button** → peach when idle, gold with brass ring when a station is in range.
 - **Get the Full Game modal** → one primary CTA (`Mac / Windows / Linux downloads`). Secondary actions: Copy install command, Homebrew cask, GitHub repo. Steam is a quiet status line, not a sixth matching button. Keep exploring dismisses.
