@@ -67,11 +67,11 @@ func _open_panel() -> void:
 	_overlay.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(560, 520)
+	panel.custom_minimum_size = Vector2(620, 620)
 	center.add_child(panel)
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(540, 500)
+	scroll.custom_minimum_size = Vector2(600, 600)
 	panel.add_child(scroll)
 
 	_body = VBoxContainer.new()
@@ -110,8 +110,9 @@ func _ns():
 func _build_slots() -> void:
 	var ns = _ns()
 	_title("Hop Breeding Bench")
-	_note("Isolated nursery — %d of %d slots in use. Cross two parents to grow a seedling." % [ns.occupied_count(), ns.slot_count()])
+	_note("Dr. Aris Thorne: hops are dioecious. Cross an XX cone plant with an XY pollen donor. Isolated nursery — %d of %d slots in use." % [ns.occupied_count(), ns.slot_count()])
 	_note(_nursery_skill_line())
+	_note(_fruit_boost_line())
 
 	var cross_btn := Button.new()
 	cross_btn.text = "＋  New Cross" if ns.can_cross() else "＋  New Cross  (all slots full)"
@@ -119,6 +120,8 @@ func _build_slots() -> void:
 	cross_btn.pressed.connect(func(): _mode = "cross"; _rebuild())
 	_body.add_child(cross_btn)
 
+	_body.add_child(HSeparator.new())
+	_build_pollen_bank()
 	_body.add_child(HSeparator.new())
 
 	for i in range(NurseryState.MAX_SLOT_COUNT):
@@ -129,6 +132,31 @@ func _build_slots() -> void:
 	close.text = "Close"
 	close.pressed.connect(_close)
 	_body.add_child(close)
+
+func _build_pollen_bank() -> void:
+	var ns = _ns()
+	var head := Label.new()
+	head.text = "Male pollen bank"
+	head.add_theme_font_size_override("font_size", 14)
+	head.add_theme_color_override("font_color", Color(0.75, 0.85, 0.55))
+	_body.add_child(head)
+	if ns.pollen_bank.is_empty():
+		_note("No pollen banked yet. Bank an XY donor to reuse his alleles later.")
+	else:
+		for lot in ns.pollen_bank:
+			_note("• %s" % String(lot.get("name", lot.get("id", "pollen"))))
+	var males: Array = ns.available_fathers()
+	if males.is_empty():
+		return
+	var opt := _parent_dropdown(males)
+	var bank := Button.new()
+	bank.text = "Bank pollen from selected XY donor"
+	bank.pressed.connect(func():
+		ns.bank_pollen(str(opt.get_item_metadata(opt.selected)))
+		_rebuild())
+	_labeled("Donor XY:", opt)
+	_body.add_child(bank)
+
 
 func _build_slot_row(i: int) -> void:
 	var ns = _ns()
@@ -206,7 +234,13 @@ func _build_slot_row(i: int) -> void:
 			rel.text = "Release ▸"
 			rel.pressed.connect(func(): _releasing = i; _renaming = -1; _rebuild())
 			row.add_child(rel)
+		if cv.karyotype == "XY":
+			var bank := Button.new()
+			bank.text = "Bank pollen"
+			bank.pressed.connect(func(): ns.bank_pollen(cv.id); _rebuild())
+			row.add_child(bank)
 
+	_attach_spider(box, cv)
 	box.add_child(HSeparator.new())
 
 func _summary(cv: Cultivar, days: int, mature: bool) -> String:
@@ -218,9 +252,12 @@ func _summary(cv: Cultivar, days: int, mature: bool) -> String:
 	var p: float = clampf(float(days) / float(maxi(1, mdays)), 0.0, 1.0)
 	if mature:
 		p = 1.0
-	return "F%d · %s · best season: %s · %s\nα %s  ·  aroma %s  ·  yield %s  ·  HSI %s  ·  hardiness %.2f  ·  stability %d%%\n%s" % [
-		cv.generation, cv.sex, season, status,
-		cv.gene_display("alpha", p), cv.gene_display("aroma", p),
+	cv.ensure_genome()
+	var profile: Dictionary = HopFlavorProfile.from_cultivar(cv)
+	return "F%d · %s %s · best season: %s · %s\nAA%% %s  ·  X-Flavor %+d  ·  aroma %s  ·  yield %s  ·  HSI %s  ·  hardiness %.2f  ·  stability %d%%\n%s" % [
+		cv.generation, cv.karyotype, cv.sex, season, status,
+		cv.gene_display("alpha", p), int(profile.get("x_flavor", 0)),
+		cv.gene_display("aroma", p),
 		cv.gene_display("yield", p), cv.gene_display("hsi", p),
 		cv.hardiness, int(round((1.0 - cv.instability) * 100.0)),
 		_notes_text(cv, mature),
@@ -262,18 +299,23 @@ func _nursery_skill_line() -> String:
 func _build_cross() -> void:
 	var ns = _ns()
 	_title("New Cross")
-	_note("Pick two parents. Offspring land between them — rare seedlings inherit both peaks. Only two at a time.")
-	_note("MOTHER ♀ passes more of what's IN THE CONE:  aroma 3/4  ·  flavour notes 3/4  ·  alpha 2/3  ·  season 2/3")
-	_note("FATHER ♂ passes more of HOW IT GROWS:  hardiness 3/4  ·  yield 2/3  ·  vigour 2/3.   Storage (HSI) is even.")
-	_note("FLAVOUR: a note only ONE parent has gets diluted — a note BOTH parents share CONCENTRATES. Cross citrus × citrus to build a signature (bred hops can exceed any commercial hop). Max 4 notes; rare crosses throw a brand-new one.")
+	_note("Dr. Aris Thorne: pick an XX mother (cones) and an XY father (pollen). Each locus takes one allele from each parent; a dominant flavor allele masks a recessive one. Sex is XX or XY — never both pollen and cones.")
+	_note("MOTHER XX passes more of what's IN THE CONE:  aroma 3/4  ·  flavour notes 3/4  ·  alpha 2/3  ·  season 2/3")
+	_note("FATHER XY passes more of HOW IT GROWS:  hardiness 3/4  ·  yield 2/3  ·  vigour 2/3.   Storage (HSI) is even. F1 landrace × landrace gets hybrid vigor.")
+	_note("FLAVOUR: a note only ONE parent has gets diluted — a note BOTH parents share CONCENTRATES. Fruit growing in this Breeding House lifts matching spider spokes.")
+	_note(_fruit_boost_line())
 
-	var parents: Array = ns.available_parents()
-	var opt_a := _parent_dropdown(parents)
-	var opt_b := _parent_dropdown(parents)
-	_select_nth_selectable(opt_b, 1)   # default B to a different hop than A
+	var mothers: Array = ns.available_mothers()
+	var fathers: Array = ns.available_fathers()
+	for lot in ns.pollen_bank:
+		var dummy := ns.get_cultivar_by_id(String(lot.get("id", "")))
+		if dummy != null:
+			fathers.append(dummy)
+	var opt_a := _parent_dropdown(mothers)
+	var opt_b := _parent_dropdown(fathers)
 
-	_labeled("Mother ♀ (cone):", opt_a)
-	_labeled("Father ♂ (growth):", opt_b)
+	_labeled("Mother XX (cone):", opt_a)
+	_labeled("Father XY (pollen):", opt_b)
 
 	var go := Button.new()
 	go.text = "Cross  →  grow seedling"
@@ -322,6 +364,47 @@ func _select_nth_selectable(opt: OptionButton, n: int) -> void:
 			count += 1
 
 # ─── Small UI helpers ─────────────────────────────────────────────────────────
+func _fruit_boost_line() -> String:
+	var fruits: Array = FruitCoculture.growing_fruits()
+	if fruits.is_empty():
+		return "Co-cultivation: no fruit in the Breeding House right now."
+	var bits: Array = []
+	for fruit in fruits:
+		var axis: String = FruitCoculture.axis_for(String(fruit))
+		if axis == "":
+			continue
+		bits.append(FruitCoculture.boost_note(String(fruit), axis))
+	if bits.is_empty():
+		return "Co-cultivation: fruit is growing, but none of it maps to a hop spoke."
+	return "Co-cultivation: " + "  ·  ".join(bits)
+
+
+func _attach_spider(box: VBoxContainer, cv: Cultivar) -> void:
+	cv.ensure_genome()
+	var chart := HopSpiderChart.new()
+	chart.custom_minimum_size = Vector2(500, 240)
+	var profile: Dictionary = HopFlavorProfile.from_cultivar(cv)
+	var parent_profile: Dictionary = {}
+	var ns = _ns()
+	if ns and cv.parent_a != "":
+		var mother = ns.get_cultivar_by_id(cv.parent_a)
+		if mother:
+			parent_profile = HopFlavorProfile.from_cultivar(mother)
+	chart.set_profile(profile, parent_profile)
+	box.add_child(chart)
+	var aa := Label.new()
+	aa.text = "AA%% %.1f   ·   X-Flavor %+d" % [float(profile.get("aa_pct", 0.0)), int(profile.get("x_flavor", 0))]
+	aa.add_theme_font_size_override("font_size", 12)
+	aa.add_theme_color_override("font_color", Color(0.85, 0.9, 0.7))
+	box.add_child(aa)
+	for note in cv.boost_notes:
+		var badge := Label.new()
+		badge.text = str(note)
+		badge.add_theme_font_size_override("font_size", 11)
+		badge.add_theme_color_override("font_color", Color(0.95, 0.82, 0.4))
+		box.add_child(badge)
+
+
 func _title(txt: String) -> void:
 	var l := Label.new()
 	l.text = txt
@@ -333,7 +416,7 @@ func _note(txt: String) -> void:
 	var l := Label.new()
 	l.text = txt
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(520, 0)
+	l.custom_minimum_size = Vector2(580, 0)
 	l.add_theme_font_size_override("font_size", 11)
 	l.add_theme_color_override("font_color", Color(0.6, 0.66, 0.6))
 	_body.add_child(l)

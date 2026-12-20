@@ -169,7 +169,7 @@ static func _make(
 	h.inventory_var  = inv
 	h.aa_min         = aa_min
 	h.aa_max         = aa_max
-	h.x_flavor       = x_flavor
+	h.x_flavor       = clampi(x_flavor, -10, 10)
 	h.category       = category
 	h.sub_group      = sub_group
 	h.ideal_season   = ideal_season
@@ -297,7 +297,7 @@ static func _named_in_group(group: String, hop_name: String) -> bool:
 ## Returns the X-Flavor value of a hop (signed int, −10 to +10).
 static func x_flavor_for(p_name: String) -> int:
 	var h = get_hop_by_display(p_name)
-	return 0 if h == null else h.x_flavor
+	return 0 if h == null else clampi(h.x_flavor, -10, 10)
 
 ## Ideal harvest season for a hop (SEASON_*). Falls back to Fall if unknown.
 static func ideal_season_for(p_name: String) -> int:
