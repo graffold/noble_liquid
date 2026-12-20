@@ -4,11 +4,19 @@
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
 		<title>$GODOT_PROJECT_NAME</title>
+		<link rel="icon" href="$GODOT_SPLASH">
 		<style>
+*, *::before, *::after { box-sizing: border-box; }
+
 html, body, #canvas {
 	margin: 0;
 	padding: 0;
 	border: 0;
+}
+
+html, body {
+	height: 100%;
+	overflow-x: clip;
 }
 
 body {
@@ -17,6 +25,9 @@ body {
 	overflow: hidden;
 	touch-action: none;
 	font-family: Outfit, "Trebuchet MS", sans-serif;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: geometricPrecision;
 }
 
 #canvas {
@@ -96,18 +107,38 @@ body {
 	font-display: swap;
 }
 
+:root {
+	--navy: #1B3342;
+	--slate: #24506A;
+	--board: #2F5F78;
+	--gold: #F2CF7E;
+	--gold-hot: #FFF4D2;
+	--wood: #8B5A3C;
+	--cream: #FBF5F0;
+	--ink: #22303A;
+	--peach: #F5B5A8;
+	--scrim: rgba(16, 28, 36, 0.62);
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--press: 140ms;
+	--dialog: 160ms;
+	--modal: 180ms;
+}
+
 #overlay {
 	position: fixed;
 	inset: 0;
 	pointer-events: none;
 	z-index: 10;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
 }
 
 #hud {
 	position: absolute;
 	top: calc(10px + env(safe-area-inset-top, 0px));
-	left: 12px;
-	right: 12px;
+	left: calc(12px + env(safe-area-inset-left, 0px));
+	right: calc(12px + env(safe-area-inset-right, 0px));
 	display: flex;
 	gap: 10px;
 	align-items: center;
@@ -120,60 +151,89 @@ body {
 	cursor: pointer;
 	font-family: Outfit, sans-serif;
 	font-weight: 700;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.pressable {
+	transition: transform var(--press) var(--ease-out), box-shadow var(--press) var(--ease-out), background-color var(--press) var(--ease-out), opacity var(--press) var(--ease-out);
+}
+
+.pressable:active {
+	transform: scale(0.97);
 }
 
 .pill {
-	background: #F2CF7E;
-	color: #22303A;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--gold);
+	color: var(--ink);
 	border-radius: 999px;
-	padding: 12px 18px;
+	padding: 0 16px;
 	font-size: 20px;
-	line-height: 1.15;
+	line-height: 1;
+	height: 52px;
 	min-height: 52px;
-	box-shadow: 0 0 0 3px #8B5A3C, 0 0 0 6px #F2CF7E;
+	white-space: nowrap;
+	box-shadow: 0 0 0 3px var(--wood), 0 0 0 6px var(--gold);
 }
 
 #full-game {
-	background: #24506A;
-	color: #FBF5F0;
+	background: var(--slate);
+	color: var(--cream);
 	border-radius: 16px;
-	padding: 12px 16px;
+	padding: 0 16px;
 	font-size: 20px;
+	height: 52px;
 	min-height: 52px;
 	min-width: 128px;
-	box-shadow: 0 0 0 3px #F2CF7E;
+	box-shadow: 0 0 0 3px var(--gold);
+}
+
+#full-game:active {
+	box-shadow: 0 0 0 3px var(--gold), inset 0 1px 0 rgba(16, 28, 36, 0.28);
 }
 
 #dialog {
 	position: absolute;
-	left: 10px;
-	right: 10px;
+	left: calc(10px + env(safe-area-inset-left, 0px));
+	right: calc(10px + env(safe-area-inset-right, 0px));
 	bottom: calc(156px + env(safe-area-inset-bottom, 0px));
-	display: none;
-	pointer-events: auto;
+	display: block;
+	pointer-events: none;
 	z-index: 12;
+	opacity: 0;
+	visibility: hidden;
+	transform: translateY(6px);
+	transition: opacity var(--dialog) var(--ease-out), transform var(--dialog) var(--ease-out), visibility var(--dialog);
 }
 
-#dialog.open { display: block; }
+#dialog.open {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+	transform: translateY(0);
+}
 
 #nameplate {
 	display: inline-block;
-	background: #F2CF7E;
-	color: #22303A;
+	background: var(--gold);
+	color: var(--ink);
 	font-family: "Zilla Slab", Georgia, serif;
 	font-size: 22px;
 	letter-spacing: 0.04em;
 	padding: 8px 14px 7px;
-	border: 3px solid #8B5A3C;
+	border: 3px solid var(--wood);
 	border-bottom: 0;
 	border-radius: 10px 10px 0 0;
 	margin-left: 14px;
 }
 
 #dialog-box {
-	background: #1B3342;
-	border: 4px solid #F2CF7E;
-	outline: 4px solid #8B5A3C;
+	background: var(--navy);
+	border: 4px solid var(--gold);
+	outline: 4px solid var(--wood);
 	border-radius: 8px;
 	padding: 18px 18px 16px;
 	min-height: 168px;
@@ -181,7 +241,7 @@ body {
 
 #dialog-text {
 	margin: 0 0 14px;
-	color: #FBF5F0;
+	color: var(--cream);
 	font-size: 24px;
 	line-height: 1.38;
 	font-weight: 560;
@@ -194,8 +254,11 @@ body {
 }
 
 #dialog-action {
-	background: #F2CF7E;
-	color: #22303A;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--gold);
+	color: var(--ink);
 	border-radius: 14px;
 	min-height: 54px;
 	padding: 10px 16px;
@@ -204,23 +267,27 @@ body {
 	white-space: nowrap;
 }
 
+#dialog-action:active {
+	box-shadow: inset 0 1px 0 rgba(139, 90, 60, 0.35);
+}
+
 #dialog-hint {
-	color: #F2CF7E;
+	color: var(--gold);
 	font-size: 18px;
 	font-weight: 700;
 	white-space: nowrap;
 }
 
 #dialog-arrow {
-	color: #F2CF7E;
+	color: var(--gold);
 	font-size: 28px;
 	line-height: 1;
-	animation: bob 0.9s ease-in-out infinite;
+	animation: bob 1.1s ease-in-out infinite;
 }
 
 @keyframes bob {
 	0%, 100% { transform: translateY(0); }
-	50% { transform: translateY(6px); }
+	50% { transform: translateY(4px); }
 }
 
 #mash-row {
@@ -234,10 +301,10 @@ body {
 	min-height: 54px;
 	border-radius: 14px;
 	font-size: 22px;
-	color: #22303A;
+	color: var(--ink);
 }
-#mash-cool { background: #F5B5A8; }
-#mash-heat { background: #F2CF7E; }
+#mash-cool { background: var(--peach); }
+#mash-heat { background: var(--gold); }
 
 #touch-layer {
 	position: absolute;
@@ -249,15 +316,21 @@ body {
 
 #stick {
 	position: absolute;
-	left: 18px;
+	left: calc(18px + env(safe-area-inset-left, 0px));
 	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 	width: 118px;
 	height: 118px;
 	border-radius: 50%;
 	background: rgba(47, 95, 120, 0.55);
-	border: 3px solid #F2CF7E;
+	border: 3px solid var(--gold);
 	pointer-events: auto;
 	touch-action: none;
+	transition: transform var(--press) var(--ease-out), background-color var(--press) var(--ease-out), box-shadow var(--press) var(--ease-out);
+}
+#stick.active {
+	transform: scale(0.97);
+	background: rgba(47, 95, 120, 0.72);
+	box-shadow: inset 0 2px 6px rgba(16, 28, 36, 0.35);
 }
 #knob {
 	position: absolute;
@@ -268,46 +341,68 @@ body {
 	margin: -23px 0 0 -23px;
 	border-radius: 50%;
 	background: rgba(242, 207, 126, 0.92);
+	box-shadow: 0 1px 0 rgba(139, 90, 60, 0.35);
+	transition: transform 80ms var(--ease-out);
 }
 
 #touch-e {
 	position: absolute;
-	right: 18px;
+	right: calc(18px + env(safe-area-inset-right, 0px));
 	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 	width: 84px;
 	height: 84px;
 	border-radius: 22px;
-	background: #F5B5A8;
-	color: #22303A;
+	background: var(--peach);
+	color: var(--ink);
 	font-size: 34px;
 	box-shadow: 0 0 0 3px transparent;
+	opacity: 0.88;
 }
 #touch-e.ready {
-	background: #F2CF7E;
-	box-shadow: 0 0 0 4px #FFF4D2;
+	background: var(--gold);
+	opacity: 1;
+	box-shadow: 0 0 0 3px var(--gold-hot), 0 0 14px rgba(242, 207, 126, 0.34);
+}
+#touch-e:active {
+	box-shadow: inset 0 2px 0 rgba(139, 90, 60, 0.28);
+}
+#touch-e.ready:active {
+	box-shadow: 0 0 0 3px var(--gold-hot), inset 0 2px 0 rgba(139, 90, 60, 0.28);
 }
 
 #modal {
 	position: absolute;
 	inset: 0;
-	display: none;
+	display: flex;
 	align-items: center;
 	justify-content: center;
-	padding: 16px;
-	background: rgba(16, 28, 36, 0.62);
+	padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+	background: var(--scrim);
+	pointer-events: none;
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity var(--modal) var(--ease-out), visibility var(--modal);
+}
+#modal.open {
+	opacity: 1;
+	visibility: visible;
 	pointer-events: auto;
 }
-#modal.open { display: flex; }
 
 #modal-card {
 	width: min(440px, 100%);
-	max-height: calc(100% - 24px);
+	max-height: calc(100% - 8px);
 	overflow: auto;
-	background: #24506A;
-	border: 4px solid #F2CF7E;
-	outline: 4px solid #8B5A3C;
+	background: var(--slate);
+	border: 4px solid var(--gold);
+	outline: 4px solid var(--wood);
 	border-radius: 16px;
-	padding: 22px 18px 18px;
+	padding: 22px 18px 16px;
+	transform: translateY(6px);
+	transition: transform var(--modal) var(--ease-out);
+}
+#modal.open #modal-card {
+	transform: translateY(0);
 }
 
 #modal-card h1 {
@@ -315,35 +410,122 @@ body {
 	font-family: "Zilla Slab", Georgia, serif;
 	font-size: 32px;
 	line-height: 1.15;
-	color: #FBF5F0;
+	color: var(--cream);
 }
 
 #modal-card p {
 	margin: 0 0 16px;
-	font-size: 22px;
+	font-size: 20px;
 	line-height: 1.4;
-	color: #FBF5F0;
+	color: var(--cream);
 }
 
 .modal-btn {
-	display: block;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	width: 100%;
-	min-height: 56px;
+	min-height: 52px;
 	margin: 0 0 10px;
 	border-radius: 14px;
-	font-size: 20px;
-	color: #22303A;
-	background: #F2CF7E;
+	font-size: 18px;
+	line-height: 1.2;
+	text-align: center;
+	padding: 10px 14px;
+	color: var(--ink);
+	background: var(--gold);
 }
-.modal-btn.alt { background: #F5B5A8; }
+.modal-btn.primary {
+	min-height: 56px;
+	font-size: 20px;
+	background: var(--gold);
+	color: var(--ink);
+	box-shadow: 0 0 0 3px var(--wood);
+}
+.modal-btn.secondary {
+	background: transparent;
+	color: var(--cream);
+	border: 2px solid var(--gold);
+	box-shadow: none;
+}
+.modal-btn.ghost {
+	background: transparent;
+	color: var(--gold);
+	border: 0;
+	min-height: 48px;
+	margin-bottom: 0;
+}
+.modal-btn:active {
+	box-shadow: inset 0 1px 0 rgba(16, 28, 36, 0.22);
+}
+.modal-btn.primary:active {
+	box-shadow: 0 0 0 3px var(--wood), inset 0 1px 0 rgba(139, 90, 60, 0.35);
+}
+
+.modal-secondary {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 2px 0 12px;
+}
+.modal-secondary .modal-btn { margin: 0; }
+
+#steam-note {
+	margin: 0 0 8px;
+	font-size: 16px;
+	line-height: 1.35;
+	color: rgba(251, 245, 240, 0.78);
+	text-align: center;
+}
+
+#toast {
+	position: absolute;
+	left: 50%;
+	bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+	transform: translateX(-50%) translateY(6px);
+	background: var(--gold);
+	color: var(--ink);
+	font-weight: 700;
+	font-size: 18px;
+	padding: 10px 16px;
+	border-radius: 999px;
+	box-shadow: 0 0 0 3px var(--wood);
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+	z-index: 14;
+	transition: opacity var(--dialog) var(--ease-out), transform var(--dialog) var(--ease-out), visibility var(--dialog);
+}
+#toast.show {
+	opacity: 1;
+	visibility: visible;
+	transform: translateX(-50%) translateY(0);
+}
+
+:focus { outline: none; }
+:focus-visible {
+	outline: 3px solid var(--gold-hot);
+	outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	#full-game:hover { background: #2c5d7a; }
+	#dialog-action:hover, .modal-btn.primary:hover, .mash-btn:hover { filter: brightness(1.04); }
+	.modal-btn.secondary:hover { background: rgba(242, 207, 126, 0.12); }
+	.modal-btn.ghost:hover { color: var(--gold-hot); }
+	#touch-e:hover { filter: brightness(1.03); }
+}
 
 @media (min-width: 820px) {
 	#dialog {
 		left: 50%;
 		right: auto;
 		width: min(760px, calc(100% - 48px));
-		transform: translateX(-50%);
+		transform: translateX(-50%) translateY(6px);
 		bottom: 28px;
+	}
+	#dialog.open {
+		transform: translateX(-50%) translateY(0);
 	}
 	#dialog-text { font-size: 26px; }
 	.pill, #full-game { font-size: 22px; }
@@ -352,6 +534,54 @@ body {
 
 @media (max-width: 819px) {
 	#dialog { bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pressable,
+	#dialog,
+	#modal,
+	#modal-card,
+	#stick,
+	#knob,
+	#toast {
+		transition: none;
+	}
+	.pressable:active,
+	#stick.active {
+		transform: none;
+	}
+	#dialog,
+	#dialog.open,
+	#modal-card,
+	#modal.open #modal-card,
+	#toast,
+	#toast.show {
+		transform: none;
+	}
+	#dialog {
+		transform: none;
+	}
+	@media (min-width: 820px) {
+		#dialog,
+		#dialog.open {
+			transform: translateX(-50%);
+		}
+	}
+	#dialog-arrow,
+	#touch-e.ready {
+		animation: none;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	#touch-e.ready {
+		animation: ready-glow 1.8s ease-in-out infinite;
+	}
+}
+
+@keyframes ready-glow {
+	0%, 100% { box-shadow: 0 0 0 3px var(--gold-hot), 0 0 10px rgba(242, 207, 126, 0.26); }
+	50% { box-shadow: 0 0 0 3px var(--gold-hot), 0 0 16px rgba(242, 207, 126, 0.42); }
 }
 		</style>
 		$GODOT_HEAD_INCLUDE
@@ -368,7 +598,7 @@ body {
 		<div id="overlay" hidden>
 			<div id="hud">
 				<div class="pill" id="objective">1/4 · Grain Scale</div>
-				<button class="pill" id="full-game" type="button">Full Game</button>
+				<button class="pill pressable" id="full-game" type="button">Full Game</button>
 			</div>
 
 			<div id="dialog">
@@ -376,11 +606,11 @@ body {
 				<div id="dialog-box">
 					<p id="dialog-text"></p>
 					<div id="mash-row">
-						<button class="mash-btn" id="mash-cool" type="button">Cool</button>
-						<button class="mash-btn" id="mash-heat" type="button">Heat</button>
+						<button class="mash-btn pressable" id="mash-cool" type="button">Cool</button>
+						<button class="mash-btn pressable" id="mash-heat" type="button">Heat</button>
 					</div>
 					<div id="dialog-row">
-						<button id="dialog-action" type="button">Let's brew</button>
+						<button class="pressable" id="dialog-action" type="button">Let's brew</button>
 						<div id="dialog-hint">Tap or press E</div>
 						<div id="dialog-arrow" aria-hidden="true">▼</div>
 					</div>
@@ -389,21 +619,24 @@ body {
 
 			<div id="touch-layer">
 				<div id="stick"><div id="knob"></div></div>
-				<button id="touch-e" type="button">E</button>
+				<button class="pressable" id="touch-e" type="button" aria-label="Interact">E</button>
 			</div>
 
-			<div id="modal">
+			<div id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
 				<div id="modal-card">
-					<h1>Get the Full Game</h1>
+					<h1 id="modal-title">Get the Full Game</h1>
 					<p>Mac, Windows, and Linux builds are on GitHub. Steam is coming soon.</p>
-					<button class="modal-btn" id="btn-releases" type="button">Mac / Windows / Linux downloads</button>
-					<button class="modal-btn" id="btn-github" type="button">GitHub repo</button>
-					<button class="modal-btn alt" id="btn-install" type="button">Copy the install command</button>
-					<button class="modal-btn alt" id="btn-brew" type="button">Copy the Homebrew cask</button>
-					<button class="modal-btn alt" id="btn-steam" type="button">Steam coming soon</button>
-					<button class="modal-btn" id="btn-keep" type="button">Keep exploring</button>
+					<button class="modal-btn primary pressable" id="btn-releases" type="button">Mac / Windows / Linux downloads</button>
+					<div class="modal-secondary">
+						<button class="modal-btn secondary pressable" id="btn-install" type="button">Copy install command</button>
+						<button class="modal-btn secondary pressable" id="btn-brew" type="button">Copy Homebrew cask</button>
+						<button class="modal-btn secondary pressable" id="btn-github" type="button">GitHub repo</button>
+					</div>
+					<p id="steam-note">Steam is coming soon.</p>
+					<button class="modal-btn ghost pressable" id="btn-keep" type="button">Keep exploring</button>
 				</div>
 			</div>
+			<div id="toast" role="status" aria-live="polite">Copied!</div>
 		</div>
 
 		<script src="$GODOT_URL"></script>
@@ -436,8 +669,12 @@ function isTouchUi() {
 	const touchE = document.getElementById("touch-e");
 	const stick = document.getElementById("stick");
 	const knob = document.getElementById("knob");
+	const toast = document.getElementById("toast");
+	const installBtn = document.getElementById("btn-install");
+	const brewBtn = document.getElementById("btn-brew");
 	let stickId = null;
-	let lastDialogKey = "";
+	let toastTimer = 0;
+	let copyTimer = 0;
 
 	function showTouch() {
 		const showTouchUi = isTouchUi() && !(window.NobleLiquid && window.NobleLiquid.teaser);
@@ -466,13 +703,13 @@ function isTouchUi() {
 			if (mash) {
 				action.style.display = "none";
 			} else if (state.action) {
-				action.style.display = "block";
+				action.style.display = "inline-flex";
 				action.textContent = state.action;
 			} else if (state.dialog_mode === "hint" || state.dialog_mode === "intro") {
-				action.style.display = "block";
+				action.style.display = "inline-flex";
 				action.textContent = state.dialog_mode === "intro" ? "Let's brew" : "Got it";
 			} else {
-				action.style.display = "block";
+				action.style.display = "inline-flex";
 				action.textContent = "Continue";
 			}
 		}
@@ -486,6 +723,25 @@ function isTouchUi() {
 			ev.stopPropagation();
 		}
 		sendCmd({ confirm: true });
+	}
+
+	function showToast(message) {
+		toast.textContent = message;
+		toast.classList.add("show");
+		clearTimeout(toastTimer);
+		toastTimer = setTimeout(() => toast.classList.remove("show"), 1600);
+	}
+
+	async function copyCommand(button, value, idleLabel) {
+		try { await navigator.clipboard.writeText(value); } catch (err) {}
+		button.textContent = "Copied!";
+		showToast("Copied!");
+		clearTimeout(copyTimer);
+		copyTimer = setTimeout(() => {
+			installBtn.textContent = "Copy install command";
+			brewBtn.textContent = "Copy Homebrew cask";
+		}, 1600);
+		button.setAttribute("aria-label", idleLabel + " copied");
 	}
 
 	document.getElementById("full-game").addEventListener("click", (ev) => {
@@ -512,17 +768,8 @@ function isTouchUi() {
 	});
 	document.getElementById("btn-releases").onclick = () => window.open("https://github.com/graffold/noble_liquid/releases", "_blank");
 	document.getElementById("btn-github").onclick = () => window.open("https://github.com/graffold/noble_liquid", "_blank");
-	document.getElementById("btn-install").onclick = async () => {
-		try { await navigator.clipboard.writeText(INSTALL); } catch (err) {}
-		document.getElementById("btn-install").textContent = "Copied install.sh command";
-	};
-	document.getElementById("btn-brew").onclick = async () => {
-		try { await navigator.clipboard.writeText(BREW); } catch (err) {}
-		document.getElementById("btn-brew").textContent = "Copied Homebrew commands";
-	};
-	document.getElementById("btn-steam").onclick = () => {
-		document.getElementById("btn-steam").textContent = "Steam is coming soon";
-	};
+	installBtn.onclick = () => copyCommand(installBtn, INSTALL, "Copy install command");
+	brewBtn.onclick = () => copyCommand(brewBtn, BREW, "Copy Homebrew cask");
 	document.getElementById("btn-keep").onclick = () => sendCmd({ dismiss: true });
 
 	function stickVec(clientX, clientY) {
@@ -543,6 +790,7 @@ function isTouchUi() {
 
 	function endStick() {
 		stickId = null;
+		stick.classList.remove("active");
 		knob.style.transform = "translate(0px, 0px)";
 		sendCmd({ stick: { x: 0, y: 0 } });
 	}
@@ -550,6 +798,7 @@ function isTouchUi() {
 	stick.addEventListener("pointerdown", (ev) => {
 		ev.preventDefault();
 		stickId = ev.pointerId;
+		stick.classList.add("active");
 		stick.setPointerCapture(ev.pointerId);
 		stickVec(ev.clientX, ev.clientY);
 	});
