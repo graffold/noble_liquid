@@ -439,6 +439,19 @@ def door(kind: str) -> Pix:
     p.rect(8, 14, 24, 40, shade(body, 18))
     p.rect(2, 4, 36, 8, trim)
     p.rect(18, 34, 4, 5, GOLD)
+    if kind == "brass":
+        # ★1 pair badge
+        p.rect(14, 16, 12, 10, GOLD)
+        p.p(20, 14, GOLD)
+        p.p(18, 18, INK)
+        p.p(22, 18, INK)
+        p.rect(19, 20, 2, 4, INK)
+    elif kind == "crimson":
+        # ♦2 pair badge
+        p.rect(15, 16, 10, 10, CREAM)
+        p.p(20, 14, CREAM)
+        p.p(20, 27, CREAM)
+        p.rect(18, 18, 4, 6, VELVET)
     p.outline_opaque(INK)
     return p
 
@@ -561,6 +574,17 @@ def badge_e() -> Pix:
     return p
 
 
+def badge_a() -> Pix:
+    p = Pix(28, 16)
+    p.rect(1, 1, 26, 14, GOLD)
+    p.rect(10, 4, 8, 2, INK)
+    p.rect(9, 6, 2, 6, INK)
+    p.rect(17, 6, 2, 6, INK)
+    p.rect(10, 8, 8, 2, INK)
+    p.outline_opaque(UMBER)
+    return p
+
+
 def flyer() -> Pix:
     p = Pix(28, 36)
     p.rect(3, 2, 22, 30, CREAM)
@@ -638,6 +662,7 @@ def main() -> None:
         "trap_sandbag": trap("sandbag"),
         "badge_bang": badge_bang(),
         "badge_e": badge_e(),
+        "badge_a": badge_a(),
         "flyer": flyer(),
         "pizza": pizza(),
         "pint": pint(),

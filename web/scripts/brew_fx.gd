@@ -22,9 +22,9 @@ func setup(fx_kind: String, color: Color = GOLD, text: String = "", font: Font =
 	_font = font
 	if kind != "sign":
 		z_index = 8
-	if kind == "burst" or kind == "puff" or kind == "stars":
-		_life = 0.7 if kind == "stars" else (0.55 if kind == "burst" else 0.38)
-		for i in 10 if kind == "burst" else 5:
+	if kind == "burst" or kind == "puff" or kind == "stars" or kind == "foam" or kind == "notes" or kind == "steam_pop" or kind == "perfect":
+		_life = 0.9 if kind == "perfect" else (0.7 if kind == "stars" or kind == "notes" else (0.55 if kind == "burst" or kind == "foam" or kind == "steam_pop" else 0.38))
+		for i in 12 if kind == "foam" or kind == "notes" else (10 if kind == "burst" else 5):
 			_bits.append([
 				randf_range(-10.0, 10.0),
 				randf_range(-4.0, 6.0),
@@ -37,7 +37,7 @@ func setup(fx_kind: String, color: Color = GOLD, text: String = "", font: Font =
 
 func _process(delta: float) -> void:
 	_t += delta
-	if kind == "burst" or kind == "puff" or kind == "stars":
+	if kind == "burst" or kind == "puff" or kind == "stars" or kind == "foam" or kind == "notes" or kind == "steam_pop" or kind == "perfect":
 		_life -= delta
 		if _life <= 0.0:
 			queue_free()
@@ -117,6 +117,33 @@ func _draw() -> void:
 				var p := Vector2(cos(ang), sin(ang)) * (10.0 + (1.0 - fade) * 16.0)
 				draw_rect(Rect2(p, Vector2(4, 4)), Color(GOLD, fade), true)
 				draw_rect(Rect2(p + Vector2(1, 1), Vector2(2, 2)), Color(CHALK, fade), true)
+		"foam":
+			var fade := clampf(_life / 0.55, 0.0, 1.0)
+			for bit in _bits:
+				var p := Vector2(float(bit[0]) * (1.4 - fade), float(bit[1]) - (1.0 - fade) * 22.0)
+				draw_circle(p, maxf(2.0, float(bit[4]) * fade), Color(CHALK, 0.86 * fade))
+				draw_circle(p + Vector2(1, -1), 1.6, Color(GOLD, 0.55 * fade))
+		"steam_pop":
+			var fade := clampf(_life / 0.55, 0.0, 1.0)
+			for bit in _bits:
+				var p := Vector2(float(bit[0]), float(bit[1]) - (1.0 - fade) * 28.0)
+				draw_rect(Rect2(p, Vector2(3, 3)), Color(CHALK, 0.7 * fade), true)
+				draw_rect(Rect2(p + Vector2(2, -2), Vector2(2, 2)), Color(Color("E89430"), 0.45 * fade), true)
+		"notes":
+			var fade := clampf(_life / 0.7, 0.0, 1.0)
+			for i in 5:
+				var p := Vector2(-16.0 + float(i) * 8.0, -8.0 - (1.0 - fade) * 26.0 - sin(_t * 8.0 + i) * 4.0)
+				draw_rect(Rect2(p, Vector2(3, 8)), Color(GOLD, fade), true)
+				draw_circle(p + Vector2(1, 8), 3.0, Color(GOLD, fade))
+		"perfect":
+			var fade := clampf(_life / 0.9, 0.0, 1.0)
+			var font := _font if _font else ThemeDB.fallback_font
+			var caption_text := caption if caption != "" else "PERFECT!"
+			var fs := 22
+			var ts := font.get_string_size(caption_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+			var origin := Vector2(-ts.x * 0.5, -18.0 - (1.0 - fade) * 16.0)
+			draw_string(font, origin + Vector2(1, 1), caption_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(WOOD, fade))
+			draw_string(font, origin, caption_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(GOLD, fade))
 		"beat":
 			var pulse := 0.45 + 0.55 * absf(sin(_t * tint.r))
 			draw_circle(Vector2.ZERO, 22.0 + pulse * 10.0, Color(GOLD, 0.10 * pulse))
