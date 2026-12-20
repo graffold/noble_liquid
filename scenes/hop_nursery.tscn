@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 ; hop_nursery.tscn — the hop BREEDING GROUND, sited next to the forest (away from
 ; the production hop farm so stray male pollen can't contaminate controlled
@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="2_player"]
 [ext_resource type="Script" path="res://scripts/farming/nursery_bench.gd" id="3_bench"]
 [ext_resource type="Script" path="res://scripts/farming/greenhouse_beds.gd" id="4_beds"]
+[ext_resource type="Script" path="res://scripts/farming/hop_breeding_art.gd" id="5_art"]
 
 [sub_resource type="RectangleShape2D" id="RS_player"]
 size = Vector2(28, 56)
@@ -172,6 +173,15 @@ shape = SubResource("RS_interact")
 
 [node name="GreenhouseBeds" type="Node2D" parent="World"]
 script = ExtResource("4_beds")
+
+[node name="HopBreedingArt" type="Node2D" parent="World"]
+script = ExtResource("5_art")
+
+[node name="RaisedHopBedWest" type="Node2D" parent="World"]
+position = Vector2(250, 340)
+
+[node name="RaisedHopBedEast" type="Node2D" parent="World"]
+position = Vector2(530, 340)
 
 [node name="ExitDoor" type="Area2D" parent="World"]
 position = Vector2(390, 500)

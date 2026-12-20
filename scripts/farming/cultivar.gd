@@ -17,8 +17,12 @@ var parent_a: String      = ""
 var parent_b: String      = ""
 var generation: int       = 0        # 0 = landrace, 1 = F1, ...
 var sex: String           = "female" # "female" (cones) | "male" (pollen only)
+var karyotype: String     = "XX"     # XX cone plant · XY pollen donor
 var is_landrace: bool     = false
 var stabilized: bool      = false
+var genome: Dictionary    = {}       # HopGenome loci + karyotype
+var spider_axes: Dictionary = {}     # boosted 0–10 flavor/aroma spokes
+var boost_notes: Array    = []       # fruit co-cultivation badges
 
 # ── Heritable traits ─────────────────────────────────────────────────────────
 # genes[name] = { "geno": float, "pheno": float }
@@ -133,7 +137,66 @@ static func from_landrace(hop) -> Cultivar:
 		"hsi":        _gene(92.0),   # …and store well
 		"grow_speed": _gene(70.0),
 	}
+	cv.karyotype = "XX"
+	cv.sex = "female"
+	cv.genome = HopGenome.from_landrace(hop, "XX")
+	cv.spider_axes = HopGenome.axes_from_loci(cv.genome["loci"])
 	return cv
+
+
+## XY pollen-donor sibling of a landrace line (same loci, male karyotype).
+static func male_from_landrace(hop) -> Cultivar:
+	var cv := from_landrace(hop)
+	cv.id = "%s_male" % hop.display_name
+	cv.working_name = "%s ♂" % hop.display_name
+	cv.final_name = cv.working_name
+	cv.karyotype = "XY"
+	cv.sex = "male"
+	cv.genome = HopGenome.from_landrace(hop, "XY")
+	cv.spider_axes = HopGenome.axes_from_loci(cv.genome["loci"])
+	return cv
+
+
+func ensure_genome() -> void:
+	var loci_ok: bool = genome is Dictionary and genome.has("loci") and not (genome.get("loci", {}) as Dictionary).is_empty()
+	if loci_ok:
+		karyotype = String(genome.get("karyotype", karyotype))
+		if karyotype != "XX" and karyotype != "XY":
+			karyotype = "XY" if sex == "male" else "XX"
+			genome["karyotype"] = karyotype
+		sex = HopGenome.karyotype_sex(karyotype)
+		if spider_axes.is_empty():
+			spider_axes = HopGenome.axes_from_loci(genome["loci"])
+		return
+	var hop = HopDatabase.get_hop_by_display(id if is_landrace else working_name)
+	if hop == null and is_landrace:
+		hop = HopDatabase.get_hop_by_display(working_name)
+	var kt: String = karyotype if karyotype in ["XX", "XY"] else ("XY" if sex == "male" else "XX")
+	if hop != null:
+		genome = HopGenome.from_landrace(hop, kt)
+	else:
+		genome = {
+			"karyotype": kt,
+			"sex": HopGenome.karyotype_sex(kt),
+			"loci": {},
+			"landrace": is_landrace,
+			"name": display_name(),
+		}
+		for locus in HopGenome.LOCI:
+			genome["loci"][locus] = HopGenome.homozygous(5.0, true)
+		# Wild / unnamed plants: lift spokes from whatever notes they already carry.
+		for entry in note_profile:
+			var axis: String = String(HopGenome.NOTE_AXIS.get(String(entry.get("note", "")), ""))
+			if axis == "":
+				continue
+			var score: float = HopGenome.clamp_axis(float(entry.get("weight", 0.0)) * 10.0)
+			genome["loci"][axis] = HopGenome.homozygous(score, score >= 5.0)
+		if genes.has("alpha"):
+			genome["loci"]["aa"] = HopGenome.homozygous(HopGenome.clamp_aa(gene_geno("alpha")), true)
+	karyotype = String(genome.get("karyotype", "XX"))
+	sex = HopGenome.karyotype_sex(karyotype)
+	if spider_axes.is_empty():
+		spider_axes = HopGenome.axes_from_loci(genome["loci"])
 
 static func _gene(v: float) -> Dictionary:
 	return { "geno": v, "pheno": v }
@@ -149,7 +212,29 @@ static func cross(a: Cultivar, b: Cultivar, skill_luck: float = 0.0) -> Cultivar
 	cv.parent_a   = a.id
 	cv.parent_b   = b.id
 	cv.generation = maxi(a.generation, b.generation) + 1
-	cv.sex        = "male" if randf() < 0.5 else "female"
+	a.ensure_genome()
+	b.ensure_genome()
+	var father_genome: Dictionary = b.genome
+	if b.karyotype != "XY" and a.karyotype == "XY":
+		# Allow swapped picks: XX must be the cone parent.
+		father_genome = a.genome
+		a.ensure_genome()
+	var mother_genome: Dictionary = HopGenome.genome_to_dict(a.genome if a.karyotype == "XX" else b.genome)
+	if a.karyotype != "XX" and b.karyotype == "XX":
+		mother_genome = HopGenome.genome_to_dict(b.genome)
+		father_genome = HopGenome.genome_to_dict(a.genome)
+	else:
+		father_genome = HopGenome.genome_to_dict(father_genome)
+	if String(mother_genome.get("karyotype", "")) != "XX":
+		mother_genome["karyotype"] = "XX"
+	if String(father_genome.get("karyotype", "")) != "XY":
+		father_genome["karyotype"] = "XY"
+		father_genome["sex"] = "male"
+	var child_genome: Dictionary = HopGenome.cross(mother_genome, father_genome)
+	cv.genome = child_genome
+	cv.karyotype = String(child_genome.get("karyotype", "XX"))
+	cv.sex = HopGenome.karyotype_sex(cv.karyotype)
+	cv.spider_axes = HopGenome.axes_from_loci(child_genome.get("loci", {}))
 	cv.is_landrace = false
 	cv.released    = false
 	cv.working_name = "%s × %s F%d" % [a.display_name(), b.display_name(), cv.generation]
@@ -178,6 +263,14 @@ static func cross(a: Cultivar, b: Cultivar, skill_luck: float = 0.0) -> Cultivar
 	cv.note_profile = _merge_notes(a.note_profile, b.note_profile, MW_NOTES, skill_luck)
 	# Fresh cross is noisy; skill trims it a touch.
 	cv.instability = clampf(FRESH_INSTABILITY - clampf(skill_luck, 0.0, 1.0) * 0.15 + randf_range(-0.05, 0.05), 0.15, 0.8)
+	# Chromosome phenotype writes AA%, aroma, and yield after the midparent roll.
+	var expressed: Dictionary = HopGenome.express(cv.genome.get("loci", {}))
+	cv.genes["alpha"] = _gene(HopGenome.clamp_aa(float(expressed.get("aa", cv.gene_geno("alpha")))))
+	var aroma_axes: float = 0.0
+	for axis in HopGenome.AXES:
+		aroma_axes += float(cv.spider_axes.get(axis, 0.0))
+	cv.genes["aroma"] = _gene(clampf(aroma_axes / float(HopGenome.AXES.size()) * 10.0, 0.0, 100.0))
+	cv.genes["yield"] = _gene(clampf(float(expressed.get("yield_vigor", 8.0)) * 10.0, 0.0, 100.0))
 	return cv
 
 ## The pool of notes that can appear as a novel mutation — built from the notes
@@ -267,11 +360,14 @@ func to_dict() -> Dictionary:
 	return {
 		"id": id, "working_name": working_name, "final_name": final_name,
 		"logo": logo, "released": released, "parent_a": parent_a, "parent_b": parent_b,
-		"generation": generation, "sex": sex, "is_landrace": is_landrace,
+		"generation": generation, "sex": sex, "karyotype": karyotype,
+		"is_landrace": is_landrace,
 		"stabilized": stabilized, "genes": genes.duplicate(true),
 		"note_profile": note_profile.duplicate(true), "ideal_season": ideal_season,
 		"hardiness": hardiness, "instability": instability, "day_planted": day_planted,
 		"est_bias": est_bias.duplicate(), "matured_announced": matured_announced,
+		"genome": HopGenome.genome_to_dict(genome) if genome is Dictionary else {},
+		"spider_axes": spider_axes.duplicate(), "boost_notes": boost_notes.duplicate(),
 	}
 
 static func from_dict(d: Dictionary) -> Cultivar:
@@ -285,6 +381,7 @@ static func from_dict(d: Dictionary) -> Cultivar:
 	cv.parent_b     = String(d.get("parent_b", ""))
 	cv.generation   = int(d.get("generation", 0))
 	cv.sex          = String(d.get("sex", "female"))
+	cv.karyotype    = String(d.get("karyotype", "XY" if cv.sex == "male" else "XX"))
 	cv.is_landrace  = bool(d.get("is_landrace", false))
 	cv.stabilized   = bool(d.get("stabilized", false))
 	cv.genes        = (d.get("genes", {}) as Dictionary).duplicate(true)
@@ -295,4 +392,8 @@ static func from_dict(d: Dictionary) -> Cultivar:
 	cv.day_planted  = int(d.get("day_planted", 0))
 	cv.est_bias     = (d.get("est_bias", {}) as Dictionary).duplicate()
 	cv.matured_announced = bool(d.get("matured_announced", false))
+	cv.genome = HopGenome.genome_from_dict(d.get("genome", {})) if d.get("genome", {}) is Dictionary else {}
+	cv.spider_axes = (d.get("spider_axes", {}) as Dictionary).duplicate()
+	cv.boost_notes = (d.get("boost_notes", []) as Array).duplicate()
+	cv.ensure_genome()
 	return cv

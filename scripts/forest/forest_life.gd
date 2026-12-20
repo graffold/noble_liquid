@@ -239,6 +239,7 @@ func wild_cultivar(id: String) -> Cultivar:
 		"alpha": Cultivar._gene(float(w.alpha)), "aroma": Cultivar._gene(float(w.aroma)),
 		"yield": Cultivar._gene(WILD_YIELD), "hsi": Cultivar._gene(WILD_HSI), "grow_speed": Cultivar._gene(WILD_GROW),
 	}
+	cv.ensure_genome()
 	return cv
 
 func cut_block_reason(id: String) -> String:

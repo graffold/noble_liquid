@@ -3,10 +3,10 @@
 # The hop BREEDING GROUND's brain (the room is scenes/hop_nursery.tscn, sited by
 # the forest for pollination isolation). Holds a small number of NURSERY SLOTS,
 # each growing ONE seedling from a cross while the player evaluates it. Crossing
-# is limited to TWO parents at a time (one female × one male in fiction; the slice
-# doesn't hard-gate sex yet). Parents = the built-in landraces + any cultivar the
-# player has RELEASED to production. Seedlings mature over a few days, then can be
-# culled or released (named + logo'd via the livery editor) as a new variety.
+# is XX cone plant × XY pollen donor (Dr. Aris Thorne's diploid model). Parents =
+# the built-in landraces + male siblings + any cultivar the player has RELEASED.
+# Seedlings mature over a few days, then can be culled or released (named +
+# logo'd via the livery editor) as a new variety. XY males can bank pollen.
 #
 # Saved via SaveSystem key "nursery". Seedling maturity is derived from day-stamps
 # (TimeManager.total_day_count) so it doesn't rely on the day_changed signal.
@@ -40,8 +40,11 @@ var slots: Array = []
 var released_cultivars: Array = []
 ## (12-02) Wild hop vines you took cuttings of in the forest (ForestLife): parents only.
 var wild_cultivars: Array = []
+## XY pollen lots banked from male plants: [{id, name, genome}]
+var pollen_bank: Array = []
 var _next_id: int = 1
 var _landrace_cache: Array = []
+var _male_cache: Array = []
 
 func _ready() -> void:
 	if slots.is_empty():
@@ -83,12 +86,35 @@ func landrace_stock() -> Array:
 			_landrace_cache.append(Cultivar.from_landrace(h))
 	return _landrace_cache
 
-## All cultivars usable as parents: landraces + your released varieties.
+func male_stock() -> Array:
+	if _male_cache.is_empty():
+		for h in HopDatabase.all_hops():
+			_male_cache.append(Cultivar.male_from_landrace(h))
+	return _male_cache
+
+## All cultivars usable as parents: landraces + males + released + wild.
 func available_parents() -> Array:
 	var out: Array = []
 	out.append_array(landrace_stock())
+	out.append_array(male_stock())
 	out.append_array(released_cultivars)
 	out.append_array(wild_cultivars)
+	return out
+
+func available_mothers() -> Array:
+	var out: Array = []
+	for cv in available_parents():
+		cv.ensure_genome()
+		if cv.karyotype == "XX":
+			out.append(cv)
+	return out
+
+func available_fathers() -> Array:
+	var out: Array = []
+	for cv in available_parents():
+		cv.ensure_genome()
+		if cv.karyotype == "XY":
+			out.append(cv)
 	return out
 
 func get_cultivar_by_id(cid: String) -> Cultivar:
@@ -98,6 +124,16 @@ func get_cultivar_by_id(cid: String) -> Cultivar:
 	for cv in slots:
 		if cv != null and cv.id == cid:
 			return cv
+	for lot in pollen_bank:
+		if String(lot.get("id", "")) == cid:
+			var dummy := Cultivar.new()
+			dummy.id = cid
+			dummy.working_name = String(lot.get("name", cid))
+			dummy.karyotype = "XY"
+			dummy.sex = "male"
+			dummy.genome = HopGenome.genome_from_dict(lot.get("genome", {}))
+			dummy.genome["banked"] = true
+			return dummy
 	return null
 
 # ── Slots ────────────────────────────────────────────────────────────────────
@@ -138,16 +174,55 @@ func cross(a_id: String, b_id: String) -> int:
 	var b := get_cultivar_by_id(b_id)
 	if a == null or b == null:
 		return -1
+	a.ensure_genome()
+	b.ensure_genome()
+	# XX cone mother × XY pollen father. Swap if the player picked them backwards.
+	if a.karyotype != "XX" and b.karyotype == "XX":
+		var tmp := a
+		a = b
+		b = tmp
+	if a.karyotype != "XX" or b.karyotype != "XY":
+		return -1
 	var seedling := Cultivar.cross(a, b, _skill_luck())
 	seedling.id = "cv_%d" % _next_id
 	_next_id += 1
 	seedling.day_planted = _today()
+	_apply_fruit_boosts(seedling)
 	slots[slot] = seedling
 	var hk := _hk()
 	if hk:
 		hk.add_nursery_xp(hk.XP_PER_CROSS)
 	changed.emit()
 	return slot
+
+func _apply_fruit_boosts(cv: Cultivar) -> void:
+	if cv == null:
+		return
+	cv.ensure_genome()
+	var fruits: Array = FruitCoculture.growing_fruits()
+	var result: Dictionary = FruitCoculture.apply_boosts(cv.spider_axes, fruits)
+	cv.spider_axes = result.get("axes", cv.spider_axes)
+	cv.boost_notes = result.get("notes", [])
+
+## Bank pollen from an XY male (live plant). Returns the bank id or "".
+func bank_pollen(male_id: String) -> String:
+	var male := get_cultivar_by_id(male_id)
+	if male == null:
+		return ""
+	male.ensure_genome()
+	if male.karyotype != "XY":
+		return ""
+	var lot_id := "pollen_%s" % male.id
+	for lot in pollen_bank:
+		if String(lot.get("id", "")) == lot_id:
+			return lot_id
+	pollen_bank.append({
+		"id": lot_id,
+		"name": "%s pollen" % male.display_name(),
+		"genome": HopGenome.bank_pollen(male.genome),
+	})
+	changed.emit()
+	return lot_id
 
 func cull(i: int) -> void:
 	if _valid(i) and slots[i] != null:
@@ -303,7 +378,8 @@ func get_save_data() -> Dictionary:
 	for cv in released_cultivars:
 		rel_dicts.append(cv.to_dict())
 	return { "slots": slot_dicts, "released": rel_dicts, "next_id": _next_id,
-		"rhizomes": rhizomes.duplicate(), "wild": wild_cultivars.map(func(c): return c.to_dict()) }
+		"rhizomes": rhizomes.duplicate(), "wild": wild_cultivars.map(func(c): return c.to_dict()),
+		"pollen_bank": pollen_bank.duplicate(true) }
 
 func load_save_data(data: Dictionary) -> void:
 	slots.clear()
@@ -320,6 +396,7 @@ func load_save_data(data: Dictionary) -> void:
 	wild_cultivars.clear()
 	for wd in data.get("wild", []):
 		wild_cultivars.append(Cultivar.from_dict(wd as Dictionary))
+	pollen_bank = (data.get("pollen_bank", []) as Array).duplicate(true)
 	changed.emit()
 
 ## (12-02) A cutting off a wild forest vine (ForestLife.take_cutting): a new parent.
@@ -327,5 +404,6 @@ func add_wild(cv: Cultivar) -> void:
 	for w in wild_cultivars:
 		if w.id == cv.id:
 			return
+	cv.ensure_genome()
 	wild_cultivars.append(cv)
 	changed.emit()
