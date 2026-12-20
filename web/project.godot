@@ -4,15 +4,15 @@ config_version=5
 [application]
 
 config/name="Noble Liquid"
-config/description="Walk the brewery floor, brew a pint, and get the full game."
+config/description="Run a three-floor brewery, pizza kitchen, and live-music house."
 run/main_scene="res://scenes/brewery.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
-boot_splash/bg_color=Color(0.184, 0.373, 0.471, 1)
+boot_splash/bg_color=Color(0.106, 0.200, 0.259, 1)
 
 [display]
 
-window/size/viewport_width=720
-window/size/viewport_height=1280
+window/size/viewport_width=1280
+window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=6
@@ -61,3 +61,4 @@ interact={
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/canvas_textures/default_texture_filter=0
+environment/defaults/default_clear_color=Color(0.106, 0.200, 0.259, 1)

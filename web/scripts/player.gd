@@ -1,60 +1,87 @@
 extends CharacterBody2D
-## Walk the brewery floor. Keyboard, virtual stick, and tap-to-walk share one mover.
+## Side-view brewer. Keyboard, virtual stick, and tap-to-walk share one mover.
+## Floors lock Y unless the brewer is on a stair/ladder.
 
-const SPEED := 220.0
+const SPEED := 228.0
+const CLIMB := 196.0
+const ACCEL := 1680.0
+const FRICTION := 2100.0
 const ARRIVE := 10.0
+const STEP_TIME := 0.11
 
-var facing := Vector2.DOWN
+signal stepped
+signal turned
+
+var facing := Vector2.RIGHT
 var touch_dir := Vector2.ZERO
 var walk_target: Variant = null
 var input_locked := false
+var on_ladder := false
+var floor_y := 430.0
+var climb_min := 200.0
+var climb_max := 680.0
 
 var _sprite: Sprite2D
 var _idle := {}
 var _walk := {}
 var _anim_t := 0.0
 var _step := 0
+var _breath := 0.0
+var _react := 0.0
+var _stun := 0.0
+var _base_scale := Vector2(2.0, 2.0)
 
 
 func _ready() -> void:
 	motion_mode = MOTION_MODE_FLOATING
 	collision_layer = 1
 	collision_mask = 1
+	max_slides = 6
 	_idle = {
-		"front": load("res://assets/player/idle_front.png"),
-		"side": load("res://assets/player/idle_side.png"),
-		"back": load("res://assets/player/idle_back.png"),
+		"down": _idle_frames("down"),
+		"up": _idle_frames("up"),
+		"left": _idle_frames("left"),
+		"right": _idle_frames("right"),
 	}
 	_walk = {
-		"front": _frames("front"),
-		"side": _frames("side"),
-		"back": _frames("back"),
+		"down": _frames("down"),
+		"up": _frames("up"),
+		"left": _frames("left"),
+		"right": _frames("right"),
 	}
 	_sprite = Sprite2D.new()
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_sprite.centered = true
-	_sprite.offset = Vector2(0, -28)
-	_sprite.scale = Vector2(1.55, 1.55)
+	_sprite.offset = Vector2(0, -16)
+	_sprite.scale = _base_scale
 	add_child(_sprite)
 	var col := CollisionShape2D.new()
 	var shape := RectangleShape2D.new()
-	shape.size = Vector2(22, 16)
+	shape.size = Vector2(16, 18)
 	col.shape = shape
-	col.position = Vector2(0, 4)
+	col.position = Vector2(0, 2)
 	add_child(col)
 	_apply_pose(false)
+
+
+func _idle_frames(facing_name: String) -> Array:
+	return [
+		load("res://assets/sprites/player/idle_%s_0.png" % facing_name),
+		load("res://assets/sprites/player/idle_%s_1.png" % facing_name),
+	]
 
 
 func _frames(facing_name: String) -> Array:
 	var frames: Array = []
 	for i in 4:
-		frames.append(load("res://assets/player/walk_%s_%d.png" % [facing_name, i]))
+		frames.append(load("res://assets/sprites/player/walk_%s_%d.png" % [facing_name, i]))
 	return frames
 
 
 func _physics_process(delta: float) -> void:
+	_stun = maxf(0.0, _stun - delta)
 	var dir := Vector2.ZERO
-	if not input_locked:
+	if not input_locked and _stun <= 0.0:
 		dir = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		if touch_dir.length() > 0.18:
 			dir = touch_dir
@@ -67,16 +94,63 @@ func _physics_process(delta: float) -> void:
 				dir = to_target.normalized()
 	if dir.length() > 1.0:
 		dir = dir.normalized()
-	velocity = dir * SPEED
+	if on_ladder:
+		var wish := Vector2(dir.x * SPEED * 0.45, dir.y * CLIMB)
+		if dir.length() > 0.08:
+			velocity = velocity.move_toward(wish, ACCEL * delta)
+		else:
+			velocity = velocity.move_toward(Vector2.ZERO, FRICTION * delta)
+	else:
+		var wish := Vector2(dir.x * SPEED, 0.0)
+		if absf(dir.x) > 0.08:
+			velocity = velocity.move_toward(wish, ACCEL * delta)
+		else:
+			velocity = velocity.move_toward(Vector2.ZERO, FRICTION * delta)
+		velocity.y = 0.0
+	var before := global_position
 	move_and_slide()
-	var moving := dir.length() > 0.12
+	_corner_slide(dir, before)
+	if on_ladder:
+		global_position.y = clampf(global_position.y, climb_min, climb_max)
+	else:
+		global_position.y = floor_y
+	var moving := velocity.length() > 18.0
 	if moving:
-		facing = dir
+		var prev_face := facing
+		if on_ladder and absf(velocity.y) > absf(velocity.x):
+			facing = Vector2.UP if velocity.y < 0.0 else Vector2.DOWN
+		else:
+			facing = Vector2.RIGHT if velocity.x >= 0.0 else Vector2.LEFT
+		if facing.dot(prev_face) < 0.35:
+			turned.emit()
 		_anim_t += delta
-		if _anim_t >= 0.12:
+		if _anim_t >= STEP_TIME:
 			_anim_t = 0.0
 			_step = (_step + 1) % 4
+			if _step % 2 == 0:
+				stepped.emit()
+	_breath += delta * (7.2 if moving else 2.4)
+	_react = maxf(0.0, _react - delta * 4.6)
 	_apply_pose(moving)
+
+
+func _corner_slide(dir: Vector2, before: Vector2) -> void:
+	if dir.length() < 0.08:
+		return
+	if get_slide_collision_count() == 0:
+		return
+	if global_position.distance_to(before) > 1.2:
+		return
+	var saved := global_position
+	var axis := Vector2(dir.x, 0.0) if absf(dir.x) >= absf(dir.y) else Vector2(0.0, dir.y)
+	if not on_ladder:
+		axis = Vector2(dir.x, 0.0)
+	if axis.length() < 0.08:
+		return
+	velocity = axis.normalized() * maxf(velocity.length(), SPEED * 0.55)
+	move_and_slide()
+	if global_position.distance_to(saved) < 0.35:
+		global_position = saved
 
 
 func set_touch_dir(dir: Vector2) -> void:
@@ -86,21 +160,48 @@ func set_touch_dir(dir: Vector2) -> void:
 
 
 func walk_to(point: Vector2) -> void:
-	if input_locked:
+	if input_locked or _stun > 0.0:
 		return
 	walk_target = point
 
 
+func react() -> void:
+	_react = 1.0
+
+
+func stun(seconds: float = 0.85) -> void:
+	_stun = seconds
+	halt()
+	_react = 1.0
+
+
+func face(dir: Vector2) -> void:
+	if dir.length() > 0.01:
+		facing = dir.normalized()
+		_apply_pose(false)
+
+
+func halt() -> void:
+	velocity = Vector2.ZERO
+	walk_target = null
+	touch_dir = Vector2.ZERO
+
+
 func _apply_pose(moving: bool) -> void:
-	var key := "front"
-	var flip := false
+	var key := "right"
 	if absf(facing.x) > absf(facing.y):
-		key = "side"
-		flip = facing.x < 0.0
+		key = "right" if facing.x > 0.0 else "left"
 	elif facing.y < 0.0:
-		key = "back"
-	_sprite.flip_h = flip
+		key = "up"
+	else:
+		key = "down"
 	if moving:
 		_sprite.texture = _walk[key][_step]
 	else:
-		_sprite.texture = _idle[key]
+		var idle_i := 1 if int(_breath) % 2 == 0 else 0
+		_sprite.texture = _idle[key][idle_i]
+	var bob := sin(_breath) * (1.6 if moving else 0.8)
+	var pop := 1.0 + _react * 0.12
+	_sprite.position = Vector2(0, -bob)
+	_sprite.scale = _base_scale * pop
+	_sprite.modulate = Color(1.0, 0.72, 0.72) if _stun > 0.0 else Color.WHITE
