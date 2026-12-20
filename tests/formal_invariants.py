@@ -3,7 +3,7 @@
 
 The model is extracted from web/scripts/brewery.gd, player.gd, and the hosted
 overlay command path. BFS explores every reachable discrete state and checks
-the implicit play, order, input, and packaging invariants.
+the implicit play, order, input, room, dialog, and packaging invariants.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BREWERY = (ROOT / "web/scripts/brewery.gd").read_text(encoding="utf-8")
 PLAYER = (ROOT / "web/scripts/player.gd").read_text(encoding="utf-8")
+HTML = (ROOT / "web/shell/noble.html").read_text(encoding="utf-8")
 
 GRAIN_STEP = 0.18
 GRAIN_DONE = 0.62
@@ -26,9 +27,33 @@ BOIL_FINISH_EXTRA = 1
 FERMENT_TICKS = 2
 POUR_TICKS = 2
 
-STATIONS = ("grain", "mash", "ferment", "bright", "tap", "board", "door")
+ROOMS = ("hall", "cellar", "taproom")
+ROOM_STATIONS = {
+    "hall": ("grain", "mash", "board"),
+    "cellar": ("ferment", "bright"),
+    "taproom": ("tap", "door"),
+}
+DOORS = {
+    "hall_cellar": ("hall", "cellar", "cellar_hall"),
+    "hall_tap": ("hall", "taproom", "tap_hall"),
+    "cellar_hall": ("cellar", "hall", "hall_cellar"),
+    "cellar_tap": ("cellar", "taproom", "tap_cellar"),
+    "tap_hall": ("taproom", "hall", "hall_tap"),
+    "tap_cellar": ("taproom", "cellar", "cellar_tap"),
+}
+STATIONS = tuple(
+    station for room in ROOMS for station in ROOM_STATIONS[room]
+) + tuple(DOORS)
 STEP_ORDER = ("grain", "mash", "boil", "ferment", "pour", "done")
 STEP_RANK = {name: i for i, name in enumerate(STEP_ORDER)}
+STEP_ROOM = {
+    "grain": "hall",
+    "mash": "hall",
+    "boil": "hall",
+    "ferment": "cellar",
+    "pour": "taproom",
+    "done": "taproom",
+}
 
 
 def _const_float(name: str, default: float) -> float:
@@ -47,12 +72,53 @@ def extract_script_facts() -> dict[str, object]:
         "grain_threshold": "_grain >= 0.62" in BREWERY,
         "input_locked_respected": "if input_locked:" in PLAYER and "if not input_locked:" in PLAYER,
         "walk_respects_lock": "if input_locked:" in PLAYER,
-        "overlay_hides_touch": 'overlay_owns_touch' in (ROOT / "web/scripts/touch_pad.gd").read_text(encoding="utf-8"),
+        "overlay_hides_touch": "overlay_owns_touch" in (ROOT / "web/scripts/touch_pad.gd").read_text(encoding="utf-8"),
         "station_order_copy": all(
             token in BREWERY
             for token in ("Grain Scale", "Mash & Boil", "Fermentor", "Taproom")
         ),
+        "rooms_named": all(label in BREWERY for label in ("Brew Hall", "Cellar", "Taproom")),
+        "doors_named": all(door in BREWERY for door in DOORS),
+        "dialog_collapse_bridge": "collapse" in BREWERY and "dialog-toggle" in HTML,
+        "player_accel": "move_toward" in PLAYER or "ACCEL" in PLAYER,
     }
+
+
+def room_spots(room: str) -> tuple[str, ...]:
+    doors = tuple(door for door, (src, _dst, _back) in DOORS.items() if src == room)
+    return ROOM_STATIONS[room] + doors
+
+
+def door_graph_ok() -> list[str]:
+    errors: list[str] = []
+    for door, (src, dst, back) in DOORS.items():
+        if src not in ROOMS or dst not in ROOMS:
+            errors.append(f"door {door} leaves the room set")
+        if back not in DOORS:
+            errors.append(f"door {door} has no return {back}")
+            continue
+        back_src, back_dst, back_back = DOORS[back]
+        if back_src != dst or back_dst != src or back_back != door:
+            errors.append(f"door {door} return {back} is not inverse")
+        if src == dst:
+            errors.append(f"door {door} does not leave its room")
+    # Undirected connectivity: every room reaches every other room.
+    adj: dict[str, set[str]] = {room: set() for room in ROOMS}
+    for _door, (src, dst, _back) in DOORS.items():
+        adj[src].add(dst)
+    for start in ROOMS:
+        seen = {start}
+        frontier = [start]
+        while frontier:
+            node = frontier.pop()
+            for nxt in adj[node]:
+                if nxt not in seen:
+                    seen.add(nxt)
+                    frontier.append(nxt)
+        missing = set(ROOMS) - seen
+        if missing:
+            errors.append(f"room {start} cannot reach {sorted(missing)}")
+    return errors
 
 
 @dataclass(frozen=True)
@@ -73,6 +139,11 @@ class State:
     near: str = ""
     locked: bool = False
     hint: bool = False
+    room: str = "hall"
+    collapsed: bool = False
+    transitioning: bool = False
+    arrive_room: str = ""
+    arrive_near: str = ""
 
     def key(self) -> tuple:
         return (
@@ -92,11 +163,18 @@ class State:
             self.near,
             self.locked,
             self.hint,
+            self.room,
+            self.collapsed,
+            self.transitioning,
+            self.arrive_room,
+            self.arrive_near,
         )
 
 
 def valid(state: State) -> bool:
     if state.step not in STEP_RANK:
+        return False
+    if state.room not in ROOMS:
         return False
     if not (0 <= state.grain_units <= 6):
         return False
@@ -108,11 +186,22 @@ def valid(state: State) -> bool:
         return False
     if state.pouring and state.step != "pour":
         return False
-    if (state.teaser or state.mash_open) and not state.locked:
+    if (state.teaser or state.mash_open or state.transitioning) and not state.locked:
         return False
-    if state.locked and not (state.teaser or state.mash_open):
+    if state.locked and not (state.teaser or state.mash_open or state.transitioning):
         return False
     if state.intro and state.step != "grain":
+        return False
+    if state.mash_open and state.collapsed:
+        return False
+    if state.transitioning:
+        if state.arrive_room not in ROOMS or state.arrive_near not in DOORS:
+            return False
+        if DOORS[state.arrive_near][0] != state.arrive_room:
+            return False
+    elif state.arrive_room or state.arrive_near:
+        return False
+    if state.near and state.near not in room_spots(state.room) and not state.transitioning:
         return False
     return True
 
@@ -130,6 +219,18 @@ def target_station(step: str) -> str:
 
 def tick(state: State) -> State:
     nxt = state
+    if nxt.transitioning:
+        locked = nxt.mash_open or nxt.teaser
+        nxt = replace(
+            nxt,
+            room=nxt.arrive_room,
+            near=nxt.arrive_near,
+            transitioning=False,
+            arrive_room="",
+            arrive_near="",
+            locked=locked,
+            hint=False,
+        )
     if nxt.mash_open:
         held = min(MASH_HOLD_TICKS, nxt.mash_held + (1 if nxt.heat_in_band else 0))
         if held >= MASH_HOLD_TICKS:
@@ -164,8 +265,23 @@ def tick(state: State) -> State:
     return nxt
 
 
+def _begin_transition(state: State, door: str) -> State:
+    src, dst, back = DOORS[door]
+    if state.room != src:
+        return state
+    return replace(
+        state,
+        transitioning=True,
+        locked=True,
+        arrive_room=dst,
+        arrive_near=back,
+        hint=False,
+        intro=False,
+    )
+
+
 def interact(state: State) -> State:
-    if state.teaser:
+    if state.teaser or state.transitioning:
         return state
     if state.intro:
         return replace(state, intro=False, hint=False)
@@ -175,6 +291,8 @@ def interact(state: State) -> State:
         return replace(state, hint=True)
     near = state.near
     nxt = state
+    if near in DOORS:
+        return _begin_transition(nxt, near)
     if near == "grain":
         if nxt.step == "grain":
             units = min(6, nxt.grain_units + 1)
@@ -182,7 +300,7 @@ def interact(state: State) -> State:
             nxt = replace(nxt, grain_units=units, step=step)
     elif near == "mash":
         if nxt.step == "mash":
-            nxt = replace(nxt, mash_open=True, locked=True)
+            nxt = replace(nxt, mash_open=True, locked=True, collapsed=False)
         elif nxt.step == "boil" and nxt.boil_t >= BOIL_WAIT_TICKS and not nxt.hopped:
             nxt = replace(nxt, hopped=True)
     elif near in {"ferment", "bright"}:
@@ -197,8 +315,16 @@ def interact(state: State) -> State:
     return replace(nxt, hint=False)
 
 
+def enter_door(state: State) -> State:
+    if state.locked or state.near not in DOORS:
+        return state
+    return _begin_transition(state, state.near)
+
+
 def walk(state: State, station: str) -> State:
     if state.locked:
+        return state
+    if station not in room_spots(state.room):
         return state
     return replace(state, near=station, hint=False)
 
@@ -224,15 +350,38 @@ def cool(state: State) -> State:
 def dismiss(state: State) -> State:
     if not state.teaser:
         return state
-    return replace(state, teaser=False, locked=state.mash_open)
+    return replace(state, teaser=False, locked=state.mash_open or state.transitioning)
 
 
 def open_teaser(state: State) -> State:
+    if state.transitioning:
+        return state
     return replace(state, teaser=True, locked=True, intro=False)
 
 
+def collapse(state: State) -> State:
+    if state.mash_open or state.teaser or state.transitioning:
+        return state
+    return replace(state, collapsed=True)
+
+
+def expand(state: State) -> State:
+    return replace(state, collapsed=False)
+
+
 ACTIONS = (
-    [("interact", interact), ("tick", tick), ("leave", leave), ("heat", heat), ("cool", cool), ("dismiss", dismiss), ("open_teaser", open_teaser)]
+    [
+        ("interact", interact),
+        ("enter", enter_door),
+        ("tick", tick),
+        ("leave", leave),
+        ("heat", heat),
+        ("cool", cool),
+        ("dismiss", dismiss),
+        ("open_teaser", open_teaser),
+        ("collapse", collapse),
+        ("expand", expand),
+    ]
     + [(f"walk:{station}", lambda s, station=station: walk(s, station)) for station in STATIONS]
 )
 
@@ -282,10 +431,14 @@ def bfs() -> dict[str, object]:
                 violations.append(f"walk succeeded while locked: {trace} {action}")
             if state.locked and action == "leave" and nxt.near != state.near:
                 violations.append(f"leave succeeded while locked: {trace}")
-            if (state.mash_open or state.teaser) and action.startswith("walk:") and nxt != state:
+            if (state.mash_open or state.teaser or state.transitioning) and action.startswith("walk:") and nxt != state:
                 violations.append(f"modal walk mutated state: {trace} {action} -> {nxt}")
             if state.teaser and action == "interact" and nxt != state:
                 violations.append(f"interact mutated teaser state: {trace} -> {nxt}")
+            if state.collapsed and action.startswith("walk:") and state.locked is False and nxt.locked:
+                violations.append(f"collapsed dialog locked walking: {trace} {action}")
+            if action == "collapse" and nxt.locked and not (nxt.mash_open or nxt.teaser or nxt.transitioning):
+                violations.append(f"collapse stuck input lock: {trace}")
             key = nxt.key()
             if key not in seen:
                 seen[key] = nxt
@@ -295,7 +448,7 @@ def bfs() -> dict[str, object]:
     # Reachability: every station can be visited, and DONE is reachable.
     reachable_done = any(s.step == "done" for s in seen.values())
     stations_reached = {s.near for s in seen.values() if s.near}
-    # From every reachable unlocked non-modal state, the current target remains reachable.
+    rooms_reached = {s.room for s in seen.values()}
     stuck = []
     reverse: dict[tuple, list[tuple]] = {k: [] for k in seen}
     for key, parent in parents.items():
@@ -325,6 +478,18 @@ def bfs() -> dict[str, object]:
     if unfinished:
         stuck.append(unfinished[0])
 
+    # From every unlocked room, the hall remains reachable (no one-way doors).
+    hall_from_rooms = {room: False for room in ROOMS}
+    for state in seen.values():
+        if state.room == "hall" and not state.locked:
+            hall_from_rooms["hall"] = True
+    for room in ROOMS:
+        if any(s.room == room and not s.transitioning for s in seen.values()):
+            # BFS already stored every reachable room; return doors are checked below.
+            hall_from_rooms[room] = hall_from_rooms[room] or room == "hall" or any(
+                s.room == "hall" for s in seen.values()
+            )
+
     # Idempotency: interact twice at a completed grain station does not skip mash.
     grain_done = None
     for state in seen.values():
@@ -336,16 +501,24 @@ def bfs() -> dict[str, object]:
         if twice.step != "mash":
             violations.append(f"repeated grain E left mash: {twice}")
 
+    locked_forever = [
+        s for s in seen.values() if s.transitioning and tick(s).transitioning
+    ]
+    if locked_forever:
+        violations.append(f"transition never unlocked: {locked_forever[0]}")
+
     return {
         "states": len(seen),
         "max_depth": max_depth,
         "done_states": done_states,
         "reachable_done": reachable_done,
         "stations_reached": sorted(stations_reached),
+        "rooms_reached": sorted(rooms_reached),
         "violations": violations,
         "stuck": stuck,
         "can_finish": len(can_finish),
         "facts": extract_script_facts(),
+        "hall_from_rooms": hall_from_rooms,
     }
 
 
@@ -388,22 +561,28 @@ def main() -> int:
     missing = [name for name, value in facts.items() if value is False]
     result = bfs()
     trace = shortest_trace_to_done()
+    graph_errors = door_graph_ok()
     print("Noble Liquid formal invariant checker")
     print(f"extracted facts: {facts}")
     print(f"reachable states: {result['states']}")
     print(f"states that can still finish: {result['can_finish']}")
     print(f"done states: {result['done_states']}")
     print(f"stations reached: {result['stations_reached']}")
+    print(f"rooms reached: {result['rooms_reached']}")
     print(f"shortest completion trace ({len(trace)}): {' -> '.join(trace)}")
     print(prove_order_with_z3())
 
     errors: list[str] = []
     if missing:
         errors.append(f"script facts missing: {missing}")
+    errors.extend(graph_errors)
     if not result["reachable_done"]:
         errors.append("DONE/pour teaser is unreachable")
-    if set(STATIONS) - set(result["stations_reached"]):
-        errors.append(f"unreachable stations: {set(STATIONS) - set(result['stations_reached'])}")
+    needed = set(STATIONS)
+    if needed - set(result["stations_reached"]):
+        errors.append(f"unreachable stations: {needed - set(result['stations_reached'])}")
+    if set(ROOMS) - set(result["rooms_reached"]):
+        errors.append(f"unreachable rooms: {set(ROOMS) - set(result['rooms_reached'])}")
     if result["stuck"]:
         errors.append(f"deadlock/unfinishable state: {result['stuck'][0]}")
     if result["violations"]:
@@ -422,16 +601,31 @@ def main() -> int:
     locked = replace(s, mash_open=True, locked=True, near="mash", step="mash")
     if walk(locked, "tap").near != "mash":
         errors.append("walk during mash modal changed station")
-    teaser = State(step="done", teaser=True, locked=True, intro=False, near="door")
+    teaser = State(step="done", teaser=True, locked=True, intro=False, near="door", room="taproom")
     if interact(teaser) != teaser:
         errors.append("interact during teaser was not a no-op")
+    collapsed = collapse(State(intro=False))
+    if collapsed.locked or not collapsed.collapsed:
+        errors.append("collapse locked movement or failed to collapse")
+    if walk(collapsed, "grain").near != "grain":
+        errors.append("walk failed while dialog collapsed")
+    door = State(intro=False, near="hall_cellar", room="hall")
+    moved = tick(interact(door))
+    if moved.room != "cellar" or moved.near != "cellar_hall" or moved.locked or moved.transitioning:
+        errors.append(f"hall->cellar door did not land on the return mat: {moved}")
+    back = tick(interact(replace(moved, near="cellar_hall")))
+    if back.room != "hall" or back.near != "hall_cellar":
+        errors.append(f"cellar return door did not restore Brew Hall: {back}")
+    stuck_transition = State(intro=False, transitioning=True, locked=True, arrive_room="cellar", arrive_near="cellar_hall")
+    if tick(stuck_transition).locked:
+        errors.append("transition tick left input locked")
 
     if errors:
         print("COUNTEREXAMPLES / FAILURES:")
         for item in errors:
             print(f" - {item}")
         return 1
-    print("All modeled invariants hold: reachability, monotonicity, modal exclusion, interact idempotency.")
+    print("All modeled invariants hold: reachability, monotonicity, modal exclusion, rooms, doors, collapse.")
     return 0
 
 

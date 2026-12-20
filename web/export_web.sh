@@ -150,15 +150,15 @@ from pathlib import Path
 path = Path("build/index.js")
 text = path.read_text()
 replacements = {
-    "return `${loadPath}.wasm`;": "return `${loadPath}.wasm?v=6`;",
-    "preloader.loadPromise(`${loadPath}.wasm`, size, true)": "preloader.loadPromise(`${loadPath}.wasm?v=6`, size, true)",
-    "this.preloadFile(pack, pack),": "this.preloadFile(`${pack}?v=6`, pack),",
+    "return `${loadPath}.wasm`;": "return `${loadPath}.wasm?v=7`;",
+    "preloader.loadPromise(`${loadPath}.wasm`, size, true)": "preloader.loadPromise(`${loadPath}.wasm?v=7`, size, true)",
+    "this.preloadFile(pack, pack),": "this.preloadFile(`${pack}?v=7`, pack),",
 }
 for old, new in replacements.items():
     if old not in text:
         raise SystemExit(f"could not cache-bust the wasm URL in index.js: {old}")
     text = text.replace(old, new, 1)
 path.write_text(text)
-print("cache-bust query set to v=6")
+print("cache-bust query set to v=7")
 PY
 echo "Ready in web/build. From web/: npx wrangler deploy"
