@@ -10,7 +10,6 @@ const GOLD := Color("F2CF7E")
 const PEACH := Color("F5B5A8")
 const INK := Color("22303A")
 const BOARD := Color("2F5F78")
-const DEADZONE := 0.18
 
 var force_visible := false
 var ready_to_use := false
@@ -123,17 +122,8 @@ func _drag_stick(pos: Vector2) -> void:
 	if delta.length() > _radius:
 		delta = delta.normalized() * _radius
 	_knob = delta
-	var raw := delta / _radius
-	stick_changed.emit(_apply_deadzone(raw))
+	stick_changed.emit(delta / _radius)
 	queue_redraw()
-
-
-func _apply_deadzone(raw: Vector2) -> Vector2:
-	var mag := raw.length()
-	if mag < DEADZONE:
-		return Vector2.ZERO
-	var scaled := (mag - DEADZONE) / (1.0 - DEADZONE)
-	return raw.normalized() * clampf(scaled, 0.0, 1.0)
 
 
 func _layout_metrics() -> void:
@@ -161,7 +151,7 @@ func _draw() -> void:
 		draw_rect(_interact.grow(glow), Color(GOLD, 0.22), false, 4.0)
 	draw_style_box(box, _interact)
 	var font := ui_font if ui_font else ThemeDB.fallback_font
-	var label := "A"
+	var label := "E"
 	var fs := 40
 	var ts := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	draw_string(font, _interact.position + Vector2((_interact.size.x - ts.x) * 0.5, (_interact.size.y + ts.y) * 0.42), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, INK)
