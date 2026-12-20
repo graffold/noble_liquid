@@ -10,6 +10,7 @@ const PATCH_DRAW := 1.9      # drawn this much bigger than real size, like the o
 
 var patch_id: String = ""
 var pid: String = ""
+var _cue_t: float = 0.0
 
 func _fp():
 	return get_node_or_null("/root/ForestPlants")
@@ -22,6 +23,11 @@ func _ready() -> void:
 	if fp:
 		prompt = fp.plant_name(pid)
 		fp.changed.connect(queue_redraw)
+	set_process(true)
+
+func _process(delta: float) -> void:
+	_cue_t += delta
+	queue_redraw()
 
 func _title() -> String:
 	return _plant_name()
@@ -72,8 +78,15 @@ func _draw() -> void:
 			mod = DORMANT_TINT
 		elif fp.regrowing(patch_id):
 			s = 0.6
+	var dist := PlantReadability.dist_to_player(self)
+	var bounce := 0.0
+	if dist <= PlantReadability.CLOSE_RANGE:
+		bounce = -2.4 * (0.5 + 0.5 * sin(_cue_t * 5.0))
+	var pop := PlantReadability.pop_color(mod)
 	if m.is_empty() or tex == null:
-		draw_circle(Vector2.ZERO, 10.0 * s, Color(0.25, 0.5, 0.2).lerp(mod, 0.5))
+		draw_circle(Vector2(0, bounce), 12.0 * s, PlantReadability.OUTLINE)
+		draw_circle(Vector2(0, bounce), 10.0 * s, PlantReadability.pop_color(Color(0.25, 0.5, 0.2).lerp(mod, 0.5)))
+		PlantReadability.draw_cues(self, dist, _cue_t, absi(hash(patch_id)), bounce)
 		return
 	# a PATCH: two offshoots behind + the main clump in front, drawn up from real size so
 	# it reads at forest zoom (a real 60 cm fern is a speck next to the trees)
@@ -83,7 +96,10 @@ func _draw() -> void:
 	var h := absi(hash(patch_id))
 	for c in [[Vector2(-16, -7), 0.62, (h & 1) == 0], [Vector2(15, -5), 0.55, (h & 2) == 0], [Vector2.ZERO, 1.0, (h & 4) == 0]]:
 		var k: float = base * float(c[1])
-		var at: Vector2 = c[0] * s
+		var at: Vector2 = c[0] * s + Vector2(0, bounce)
 		draw_set_transform(at, 0.0, Vector2(-1.0 if bool(c[2]) else 1.0, 1.0))
-		draw_texture_rect(tex, Rect2(-Vector2(float(an[0]), float(an[1])) * k, sz * k), false, mod)
+		# Layer 1: dark outline pass, then colour-popped sprite
+		draw_texture_rect(tex, Rect2(-Vector2(float(an[0]), float(an[1])) * k - Vector2(1.5, 1.5), sz * k + Vector2(3, 3)), false, PlantReadability.OUTLINE)
+		draw_texture_rect(tex, Rect2(-Vector2(float(an[0]), float(an[1])) * k, sz * k), false, pop)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	PlantReadability.draw_cues(self, dist, _cue_t, h, bounce)

@@ -75,10 +75,14 @@ func _run() -> void:
 			"the forest camera starts zoomed in (%.2f)" % (cam.zoom.x if cam else 0.0))
 	_check(not st.has_any() and st.markers_in(world).is_empty(), "nothing on the map before you've been up anywhere")
 	var hint: Label = world.get_node_or_null("MapHint")
-	_check(hint != null and not hint.visible, "no map hint on the forest floor")
-	forest.open_map()
+	_check(hint != null and hint.visible and hint.text.contains("[M]"), "the forest floor still offers [M] for the map")
+	var floor_view = forest.open_map()
 	await process_frame
-	_check(forest.find_child("ForestMapView", false, false) == null and not ms.is_open(), "the map won't open from the forest floor")
+	_check(floor_view != null and forest.find_child("ForestMapView", false, false) != null and ms.is_open(), "the map opens from the forest floor")
+	if floor_view and is_instance_valid(floor_view):
+		floor_view.close()
+		await process_frame
+	_check(forest.find_child("ForestMapView", false, false) == null and not ms.is_open(), "closing the floor map returns to the woods")
 
 	# walk up to the Pine overlook
 	player.global_position = overlook
@@ -161,10 +165,10 @@ func _run() -> void:
 			await process_frame
 		_check(not is_instance_valid(view) and not ms.is_open() and not paused, "B / Esc closes it and the forest carries on")
 
-	# walk off: the hint goes
+	# walk off: the lookout sketch hint becomes the floor map hint
 	player.global_position = Vector2(4800, 2900)
 	await create_timer(0.3).timeout
-	_check(not hint.visible, "off the lookout the hint goes away")
+	_check(hint.visible and hint.text.contains("[M]"), "off the lookout the map hint stays available")
 
 	# ── save / load ─────────────────────────────────────────────────────────
 	var n_before: int = st.revealed_count()

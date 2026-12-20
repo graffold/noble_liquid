@@ -1,5 +1,6 @@
 # forest_map_view.gd — your hand-drawn forest map (ForestMapState), opened with M /
-# pad D-pad ▲ while you stand on a lookout or high ground (forest_scene_controller).
+# pad D-pad ▲ anywhere in the forest (forest_scene_controller). From a scenic
+# lookout the newly charted trails / water ink in with a sketching cue.
 #
 # Ink on parchment: watercolour washes for the ground you've sketched (woods, meadow,
 # tall grass, brambles, rock, mud), the creeks + pond + springs in blue ink, the trails
@@ -49,14 +50,17 @@ var _info: Label = null
 var _zoom_btn: Button = null
 var _focus_at := Vector2.INF   # close-up centre (mouse click); INF = on you
 var _pushed := false
+var sketching := false         # scenic-view map-drawing cue
+var _sketch_t := 0.0
 
 static func open(p_world: Node, p_here: Vector2, lookout: Dictionary) -> ForestMapView:
 	var v := ForestMapView.new()
 	v.name = "ForestMapView"
 	v.world = p_world
 	v.here = p_here
-	v.from_name = str(lookout.get("name", ""))
-	v.from_height = int(lookout.get("height", 1))
+	v.from_name = str(lookout.get("name", "the forest floor"))
+	v.from_height = int(lookout.get("height", 0))
+	v.sketching = bool(lookout.get("scenic", int(lookout.get("height", 0)) > 0))
 	var host: Node = p_world.get_tree().current_scene if p_world.get_tree().current_scene else p_world
 	host.add_child(v)
 	return v
@@ -75,6 +79,19 @@ func _ready() -> void:
 	markers = st.markers_in(world) if st else []
 	_build()
 	_refresh_info()
+	set_process(true)
+
+func _process(delta: float) -> void:
+	if not sketching:
+		return
+	_sketch_t += delta
+	if _canvas:
+		_canvas.queue_redraw()
+	if _sketch_t > 2.4:
+		sketching = false
+		var st = _st()
+		if st and st.has_method("end_scenic_sketch"):
+			st.end_scenic_sketch()
 
 func _exit_tree() -> void:
 	if _pushed:
@@ -355,6 +372,8 @@ func _draw_map() -> void:
 	_draw_fog(c, st, cs)
 	_draw_markers(c, gz)
 	_draw_lookouts(c, st)
+	if sketching:
+		_draw_sketch_cue(c, st)
 	# you are here
 	var yp := _w2m(here)
 	c.draw_line(yp + Vector2(-6, -6), yp + Vector2(6, 6), Color(0.75, 0.12, 0.1), 2.5)
@@ -535,3 +554,38 @@ func _draw_compass(c: Control) -> void:
 	c.draw_colored_polygon(PackedVector2Array([o + Vector2(0, -18), o + Vector2(5, 0), o + Vector2(-5, 0)]), Color(INK, 0.85))
 	c.draw_colored_polygon(PackedVector2Array([o + Vector2(0, 18), o + Vector2(5, 0), o + Vector2(-5, 0)]), Color(INK, 0.3))
 	_text(c, o + Vector2(-4, -23), "N", INK, 11)
+
+## Scenic-view cue: a pencil inks newly charted trails and water onto the paper.
+func _draw_sketch_cue(c: Control, st) -> void:
+	var progress := clampf(_sketch_t / 2.2, 0.0, 1.0)
+	# pencil glyph following the newest ink
+	var pencil := Vector2(28.0 + progress * 160.0, MAP_SIZE.y - 36.0 - sin(_sketch_t * 9.0) * 3.0)
+	c.draw_line(pencil, pencil + Vector2(18, -10), Color(0.85, 0.7, 0.28), 3.0)
+	c.draw_colored_polygon(PackedVector2Array([
+		pencil + Vector2(18, -10), pencil + Vector2(22, -14), pencil + Vector2(16, -6)
+	]), Color(0.25, 0.2, 0.14))
+	_text(c, Vector2(16, MAP_SIZE.y - 34), "Sketching the view…", Color(INK, 0.55 + 0.4 * progress), 12)
+	if st == null:
+		return
+	var cells: Array = st.last_new_cells if st.get("last_new_cells") != null else []
+	var n: int = int(ceil(float(cells.size()) * progress))
+	for i in mini(n, cells.size()):
+		var cell: Vector2i = cells[i]
+		var wp: Vector2 = ForestMap.cell_center(cell)
+		var o := _w2m(wp)
+		c.draw_line(o + Vector2(-5, 3), o + Vector2(5, -3), Color(INK, 0.35), 1.2)
+	# newly charted water sources wink in as the pencil reaches them
+	for m in markers:
+		if str(m.kind) in ["spring", "pond", "shallows", "creek", "dam"] and progress > 0.35:
+			var p := _w2m(m.pos)
+			c.draw_arc(p, 9.0 + 3.0 * sin(_sketch_t * 6.0), 0.0, TAU, 14, Color(WATER, 0.55), 1.4)
+	# trail dashes redrawn as a sketch stroke
+	for t in Trails.TRAIL_ORDER:
+		var path: Array = Trails.TRAILS[t].path
+		var segs: int = maxi(path.size() - 1, 1)
+		var drawn: int = int(ceil(float(segs) * progress))
+		for i in drawn:
+			if i + 1 >= path.size():
+				break
+			if st.is_revealed(path[i]) or st.is_revealed(path[i + 1]):
+				c.draw_line(_w2m(path[i]), _w2m(path[i + 1]), Color(0.45, 0.28, 0.12, 0.7), 1.6)

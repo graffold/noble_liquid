@@ -54,7 +54,7 @@ func _ready() -> void:
 	_ensure("clean_line"); _key("clean_line", KEY_C)
 	# forest: what can you do with the ground under you (walk-worn tracks)
 	_ensure("track_menu"); _key("track_menu", KEY_T); _button("track_menu", JOY_BUTTON_RIGHT_STICK)
-	# forest: your hand-drawn map, from a lookout / high ground (M; D-pad up like the cave map)
+	# forest: your hand-drawn map (M; D-pad up like the cave map) — opens anywhere in the forest
 	_ensure("forest_map"); _key("forest_map", KEY_M); _button("forest_map", JOY_BUTTON_DPAD_UP)
 
 	# cave tools (keys live in project.godot). Air kegs sit on the triggers —

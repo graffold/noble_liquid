@@ -131,6 +131,7 @@ static func _build() -> void:
 		_make("Cave Pipe Run (3)",   "cave_pipe_3",        AP, "2 pipes — a pre-assembled 3-cell straight run, cheaper than 3 individual pipes but must be laid in one unbroken straight line"),
 		_make("Cave Pipe Run (5)",   "cave_pipe_5",        AP, "3 pipes — a pre-assembled 5-cell straight run, cheaper than 5 individual pipes but must be laid in one unbroken straight line"),
 		_make("Sump Pump",           "sump_pump",          AP, "1 steel sheet + 2 pipes + 1 valve + 1 battery — keeps a shaft dry; needed to dig down into the Flooded Galleries (Lower Levels 20-29)"),
+		_make("Water Pump Kit",      "water_pump_kit",     AP, "A working battery pump for a piped forest spring — starter kit, installs free"),
 		_make("Mine Lamp",           "mine_lamp",          AP, "1 steel frame + 1 glass batch + 1 battery — light for the Hot Vents (4 needed to dig down to Lower Levels 30-39)"),
 		_make("Spent Yeast (bucket)", "spent_yeast",        RP, "Yeast slurry bucketed from a fermentor waste-out — work it into a farm cell before planting: free fertilizer, +15% yield"),
 		# ── Cave minerals by band (user 12-02, researched: what batteries, solar

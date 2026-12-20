@@ -79,6 +79,7 @@ func _ready() -> void:
 	_life.name = "ForestLife"
 	_world.add_child(_life)
 	_life.setup(self, _world, _ground)
+	_spawn_hidden_taprooms()
 	_resume_theo.call_deferred()
 
 var _life: ForestLifeLayer = null
@@ -272,6 +273,13 @@ var _base_speed: float = -1.0
 var on_path: bool = false   # is the player on a trail / path right now (walks faster)
 
 func _process(delta: float) -> void:
+	if _sketch_cue and is_instance_valid(_sketch_cue):
+		_sketch_t += delta
+		var ink := _sketch_cue.find_child("SketchInk", true, false)
+		if ink:
+			ink.queue_redraw()
+		if _sketch_t > 2.6:
+			_end_scenic_sketch()
 	_view_t -= delta
 	if _view_t > 0.0:
 		return
@@ -790,11 +798,17 @@ func _apply_forest_zoom(player: Node2D) -> void:
 			_zoom_done = true
 			return
 
-# ── Lookouts + your drawn map (ForestMapState, 12-15) ────────────────────────
-# Up on a lookout / high ground (ForestMap.height_at) you sketch what you can see
-# into your map — the higher, the further — and [M] / pad D-pad ▲ opens it.
+# ── Lookouts + your drawn map (ForestMapState, 12-15 / Phase 2C) ─────────────
+# [M] / pad D-pad ▲ opens the map anywhere in the forest. Up on a lookout /
+# high ground (scenic view) you sketch what you can see — the higher, the
+# further — with a map-drawing cue as newly charted trails and water ink in.
 var _lookout: Dictionary = {}
 var _map_hint: Label = null
+var _sketch_cue: CanvasLayer = null
+var _sketch_t: float = 0.0
+
+func scenic_view_active() -> bool:
+	return not _lookout.is_empty()
 
 func _check_lookout(pp: Vector2) -> void:
 	var l: Dictionary = ForestMap.height_at(pp)
@@ -804,11 +818,18 @@ func _check_lookout(pp: Vector2) -> void:
 	if id != "":
 		var st = get_node_or_null("/root/ForestMapState")
 		if st:
-			var n: int = st.reveal_from(l, pp)
+			var n: int = 0
+			if id != was or id == "range":
+				n = st.scenic_sketch(l, pp) if st.has_method("scenic_sketch") else st.reveal_from(l, pp)
+			else:
+				n = st.reveal_from(l, pp)
 			if id != was:
+				_begin_scenic_sketch(l, n)
 				var gm = get_node_or_null("/root/GameManager")
 				if gm and gm.has_method("show_toast"):
 					gm.show_toast(("You sketch the view from %s into your map." if n > 0 else "%s — it's already in your map.") % str(l.name), 2.6)
+	elif was != "":
+		_end_scenic_sketch()
 	if _map_hint == null:
 		_map_hint = Label.new()
 		_map_hint.name = "MapHint"
@@ -819,33 +840,35 @@ func _check_lookout(pp: Vector2) -> void:
 		_map_hint.add_theme_constant_override("outline_size", 4)
 		_map_hint.set_meta("pad_prompts", {"[M]": "[D-pad ▲]"})
 		_world.add_child(_map_hint)
-	_map_hint.visible = id != ""
+	_map_hint.visible = true
 	if id != "":
 		_map_hint.text = "[M] Your map — drawn from %s" % ("up here" if id == "range" else str(l.name))
-		_map_hint.position = pp + Vector2(-90, -78)
+	else:
+		_map_hint.text = "[M] Your map"
+	_map_hint.position = pp + Vector2(-90, -78)
 
 func lookout_here() -> Dictionary:
 	return _lookout
 
 func open_map() -> ForestMapView:
 	var player := _world.get_node_or_null("Player") as Node2D
-	if player == null or _lookout.is_empty():
+	if player == null:
 		return null
 	if get_tree().current_scene and get_tree().current_scene.find_child("ForestMapView", false, false) != null:
 		return null
-	return ForestMapView.open(_world, player.global_position, _lookout)
+	var look: Dictionary = _lookout.duplicate() if not _lookout.is_empty() else {
+		"id": "floor", "name": "the forest floor", "height": 0, "scenic": false,
+	}
+	if not look.has("scenic"):
+		look["scenic"] = scenic_view_active()
+	return ForestMapView.open(_world, player.global_position, look)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("forest_map"):
 		var ms = get_node_or_null("/root/MenuStack")
 		if ms and ms.is_open():
 			return
-		if _lookout.is_empty():
-			var gm = get_node_or_null("/root/GameManager")
-			if gm and gm.has_method("show_toast"):
-				gm.show_toast("You can't see the lie of the land from down here — get up high (a lookout, a trail spot, the hunting stand, the mountain trails) to draw your map.", 3.0)
-		else:
-			open_map()
+		open_map()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("track_menu"):
@@ -857,6 +880,73 @@ func _unhandled_input(event: InputEvent) -> void:
 		m.pos = player.global_position
 		get_tree().current_scene.add_child(m)
 		get_viewport().set_input_as_handled()
+
+func _begin_scenic_sketch(l: Dictionary, new_cells: int) -> void:
+	if _sketch_cue and is_instance_valid(_sketch_cue):
+		_sketch_cue.queue_free()
+	_sketch_cue = null
+	_sketch_t = 0.0
+	_sketch_cue = CanvasLayer.new()
+	_sketch_cue.name = "ScenicSketchCue"
+	_sketch_cue.layer = 40
+	var paper := ColorRect.new()
+	paper.name = "SketchPaper"
+	paper.color = Color(0.93, 0.87, 0.71, 0.88)
+	paper.anchor_left = 1.0
+	paper.anchor_right = 1.0
+	paper.offset_left = -210
+	paper.offset_right = -16
+	paper.offset_top = 16
+	paper.offset_bottom = 118
+	_sketch_cue.add_child(paper)
+	var ink := Node2D.new()
+	ink.name = "SketchInk"
+	paper.add_child(ink)
+	ink.draw.connect(func():
+		var p := clampf(_sketch_t / 2.0, 0.0, 1.0)
+		ink.draw_line(Vector2(12, 78), Vector2(12 + 150.0 * p, 70 - 8.0 * p), Color(0.27, 0.19, 0.11, 0.85), 1.6)
+		ink.draw_line(Vector2(18, 88), Vector2(18 + 120.0 * p, 92), Color(0.2, 0.42, 0.68, 0.8), 1.8)
+		var pencil := Vector2(12 + 150.0 * p, 70 - 8.0 * p)
+		ink.draw_line(pencil, pencil + Vector2(14, -8), Color(0.85, 0.7, 0.28), 2.4)
+	)
+	var cap := Label.new()
+	cap.name = "SketchCaption"
+	cap.text = "Sketching %s…" % str(l.get("name", "the view"))
+	cap.position = Vector2(10, 8)
+	cap.add_theme_font_size_override("font_size", 12)
+	cap.add_theme_color_override("font_color", Color(0.27, 0.19, 0.11))
+	paper.add_child(cap)
+	var note := Label.new()
+	note.text = ("%d new patches inked" % new_cells) if new_cells > 0 else "already on your map"
+	note.position = Vector2(10, 28)
+	note.add_theme_font_size_override("font_size", 11)
+	note.add_theme_color_override("font_color", Color(0.35, 0.26, 0.16))
+	paper.add_child(note)
+	add_child(_sketch_cue)
+	set_process(true)
+
+func _end_scenic_sketch() -> void:
+	if _sketch_cue and is_instance_valid(_sketch_cue):
+		_sketch_cue.queue_free()
+	_sketch_cue = null
+	var st = get_node_or_null("/root/ForestMapState")
+	if st and st.has_method("end_scenic_sketch"):
+		st.end_scenic_sketch()
+
+func scenic_map_update_hook() -> Dictionary:
+	## Test / UI hook: scenic view is updating the hand-drawn map.
+	var st = get_node_or_null("/root/ForestMapState")
+	return {
+		"scenic": scenic_view_active(),
+		"sketching": _sketch_cue != null and is_instance_valid(_sketch_cue),
+		"new_cells": (st.last_new_cells.size() if st and st.get("last_new_cells") != null else 0),
+	}
+
+func _spawn_hidden_taprooms() -> void:
+	for id in HiddenTaproomSpots.ids():
+		var spot := HiddenTaproomSpot.new()
+		spot.setup(str(id))
+		_world.add_child(spot)
 
 # ── Cave chimney caps (CaveCellarState) ──────────────────────────────────────
 # A chimney bored up from the cave cellar pokes out of the forest floor above

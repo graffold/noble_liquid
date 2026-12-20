@@ -34,6 +34,7 @@ func _ready() -> void:
 	counts["soda_ash"]   = 10
 	counts["limestone"]  = 10
 	_give_run_kit()
+	_give_water_test_kit()
 
 func get_count(inv_var: String) -> int:
 	return counts.get(inv_var, 0)
@@ -50,7 +51,7 @@ func remove(inv_var: String, amount: int = 1) -> bool:
 
 # ─── Save / Load ────────────────────────────────────────────────────────────
 func get_save_data() -> Dictionary:
-	return { "counts": counts.duplicate(), "starter_run_kit": starter_run_kit }
+	return { "counts": counts.duplicate(), "starter_run_kit": starter_run_kit, "starter_water_kit": starter_water_kit }
 
 func load_save_data(data: Dictionary) -> void:
 	var saved = data.get("counts", {})
@@ -63,6 +64,8 @@ func load_save_data(data: Dictionary) -> void:
 			if not (saved as Dictionary).has(k):
 				counts[k] = 0
 	_give_run_kit()
+	starter_water_kit = bool(data.get("starter_water_kit", false))
+	_give_water_test_kit()
 
 # ─── (12-11) Starter run kit ─────────────────────────────────────────────────
 # user: "give the player air pumps and air pipes to pump two caves of air to the
@@ -88,3 +91,17 @@ func _give_run_kit() -> void:
 	for k in STARTER_RUN_KIT:
 		counts[k] = get_count(k) + int(STARTER_RUN_KIT[k])
 	starter_run_kit = true
+
+# ─── (Phase 2C) Playtest-ready starting water infrastructure ────────────────
+# Working pump kit + enough stone / wood / pipes to lay a pathway and a pipe
+# run to the farthest forest spring. Amounts come from Trails.starting_water_kit()
+# which measures the tile/segment distance and adds headroom.
+var starter_water_kit: bool = false
+
+func _give_water_test_kit() -> void:
+	if starter_water_kit:
+		return
+	var kit: Dictionary = Trails.starting_water_kit()
+	for k in ["water_pump_kit", "pipe", "gravel", "oak_wood", "large_stone"]:
+		counts[k] = maxi(get_count(k), int(kit.get(k, 0)))
+	starter_water_kit = true
