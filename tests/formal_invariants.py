@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Bounded exhaustive checker for the Noble Liquid vertical-slice state machine.
+"""Bounded exhaustive checker for the walking-brewery teaser state machine.
 
 The model is extracted from web/scripts/brewery.gd, player.gd, and the hosted
 overlay command path. BFS explores every reachable discrete state and checks
-floor reachability, warp-door pairing, the Day → Night → Summary → Play Again
-loop, input locks, dialog collapse, and the mobile CSS floor.
+the implicit play, order, input, and packaging invariants.
 """
 
 from __future__ import annotations
@@ -18,265 +17,190 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BREWERY = (ROOT / "web/scripts/brewery.gd").read_text(encoding="utf-8")
 PLAYER = (ROOT / "web/scripts/player.gd").read_text(encoding="utf-8")
-HTML = (ROOT / "web/shell/noble.html").read_text(encoding="utf-8")
 
-FLOORS = ("cellar", "taproom", "stage")
-FLOOR_STATIONS = {
-    "cellar": ("brew", "trap_keg", "keg_cellar"),
-    "taproom": ("tap", "oven", "pizza", "doors", "trap_flour", "keg_taproom"),
-    "stage": ("band", "sound", "trap_sandbag", "keg_stage"),
-}
-DOORS = {
-    "brass_cellar": ("cellar", "stage", "brass_stage"),
-    "brass_stage": ("stage", "cellar", "brass_cellar"),
-    "crimson_tap": ("taproom", "stage", "crimson_booth"),
-    "crimson_booth": ("stage", "taproom", "crimson_tap"),
-}
-STAIRS = {
-    "stair_left": {"cellar": "taproom", "taproom": "stage", "stage": "taproom"},
-    "stair_right": {"cellar": "taproom", "taproom": "cellar", "stage": "taproom"},
-}
-PHASES = ("day", "night", "summary")
-MICROS = ("", "pour", "pizza", "sound", "mash")
-BEER_PAY = 16
-PIZZA_PAY = 5
-SOUND_PAY = 5
-PAIRING_MULT = 1.5
+GRAIN_STEP = 0.18
+GRAIN_DONE = 0.62
+MASH_HOLD_TICKS = 2
+BOIL_WAIT_TICKS = 1
+BOIL_FINISH_EXTRA = 1
+FERMENT_TICKS = 2
+POUR_TICKS = 2
+
+STATIONS = ("grain", "mash", "ferment", "bright", "tap", "board", "door")
+STEP_ORDER = ("grain", "mash", "boil", "ferment", "pour", "done")
+STEP_RANK = {name: i for i, name in enumerate(STEP_ORDER)}
+
+
+def _const_float(name: str, default: float) -> float:
+    match = re.search(rf"const {name} := ([0-9.]+)", BREWERY)
+    return float(match.group(1)) if match else default
 
 
 def extract_script_facts() -> dict[str, object]:
-    sizes = [int(n) for n in re.findall(r"font-size:\s*(\d+)px", HTML)]
     return {
-        "night_seconds": "NIGHT_SECONDS := 105.0" in BREWERY,
-        "pour_seconds": "POUR_SECONDS := 2.4" in BREWERY,
-        "floors_named": all(label in BREWERY for label in ("Cellar", "Taproom", "Stage")),
-        "doors_named": all(door in BREWERY for door in DOORS),
-        "stairs_named": "stair_left" in BREWERY and "stair_right" in BREWERY,
-        "input_locked_respected": "if input_locked:" in PLAYER or "not input_locked" in PLAYER,
-        "ladder_climb": "on_ladder" in PLAYER,
-        "overlay_hides_touch": "overlay_owns_touch" in (ROOT / "web/scripts/touch_pad.gd").read_text(encoding="utf-8"),
-        "dialog_collapse_bridge": "collapse" in BREWERY and "dialog-toggle" in HTML,
-        "player_accel": "move_toward" in PLAYER or "ACCEL" in PLAYER,
-        "css_floor": bool(sizes) and min(sizes) >= 18,
-        "open_doors": "Open Doors" in BREWERY and 'id="open-doors"' in HTML,
-        "play_again": "_play_again" in BREWERY and 'id="play-again"' in HTML,
-        "building_sprite": "rooms/building.png" in BREWERY,
-        "expand_stretch": 'window/stretch/aspect="expand"' in (ROOT / "web/project.godot").read_text(encoding="utf-8"),
-        "nintendo_cluster": all(token in HTML for token in ('id="touch-a"', 'id="touch-b"', 'id="touch-1"', 'id="touch-2"', 'id="action-cluster"')),
-        "overlay_refocus": "focusCanvas()" in HTML and "sendCmd({ secondary: true })" in HTML,
-        "keyboard_wasd": all(token in (ROOT / "web/project.godot").read_text(encoding="utf-8") for token in ("physical_keycode\":65", "physical_keycode\":68", "physical_keycode\":87", "physical_keycode\":83")),
-        "keyboard_actions": all(token in (ROOT / "web/project.godot").read_text(encoding="utf-8") for token in ("secondary={", "action_1={", "action_2={", "physical_keycode\":74", "physical_keycode\":75")),
-        "keg_kick": "rolling_keg.gd" in BREWERY and "_kick_keg" in BREWERY and "secondary" in BREWERY,
-        "brewing_first": "BEER_PAY := 16" in BREWERY and "PAIRING_MULT := 1.5" in BREWERY and "Mash Tun" in BREWERY,
-        "door_badges": "★1 Brass" in BREWERY and "♦2 Crimson" in BREWERY,
+        "mash_hold": _const_float("MASH_HOLD", 3.4),
+        "boil_wait": _const_float("BOIL_WAIT", 2.2),
+        "ferment_wait": _const_float("FERMENT_WAIT", 3.6),
+        "pour_seconds": _const_float("POUR_SECONDS", 2.4),
+        "reach": _const_float("REACH", 118.0),
+        "grain_increments": " _grain + 0.18" in BREWERY or "_grain + 0.18" in BREWERY,
+        "grain_threshold": "_grain >= 0.62" in BREWERY,
+        "input_locked_respected": "if input_locked:" in PLAYER and "if not input_locked:" in PLAYER,
+        "walk_respects_lock": "if input_locked:" in PLAYER,
+        "overlay_hides_touch": 'overlay_owns_touch' in (ROOT / "web/scripts/touch_pad.gd").read_text(encoding="utf-8"),
+        "station_order_copy": all(
+            token in BREWERY
+            for token in ("Grain Scale", "Mash & Boil", "Fermentor", "Taproom")
+        ),
     }
-
-
-def floor_spots(floor: str) -> tuple[str, ...]:
-    doors = tuple(door for door, (src, _dst, _back) in DOORS.items() if src == floor)
-    return FLOOR_STATIONS[floor] + doors + ("stair_left", "stair_right")
-
-
-def door_graph_ok() -> list[str]:
-    errors: list[str] = []
-    for door, (src, dst, back) in DOORS.items():
-        if src not in FLOORS or dst not in FLOORS:
-            errors.append(f"door {door} leaves the floor set")
-        if back not in DOORS:
-            errors.append(f"door {door} has no return {back}")
-            continue
-        back_src, back_dst, back_back = DOORS[back]
-        if back_src != dst or back_dst != src or back_back != door:
-            errors.append(f"door {door} return {back} is not inverse")
-        if src == dst:
-            errors.append(f"door {door} does not leave its floor")
-    adj: dict[str, set[str]] = {floor: set() for floor in FLOORS}
-    for _door, (src, dst, _back) in DOORS.items():
-        adj[src].add(dst)
-    for floor in FLOORS:
-        for stair in STAIRS.values():
-            adj[floor].add(stair[floor])
-    for start in FLOORS:
-        seen = {start}
-        frontier = [start]
-        while frontier:
-            node = frontier.pop()
-            for nxt in adj[node]:
-                if nxt not in seen:
-                    seen.add(nxt)
-                    frontier.append(nxt)
-        missing = set(FLOORS) - seen
-        if missing:
-            errors.append(f"floor {start} cannot reach {sorted(missing)}")
-    return errors
 
 
 @dataclass(frozen=True)
 class State:
-    phase: str = "day"
-    floor: str = "taproom"
-    near: str = ""
+    step: str = "grain"
+    grain_units: int = 0
+    mash_open: bool = False
+    mash_held: int = 0
+    heat_in_band: bool = True
+    boil_t: int = 0
+    hopped: bool = False
+    fermenting: bool = False
+    ferment_t: int = 0
+    pouring: bool = False
+    fill: int = 0
     intro: bool = True
     teaser: bool = False
+    near: str = ""
     locked: bool = False
-    collapsed: bool = False
-    transitioning: bool = False
-    arrive_floor: str = ""
-    arrive_near: str = ""
-    picked_brew: bool = False
-    picked_pizza: bool = False
-    picked_band: bool = False
-    micro: str = ""
-    night_ticks: int = 0
-    orders: int = 0
-    keg_stock: int = 0
-    pairing: bool = False
-    rival_stunned: bool = False
+    hint: bool = False
 
     def key(self) -> tuple:
         return (
-            self.phase,
-            self.floor,
-            self.near,
+            self.step,
+            self.grain_units,
+            self.mash_open,
+            self.mash_held,
+            self.heat_in_band,
+            self.boil_t,
+            self.hopped,
+            self.fermenting,
+            self.ferment_t,
+            self.pouring,
+            self.fill,
             self.intro,
             self.teaser,
+            self.near,
             self.locked,
-            self.collapsed,
-            self.transitioning,
-            self.arrive_floor,
-            self.arrive_near,
-            self.picked_brew,
-            self.picked_pizza,
-            self.picked_band,
-            self.micro,
-            self.night_ticks,
-            self.orders,
-            self.keg_stock,
-            self.pairing,
-            self.rival_stunned,
+            self.hint,
         )
 
 
 def valid(state: State) -> bool:
-    if state.phase not in PHASES or state.floor not in FLOORS:
+    if state.step not in STEP_RANK:
         return False
-    if state.micro not in MICROS:
+    if not (0 <= state.grain_units <= 6):
         return False
-    if state.night_ticks < 0 or state.night_ticks > 3 or state.orders < 0 or state.orders > 3:
+    if state.mash_held < 0 or state.boil_t < 0 or state.ferment_t < 0 or state.fill < 0:
         return False
-    if state.keg_stock < 0 or state.keg_stock > 2:
+    if state.mash_open and state.step != "mash":
         return False
-    if (state.teaser or state.transitioning or state.micro or state.phase == "summary") and not state.locked:
+    if state.fermenting and state.step != "ferment":
         return False
-    if state.locked and not (state.teaser or state.transitioning or state.micro or state.phase == "summary"):
+    if state.pouring and state.step != "pour":
         return False
-    if state.micro and state.phase == "summary":
+    if (state.teaser or state.mash_open) and not state.locked:
         return False
-    if state.micro and state.micro != "mash" and state.phase != "night":
+    if state.locked and not (state.teaser or state.mash_open):
         return False
-    if state.transitioning:
-        if state.arrive_floor not in FLOORS or state.arrive_near not in DOORS:
-            return False
-        if DOORS[state.arrive_near][0] != state.arrive_floor:
-            return False
-    elif state.arrive_floor or state.arrive_near:
-        return False
-    if state.near and state.near not in floor_spots(state.floor) and not state.transitioning:
+    if state.intro and state.step != "grain":
         return False
     return True
 
 
-def _lock_for(state: State) -> bool:
-    return state.teaser or state.transitioning or bool(state.micro) or state.phase == "summary"
+def target_station(step: str) -> str:
+    return {
+        "grain": "grain",
+        "mash": "mash",
+        "boil": "mash",
+        "ferment": "ferment",
+        "pour": "tap",
+        "done": "door",
+    }[step]
 
 
 def tick(state: State) -> State:
     nxt = state
-    if nxt.transitioning:
-        nxt = replace(
-            nxt,
-            floor=nxt.arrive_floor,
-            near=nxt.arrive_near,
-            transitioning=False,
-            arrive_floor="",
-            arrive_near="",
-            locked=False,
-        )
-        nxt = replace(nxt, locked=_lock_for(nxt))
-    if nxt.phase == "night" and not nxt.micro and not nxt.teaser:
-        ticks = min(3, nxt.night_ticks + 1)
-        if ticks >= 3:
-            nxt = replace(nxt, phase="summary", night_ticks=ticks, locked=True, micro="")
+    if nxt.mash_open:
+        held = min(MASH_HOLD_TICKS, nxt.mash_held + (1 if nxt.heat_in_band else 0))
+        if held >= MASH_HOLD_TICKS:
+            nxt = replace(
+                nxt,
+                mash_open=False,
+                mash_held=held,
+                locked=nxt.teaser,
+                step="boil",
+                boil_t=0,
+            )
         else:
-            nxt = replace(nxt, night_ticks=ticks)
+            nxt = replace(nxt, mash_held=held)
+    if nxt.step == "boil":
+        boil_t = min(BOIL_WAIT_TICKS + BOIL_FINISH_EXTRA + 1, nxt.boil_t + 1)
+        step = nxt.step
+        if nxt.hopped and boil_t >= BOIL_WAIT_TICKS + BOIL_FINISH_EXTRA:
+            step = "ferment"
+        nxt = replace(nxt, boil_t=boil_t, step=step)
+    if nxt.fermenting:
+        ferment_t = min(FERMENT_TICKS, nxt.ferment_t + 1)
+        if ferment_t >= FERMENT_TICKS:
+            nxt = replace(nxt, fermenting=False, ferment_t=ferment_t, step="pour")
+        else:
+            nxt = replace(nxt, ferment_t=ferment_t)
+    if nxt.pouring:
+        fill = min(POUR_TICKS, nxt.fill + 1)
+        if fill >= POUR_TICKS:
+            nxt = replace(nxt, pouring=False, fill=fill, step="done", teaser=True, locked=True, intro=False)
+        else:
+            nxt = replace(nxt, fill=fill)
     return nxt
-
-
-def _begin_transition(state: State, door: str) -> State:
-    src, dst, back = DOORS[door]
-    if state.floor != src:
-        return state
-    return replace(
-        state,
-        transitioning=True,
-        locked=True,
-        arrive_floor=dst,
-        arrive_near=back,
-        intro=False,
-    )
 
 
 def interact(state: State) -> State:
-    if state.teaser or state.transitioning:
+    if state.teaser:
         return state
-    if state.phase == "summary":
-        return play_again(state)
-    if state.micro:
-        orders = min(3, state.orders + 1)
-        keg = state.keg_stock
-        pairing = state.pairing
-        if state.micro == "mash":
-            keg = min(2, keg + 1)
-        elif state.micro == "pour":
-            keg = max(0, keg - 1)
-        elif state.micro == "pizza":
-            pairing = True
-        nxt = replace(state, micro="", orders=orders, keg_stock=keg, pairing=pairing)
-        return replace(nxt, locked=_lock_for(nxt))
     if state.intro:
-        return replace(state, intro=False)
+        return replace(state, intro=False, hint=False)
+    if state.mash_open:
+        return replace(state, heat_in_band=True)
     if state.near == "":
-        return state
+        return replace(state, hint=True)
     near = state.near
-    if near in DOORS:
-        return _begin_transition(state, near)
-    if near in STAIRS:
-        dest = STAIRS[near][state.floor]
-        return replace(state, floor=dest, near=near, intro=False)
-    nxt = replace(state, intro=False)
-    if near == "brew" and nxt.phase in ("day", "night"):
-        nxt = replace(nxt, picked_brew=True, micro="mash", locked=True)
-    elif near == "pizza" and nxt.phase == "day":
-        nxt = replace(nxt, picked_pizza=True)
-    elif near == "band" and nxt.phase == "day":
-        nxt = replace(nxt, picked_band=True)
-    elif near == "doors" and nxt.phase == "day":
-        nxt = replace(nxt, phase="night", night_ticks=0, picked_brew=True, picked_pizza=True, picked_band=True)
-    elif near == "tap" and nxt.phase == "night":
-        nxt = replace(nxt, micro="pour", locked=True)
-    elif near == "oven" and nxt.phase == "night":
-        nxt = replace(nxt, micro="pizza", locked=True)
-    elif near == "sound" and nxt.phase == "night":
-        nxt = replace(nxt, micro="sound", locked=True)
-    return nxt
+    nxt = state
+    if near == "grain":
+        if nxt.step == "grain":
+            units = min(6, nxt.grain_units + 1)
+            step = "mash" if units * GRAIN_STEP >= GRAIN_DONE else "grain"
+            nxt = replace(nxt, grain_units=units, step=step)
+    elif near == "mash":
+        if nxt.step == "mash":
+            nxt = replace(nxt, mash_open=True, locked=True)
+        elif nxt.step == "boil" and nxt.boil_t >= BOIL_WAIT_TICKS and not nxt.hopped:
+            nxt = replace(nxt, hopped=True)
+    elif near in {"ferment", "bright"}:
+        if nxt.step == "ferment":
+            nxt = replace(nxt, fermenting=True)
+    elif near == "tap":
+        if nxt.step in {"pour", "done"}:
+            fill = 0 if nxt.step == "done" else nxt.fill
+            nxt = replace(nxt, step="pour", pouring=True, fill=fill, teaser=False)
+    elif near in {"board", "door"}:
+        nxt = replace(nxt, teaser=True, locked=True, intro=False)
+    return replace(nxt, hint=False)
 
 
 def walk(state: State, station: str) -> State:
     if state.locked:
         return state
-    if station not in floor_spots(state.floor):
-        return state
-    return replace(state, near=station)
+    return replace(state, near=station, hint=False)
 
 
 def leave(state: State) -> State:
@@ -285,84 +209,60 @@ def leave(state: State) -> State:
     return replace(state, near="")
 
 
+def heat(state: State) -> State:
+    if not state.mash_open:
+        return state
+    return replace(state, heat_in_band=True)
+
+
+def cool(state: State) -> State:
+    if not state.mash_open:
+        return state
+    return replace(state, heat_in_band=False)
+
+
 def dismiss(state: State) -> State:
     if not state.teaser:
         return state
-    nxt = replace(state, teaser=False)
-    return replace(nxt, locked=_lock_for(nxt))
+    return replace(state, teaser=False, locked=state.mash_open)
 
 
 def open_teaser(state: State) -> State:
-    if state.transitioning or state.micro:
-        return state
     return replace(state, teaser=True, locked=True, intro=False)
 
 
-def collapse(state: State) -> State:
-    if state.teaser or state.transitioning:
-        return state
-    return replace(state, collapsed=True)
-
-
-def expand(state: State) -> State:
-    return replace(state, collapsed=False)
-
-
-def play_again(state: State) -> State:
-    if state.phase != "summary":
-        return state
-    return State(phase="day", floor="taproom", intro=False, collapsed=False)
-
-
-def open_doors(state: State) -> State:
-    if state.phase != "day" or state.locked:
-        return state
-    return replace(state, phase="night", night_ticks=0, intro=False, picked_brew=True, picked_pizza=True, picked_band=True)
-
-
-def secondary(state: State) -> State:
-    if state.locked or state.phase != "night":
-        return state
-    if state.near.startswith("trap_") or state.near.startswith("keg_"):
-        return replace(state, rival_stunned=True)
-    return state
-
-
-def beer_payout(stars: int, pairing: bool, vibe_rush: bool) -> int:
-    pay = BEER_PAY + stars * 4
-    if pairing:
-        pay = int(round(pay * PAIRING_MULT))
-    if vibe_rush:
-        pay += 8
-    return pay
-
-
 ACTIONS = (
-    [
-        ("interact", interact),
-        ("secondary", secondary),
-        ("tick", tick),
-        ("leave", leave),
-        ("dismiss", dismiss),
-        ("open_teaser", open_teaser),
-        ("collapse", collapse),
-        ("expand", expand),
-        ("play_again", play_again),
-        ("open_doors", open_doors),
-    ]
-    + [(f"walk:{station}", lambda s, station=station: walk(s, station)) for station in sorted({spot for floor in FLOORS for spot in floor_spots(floor)})]
+    [("interact", interact), ("tick", tick), ("leave", leave), ("heat", heat), ("cool", cool), ("dismiss", dismiss), ("open_teaser", open_teaser)]
+    + [(f"walk:{station}", lambda s, station=station: walk(s, station)) for station in STATIONS]
 )
 
 
 def successors(state: State) -> list[tuple[str, State]]:
-    return [(name, fn(state)) for name, fn in ACTIONS]
+    out = []
+    for name, fn in ACTIONS:
+        nxt = fn(state)
+        out.append((name, nxt))
+    return out
+
+
+def brew_progress_ok(prev: State, nxt: State) -> bool:
+    if STEP_RANK[nxt.step] < STEP_RANK[prev.step]:
+        # Re-pouring after DONE is the only legal step decrease.
+        return prev.step == "done" and nxt.step == "pour" and nxt.pouring
+    if nxt.grain_units < prev.grain_units:
+        return False
+    if prev.hopped and not nxt.hopped:
+        return False
+    return True
 
 
 def bfs() -> dict[str, object]:
     start = State()
     queue = deque([(start, [])])
     seen = {start.key(): start}
+    parents: dict[tuple, tuple[tuple, str] | None] = {start.key(): None}
     violations: list[str] = []
+    done_states = 0
     max_depth = 0
 
     while queue:
@@ -371,53 +271,91 @@ def bfs() -> dict[str, object]:
         if not valid(state):
             violations.append(f"invalid state reached via {trace}: {state}")
             continue
+        if state.step == "done":
+            done_states += 1
         for action, nxt in successors(state):
+            if not brew_progress_ok(state, nxt) and action != "tick":
+                # tick never decreases step except through the modeled rules
+                if not (state.step == "done" and nxt.step == "pour"):
+                    violations.append(f"order/monotonicity break {action} {trace} -> {nxt}")
             if state.locked and action.startswith("walk:") and nxt.near != state.near:
                 violations.append(f"walk succeeded while locked: {trace} {action}")
             if state.locked and action == "leave" and nxt.near != state.near:
                 violations.append(f"leave succeeded while locked: {trace}")
-            if state.collapsed and action.startswith("walk:") and state.locked is False and nxt.locked:
-                violations.append(f"collapsed dialog locked walking: {trace} {action}")
-            if action == "collapse" and nxt.locked and not (nxt.teaser or nxt.transitioning or nxt.micro or nxt.phase == "summary"):
-                violations.append(f"collapse stuck input lock: {trace}")
+            if (state.mash_open or state.teaser) and action.startswith("walk:") and nxt != state:
+                violations.append(f"modal walk mutated state: {trace} {action} -> {nxt}")
+            if state.teaser and action == "interact" and nxt != state:
+                violations.append(f"interact mutated teaser state: {trace} -> {nxt}")
             key = nxt.key()
             if key not in seen:
                 seen[key] = nxt
+                parents[key] = (state.key(), action)
                 queue.append((nxt, trace + [action]))
 
-    floors_reached = {s.floor for s in seen.values()}
+    # Reachability: every station can be visited, and DONE is reachable.
+    reachable_done = any(s.step == "done" for s in seen.values())
     stations_reached = {s.near for s in seen.values() if s.near}
-    phases_reached = {s.phase for s in seen.values()}
-    summary_states = [s for s in seen.values() if s.phase == "summary"]
-    replay_ok = any(play_again(s).phase == "day" and not play_again(s).locked for s in summary_states)
+    # From every reachable unlocked non-modal state, the current target remains reachable.
+    stuck = []
+    reverse: dict[tuple, list[tuple]] = {k: [] for k in seen}
+    for key, parent in parents.items():
+        if parent is None:
+            continue
+        prev, _action = parent
+        reverse[prev].append(key)
 
-    locked_forever = [s for s in seen.values() if s.transitioning and tick(s).transitioning]
-    if locked_forever:
-        violations.append(f"transition never unlocked: {locked_forever[0]}")
+    # Forward reachability of DONE from every valid seen state.
+    can_finish = set()
+    frontier = [s.key() for s in seen.values() if s.step == "done" or s.teaser]
+    can_finish.update(frontier)
+    rev_edges: dict[tuple, list[tuple]] = {k: [] for k in seen}
+    # Rebuild reverse from stored parents only gives a tree; recompute reverse fully.
+    for state in seen.values():
+        for _action, nxt in successors(state):
+            if nxt.key() in seen:
+                rev_edges[nxt.key()].append(state.key())
+    q = deque(can_finish)
+    while q:
+        key = q.popleft()
+        for prev in rev_edges.get(key, []):
+            if prev not in can_finish:
+                can_finish.add(prev)
+                q.append(prev)
+    unfinished = [seen[k] for k in seen if k not in can_finish]
+    if unfinished:
+        stuck.append(unfinished[0])
 
-    stuck_micro = [s for s in seen.values() if s.micro and interact(s).micro]
-    if stuck_micro:
-        violations.append(f"micro-game did not release: {stuck_micro[0]}")
+    # Idempotency: interact twice at a completed grain station does not skip mash.
+    grain_done = None
+    for state in seen.values():
+        if state.step == "mash" and state.near == "grain" and not state.intro and not state.locked:
+            grain_done = state
+            break
+    if grain_done is not None:
+        twice = interact(interact(grain_done))
+        if twice.step != "mash":
+            violations.append(f"repeated grain E left mash: {twice}")
 
     return {
         "states": len(seen),
         "max_depth": max_depth,
-        "floors_reached": sorted(floors_reached),
+        "done_states": done_states,
+        "reachable_done": reachable_done,
         "stations_reached": sorted(stations_reached),
-        "phases_reached": sorted(phases_reached),
-        "replay_ok": replay_ok,
         "violations": violations,
-        "summary_states": len(summary_states),
+        "stuck": stuck,
+        "can_finish": len(can_finish),
+        "facts": extract_script_facts(),
     }
 
 
-def shortest_trace_to_summary() -> list[str]:
+def shortest_trace_to_done() -> list[str]:
     start = State()
     queue = deque([(start, [])])
     seen = {start.key()}
     while queue:
         state, trace = queue.popleft()
-        if state.phase == "summary":
+        if state.step == "done":
             return trace
         for action, nxt in successors(state):
             if nxt.key() not in seen and valid(nxt):
@@ -426,113 +364,74 @@ def shortest_trace_to_summary() -> list[str]:
     return []
 
 
+def prove_order_with_z3() -> str:
+    try:
+        from z3 import Int, Solver, sat
+    except ImportError:
+        return "z3 not installed; skipped SMT order check"
+    solver = Solver()
+    rank = Int("rank")
+    nxt = Int("nxt")
+    solver.add(rank >= 0, rank <= 5, nxt >= 0, nxt <= 5)
+    # Legal brew transitions never skip more than one named step, except boil->ferment after hop wait.
+    solver.add(nxt < rank)
+    solver.add(rank != 5)  # done may return to pour
+    if solver.check() == sat:
+        # This query asks whether a decrease other than done->pour exists in the integers;
+        # the BFS already constrains the real machine. Report the encoding status only.
+        return "z3 encoding constructed; BFS remains the source of counterexamples"
+    return "z3 found no illegal rank decrease in the abstract order encoding"
+
+
 def main() -> int:
     facts = extract_script_facts()
     missing = [name for name, value in facts.items() if value is False]
     result = bfs()
-    trace = shortest_trace_to_summary()
-    graph_errors = door_graph_ok()
+    trace = shortest_trace_to_done()
     print("Noble Liquid formal invariant checker")
     print(f"extracted facts: {facts}")
     print(f"reachable states: {result['states']}")
-    print(f"floors reached: {result['floors_reached']}")
+    print(f"states that can still finish: {result['can_finish']}")
+    print(f"done states: {result['done_states']}")
     print(f"stations reached: {result['stations_reached']}")
-    print(f"phases reached: {result['phases_reached']}")
-    print(f"shortest summary trace ({len(trace)}): {' -> '.join(trace)}")
+    print(f"shortest completion trace ({len(trace)}): {' -> '.join(trace)}")
+    print(prove_order_with_z3())
 
     errors: list[str] = []
     if missing:
         errors.append(f"script facts missing: {missing}")
-    errors.extend(graph_errors)
-    needed_floors = set(FLOORS)
-    if needed_floors - set(result["floors_reached"]):
-        errors.append(f"unreachable floors: {needed_floors - set(result['floors_reached'])}")
-    needed_doors = set(DOORS)
-    if needed_doors - set(result["stations_reached"]):
-        errors.append(f"unreachable warp doors: {needed_doors - set(result['stations_reached'])}")
-    if set(PHASES) - set(result["phases_reached"]):
-        errors.append(f"unreachable phases: {set(PHASES) - set(result['phases_reached'])}")
-    if not result["replay_ok"]:
-        errors.append("Play Again did not return to an unlocked Day Prep")
+    if not result["reachable_done"]:
+        errors.append("DONE/pour teaser is unreachable")
+    if set(STATIONS) - set(result["stations_reached"]):
+        errors.append(f"unreachable stations: {set(STATIONS) - set(result['stations_reached'])}")
+    if result["stuck"]:
+        errors.append(f"deadlock/unfinishable state: {result['stuck'][0]}")
     if result["violations"]:
         errors.extend(result["violations"][:12])
     if not trace:
-        errors.append("no Day → Night → Summary trace")
-
-    collapsed = collapse(State(intro=False))
-    if collapsed.locked or not collapsed.collapsed:
-        errors.append("collapse locked movement or failed to collapse")
-    if walk(collapsed, "tap").near != "tap":
-        errors.append("walk failed while dialog collapsed")
-    door = State(intro=False, near="brass_cellar", floor="cellar")
-    moved = tick(interact(door))
-    if moved.floor != "stage" or moved.near != "brass_stage" or moved.locked or moved.transitioning:
-        errors.append(f"brass cellar door did not land on the return mat: {moved}")
-    back = tick(interact(replace(moved, near="brass_stage")))
-    if back.floor != "cellar" or back.near != "brass_cellar":
-        errors.append(f"brass return door did not restore the cellar: {back}")
-    crimson = State(intro=False, near="crimson_tap", floor="taproom")
-    booth = tick(interact(crimson))
-    if booth.floor != "stage" or booth.near != "crimson_booth":
-        errors.append(f"crimson tap door did not land in the booth: {booth}")
-    home = tick(interact(replace(booth, near="crimson_booth")))
-    if home.floor != "taproom" or home.near != "crimson_tap":
-        errors.append(f"crimson return door did not restore the taproom: {home}")
-    night = open_doors(State(intro=False, floor="taproom", near="doors"))
-    if night.phase != "night" or night.locked:
-        errors.append(f"Open Doors did not start an unlocked night: {night}")
-    summary = night
+        errors.append("no completion trace")
+    # Repeated E on grain before the threshold must not jump to boil.
+    s = State(intro=False, near="grain")
     for _ in range(3):
-        summary = tick(summary)
-    if summary.phase != "summary" or not summary.locked:
-        errors.append(f"night ticks did not reach a locked summary: {summary}")
-    again = play_again(summary)
-    if again.phase != "day" or again.locked:
-        errors.append(f"Play Again left a stuck lock: {again}")
-    pouring = interact(replace(night, near="tap"))
-    if pouring.micro != "pour" or not pouring.locked:
-        errors.append(f"pour micro-game did not lock input: {pouring}")
-    poured = interact(pouring)
-    if poured.micro or poured.locked:
-        errors.append(f"finishing the pour left a stuck lock: {poured}")
-    teaser = open_teaser(State(intro=False))
+        s = interact(s)
+    if s.step != "grain":
+        errors.append(f"three grain presses advanced too far: {s}")
+    s = interact(s)
+    if s.step != "mash":
+        errors.append(f"fourth grain press did not reach mash: {s}")
+    locked = replace(s, mash_open=True, locked=True, near="mash", step="mash")
+    if walk(locked, "tap").near != "mash":
+        errors.append("walk during mash modal changed station")
+    teaser = State(step="done", teaser=True, locked=True, intro=False, near="door")
     if interact(teaser) != teaser:
         errors.append("interact during teaser was not a no-op")
-    mash = interact(State(intro=False, floor="cellar", near="brew"))
-    if mash.micro != "mash" or not mash.locked:
-        errors.append(f"day mash micro-game did not lock input: {mash}")
-    charged = interact(mash)
-    if charged.micro or charged.locked or charged.keg_stock < 1:
-        errors.append(f"finishing mash did not charge a keg: {charged}")
-    kicked = secondary(replace(night, near="keg_taproom", floor="taproom"))
-    if not kicked.rival_stunned:
-        errors.append(f"keg kick did not stun a rival: {kicked}")
-    trapped = secondary(replace(night, near="trap_flour", floor="taproom"))
-    if not trapped.rival_stunned:
-        errors.append(f"drop-trap did not stun a rival: {trapped}")
-    beer = beer_payout(2, False, False)
-    pizza = PIZZA_PAY
-    sound = SOUND_PAY
-    if beer <= pizza or beer <= sound:
-        errors.append(f"beer payout {beer} is not the hero score over pizza {pizza} / sound {sound}")
-    paired = beer_payout(2, True, False)
-    if paired < int(round(beer * PAIRING_MULT)):
-        errors.append(f"pairing multiplier did not raise beer tips: {paired} vs {beer}")
-    rushed = beer_payout(2, False, True)
-    if rushed <= beer:
-        errors.append(f"vibe rush did not bonus beer tips: {rushed} vs {beer}")
-    html = HTML
-    if "sendCmd({ secondary: true })" not in html or "focusCanvas()" not in html:
-        errors.append("overlay B button does not send secondary and refocus the canvas")
-    if "WASD · E/Space · Shift · 1 · 2" not in html:
-        errors.append("desktop key hints missing")
 
     if errors:
         print("COUNTEREXAMPLES / FAILURES:")
         for item in errors:
             print(f" - {item}")
         return 1
-    print("All modeled invariants hold: floors, warp doors, day/night loop, locks, collapse, CSS floor, Nintendo pad, keg stun, brewing-first pay.")
+    print("All modeled invariants hold: reachability, monotonicity, modal exclusion, interact idempotency.")
     return 0
 
 

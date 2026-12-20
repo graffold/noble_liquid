@@ -19,16 +19,11 @@ REQUIRED_IDS = (
     "dialog-action",
     "touch-layer",
     "stick",
-    "touch-a",
-    "touch-b",
-    "touch-1",
-    "touch-2",
+    "touch-e",
     "modal",
     "btn-keep",
-    "open-doors",
-    "microgame",
-    "summary",
-    "play-again",
+    "mash-cool",
+    "mash-heat",
 )
 
 WORKER_CAP = 25 * 1024 * 1024
@@ -54,15 +49,14 @@ def test_mobile_body_text_css_floor_is_at_least_18px() -> None:
 def test_cache_bust_query_is_consistent() -> None:
     script = read("web/export_web.sh")
     versions = set(re.findall(r"\?v=(\d+)", script))
-    assert versions == {"10"}
-    assert script.count("?v=10") >= 3
+    assert versions == {"6"}
+    assert script.count("?v=6") >= 3
 
 
 def test_export_script_enforces_cloudflare_and_pck_caps() -> None:
     script = read("web/export_web.sh")
     assert "25 * 1024 * 1024" in script
     assert "15 * 1024 * 1024" in script
-    assert "1.2 * 1024 * 1024" in script
     assert "quality=11" in script
     # Caps themselves stay below the Worker limit even before a rebuild.
     assert PCK_TARGET < WORKER_CAP
@@ -76,8 +70,7 @@ def test_hosted_overlay_owns_touch_so_godot_does_not_draw_duplicate_controls() -
     assert '_touch.set("overlay_owns_touch", _overlay_owns_ui)' in brewery
     assert "if overlay_owns_touch:" in touch
     assert "visible = false" in touch
-    assert 'id="touch-a"' in html
-    assert 'id="touch-b"' in html
+    assert 'id="touch-e"' in html
     assert 'id="stick"' in html
 
 
