@@ -1,5 +1,5 @@
 cask "noble-liquid" do
-  version "0.1.5"
+  version "0.1.6"
   sha256 :no_check
 
   url "https://github.com/graffold/noble_liquid/releases/download/v#{version}/NobleLiquid-macOS.dmg"
