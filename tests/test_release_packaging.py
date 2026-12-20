@@ -1,0 +1,51 @@
+"""Cask, installer, and GitHub release asset names must stay aligned."""
+
+from __future__ import annotations
+
+import re
+
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from helpers import parse_cask, read
+
+ASSET_MAC = "NobleLiquid-macOS.zip"
+ASSET_LINUX = "NobleLiquid-linux.tar.gz"
+ASSET_WINDOWS = "NobleLiquid-windows.zip"
+ASSETS = (ASSET_MAC, ASSET_LINUX, ASSET_WINDOWS)
+
+
+def test_cask_url_and_app_match_release_assets() -> None:
+    cask = parse_cask(read("Casks/noble-liquid.rb"))
+    assert re.fullmatch(r"\d+\.\d+\.\d+", cask["version"])
+    assert cask["url"] == (
+        "https://github.com/graffold/noble_liquid/releases/download/"
+        f"v#{'{'}version{'}'}/{ASSET_MAC}"
+    )
+    assert cask["app"] == "Noble Liquid.app"
+    assert cask["name"] == "Noble Liquid"
+
+
+def test_installer_and_workflow_agree_on_asset_filenames() -> None:
+    install = read("install.sh")
+    workflow = read(".github/workflows/release.yml")
+    for asset in ASSETS:
+        assert asset in install
+        assert asset in workflow
+    assert "NobleLiquid.x86_64" in workflow
+    assert "NobleLiquid.exe" in workflow
+    assert 'grep -q "Noble Liquid.app"' in workflow
+
+
+@given(st.sampled_from(ASSETS), st.from_regex(r"[0-9]+\.[0-9]+\.[0-9]+", fullmatch=True))
+@settings(max_examples=25, deadline=None)
+def test_release_download_urls_are_well_formed(asset: str, version: str) -> None:
+    url = f"https://github.com/graffold/noble_liquid/releases/download/v{version}/{asset}"
+    assert url.startswith("https://github.com/graffold/noble_liquid/releases/download/v")
+    assert url.endswith(asset)
+    assert " " not in url
+    assert cask_version_token_present()
+
+
+def cask_version_token_present() -> bool:
+    return "v#{version}" in read("Casks/noble-liquid.rb")

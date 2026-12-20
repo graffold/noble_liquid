@@ -27,6 +27,25 @@ find_godot() {
 	exit 1
 }
 
+source_stamp() {
+	python3 - <<'PY'
+import hashlib
+from pathlib import Path
+root = Path(".")
+h = hashlib.sha256()
+skip = {".godot", "build", ".brotli-cache", ".wrangler"}
+for path in sorted(p for p in root.rglob("*") if p.is_file()):
+    if any(part in skip for part in path.parts):
+        continue
+    rel = path.as_posix()
+    h.update(rel.encode())
+    h.update(b"\0")
+    h.update(path.read_bytes())
+    h.update(b"\0")
+print(h.hexdigest())
+PY
+}
+
 GODOT="$(find_godot)"
 echo "Using Godot: $GODOT"
 "$GODOT" --version
@@ -37,20 +56,43 @@ fi
 
 rm -rf build
 mkdir -p build
-"$GODOT" --headless --path "$ROOT" --import --quit
+
+STAMP_FILE=".godot/.nl_import_stamp"
+CURRENT_STAMP="$(source_stamp)"
+if [[ -d .godot/imported && -f "$STAMP_FILE" && "$(cat "$STAMP_FILE")" == "$CURRENT_STAMP" ]]; then
+	echo "Skipping Godot import; sources match $STAMP_FILE"
+else
+	"$GODOT" --headless --path "$ROOT" --import --quit
+	mkdir -p .godot
+	printf '%s\n' "$CURRENT_STAMP" > "$STAMP_FILE"
+fi
+
 "$GODOT" --headless --path "$ROOT" --export-release "Web" "$ROOT/build/index.html"
 cp "$ROOT/fonts/Outfit.ttf" "$ROOT/fonts/ZillaSlab-Bold.ttf" "$ROOT/build/"
 
 compress_wasm() {
 	local py="$1"
 	"$py" - <<'PY'
-import pathlib, sys
+import hashlib
+import pathlib
+import sys
+
 import brotli
+
 path = pathlib.Path("build/index.wasm")
 raw = path.read_bytes()
-packed = brotli.compress(raw, quality=11)
+digest = hashlib.sha256(raw).hexdigest()
+cache_dir = pathlib.Path(".brotli-cache")
+cache_dir.mkdir(exist_ok=True)
+cache_path = cache_dir / f"{digest}.q11.br"
+if cache_path.is_file():
+    packed = cache_path.read_bytes()
+    print(f"wasm cache hit {digest[:12]} {len(raw)} -> {len(packed)} bytes")
+else:
+    packed = brotli.compress(raw, quality=11)
+    cache_path.write_bytes(packed)
+    print(f"wasm {len(raw)} -> {len(packed)} bytes")
 path.write_bytes(packed)
-print(f"wasm {len(raw)} -> {len(packed)} bytes")
 if len(packed) > 25 * 1024 * 1024:
     sys.exit("wasm is still over 25 MB")
 PY

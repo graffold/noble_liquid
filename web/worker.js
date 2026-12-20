@@ -17,7 +17,10 @@ export default {
 		const acceptsBr = (request.headers.get("Accept-Encoding") || "").includes("br");
 		if (!acceptsBr) {
 			headers.delete("Content-Encoding");
-			return new Response(asset.body, { status: asset.status, headers });
+			// Asset bytes are stored brotli-compressed. Clients that cannot
+			// decode br still need a real wasm module, not compressed bytes.
+			const decoded = asset.body.pipeThrough(new DecompressionStream("brotli"));
+			return new Response(decoded, { status: asset.status, headers });
 		}
 
 		headers.set("Content-Encoding", "br");

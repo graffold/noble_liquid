@@ -3,3 +3,9 @@ build/
 web/.godot/
 web/build/
 web/.wrangler/
+web/.brotli-cache/
+.DS_Store
+**/.DS_Store
+__pycache__/
+.pytest_cache/
+.hypothesis/

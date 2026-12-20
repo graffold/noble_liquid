@@ -21,8 +21,8 @@ const TOP_SPEED_SCALE : float = 1.05   # (2026-10-31, user: ~120 mph tops) Velve
 ## ── OLD DO NOT USE DRIVING OG ────────────────────────────────────────────────
 ## true = the ORIGINAL driving model (constant accel, 1.5-3.5 s 0-60, one shared
 ## drift setup for every drivetrain, load only trims top speed by <=12%).
-## false = the current model (below). Frozen file copies of the OG live in
-## res://OLD DO NOT USE DRIVING OG/ (Godot ignores that folder).
+## false = the current model (below). The frozen OG copies were unused backups
+## and are no longer shipped in the repo.
 const USE_OLD_DRIVING_OG := false
 
 # ── Current model tuning ─────────────────────────────────────────────────────
