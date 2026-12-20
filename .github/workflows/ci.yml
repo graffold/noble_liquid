@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Property and invariant tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: python -m pip install -q pytest hypothesis z3-solver
+
+      - name: Run regression and property tests
+        run: python -m pytest tests -q --tb=short
+
+      - name: Run formal invariant checker
+        run: python tests/formal_invariants.py

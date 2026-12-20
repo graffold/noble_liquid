@@ -537,7 +537,7 @@ func _use_brewhouse() -> void:
 		_mash_open = true
 		if not _overlay_owns_ui:
 			_mash_panel.visible = true
-		_player.set("input_locked", true)
+		_sync_input_lock()
 		return
 	if _step == Step.BOIL:
 		if _boil_t >= BOIL_WAIT and not _hopped:
@@ -574,9 +574,9 @@ func _tick_mash(delta: float) -> void:
 		if _mash_held >= MASH_HOLD:
 			_mash_open = false
 			_mash_panel.visible = false
-			_player.set("input_locked", false)
 			_step = Step.BOIL
 			_boil_t = 0.0
+			_sync_input_lock()
 	else:
 		_heat_label.text = "Keep the mash in the band  heat %d%%" % int(_heat * 100.0)
 
@@ -636,6 +636,12 @@ func _fit_dialog() -> void:
 	_objective_pill.size.x = minf(420.0, view.x - 250.0)
 
 
+func _sync_input_lock() -> void:
+	# Mash and the full-game card both own movement. Dismissing one modal
+	# must not unlock walking while the other is still open.
+	_player.set("input_locked", _mash_open or _teaser_open())
+
+
 func _open_teaser() -> void:
 	_intro_open = false
 	_teaser_wanted = true
@@ -644,13 +650,13 @@ func _open_teaser() -> void:
 		_teaser.visible = false
 	else:
 		call_deferred("_fit_teaser")
-	_player.set("input_locked", true)
+	_sync_input_lock()
 	_publish_state()
 
 
 func _on_teaser_dismissed() -> void:
 	_teaser_wanted = false
-	_player.set("input_locked", false)
+	_sync_input_lock()
 	_publish_state()
 
 
@@ -890,7 +896,7 @@ func _poll_one_web_command() -> bool:
 	if cmd.has("dismiss") and bool(cmd["dismiss"]):
 		_teaser_wanted = false
 		_teaser.call("_dismiss")
-		_player.set("input_locked", false)
+		_sync_input_lock()
 	return true
 
 
