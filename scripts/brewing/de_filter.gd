@@ -168,7 +168,11 @@ func start_filtering(batch_data: Dictionary, turbidity_factors, fv: Node = null,
 	incoming_turbidity_factors = turbidity_factors
 	_source_fv = fv
 	_target_bbt = bbt
+	# Prefer the FV's live volume so a partially filled tank filters what is
+	# actually in it, and the BBT fill target matches that same amount.
 	var batch_bbl = batch_data.get("current_bbl", 5.0)
+	if fv != null and is_instance_valid(fv) and float(fv.get("current_bbl")) > 0.0:
+		batch_bbl = float(fv.get("current_bbl"))
 
 	# If we have a BBT, initialize it to receive beer (empty, waiting to fill)
 	# A fresh tank fills from empty; a half-filtered tank of the same brew is topped up.

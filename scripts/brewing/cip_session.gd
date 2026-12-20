@@ -48,8 +48,8 @@ const SPRAYBALL_UPGRADE_COST: Dictionary = {
 # water, concentration = chemical) and the caustic TIME is CALCULATED to reach a
 # clean: time = BASE_ENERGY / (mech_rate × temp_rate × conc_rate), clamped 20–120.
 # Turn any factor up to shorten the run (more chemical costs more $).
-const BASE_CAUSTIC_ENERGY: float = 120.0   # by-the-book static/ambient/standard = 120 min
-const MIN_CIP_MINUTES: int = 20
+const BASE_CAUSTIC_ENERGY: float = 30.0   # calibrated caustic CIP = 30 game-min
+const MIN_CIP_MINUTES: int = 30
 const MAX_CIP_MINUTES: int = 120
 # Concentration the player can dial, in % caustic.
 const CAUSTIC_PCT_MIN: float = 0.5
@@ -335,7 +335,7 @@ func temp_rate_now() -> float:
 func conc_rate_now() -> float:
 	return conc_rate(caustic_pct_target, standard_pct_for_temp(temp_f))
 
-## The Sinner's-circle OUTPUT: how long this caustic CIP must run (20–120 min).
+## The Sinner's-circle OUTPUT: how long this caustic CIP must run (30–120 min).
 ## CellarCIP Speed skill tree: a practiced crew runs the same cycle faster —
 ## still never under the physical MIN_CIP_MINUTES floor.
 func required_minutes() -> int:

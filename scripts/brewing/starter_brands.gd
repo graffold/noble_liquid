@@ -82,7 +82,7 @@ static func ensure_recipes(tree: SceneTree) -> void:
 			if have.has(beer):
 				continue
 			var b: Array = BEERS[beer]
-			var r: Dictionary = TestSetup._pale_ale_recipe(5)
+			var r: Dictionary = DefaultRecipes.pale_ale(5)
 			r["name"] = beer
 			r["style"] = b[0]
 			r["est_srm"] = "%.1f" % float(b[1])

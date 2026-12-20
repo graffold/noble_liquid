@@ -976,7 +976,7 @@ func _recalculate_easy() -> void:
 
 	var target_abv = (style_abv_min + style_abv_max) / 2.0
 
-	var water_bbl = float(brewhouse_size_bbl)
+	var water_bbl = DefaultRecipes.water_bbl_for_ko(brewhouse_size_bbl)
 	var vol_gal = water_bbl * GALS_PER_BBL
 
 	# Get yeast attenuation.
@@ -1018,9 +1018,13 @@ func _recalculate_easy() -> void:
 	if weighted_ppg_eff > 0.0:
 		grain_lbs = (needed_og_minus_1 * vol_gal * 1000.0) / weighted_ppg_eff
 
-	# Clamp to brewhouse capacity.
+	# Clamp to brewhouse capacity. Overflow gravity is made up with dextrose
+	# in the boil so a 4.5+ BBL knockout still fits the mash tun.
 	var bh_spec = BrewhouseSpec.for_size(brewhouse_size_bbl)
-	grain_lbs = clamp(grain_lbs, bh_spec.grain_min_lbs, bh_spec.grain_max_lbs)
+	var sized: Dictionary = DefaultRecipes.cap_grain_and_sugar(grain_lbs, brewhouse_size_bbl, weighted_ppg_eff)
+	grain_lbs = float(sized["grain_total_lbs"])
+	grain_lbs = clamp(grain_lbs, minf(float(bh_spec.grain_min_lbs), grain_lbs), float(bh_spec.grain_max_lbs))
+	var sugar_lbs: float = float(sized["sugar_lbs"])
 
 	# Recalculate actual values with clamped grain.
 	var gravity_points := 0.0
@@ -1042,13 +1046,17 @@ func _recalculate_easy() -> void:
 		mcu += (s_lbs * sg.lovibond) / vol_gal
 		spec_parts.append("%d lbs %s" % [int(s_lbs), sg.display_name])
 
+	if sugar_lbs > 0.05:
+		gravity_points += sugar_lbs * DefaultRecipes.DEXTROSE_PPG
+		spec_parts.append("%.1f lbs %s (boil)" % [sugar_lbs, DefaultRecipes.DEXTROSE_NAME])
+
 	var og = 1.0 + gravity_points / (vol_gal * 1000.0)
 	var fg = og - (og - 1.0) * attenuation
 	var actual_abv = (og - fg) * 131.25
 	var srm = 1.4922 * pow(max(mcu, 0.01), 0.6859)
 
 	var grain_loss_bbl = (grain_lbs * 0.12) / GALS_PER_BBL
-	var out_bbl = max(water_bbl - grain_loss_bbl, 0.1)
+	var out_bbl = max(water_bbl - grain_loss_bbl, DefaultRecipes.min_ko_bbl(brewhouse_size_bbl))
 
 	# Update the body info label.
 	if easy_body_label:
@@ -1487,7 +1495,7 @@ func _on_easy_save() -> void:
 
 	# Reconstruct grain amount for save (same logic as _recalculate_easy).
 	var style = BeerStyleDatabase.get_style(style_name)
-	var water_bbl = float(brewhouse_size_bbl)
+	var water_bbl = DefaultRecipes.water_bbl_for_ko(brewhouse_size_bbl)
 	var vol_gal = water_bbl * GALS_PER_BBL
 	var attenuation = 0.77
 	var family_yeasts = YeastDatabase.get_yeasts_for_family(style.yeast) if style else []
@@ -1515,7 +1523,9 @@ func _on_easy_save() -> void:
 	if weighted_ppg_eff > 0.0:
 		grain_lbs = (needed_og * vol_gal * 1000.0) / weighted_ppg_eff
 	var spec = BrewhouseSpec.for_size(brewhouse_size_bbl)
-	grain_lbs = clamp(grain_lbs, spec.grain_min_lbs, spec.grain_max_lbs)
+	var sized_save: Dictionary = DefaultRecipes.cap_grain_and_sugar(grain_lbs, brewhouse_size_bbl, weighted_ppg_eff)
+	grain_lbs = clampf(float(sized_save["grain_total_lbs"]), minf(float(spec.grain_min_lbs), float(sized_save["grain_total_lbs"])), float(spec.grain_max_lbs))
+	var sugar_lbs_save: float = float(sized_save["sugar_lbs"])
 
 	var hops_arr = []
 	for row in easy_hop_rows:
@@ -1553,6 +1563,9 @@ func _on_easy_save() -> void:
 		# Label color stored as HTML hex so it survives JSON serialization
 		"label_color":     label_color_picker.color.to_html() if label_color_picker else "d4a832ff",
 	}
+	if sugar_lbs_save > 0.05:
+		recipe["boil_sugars"] = [{ "name": DefaultRecipes.DEXTROSE_NAME, "lbs": sugar_lbs_save }]
+	DefaultRecipes.apply_defaults(recipe, brewhouse_size_bbl)
 	_apply_enzyme_flags(recipe, easy_enzyme_checks)
 	_attach_flavor(recipe)
 	recipe_saved.emit(recipe)
