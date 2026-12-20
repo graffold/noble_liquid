@@ -25,6 +25,7 @@ REQUIRED = (
     "props/trap_keg.png",
     "props/lantern_0.png",
     "props/badge_e.png",
+    "props/badge_a.png",
     "manifest.json",
 )
 

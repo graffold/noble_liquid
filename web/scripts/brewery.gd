@@ -13,11 +13,19 @@ const INK := Color("22303A")
 const AMBER_GLOW := Color("E89430")
 const REACH := 78.0
 const DOOR_REACH := 52.0
-const FADE_TIME := 0.16
+const FADE_TIME := 0.10
 const NIGHT_SECONDS := 105.0
 const POUR_SECONDS := 2.4
 const PIZZA_SECONDS := 2.8
 const SOUND_SECONDS := 2.6
+const MASH_SECONDS := 2.6
+const PAIRING_SECONDS := 20.0
+const VIBE_RUSH_SECONDS := 12.0
+const PAIRING_MULT := 1.5
+const BEER_PAY := 16
+const PIZZA_PAY := 5
+const SOUND_PAY := 5
+const MASH_PAY := 10
 
 const PlayerScript := preload("res://scripts/player.gd")
 const TouchScript := preload("res://scripts/touch_pad.gd")
@@ -26,6 +34,7 @@ const BadgeScript := preload("res://scripts/station_badge.gd")
 const FxScript := preload("res://scripts/brew_fx.gd")
 const IrisScript := preload("res://scripts/iris.gd")
 const RivalScript := preload("res://scripts/rival.gd")
+const KegScript := preload("res://scripts/rolling_keg.gd")
 
 enum Phase { DAY, NIGHT, SUMMARY }
 
@@ -40,7 +49,7 @@ const FLOOR_Y := {
 	"taproom": 430.0,
 	"stage": 200.0,
 }
-const BREWS := ["Crisp Pilsner", "Smoked Stout", "Yuzu Sour"]
+const BREWS := ["Crisp Pilsner", "Smoked Stout", "Yuzu Sour", "Hazy IPA"]
 const PIZZAS := ["Spicy Pepperoni", "Truffle Mushroom", "Garlic Knots"]
 const BANDS := [
 	{"name": "Surf Punk Trio", "bpm": 168.0, "brew": 0, "pizza": 0},
@@ -48,10 +57,10 @@ const BANDS := [
 	{"name": "Lo-Fi Synth Duo", "bpm": 78.0, "brew": 2, "pizza": 1},
 ]
 const DOORS := {
-	"brass_cellar": {"floor": "cellar", "to": "stage", "back": "brass_stage", "pos": Vector2(260, 680), "caption": "Brass Door A", "tint": "brass"},
-	"brass_stage": {"floor": "stage", "to": "cellar", "back": "brass_cellar", "pos": Vector2(260, 200), "caption": "Brass Door A", "tint": "brass"},
-	"crimson_tap": {"floor": "taproom", "to": "stage", "back": "crimson_booth", "pos": Vector2(980, 430), "caption": "Crimson Door B", "tint": "crimson"},
-	"crimson_booth": {"floor": "stage", "to": "taproom", "back": "crimson_tap", "pos": Vector2(980, 200), "caption": "Crimson Door B", "tint": "crimson"},
+	"brass_cellar": {"floor": "cellar", "to": "stage", "back": "brass_stage", "pos": Vector2(260, 680), "caption": "★1 Brass", "tint": "brass"},
+	"brass_stage": {"floor": "stage", "to": "cellar", "back": "brass_cellar", "pos": Vector2(260, 200), "caption": "★1 Brass", "tint": "brass"},
+	"crimson_tap": {"floor": "taproom", "to": "stage", "back": "crimson_booth", "pos": Vector2(980, 430), "caption": "♦2 Crimson", "tint": "crimson"},
+	"crimson_booth": {"floor": "stage", "to": "taproom", "back": "crimson_tap", "pos": Vector2(980, 200), "caption": "♦2 Crimson", "tint": "crimson"},
 }
 const STAIRS := {
 	"stair_left": {"x": 70.0, "floors": ["cellar", "taproom", "stage"]},
@@ -90,6 +99,9 @@ var _crowd: Array = []
 var _band: Array = []
 var _traps: Dictionary = {}
 var _trap_drop: Dictionary = {}
+var _kegs: Array = []
+var _hitstop := 0.0
+var _shake := 0.0
 
 var _phase := Phase.DAY
 var _floor := "taproom"
@@ -134,6 +146,11 @@ var _order_kind := ""
 var _order_t := 0.0
 var _spawn_t := 0.0
 var _stun_grace := 0.0
+var _keg_stock := 0
+var _keg_stars := 0
+var _pairing_t := 0.0
+var _vibe_rush_t := 0.0
+var _beer_orders := 0
 
 var _micro := ""
 var _micro_t := 0.0
@@ -195,7 +212,7 @@ func _build_world() -> void:
 	_add_sprite("res://assets/sprites/props/barrel.png", Vector2(560, 656), 1.6)
 	_add_sprite("res://assets/sprites/props/barrel_h.png", Vector2(630, 664), 1.6)
 	_add_sprite("res://assets/sprites/props/barrel.png", Vector2(700, 656), 1.6)
-	_add_station("brew", Vector2(420, 680), "Featured Brew")
+	_add_station("brew", Vector2(420, 680), "Mash Tun")
 	_add_sprite("res://assets/sprites/props/tapwall.png", Vector2(480, 394), 1.5)
 	_add_fx("glow", Vector2(480, 386), GOLD)
 	_add_station("tap", Vector2(480, 430), "Tap Wall")
@@ -212,6 +229,7 @@ func _build_world() -> void:
 	_add_trap("keg", "cellar", Vector2(620, 548), "trap_keg")
 	_add_trap("flour", "taproom", Vector2(700, 318), "trap_flour")
 	_add_trap("sandbag", "stage", Vector2(520, 88), "trap_sandbag")
+	_spawn_loose_kegs()
 	_add_lantern(Vector2(180, 548))
 	_add_lantern(Vector2(1080, 548))
 	_add_lantern(Vector2(180, 318))
@@ -249,6 +267,37 @@ func _add_warp_doors() -> void:
 		add_child(badge)
 		badge.call("setup", str(info["caption"]), _ui_bold)
 		_badges[str(door_id)] = badge
+
+
+func _spawn_loose_kegs() -> void:
+	_clear_loose_kegs()
+	var spots := [
+		{"floor": "cellar", "x": 760.0},
+		{"floor": "taproom", "x": 860.0},
+		{"floor": "stage", "x": 780.0},
+	]
+	for spot in spots:
+		var keg := Node2D.new()
+		keg.set_script(KegScript)
+		add_child(keg)
+		keg.call("setup", str(spot["floor"]), FLOOR_Y[str(spot["floor"])], float(spot["x"]))
+		keg.connect("smashed", _on_keg_smashed.bind(keg))
+		_kegs.append(keg)
+		_stations["keg_" + str(spot["floor"])] = Vector2(float(spot["x"]), FLOOR_Y[str(spot["floor"])])
+
+
+func _clear_loose_kegs() -> void:
+	for keg in _kegs:
+		if is_instance_valid(keg):
+			keg.queue_free()
+	_kegs.clear()
+
+
+func _on_keg_smashed(keg: Node2D) -> void:
+	_shake = 0.18
+	_burst(keg.position, WOOD)
+	_banner_text = "Keg smash!"
+	_banner_t = 0.5
 
 
 func _add_trap(id: String, floor_id: String, pos: Vector2, sprite_name: String) -> void:
@@ -292,19 +341,23 @@ func _add_fx(kind: String, pos: Vector2, color: Color) -> void:
 
 
 func _burst(pos: Vector2, color: Color) -> void:
-	var fx := Node2D.new()
-	fx.set_script(FxScript)
-	fx.position = pos
-	add_child(fx)
-	fx.call("setup", "burst", color)
+	_spawn_fx("burst", pos, color)
 
 
 func _stars(pos: Vector2) -> void:
+	_spawn_fx("stars", pos, GOLD)
+
+
+func _spawn_fx(kind: String, pos: Vector2, color: Color, caption: String = "") -> void:
 	var fx := Node2D.new()
 	fx.set_script(FxScript)
 	fx.position = pos
 	add_child(fx)
-	fx.call("setup", "stars", GOLD)
+	fx.call("setup", kind, color, caption, _ui_bold)
+
+
+func _perfect(pos: Vector2) -> void:
+	_spawn_fx("perfect", pos + Vector2(0, -28), GOLD, "PERFECT!")
 
 
 func _add_station(id: String, pos: Vector2, caption: String) -> void:
@@ -540,15 +593,30 @@ func _hud_button(text: String, fill: Color) -> Button:
 func _process(delta: float) -> void:
 	_door_grace = maxf(0.0, _door_grace - delta)
 	_stun_grace = maxf(0.0, _stun_grace - delta)
+	_hitstop = maxf(0.0, _hitstop - delta)
+	_shake = maxf(0.0, _shake - delta)
+	_pairing_t = maxf(0.0, _pairing_t - delta)
+	_vibe_rush_t = maxf(0.0, _vibe_rush_t - delta)
+	if _hitstop > 0.0:
+		_publish_t += delta
+		if _publish_t >= 0.08:
+			_publish_t = 0.0
+			_publish_state()
+		_poll_web_commands()
+		_fit_camera()
+		return
 	_fx_t += delta
 	_tick_room_anim()
 	_tick_transition(delta)
 	_sync_floor()
 	_refresh_stair_stations()
+	_refresh_keg_stations()
 	_near = _nearest_station()
 	_maybe_collapse_for_door()
 	_try_walk_door()
 	_tick_traps(delta)
+	_tick_kegs(delta)
+	_tick_rivals()
 	_tick_night(delta)
 	_tick_micro(delta)
 	_refresh_station_cues()
@@ -570,11 +638,21 @@ func _process(delta: float) -> void:
 		_player.call("set_touch_dir", _stick_from_overlay)
 	_holding_e = Input.is_action_pressed("interact") or _micro_hold
 	_fit_camera()
+	_apply_shake()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact"):
 		_try_interact()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("secondary"):
+		_try_secondary()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("action_1"):
+		_try_action_1()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("action_2"):
+		_try_action_2()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ENTER:
 		_try_interact()
@@ -640,8 +718,16 @@ func _station_on_floor(id: String) -> bool:
 	if id.begins_with("trap_"):
 		var trap_id := id.substr(5)
 		return _traps.has(trap_id) and str(_traps[trap_id]["floor"]) == _floor
+	if id.begins_with("keg_"):
+		return id == "keg_" + _floor
 	var pos: Vector2 = _stations[id]
 	return absf(pos.y - FLOOR_Y[_floor]) < 40.0
+
+
+func _refresh_keg_stations() -> void:
+	for keg in _kegs:
+		if is_instance_valid(keg) and str(keg.get("floor_id")) == _floor:
+			_stations["keg_" + _floor] = Vector2(keg.position.x, FLOOR_Y[_floor])
 
 
 func _refresh_stair_stations() -> void:
@@ -748,6 +834,15 @@ func _follow_camera() -> void:
 		_camera.position = Vector2(0, -36)
 
 
+func _apply_shake() -> void:
+	if _camera == null:
+		return
+	if _shake > 0.0:
+		_camera.offset = Vector2(randf_range(-5.0, 5.0), randf_range(-4.0, 4.0))
+	else:
+		_camera.offset = Vector2.ZERO
+
+
 func _maybe_collapse_for_door() -> void:
 	if _intro_open or _transitioning:
 		return
@@ -797,7 +892,7 @@ func _try_interact() -> void:
 	_player.call("react")
 	match _near:
 		"brew":
-			_cycle_brew()
+			_use_brew_station()
 		"pizza":
 			_cycle_pizza()
 		"band":
@@ -817,6 +912,136 @@ func _try_interact() -> void:
 	_refresh_copy()
 	_refresh_dialog()
 	_publish_state()
+
+
+func _try_secondary() -> void:
+	if _transitioning or _teaser_open() or _intro_open or _phase == Phase.SUMMARY:
+		return
+	if _micro != "":
+		return
+	var keg := _nearby_keg()
+	if keg:
+		_kick_keg(keg)
+		return
+	if _near.begins_with("trap_"):
+		_drop_trap(_near.substr(5))
+		_refresh_copy()
+		_refresh_dialog()
+		_publish_state()
+		return
+	_player.call("dash")
+	_banner_text = "Juke!"
+	_banner_t = 0.35
+
+
+func _try_action_1() -> void:
+	if _teaser_open() or _transitioning:
+		return
+	if _dialog_open:
+		_toggle_dialog()
+		return
+	_check_batch()
+
+
+func _try_action_2() -> void:
+	if _teaser_open() or _transitioning or _phase == Phase.SUMMARY:
+		return
+	if _phase == Phase.DAY:
+		_open_night()
+		_refresh_copy()
+		_refresh_dialog()
+		_publish_state()
+		return
+	var keg := _nearby_keg()
+	if keg:
+		_kick_keg(keg)
+		return
+	_house_encore()
+
+
+func _nearby_keg() -> Node2D:
+	for keg in _kegs:
+		if not is_instance_valid(keg):
+			continue
+		if str(keg.get("floor_id")) != _floor:
+			continue
+		if _player.global_position.distance_to(keg.position) <= 56.0:
+			return keg
+	return null
+
+
+func _kick_keg(keg: Node2D) -> void:
+	var dir := 1.0 if _player.global_position.x <= keg.position.x else -1.0
+	if absf(_player.facing.x) > 0.2:
+		dir = 1.0 if _player.facing.x >= 0.0 else -1.0
+	keg.call("kick", dir)
+	_player.call("react")
+	_banner_text = "Keg kick!"
+	_banner_t = 0.45
+	_publish_state()
+
+
+func _tick_kegs(_delta: float) -> void:
+	for keg in _kegs:
+		if not is_instance_valid(keg) or not bool(keg.get("rolling")):
+			continue
+		if str(keg.get("floor_id")) != _floor and absf(keg.position.y - FLOOR_Y[_floor]) > 20.0:
+			pass
+		for rival in _rivals:
+			if keg.call("try_hit", rival):
+				_bonk_rival(rival, "KEG!")
+
+
+func _tick_rivals() -> void:
+	if _phase != Phase.NIGHT:
+		return
+	for rival in _rivals:
+		if not is_instance_valid(rival):
+			continue
+		var same := absf(rival.position.y - FLOOR_Y[_floor]) < 30.0
+		rival.call("spot", _player.global_position, same)
+
+
+func _bonk_rival(rival: Node2D, banner: String) -> void:
+	if rival.get("stunned") > 0.0:
+		return
+	rival.call("bonk")
+	_stars(rival.position + Vector2(0, -36))
+	_bonks += 1
+	_cash += 12
+	_hitstop = 0.08
+	_shake = 0.22
+	_banner_text = banner
+	_banner_t = 0.9
+
+
+func _check_batch() -> void:
+	var stars := "★".repeat(_keg_stars) if _keg_stars > 0 else "no stars yet"
+	_banner_text = "%s · %s · Keg %d" % [BREWS[_brew], stars, _keg_stock]
+	_banner_t = 1.6
+	_dialog_mode = "hint"
+	_dialog_text = "Active brew is %s with %d pints charged. Mash the copper tun to fill a fresh keg." % [BREWS[_brew], _keg_stock]
+	_refresh_dialog()
+	_publish_state()
+
+
+func _house_encore() -> void:
+	if _phase != Phase.NIGHT:
+		return
+	_vibe_rush_t = VIBE_RUSH_SECONDS
+	_vibe = minf(1.0, _vibe + 0.22)
+	_spawn_fx("notes", Vector2(640, 160), GOLD)
+	_banner_text = "House Encore!"
+	_banner_t = 1.2
+	_order_kind = "beer"
+	_order_t = 14.0
+	_publish_state()
+
+
+func _use_brew_station() -> void:
+	if _phase == Phase.DAY:
+		_cycle_brew()
+	_start_micro("mash")
 
 
 func _cycle_brew() -> void:
@@ -859,8 +1084,14 @@ func _open_night() -> void:
 	_golden = 0.0
 	_order_kind = ""
 	_spawn_t = 1.2
+	_pairing_t = 0.0
+	_vibe_rush_t = 0.0
+	_beer_orders = 0
+	if _keg_stock <= 0:
+		_keg_stock = 2
+		_keg_stars = maxi(_keg_stars, 1)
 	_spawn_night_cast()
-	_banner_text = str(BANDS[_band_i]["name"])
+	_banner_text = "Night Service · %s" % BREWS[_brew]
 	_banner_t = 1.6
 	_sync_input_lock()
 
@@ -919,10 +1150,15 @@ func _tick_night(delta: float) -> void:
 
 
 func _spawn_order() -> void:
-	var kinds := ["beer", "pizza", "sound"]
-	_order_kind = kinds[int(_fx_t * 3.0) % 3]
+	var roll := int(_fx_t * 5.0) % 5
+	if _vibe_rush_t > 0.0 or roll <= 2:
+		_order_kind = "beer"
+	elif roll == 3:
+		_order_kind = "pizza"
+	else:
+		_order_kind = "sound"
 	_order_t = 16.0
-	_spawn_t = 3.4
+	_spawn_t = 2.6 if _order_kind == "beer" else 3.6
 	_banner_text = _order_banner()
 	_banner_t = 1.2
 
@@ -930,18 +1166,20 @@ func _spawn_order() -> void:
 func _order_banner() -> String:
 	match _order_kind:
 		"beer":
-			return "Pint up!"
+			return "Pint up! %s" % BREWS[_brew]
 		"pizza":
-			return "Pie up!"
+			return "Pair a pie!"
 		"sound":
-			return "Feedback!"
+			return "Encore cue!"
 		_:
 			return ""
 
 
 func _start_micro(kind: String) -> void:
-	if _phase != Phase.NIGHT:
+	if kind != "mash" and _phase != Phase.NIGHT:
 		_dialog_mode = "station"
+		return
+	if kind == "mash" and _phase == Phase.SUMMARY:
 		return
 	_micro = kind
 	_micro_t = 0.0
@@ -964,6 +1202,8 @@ func _tick_micro(delta: float) -> void:
 		_finish_micro(false)
 	elif _micro == "sound" and _micro_t >= SOUND_SECONDS + 0.8:
 		_finish_micro(false)
+	elif _micro == "mash" and _micro_t >= MASH_SECONDS + 0.7:
+		_finish_micro(false)
 	if not _overlay_owns_ui and _micro_label:
 		_micro_label.text = _micro_copy()
 
@@ -977,6 +1217,9 @@ func _micro_action() -> void:
 	elif _micro == "sound":
 		var needle := fmod(_micro_t * 1.35, 1.0)
 		var sweet := needle >= 0.42 and needle <= 0.62
+		_finish_micro(sweet)
+	elif _micro == "mash":
+		var sweet := _micro_t >= 1.30 and _micro_t <= 2.00
 		_finish_micro(sweet)
 
 
@@ -996,10 +1239,44 @@ func _finish_micro(success: bool) -> void:
 		_banner_text = "Missed it"
 		_banner_t = 0.8
 		return
-	var pay := 8 + _combo * 2
+	if kind == "mash":
+		_charge_keg()
+		return
+	if kind == "pizza":
+		_pairing_t = PAIRING_SECONDS
+		_cash += PIZZA_PAY
+		_orders += 1
+		_combo += 1
+		_spawn_fx("steam_pop", _stations["oven"], Color("E89430"))
+		_banner_text = "Pairing 1.5x!"
+		_banner_t = 1.1
+		if _order_kind == "pizza":
+			_order_kind = ""
+		return
+	if kind == "sound":
+		_vibe_rush_t = VIBE_RUSH_SECONDS
+		_cash += SOUND_PAY
+		_orders += 1
+		_combo += 1
+		_vibe = minf(1.0, _vibe + 0.2)
+		_spawn_fx("notes", _stations["sound"], GOLD)
+		_banner_text = "Vibe Rush!"
+		_banner_t = 1.1
+		if _order_kind == "sound":
+			_order_kind = ""
+		return
+	var pay := BEER_PAY + _keg_stars * 4 + _combo * 2
+	if _keg_stock > 0:
+		_keg_stock -= 1
+	else:
+		pay = int(pay * 0.55)
+	if _pairing_t > 0.0:
+		pay = int(round(float(pay) * PAIRING_MULT))
+	if _vibe_rush_t > 0.0:
+		pay += 8
 	var synergy := _synergy_hit(kind)
 	if synergy:
-		pay = int(pay * 1.6)
+		pay = int(pay * 1.25)
 		_vibe = minf(1.0, _vibe + 0.18)
 	else:
 		_vibe = minf(1.0, _vibe + 0.08)
@@ -1012,16 +1289,35 @@ func _finish_micro(success: bool) -> void:
 		pay *= 2
 	_cash += pay
 	_orders += 1
+	_beer_orders += 1
 	_combo += 1
 	if _order_kind != "":
 		_order_kind = ""
+	_spawn_fx("foam", _player.global_position + Vector2(0, -18), CHALK)
+	_perfect(_player.global_position)
 	_burst(_player.global_position, GOLD)
+
+
+func _charge_keg() -> void:
+	var stars := 1
+	if _micro_t >= 1.45 and _micro_t <= 1.85:
+		stars = 3
+	elif _micro_t >= 1.30 and _micro_t <= 2.00:
+		stars = 2
+	_keg_stars = stars
+	_keg_stock = mini(6, _keg_stock + 3)
+	_picked_brew = true
+	_cash += MASH_PAY + stars * 2
+	_spawn_fx("foam", _stations["brew"] + Vector2(0, -24), GOLD)
+	_perfect(_stations["brew"])
+	_banner_text = "%s  %s" % [BREWS[_brew], "★".repeat(stars)]
+	_banner_t = 1.3
 
 
 func _synergy_hit(kind: String) -> bool:
 	var band: Dictionary = BANDS[_band_i]
 	if kind == "pour":
-		return _brew == int(band["brew"])
+		return _brew == int(band["brew"]) or _brew == 3
 	if kind == "pizza":
 		return _pizza == int(band["pizza"])
 	return true
@@ -1029,10 +1325,12 @@ func _synergy_hit(kind: String) -> bool:
 
 func _micro_copy() -> String:
 	if _micro == "pour":
-		return "Hold to pour  %d%%" % int(_pour_fill * 100.0)
+		return "Hold A to tilt-pour  %d%%" % int(_pour_fill * 100.0)
 	if _micro == "pizza":
-		return "Tap at the golden crust"
-	return "Hit the green EQ"
+		return "Pull the pie to spark a pairing rush"
+	if _micro == "mash":
+		return "Mash and hop: tap A in the copper band"
+	return "Tame the amp for a vibe rush"
 
 
 func _drop_trap(id: String) -> void:
@@ -1049,10 +1347,7 @@ func _drop_trap(id: String) -> void:
 		if not is_instance_valid(rival):
 			continue
 		if absf(rival.position.x - float(trap["pos"].x)) < 46.0 and absf(rival.position.y - FLOOR_Y[_floor]) < 30.0:
-			rival.call("bonk")
-			_stars(rival.position + Vector2(0, -36))
-			_bonks += 1
-			_cash += 12
+			_bonk_rival(rival, "BONK!")
 			hit = true
 	if hit:
 		_banner_text = "BONK!"
@@ -1109,8 +1404,14 @@ func _play_again() -> void:
 	_dialog_collapsed = false
 	_intro_open = false
 	_floor = "taproom"
+	_keg_stock = 0
+	_keg_stars = 0
+	_pairing_t = 0.0
+	_vibe_rush_t = 0.0
+	_beer_orders = 0
 	_player.position = Vector2(640, FLOOR_Y["taproom"])
 	_player.call("halt")
+	_spawn_loose_kegs()
 	_sync_input_lock()
 	_refresh_copy()
 	_refresh_dialog()
@@ -1127,6 +1428,9 @@ func _begin_transition(door_id: String) -> void:
 	_transitioning = true
 	_fade_phase = 1
 	_fade_t = 0.0
+	_banner_text = "SLAM!"
+	_banner_t = 0.28
+	_shake = 0.12
 	_player.call("halt")
 	_sync_input_lock()
 	_publish_state()
@@ -1248,12 +1552,17 @@ func _objective_text() -> String:
 		return "Night · %d:%02d · $%d" % [secs / 60, secs % 60, _cash]
 	if _phase == Phase.SUMMARY:
 		return "Closed · $%d" % _cash
-	return "Day Prep · Open Doors"
+	return "Day Prep · Brew First"
+
+
+func _brew_hud() -> String:
+	var stars := "★".repeat(_keg_stars) if _keg_stars > 0 else "☆"
+	return "%s %s · Keg %d" % [BREWS[_brew].split(" ")[-1], stars, _keg_stock]
 
 
 func _target_station() -> String:
 	if _phase == Phase.DAY:
-		if not _picked_brew:
+		if not _picked_brew or _keg_stock <= 0:
 			return "brew" if _floor == "cellar" else _route_toward("cellar")
 		if not _picked_pizza:
 			return "pizza" if _floor == "taproom" else _route_toward("taproom")
@@ -1261,7 +1570,9 @@ func _target_station() -> String:
 			return "band" if _floor == "stage" else _route_toward("stage")
 		return "doors" if _floor == "taproom" else _route_toward("taproom")
 	if _phase == Phase.NIGHT:
-		if _order_kind == "beer":
+		if _keg_stock <= 0:
+			return "brew" if _floor == "cellar" else _route_toward("cellar")
+		if _order_kind == "beer" or _order_kind == "":
 			return "tap" if _floor == "taproom" else _route_toward("taproom")
 		if _order_kind == "pizza":
 			return "oven" if _floor == "taproom" else _route_toward("taproom")
@@ -1301,6 +1612,8 @@ func _speaker_for(id: String) -> String:
 		"doors":
 			return "FRONT DOOR"
 		_:
+			if id.begins_with("keg_"):
+				return "LOOSE KEG"
 			if DOORS.has(id):
 				return str(DOORS[id]["caption"]).to_upper()
 			if STAIRS.has(id):
@@ -1324,14 +1637,14 @@ func _refresh_dialog() -> void:
 	elif _micro != "":
 		_dialog_open = true
 		_dialog_mode = "micro"
-		_dialog_speaker = _speaker_for("tap" if _micro == "pour" else ("oven" if _micro == "pizza" else "sound"))
+		_dialog_speaker = _speaker_for("brew" if _micro == "mash" else ("tap" if _micro == "pour" else ("oven" if _micro == "pizza" else "sound")))
 		_dialog_text = _micro_copy()
 		_dialog_action_label = "Hold" if _micro == "pour" else "Hit it"
 	elif _intro_open:
 		_dialog_open = true
 		_dialog_mode = "intro"
 		_dialog_speaker = "BREWERY"
-		_dialog_text = "Prep the three floors, duck the warp doors, then hit Open Doors for night service."
+		_dialog_text = "Mash a flagship keg in the cellar, then open for night pours. Pizza and the band boost the beer."
 		_dialog_action_label = "Let's open"
 	elif _near != "":
 		_dialog_open = true
@@ -1341,7 +1654,7 @@ func _refresh_dialog() -> void:
 	elif _dialog_mode == "hint":
 		_dialog_open = true
 		_dialog_speaker = "BREWERY"
-		_dialog_text = "Walk the floors, take the stairs or a warp door, then tap or press E."
+		_dialog_text = "Walk with WASD, A to brew or pour, B to kick a keg or drop a trap."
 		_dialog_action_label = "Got it"
 	else:
 		_dialog_open = false
@@ -1369,8 +1682,8 @@ func _refresh_dialog() -> void:
 
 
 func _summary_text() -> String:
-	var rating := "House favorite" if _orders >= 8 and _synergy_ready() else ("Solid night" if _orders >= 4 else "Quiet room")
-	return "Cash $%d  ·  Orders %d  ·  Bonks %d  ·  %s" % [_cash, _orders, _bonks, rating]
+	var rating := "House favorite" if _beer_orders >= 6 and _keg_stars >= 2 else ("Solid night" if _beer_orders >= 3 else "Quiet room")
+	return "Cash $%d  ·  Pints %d  ·  Orders %d  ·  Bonks %d  ·  %s" % [_cash, _beer_orders, _orders, _bonks, rating]
 
 
 func _synergy_ready() -> bool:
@@ -1388,19 +1701,23 @@ func _fill_station_dialog(id: String) -> void:
 		_dialog_action_label = ""
 		return
 	if id.begins_with("trap_"):
-		_dialog_text = "Wait until a rival walks underneath, then drop it."
+		_dialog_text = "Wait until a rival walks underneath, then drop it with B."
 		_dialog_action_label = "Drop"
+		return
+	if id.begins_with("keg_"):
+		_dialog_text = "A loose oak keg. Press B to kick it down the hall."
+		_dialog_action_label = ""
 		return
 	match id:
 		"brew":
-			_dialog_text = "Tonight's featured brew is %s. Tap to cycle Pilsner, Stout, or Yuzu Sour." % BREWS[_brew]
-			_dialog_action_label = "Pick Brew"
+			_dialog_text = "Flagship is %s. Mash and hop the copper tun to charge a fresh keg." % BREWS[_brew]
+			_dialog_action_label = "Mash Batch"
 		"pizza":
-			_dialog_text = "The pizza special is %s. Tap to cycle the board." % PIZZAS[_pizza]
+			_dialog_text = "Side special is %s. A hot pie pairs with pints for bigger beer tips." % PIZZAS[_pizza]
 			_dialog_action_label = "Pick Pizza"
 		"band":
 			var band: Dictionary = BANDS[_band_i]
-			_dialog_text = "%s wants %s and %s." % [band["name"], BREWS[int(band["brew"])], PIZZAS[int(band["pizza"])]]
+			_dialog_text = "%s is upstairs. An encore makes the room order more beer." % band["name"]
 			_dialog_action_label = "Pick Band"
 		"doors":
 			if _phase == Phase.DAY:
@@ -1410,13 +1727,13 @@ func _fill_station_dialog(id: String) -> void:
 				_dialog_text = "Night service is already rolling."
 				_dialog_action_label = ""
 		"tap":
-			_dialog_text = "Hold to pour, then release in the foam band."
+			_dialog_text = "Tilt-pour %s from the charged keg. Hold A, release in the foam." % BREWS[_brew]
 			_dialog_action_label = "Pour Pint" if _phase == Phase.NIGHT else ""
 		"oven":
-			_dialog_text = "Watch the crust. Tap when it turns gold, before it chars."
+			_dialog_text = "Pull a hot pie. Pairing makes salty pizza sell more pints."
 			_dialog_action_label = "Pull Pie" if _phase == Phase.NIGHT else ""
 		"sound":
-			_dialog_text = "The needle is hunting. Hit it in the green EQ for an encore boost."
+			_dialog_text = "Tame the amp. An encore rush makes the room order more beer."
 			_dialog_action_label = "Tame Amp" if _phase == Phase.NIGHT else ""
 		_:
 			_dialog_text = "The floor is humming."
@@ -1434,6 +1751,11 @@ func _publish_state() -> void:
 		"near": _near,
 		"teaser": _teaser_open(),
 		"objective": _objective_text(),
+		"brew_hud": _brew_hud(),
+		"keg_stock": _keg_stock,
+		"keg_stars": _keg_stars,
+		"pairing": _pairing_t > 0.0,
+		"vibe_rush": _vibe_rush_t > 0.0,
 		"dialog_open": _dialog_open and not _teaser_open(),
 		"dialog_collapsed": _dialog_collapsed,
 		"speaker": _dialog_speaker,
@@ -1498,6 +1820,12 @@ func _poll_one_web_command() -> bool:
 		_micro_hold = bool(cmd["hold"])
 	if cmd.has("interact") and bool(cmd["interact"]):
 		_try_interact()
+	if cmd.has("secondary") and bool(cmd["secondary"]):
+		_try_secondary()
+	if cmd.has("action1") and bool(cmd["action1"]):
+		_try_action_1()
+	if cmd.has("action2") and bool(cmd["action2"]):
+		_try_action_2()
 	if cmd.has("confirm") and bool(cmd["confirm"]):
 		if _near != "":
 			_try_interact()
@@ -1542,10 +1870,12 @@ func _apply_shot_hook() -> void:
 func _apply_shot(shot: String) -> void:
 	_intro_open = false
 	_dialog_collapsed = true
-	if shot == "night" or shot == "pour" or shot == "mobile":
+	if shot == "night" or shot == "pour" or shot == "keg":
 		_picked_brew = true
 		_picked_pizza = true
 		_picked_band = true
+		_keg_stock = 4
+		_keg_stars = 3
 		if _phase != Phase.NIGHT:
 			_open_night()
 	if shot == "pour":
@@ -1555,11 +1885,31 @@ func _apply_shot(shot: String) -> void:
 		_pour_fill = 0.78
 		_micro_t = 1.6
 		_micro_hold = true
-	if shot == "night":
+	if shot == "night" or shot == "keg":
 		_order_kind = "beer"
 		_order_t = 12.0
-		_banner_text = "Pint up!"
+		_banner_text = "Pint up! %s" % BREWS[_brew]
 		_banner_t = 8.0
+		_floor = "taproom"
+		_player.position = Vector2(900, FLOOR_Y["taproom"])
+		_dialog_collapsed = true
+		_order_kind = "beer"
+		for keg in _kegs:
+			if is_instance_valid(keg) and str(keg.get("floor_id")) == "taproom":
+				keg.call("reset_to", 960.0)
+		if _rivals.size() > 0 and is_instance_valid(_rivals[0]):
+			_rivals[0].position = Vector2(1040, FLOOR_Y["taproom"])
+			_bonk_rival(_rivals[0], "KEG!")
+			_banner_text = "KEG!"
+			_banner_t = 8.0
+	if shot == "day" or shot == "mobile":
+		_floor = "cellar"
+		_player.position = Vector2(420, FLOOR_Y["cellar"])
+		_dialog_collapsed = shot == "mobile"
+		_near = "brew"
+		_picked_brew = true
+		_keg_stock = 3
+		_keg_stars = 2
 	_refresh_copy()
 	_refresh_dialog()
 	_publish_state()

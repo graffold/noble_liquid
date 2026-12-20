@@ -161,7 +161,7 @@ func _draw() -> void:
 		draw_rect(_interact.grow(glow), Color(GOLD, 0.22), false, 4.0)
 	draw_style_box(box, _interact)
 	var font := ui_font if ui_font else ThemeDB.fallback_font
-	var label := "E"
+	var label := "A"
 	var fs := 40
 	var ts := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	draw_string(font, _interact.position + Vector2((_interact.size.x - ts.x) * 0.5, (_interact.size.y + ts.y) * 0.42), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, INK)

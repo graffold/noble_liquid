@@ -163,7 +163,7 @@ components:
 
 ## Overview
 
-Noble Liquid is a cozy brewery you run yourself. The web slice at noble.graffold.com is a three-floor corner building: cellar brewhouse, taproom pizza kitchen, and upstairs stage. Day prep is untimed. Night service is a short rush of pours, pies, and amp tames. The chrome around that floor should feel like a well-kept taproom sign, not a generic game overlay and not a SaaS landing page.
+Noble Liquid is a cozy brewery you run yourself. The web slice at noble.graffold.com is a three-floor corner building: cellar brewhouse, taproom, and upstairs stage. Craft brewing is the hero loop. Pizza and live music are supporting amplifiers. Day prep is untimed. Night service is a short rush of tilt-pours, with pies and amp tames boosting beer tips. The chrome around that floor should feel like a well-kept taproom sign, not a generic game overlay and not a SaaS landing page.
 
 The material is warm tavern wood (`#8B5A3C`), brass and gold (`#F2CF7E`), cream (`#FBF5F0`), and deep navy/slate (`#1B3342`, `#24506A`). Titles and speaker nameplates use Zilla Slab. HUD, dialog body, and buttons use Outfit. Dialogs are tactile RPG panels: gold fill, wood outer ring, navy board, a nameplate sitting on the top edge.
 
@@ -199,11 +199,11 @@ Mobile first. The walking floor is the product. HUD sits in the top safe area: o
 
 The objective pill failed that test when it was a `div` with `content-box` sizing: `min-height: 52px` plus 12px padding became 76px, and the label sat high with empty gold underneath. Every overlay control uses `border-box`, flex centering, and nowrap on HUD labels. The room pill sits with the objective and Full Game chips and may wrap onto a second HUD line on a narrow phone.
 
-Touch targets are at least 48×48px. HUD pills and modal buttons are 52–56px. The E button is 84px. The stick is 118px.
+Touch targets are at least 48×48px. HUD pills and modal buttons are 52–56px. The A button is 88px, B is 68px, and 1/2 are 52×48 pills. The stick is 118px.
 
 Honor `env(safe-area-inset-top/right/bottom/left)` on HUD, dialog, stick, E, modal padding, and toasts. `viewport-fit=cover` is already on the shell.
 
-Dialog sits above the stick and E on phones (`bottom: 156px + safe-area`). On screens 820px and wider, the dialog centers at `min(760px, 100% - 48px)` and the HTML touch layer hides.
+Dialog sits above the stick and A/B cluster on phones (`bottom: 196px + safe-area`). On screens 820px and wider, the dialog centers at `min(760px, 100% - 48px)`, the HTML touch layer hides, and a quiet key-hint chip under the HUD reads `WASD · E/Space · Shift · 1 · 2`.
 
 `user-select: none` on overlay chrome. `touch-action: manipulation` on buttons to stop iOS double-tap zoom. The stick keeps `touch-action: none`.
 
@@ -252,11 +252,15 @@ Do not invent reviews, player counts, or Steam dates. Do not add a newsletter, a
 Overlay source: `web/shell/noble.html`.
 
 - **HUD objective** → gold pill, ink type, wood/gold ring, one line, same height as Full Game.
+- **Brew pill** → gold chip tracking the active brew, star grade, and keg stock.
 - **Room pill** → slate chip, cream type, gold ring. Shows Cellar, Taproom, or Stage.
 - **Full Game** → slate chip, cream type, gold ring. Opens the download card.
-- **RPG dialog** → nameplate + navy board. One primary action. Hint “Tap or press E” is supporting, not a second CTA. Mash uses Cool (peach) and Heat (gold). A 48px Hide/Show control collapses the board to a speaker pill so the floor stays walkable.
+- **RPG dialog** → nameplate + navy board. One primary action. Hint “Tap A or press E” is supporting, not a second CTA. Mash uses Cool (peach) and Heat (gold). A 48px Hide/Show control collapses the board to a speaker pill so the floor stays walkable.
 - **Touch stick** → translucent board well, gold ring, gold knob. Pressed state darkens the well slightly.
-- **E button** → peach when idle, gold with brass ring when a station is in range.
+- **A button** → big brass/crimson circle. Primary action: stations, warp doors, pour/mash/pizza/amp, dialog advance.
+- **B button** → offset diagonal circle. Drop-traps, kick a loose keg, or dash.
+- **1 / 2 pills** → compact Nintendo-style quick actions. 1 checks the batch or toggles dialog. 2 opens doors in Day Prep, or rings a house encore / keg kick at night.
+- **Desktop keys** → WASD and arrows move. E, Space, or J is A. Shift, K, or Q is B. 1 and 2 match the pills.
 - **Get the Full Game modal** → one primary CTA (`Mac / Windows / Linux downloads`). Secondary actions: Copy install command, Homebrew cask, GitHub repo. Steam is a quiet status line, not a sixth matching button. Keep exploring dismisses.
 - **Toast** → small gold chip, `Copied!`, above the home indicator.
 
