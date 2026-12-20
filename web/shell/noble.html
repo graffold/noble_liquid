@@ -152,7 +152,7 @@ body {
 	flex-wrap: wrap;
 }
 
-.pill, #full-game, #dialog-action, .modal-btn, #touch-a, #touch-e, #touch-b, #touch-1, #touch-2, .mash-btn, #dialog-toggle, #dialog-pill {
+.pill, #full-game, #dialog-action, .modal-btn, #touch-e, .mash-btn, #dialog-toggle, #dialog-pill {
 	pointer-events: auto;
 	border: 0;
 	cursor: pointer;
@@ -209,13 +209,6 @@ body {
 	max-width: 42vw;
 }
 
-#brew-pill {
-	background: var(--gold);
-	color: var(--ink);
-	box-shadow: 0 0 0 3px var(--wood), 0 0 0 6px var(--gold);
-	max-width: 52vw;
-}
-
 #room-banner {
 	position: absolute;
 	top: calc(74px + env(safe-area-inset-top, 0px));
@@ -244,7 +237,7 @@ body {
 	position: absolute;
 	left: calc(10px + env(safe-area-inset-left, 0px));
 	right: calc(10px + env(safe-area-inset-right, 0px));
-	bottom: calc(196px + env(safe-area-inset-bottom, 0px));
+	bottom: calc(156px + env(safe-area-inset-bottom, 0px));
 	display: block;
 	pointer-events: none;
 	z-index: 12;
@@ -435,99 +428,29 @@ body {
 	transition: transform 80ms var(--ease-out);
 }
 
-#action-cluster {
+#touch-e {
 	position: absolute;
-	right: calc(12px + env(safe-area-inset-right, 0px));
-	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-	width: 176px;
-	height: 176px;
-	pointer-events: none;
-}
-
-#touch-a, #touch-e, #touch-b, #touch-1, #touch-2 {
-	position: absolute;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	pointer-events: auto;
+	right: calc(18px + env(safe-area-inset-right, 0px));
+	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+	width: 84px;
+	height: 84px;
+	border-radius: 22px;
+	background: var(--peach);
 	color: var(--ink);
-	font-weight: 700;
-	line-height: 1;
-	padding: 0;
+	font-size: 34px;
+	box-shadow: 0 0 0 3px transparent;
+	opacity: 0.88;
 }
-
-#touch-a, #touch-e {
-	right: 0;
-	bottom: 0;
-	width: 88px;
-	height: 88px;
-	min-width: 88px;
-	min-height: 88px;
-	border-radius: 50%;
-	background: #C45A4A;
-	color: var(--cream);
-	font-size: 32px;
-	box-shadow: 0 5px 0 #7A2E28, 0 0 0 3px var(--wood);
-	opacity: 0.94;
-}
-#touch-a.ready, #touch-e.ready {
+#touch-e.ready {
 	background: var(--gold);
-	color: var(--ink);
 	opacity: 1;
-	box-shadow: 0 5px 0 #8B5A3C, 0 0 0 3px var(--gold-hot), 0 0 14px rgba(242, 207, 126, 0.34);
+	box-shadow: 0 0 0 3px var(--gold-hot), 0 0 14px rgba(242, 207, 126, 0.34);
 }
-#touch-a:active, #touch-e:active, #touch-b:active, #touch-1:active, #touch-2:active {
-	transform: translateY(3px) scale(0.96);
-	box-shadow: 0 1px 0 rgba(16, 28, 36, 0.35), inset 0 2px 0 rgba(16, 28, 36, 0.22);
+#touch-e:active {
+	box-shadow: inset 0 2px 0 rgba(139, 90, 60, 0.28);
 }
-#touch-a.ready:active, #touch-e.ready:active {
-	box-shadow: 0 1px 0 #8B5A3C, 0 0 0 3px var(--gold-hot), inset 0 2px 0 rgba(139, 90, 60, 0.28);
-}
-
-#touch-b {
-	right: 92px;
-	bottom: 18px;
-	width: 68px;
-	height: 68px;
-	min-width: 68px;
-	min-height: 68px;
-	border-radius: 50%;
-	background: var(--slate);
-	color: var(--cream);
-	font-size: 26px;
-	box-shadow: 0 4px 0 #163244, 0 0 0 3px var(--gold);
-}
-
-#touch-1, #touch-2 {
-	top: 0;
-	min-width: 52px;
-	min-height: 48px;
-	height: 48px;
-	padding: 0 12px;
-	border-radius: 999px;
-	background: var(--board);
-	color: var(--cream);
-	font-size: 20px;
-	box-shadow: 0 3px 0 #163244, 0 0 0 3px var(--gold);
-}
-#touch-1 { right: 64px; }
-#touch-2 { right: 0; }
-
-#key-hints {
-	display: none;
-	position: absolute;
-	left: calc(12px + env(safe-area-inset-left, 0px));
-	top: calc(74px + env(safe-area-inset-top, 0px));
-	background: rgba(27, 51, 66, 0.82);
-	color: var(--gold);
-	font-size: 18px;
-	font-weight: 700;
-	padding: 8px 14px;
-	border-radius: 999px;
-	box-shadow: 0 0 0 3px var(--wood);
-	pointer-events: none;
-	white-space: nowrap;
-	z-index: 14;
+#touch-e.ready:active {
+	box-shadow: 0 0 0 3px var(--gold-hot), inset 0 2px 0 rgba(139, 90, 60, 0.28);
 }
 
 #modal {
@@ -773,7 +696,7 @@ body {
 	#dialog-action:hover, .modal-btn.primary:hover, .mash-btn:hover { filter: brightness(1.04); }
 	.modal-btn.secondary:hover { background: rgba(242, 207, 126, 0.12); }
 	.modal-btn.ghost:hover { color: var(--gold-hot); }
-	#touch-a:hover, #touch-e:hover, #touch-b:hover, #touch-1:hover, #touch-2:hover { filter: brightness(1.03); }
+	#touch-e:hover { filter: brightness(1.03); }
 }
 
 @media (min-width: 820px) {
@@ -788,17 +711,15 @@ body {
 		transform: translateX(-50%) translateY(0);
 	}
 	#dialog-text { font-size: 26px; }
-	.pill, #full-game, #room-pill, #brew-pill, #dialog-pill, #open-doors { font-size: 22px; }
+	.pill, #full-game, #room-pill, #dialog-pill, #open-doors { font-size: 22px; }
 	#touch-layer { display: none !important; }
-	#key-hints { display: block; }
 	#dialog.collapsed {
 		bottom: 28px;
 	}
 }
 
 @media (max-width: 819px) {
-	#dialog { bottom: calc(196px + env(safe-area-inset-bottom, 0px)); }
-	#key-hints { display: none; }
+	#dialog { bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -833,14 +754,12 @@ body {
 		}
 	}
 	#dialog-arrow,
-	#touch-a.ready,
 	#touch-e.ready {
 		animation: none;
 	}
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	#touch-a.ready,
 	#touch-e.ready {
 		animation: ready-glow 1.8s ease-in-out infinite;
 	}
@@ -864,8 +783,7 @@ body {
 
 		<div id="overlay" hidden>
 			<div id="hud">
-				<div class="pill" id="objective">Day Prep · Brew First</div>
-				<div class="pill" id="brew-pill">Pilsner · Keg 0</div>
+				<div class="pill" id="objective">Day Prep · Open Doors</div>
 				<div class="pill" id="room-pill">Taproom</div>
 				<button class="pressable" id="open-doors" type="button">Open Doors!</button>
 				<button class="pill pressable" id="full-game" type="button">Full Game</button>
@@ -889,7 +807,7 @@ body {
 					</div>
 					<div id="dialog-row">
 						<button class="pressable" id="dialog-action" type="button">Let's brew</button>
-						<div id="dialog-hint">Tap A or press E</div>
+						<div id="dialog-hint">Tap or press E</div>
 						<div id="dialog-arrow" aria-hidden="true">▼</div>
 					</div>
 				</div>
@@ -897,14 +815,8 @@ body {
 
 			<div id="touch-layer">
 				<div id="stick"><div id="knob"></div></div>
-				<div id="action-cluster">
-					<button class="pressable" id="touch-1" type="button" aria-label="Quick action 1, brew boost">1</button>
-					<button class="pressable" id="touch-2" type="button" aria-label="Quick action 2, open doors or encore">2</button>
-					<button class="pressable" id="touch-b" type="button" aria-label="B, trap kick or dash">B</button>
-					<button class="pressable" id="touch-a" type="button" aria-label="A, primary action">A</button>
-				</div>
+				<button class="pressable" id="touch-e" type="button" aria-label="Interact">E</button>
 			</div>
-			<div id="key-hints">WASD · E/Space · Shift · 1 · 2</div>
 
 			<div id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
 				<div id="modal-card">
@@ -959,7 +871,6 @@ function isTouchUi() {
 	const root = document.getElementById("overlay");
 	const objective = document.getElementById("objective");
 	const roomPill = document.getElementById("room-pill");
-	const brewPill = document.getElementById("brew-pill");
 	const openDoors = document.getElementById("open-doors");
 	const microgame = document.getElementById("microgame");
 	const microTitle = document.getElementById("micro-title");
@@ -980,11 +891,7 @@ function isTouchUi() {
 	const mashRow = document.getElementById("mash-row");
 	const modal = document.getElementById("modal");
 	const touchLayer = document.getElementById("touch-layer");
-	const touchA = document.getElementById("touch-a");
-	const touchB = document.getElementById("touch-b");
-	const touch1 = document.getElementById("touch-1");
-	const touch2 = document.getElementById("touch-2");
-	const keyHints = document.getElementById("key-hints");
+	const touchE = document.getElementById("touch-e");
 	const stick = document.getElementById("stick");
 	const knob = document.getElementById("knob");
 	const toast = document.getElementById("toast");
@@ -1008,25 +915,19 @@ function isTouchUi() {
 		}
 		root.hidden = false;
 		showTouch();
-		objective.textContent = state.objective || "Day Prep · Brew First";
-		if (brewPill) brewPill.textContent = state.brew_hud || ((state.brew || "Pilsner") + " · Keg " + (state.keg_stock || 0));
+		objective.textContent = state.objective || "Day Prep · Open Doors";
 		roomPill.textContent = state.room_name || "Taproom";
 		const teaser = !!state.teaser;
 		openDoors.classList.toggle("show", state.phase === "day" && !teaser);
 		const micro = state.micro || "";
 		microgame.classList.toggle("show", !!micro && !teaser);
 		if (micro) {
-			microTitle.textContent = micro === "pour" ? "Tilt-Pour" : (micro === "pizza" ? "Pizza Pairing" : (micro === "mash" ? "Mash & Hop" : "Amp Tame"));
+			microTitle.textContent = micro === "pour" ? "Taproom Pour" : (micro === "pizza" ? "Pizza Pull" : "Amp Tame");
 			microCopy.textContent = state.text || "";
 			if (micro === "pour") {
 				microFill.style.width = Math.round(Math.min(1, state.pour_fill || 0) * 100) + "%";
 				microZone.style.left = "72%";
 				microZone.style.width = "22%";
-			} else if (micro === "mash") {
-				const t = Math.min(1, (state.micro_t || 0) / 2.6);
-				microFill.style.width = Math.round(t * 100) + "%";
-				microZone.style.left = "50%";
-				microZone.style.width = "27%";
 			} else if (micro === "pizza") {
 				const t = Math.min(1, (state.micro_t || 0) / 2.8);
 				microFill.style.width = Math.round(t * 100) + "%";
@@ -1072,8 +973,7 @@ function isTouchUi() {
 				action.textContent = "Continue";
 			}
 		}
-		touchA.classList.toggle("ready", !!state.near && !teaser && !state.mash_open);
-		if (keyHints) keyHints.style.display = isTouchUi() ? "none" : "";
+		touchE.classList.toggle("ready", !!state.near && !teaser && !state.mash_open);
 		requestAnimationFrame(render);
 	}
 
@@ -1157,32 +1057,19 @@ function isTouchUi() {
 		sendCmd({ heat: true });
 		focusCanvas();
 	});
-	function bindPad(button, onDown, onUp) {
-		if (!button) return;
-		button.addEventListener("pointerdown", (ev) => {
-			ev.preventDefault();
-			ev.stopPropagation();
-			if (onDown) onDown();
-			focusCanvas();
-		});
-		button.addEventListener("pointerup", (ev) => {
-			ev.preventDefault();
-			ev.stopPropagation();
-			if (onUp) onUp();
-			focusCanvas();
-		});
-		button.addEventListener("click", (ev) => {
-			ev.preventDefault();
-			focusCanvas();
-		});
-	}
-	bindPad(touchA, () => sendCmd({ hold: true }), () => {
+	touchE.addEventListener("pointerdown", (ev) => {
+		ev.preventDefault();
+		ev.stopPropagation();
+		sendCmd({ hold: true });
+		focusCanvas();
+	});
+	touchE.addEventListener("pointerup", (ev) => {
+		ev.preventDefault();
+		ev.stopPropagation();
 		sendCmd({ hold: false });
 		sendCmd({ interact: true });
+		focusCanvas();
 	});
-	bindPad(touchB, null, () => sendCmd({ secondary: true }));
-	bindPad(touch1, null, () => sendCmd({ action1: true }));
-	bindPad(touch2, null, () => sendCmd({ action2: true }));
 	document.getElementById("btn-releases").onclick = () => window.open("https://github.com/graffold/noble_liquid/releases", "_blank");
 	document.getElementById("btn-github").onclick = () => window.open("https://github.com/graffold/noble_liquid", "_blank");
 	installBtn.onclick = () => copyCommand(installBtn, INSTALL, "Copy install command");
@@ -1249,12 +1136,6 @@ function isTouchUi() {
 	});
 
 	window.addEventListener("resize", showTouch);
-	window.addEventListener("keydown", (ev) => {
-		const key = ev.key;
-		if (key === "w" || key === "a" || key === "s" || key === "d" || key === "W" || key === "A" || key === "S" || key === "D" || key === "e" || key === "E" || key === " " || key === "j" || key === "J" || key === "Shift" || key === "k" || key === "K" || key === "q" || key === "Q" || key === "1" || key === "2") {
-			focusCanvas();
-		}
-	});
 	showTouch();
 	requestAnimationFrame(render);
 }());

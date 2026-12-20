@@ -22,9 +22,9 @@ HTML = (ROOT / "web/shell/noble.html").read_text(encoding="utf-8")
 
 FLOORS = ("cellar", "taproom", "stage")
 FLOOR_STATIONS = {
-    "cellar": ("brew", "trap_keg", "keg_cellar"),
-    "taproom": ("tap", "oven", "pizza", "doors", "trap_flour", "keg_taproom"),
-    "stage": ("band", "sound", "trap_sandbag", "keg_stage"),
+    "cellar": ("brew", "trap_keg"),
+    "taproom": ("tap", "oven", "pizza", "doors", "trap_flour"),
+    "stage": ("band", "sound", "trap_sandbag"),
 }
 DOORS = {
     "brass_cellar": ("cellar", "stage", "brass_stage"),
@@ -37,11 +37,7 @@ STAIRS = {
     "stair_right": {"cellar": "taproom", "taproom": "cellar", "stage": "taproom"},
 }
 PHASES = ("day", "night", "summary")
-MICROS = ("", "pour", "pizza", "sound", "mash")
-BEER_PAY = 16
-PIZZA_PAY = 5
-SOUND_PAY = 5
-PAIRING_MULT = 1.5
+MICROS = ("", "pour", "pizza", "sound")
 
 
 def extract_script_facts() -> dict[str, object]:
@@ -62,13 +58,6 @@ def extract_script_facts() -> dict[str, object]:
         "play_again": "_play_again" in BREWERY and 'id="play-again"' in HTML,
         "building_sprite": "rooms/building.png" in BREWERY,
         "expand_stretch": 'window/stretch/aspect="expand"' in (ROOT / "web/project.godot").read_text(encoding="utf-8"),
-        "nintendo_cluster": all(token in HTML for token in ('id="touch-a"', 'id="touch-b"', 'id="touch-1"', 'id="touch-2"', 'id="action-cluster"')),
-        "overlay_refocus": "focusCanvas()" in HTML and "sendCmd({ secondary: true })" in HTML,
-        "keyboard_wasd": all(token in (ROOT / "web/project.godot").read_text(encoding="utf-8") for token in ("physical_keycode\":65", "physical_keycode\":68", "physical_keycode\":87", "physical_keycode\":83")),
-        "keyboard_actions": all(token in (ROOT / "web/project.godot").read_text(encoding="utf-8") for token in ("secondary={", "action_1={", "action_2={", "physical_keycode\":74", "physical_keycode\":75")),
-        "keg_kick": "rolling_keg.gd" in BREWERY and "_kick_keg" in BREWERY and "secondary" in BREWERY,
-        "brewing_first": "BEER_PAY := 16" in BREWERY and "PAIRING_MULT := 1.5" in BREWERY and "Mash Tun" in BREWERY,
-        "door_badges": "★1 Brass" in BREWERY and "♦2 Crimson" in BREWERY,
     }
 
 
@@ -129,9 +118,6 @@ class State:
     micro: str = ""
     night_ticks: int = 0
     orders: int = 0
-    keg_stock: int = 0
-    pairing: bool = False
-    rival_stunned: bool = False
 
     def key(self) -> tuple:
         return (
@@ -151,9 +137,6 @@ class State:
             self.micro,
             self.night_ticks,
             self.orders,
-            self.keg_stock,
-            self.pairing,
-            self.rival_stunned,
         )
 
 
@@ -164,15 +147,11 @@ def valid(state: State) -> bool:
         return False
     if state.night_ticks < 0 or state.night_ticks > 3 or state.orders < 0 or state.orders > 3:
         return False
-    if state.keg_stock < 0 or state.keg_stock > 2:
-        return False
     if (state.teaser or state.transitioning or state.micro or state.phase == "summary") and not state.locked:
         return False
     if state.locked and not (state.teaser or state.transitioning or state.micro or state.phase == "summary"):
         return False
-    if state.micro and state.phase == "summary":
-        return False
-    if state.micro and state.micro != "mash" and state.phase != "night":
+    if state.micro and state.phase != "night":
         return False
     if state.transitioning:
         if state.arrive_floor not in FLOORS or state.arrive_near not in DOORS:
@@ -233,15 +212,7 @@ def interact(state: State) -> State:
         return play_again(state)
     if state.micro:
         orders = min(3, state.orders + 1)
-        keg = state.keg_stock
-        pairing = state.pairing
-        if state.micro == "mash":
-            keg = min(2, keg + 1)
-        elif state.micro == "pour":
-            keg = max(0, keg - 1)
-        elif state.micro == "pizza":
-            pairing = True
-        nxt = replace(state, micro="", orders=orders, keg_stock=keg, pairing=pairing)
+        nxt = replace(state, micro="", orders=orders)
         return replace(nxt, locked=_lock_for(nxt))
     if state.intro:
         return replace(state, intro=False)
@@ -254,8 +225,8 @@ def interact(state: State) -> State:
         dest = STAIRS[near][state.floor]
         return replace(state, floor=dest, near=near, intro=False)
     nxt = replace(state, intro=False)
-    if near == "brew" and nxt.phase in ("day", "night"):
-        nxt = replace(nxt, picked_brew=True, micro="mash", locked=True)
+    if near == "brew" and nxt.phase == "day":
+        nxt = replace(nxt, picked_brew=True)
     elif near == "pizza" and nxt.phase == "day":
         nxt = replace(nxt, picked_pizza=True)
     elif near == "band" and nxt.phase == "day":
@@ -320,27 +291,9 @@ def open_doors(state: State) -> State:
     return replace(state, phase="night", night_ticks=0, intro=False, picked_brew=True, picked_pizza=True, picked_band=True)
 
 
-def secondary(state: State) -> State:
-    if state.locked or state.phase != "night":
-        return state
-    if state.near.startswith("trap_") or state.near.startswith("keg_"):
-        return replace(state, rival_stunned=True)
-    return state
-
-
-def beer_payout(stars: int, pairing: bool, vibe_rush: bool) -> int:
-    pay = BEER_PAY + stars * 4
-    if pairing:
-        pay = int(round(pay * PAIRING_MULT))
-    if vibe_rush:
-        pay += 8
-    return pay
-
-
 ACTIONS = (
     [
         ("interact", interact),
-        ("secondary", secondary),
         ("tick", tick),
         ("leave", leave),
         ("dismiss", dismiss),
@@ -498,41 +451,13 @@ def main() -> int:
     teaser = open_teaser(State(intro=False))
     if interact(teaser) != teaser:
         errors.append("interact during teaser was not a no-op")
-    mash = interact(State(intro=False, floor="cellar", near="brew"))
-    if mash.micro != "mash" or not mash.locked:
-        errors.append(f"day mash micro-game did not lock input: {mash}")
-    charged = interact(mash)
-    if charged.micro or charged.locked or charged.keg_stock < 1:
-        errors.append(f"finishing mash did not charge a keg: {charged}")
-    kicked = secondary(replace(night, near="keg_taproom", floor="taproom"))
-    if not kicked.rival_stunned:
-        errors.append(f"keg kick did not stun a rival: {kicked}")
-    trapped = secondary(replace(night, near="trap_flour", floor="taproom"))
-    if not trapped.rival_stunned:
-        errors.append(f"drop-trap did not stun a rival: {trapped}")
-    beer = beer_payout(2, False, False)
-    pizza = PIZZA_PAY
-    sound = SOUND_PAY
-    if beer <= pizza or beer <= sound:
-        errors.append(f"beer payout {beer} is not the hero score over pizza {pizza} / sound {sound}")
-    paired = beer_payout(2, True, False)
-    if paired < int(round(beer * PAIRING_MULT)):
-        errors.append(f"pairing multiplier did not raise beer tips: {paired} vs {beer}")
-    rushed = beer_payout(2, False, True)
-    if rushed <= beer:
-        errors.append(f"vibe rush did not bonus beer tips: {rushed} vs {beer}")
-    html = HTML
-    if "sendCmd({ secondary: true })" not in html or "focusCanvas()" not in html:
-        errors.append("overlay B button does not send secondary and refocus the canvas")
-    if "WASD · E/Space · Shift · 1 · 2" not in html:
-        errors.append("desktop key hints missing")
 
     if errors:
         print("COUNTEREXAMPLES / FAILURES:")
         for item in errors:
             print(f" - {item}")
         return 1
-    print("All modeled invariants hold: floors, warp doors, day/night loop, locks, collapse, CSS floor, Nintendo pad, keg stun, brewing-first pay.")
+    print("All modeled invariants hold: floors, warp doors, day/night loop, locks, collapse, CSS floor.")
     return 0
 
 

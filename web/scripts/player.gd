@@ -3,13 +3,11 @@ extends CharacterBody2D
 ## Floors lock Y unless the brewer is on a stair/ladder.
 
 const SPEED := 228.0
-const DASH_SPEED := 392.0
 const CLIMB := 196.0
 const ACCEL := 1680.0
 const FRICTION := 2100.0
 const ARRIVE := 10.0
 const STEP_TIME := 0.11
-const DASH_TIME := 0.16
 
 signal stepped
 signal turned
@@ -31,7 +29,6 @@ var _step := 0
 var _breath := 0.0
 var _react := 0.0
 var _stun := 0.0
-var _dash := 0.0
 var _base_scale := Vector2(2.0, 2.0)
 
 
@@ -83,7 +80,6 @@ func _frames(facing_name: String) -> Array:
 
 func _physics_process(delta: float) -> void:
 	_stun = maxf(0.0, _stun - delta)
-	_dash = maxf(0.0, _dash - delta)
 	var dir := Vector2.ZERO
 	if not input_locked and _stun <= 0.0:
 		dir = Input.get_vector("move_left", "move_right", "move_up", "move_down")
@@ -105,12 +101,9 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity = velocity.move_toward(Vector2.ZERO, FRICTION * delta)
 	else:
-		var pace := DASH_SPEED if _dash > 0.0 else SPEED
-		var wish := Vector2(dir.x * pace, 0.0)
-		if _dash > 0.0 and absf(dir.x) <= 0.08:
-			wish.x = (1.0 if facing.x >= 0.0 else -1.0) * pace
-		if absf(wish.x) > 0.08:
-			velocity = velocity.move_toward(wish, ACCEL * delta * (1.6 if _dash > 0.0 else 1.0))
+		var wish := Vector2(dir.x * SPEED, 0.0)
+		if absf(dir.x) > 0.08:
+			velocity = velocity.move_toward(wish, ACCEL * delta)
 		else:
 			velocity = velocity.move_toward(Vector2.ZERO, FRICTION * delta)
 		velocity.y = 0.0
@@ -178,17 +171,8 @@ func react() -> void:
 
 func stun(seconds: float = 0.85) -> void:
 	_stun = seconds
-	_dash = 0.0
 	halt()
 	_react = 1.0
-
-
-func dash() -> void:
-	if input_locked or _stun > 0.0:
-		return
-	_dash = DASH_TIME
-	_react = 1.0
-	walk_target = null
 
 
 func face(dir: Vector2) -> void:

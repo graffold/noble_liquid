@@ -87,7 +87,7 @@ def test_player_has_accel_and_corner_slide() -> None:
 
 def test_station_badges_show_nearby_interact_prompt() -> None:
     badge = read("web/scripts/station_badge.gd")
-    assert "[A]" in badge or "badge_a" in badge or '"A"' in badge
+    assert "[E]" in badge or '"E"' in badge
     assert "nearby" in badge
 
 

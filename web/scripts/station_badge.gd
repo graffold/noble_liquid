@@ -1,5 +1,5 @@
 extends Node2D
-## Pixel speech-bubble cue: bobbing ! when it is the next station, [A]/[E] when nearby.
+## Pixel speech-bubble cue: bobbing ! when it is the next station, [E] when nearby.
 
 var caption := ""
 var active := false
@@ -15,9 +15,7 @@ func setup(text: String, font: Font) -> void:
 	_font = font
 	z_index = 18
 	_bang = load("res://assets/sprites/props/badge_bang.png")
-	_prompt = load("res://assets/sprites/props/badge_a.png")
-	if _prompt == null:
-		_prompt = load("res://assets/sprites/props/badge_e.png")
+	_prompt = load("res://assets/sprites/props/badge_e.png")
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	queue_redraw()
 
