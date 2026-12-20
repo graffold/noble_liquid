@@ -1,0 +1,12 @@
+name = "noble-liquid-2"
+account_id = "fcea65c3989c4078857c60bf0e0c54c9"
+main = "worker.js"
+compatibility_date = "2026-12-18"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+
+[[routes]]
+pattern = "noble2.graffold.com"
+custom_domain = true

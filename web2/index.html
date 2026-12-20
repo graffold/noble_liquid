@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+		<title>Noble Liquid</title>
+		<link rel="stylesheet" href="css/game.css?v=1">
+	</head>
+	<body>
+		<div id="stage">
+			<canvas id="game-canvas" width="320" height="240" aria-label="Noble Liquid brewery floor"></canvas>
+		</div>
+
+		<section id="title-screen" class="screen open" aria-label="Title">
+			<img id="title-banner" src="assets/sprites/ui/banner.png?v=1" alt="Noble Liquid" width="128" height="40">
+			<p class="tagline">A cozy brewery, run by you. Mash, cellar, pour, and walk the yard.</p>
+			<button class="primary" id="btn-quick-start" type="button">Quick Start</button>
+			<p class="downloads">
+				<a href="https://github.com/graffold/noble_liquid/releases/latest">macOS DMG · latest release</a>
+				<span>Homebrew: brew tap graffold/noble-liquid https://github.com/graffold/noble_liquid &amp;&amp; brew install --cask noble-liquid</span>
+			</p>
+		</section>
+
+		<div id="hud" hidden>
+			<div class="hud-line" id="hud-name">Liquid Bliss</div>
+			<div class="hud-line" id="hud-meta">$2400 · Mar 1</div>
+			<div class="hud-line" id="hud-room">Brewhouse</div>
+			<div class="hud-line" id="hud-hint">Walk to a vessel · A to brew</div>
+		</div>
+
+		<aside id="dialog" hidden>
+			<div class="nameplate" id="dialog-name">BREWERY</div>
+			<p id="dialog-copy"></p>
+			<p class="dialog-hint">A continue · B close</p>
+		</aside>
+
+		<aside id="comment-log" hidden>
+			<h2>Comment Log</h2>
+			<div id="comment-scroll"></div>
+		</aside>
+		<div id="catty-meter" hidden>Catty Social · tier 1/4 · Bold choice.</div>
+
+		<aside id="map-overlay" hidden>
+			<h2>Yard Map</h2>
+			<p>Pump, springs, and four hidden clearings. Walk the pine trails.</p>
+			<canvas id="map-canvas" width="160" height="120"></canvas>
+		</aside>
+
+		<aside id="spider-wrap" hidden>
+			<h2>Hop Breeding Bench</h2>
+			<p>Dr. Aris Thorne · XX × XY · AA% and flavor axes.</p>
+			<canvas id="spider-graph" width="240" height="160"></canvas>
+			<p id="spider-notes">Cross at the bench. Fruit can add +15% Citrus.</p>
+		</aside>
+
+		<aside id="fest-panel" hidden>
+			<h2>Beer Fest</h2>
+			<p>Morning event. Enter a finished beer. Flagship +50 · Gold +40.</p>
+			<div id="fest-beers"></div>
+			<button id="fest-stay" type="button">Stay at brewery</button>
+		</aside>
+
+		<div id="touch" hidden>
+			<div id="dpad" aria-label="D-pad">
+				<button type="button" data-dir="up" class="d-up">▲</button>
+				<button type="button" data-dir="left" class="d-left">◀</button>
+				<button type="button" data-dir="right" class="d-right">▶</button>
+				<button type="button" data-dir="down" class="d-down">▼</button>
+			</div>
+			<div id="ab">
+				<button type="button" id="btn-b" class="gb-b">B</button>
+				<button type="button" id="btn-a" class="gb-a">A</button>
+			</div>
+		</div>
+
+		<div id="toast" role="status" aria-live="polite"></div>
+
+		<script src="js/data.js?v=1"></script>
+		<script src="js/state.js?v=1"></script>
+		<script src="js/world.js?v=1"></script>
+		<script src="js/render.js?v=1"></script>
+		<script src="js/game.js?v=1"></script>
+	</body>
+</html>
