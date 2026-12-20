@@ -156,5 +156,7 @@ def test_forklift_single_e_enters_and_starts() -> None:
 def test_web_teaser_untouched_by_phase_1a() -> None:
     # Guard: Phase 1A is the desktop brewery. The hosted teaser stays as-is.
     brewery = read("web/scripts/brewery.gd")
-    assert "Mash Tun" in brewery
+    assert "walkable brewery" in brewery
     assert (ROOT / "web/shell/noble.html").is_file()
+    # Phase 1A files live in the desktop tree, not under web/.
+    assert not (ROOT / "web/scripts/brewhouse_time_matrix.gd").exists()
