@@ -6,7 +6,8 @@
 # wing (a roof deck of roof-cut cylinders + a door into the cellar); right-click /
 # Esc cancels. Placements persist for the session (respawn on scene reload).
 #
-# NOTE: the 100 BBL brewhouse gate is intentionally OFF for now (always available).
+# The 100 BBL brewhouse gate is live: outdoor/roof tanks stay locked until the
+# owned brewhouse can fill them, and the pad needs reinforced heavy foundation.
 extends Node2D
 class_name TankFarmPlacer
 
@@ -43,8 +44,20 @@ func _ready() -> void:
 	_btn.position = Vector2(20, 96)
 	_btn.pressed.connect(_start)
 	layer.add_child(_btn)
+	_refresh_lock()
 	for p in placements:
 		_spawn_wing(p)
+
+func _refresh_lock() -> void:
+	if _btn == null:
+		return
+	var why := TankFarm.lock_reason(self)
+	_btn.disabled = why != ""
+	_btn.tooltip_text = why
+	if why != "":
+		_btn.text = "Place Outside Tank Farm (locked)"
+	else:
+		_btn.text = "Place Outside Tank Farm"
 
 func _roof_rect() -> Rect2:
 	var scene := get_tree().current_scene
@@ -58,6 +71,10 @@ func _roof_rect() -> Rect2:
 func _start() -> void:
 	if _placing:
 		return
+	_refresh_lock()
+	if not TankFarm.available(self):
+		_toast_lock()
+		return
 	_placing = true
 	_btn.visible = false
 	_ghost = ColorRect.new()
@@ -67,12 +84,14 @@ func _start() -> void:
 	add_child(_ghost)
 
 func _process(_dt: float) -> void:
+	if _btn != null and not _placing:
+		_refresh_lock()
 	if not _placing or _ghost == null:
 		return
 	var raw := Rect2(get_global_mouse_position() - _ghost.size * 0.5, _ghost.size)
 	var snapped := _snap(raw)
 	_ghost.global_position = snapped.position
-	var ok := _roof_rect().size != Vector2.ZERO
+	var ok := _roof_rect().size != Vector2.ZERO and _pad_ready(snapped)
 	_ghost.color = Color(0.30, 0.80, 0.35, 0.45) if ok else Color(0.85, 0.28, 0.25, 0.45)
 
 # Snap the footprint flush against the brewery's nearest edge (never overlapping),
@@ -105,12 +124,14 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var r := Rect2(_ghost.global_position, _ghost.size)   # already snapped flush
-			if _roof_rect().size != Vector2.ZERO:
+			if _roof_rect().size != Vector2.ZERO and _pad_ready(r):
 				placements.append(r.position)
 				door_infos.append(_compute_door(r))
 				_spawn_wing(r.position)
 				_move_player_clear(r)
 				_end()
+			elif not _pad_ready(r):
+				_toast_lock("Reinforce the earth first — Heavy Foundation on every square under the tank farm.")
 			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_end()
@@ -148,6 +169,25 @@ func _move_player_clear(r: Rect2) -> void:
 	var player := get_tree().current_scene.find_child("Player", true, false) as Node2D
 	if player != null and r.grow(12.0).has_point(player.global_position):
 		player.global_position = Vector2(r.get_center().x, r.position.y + r.size.y + 72.0)
+
+## Every 100px square under the wing must be heavy-prepped (reinforced earth).
+func _pad_ready(r: Rect2) -> bool:
+	var sg = get_node_or_null("/root/SiteGrid")
+	if sg == null or not sg.has_method("is_heavy_prep"):
+		return false
+	var c0: Vector2i = sg.out_cell_at(r.position)
+	var c1: Vector2i = sg.out_cell_at(r.end - Vector2(1, 1))
+	for row in range(mini(c0.y, c1.y), maxi(c0.y, c1.y) + 1):
+		for col in range(mini(c0.x, c1.x), maxi(c0.x, c1.x) + 1):
+			if not sg.is_heavy_prep(Vector2i(col, row)):
+				return false
+	return true
+
+func _toast_lock(msg: String = "") -> void:
+	var gm = get_node_or_null("/root/GameManager")
+	var text := msg if msg != "" else TankFarm.lock_reason(self)
+	if gm and gm.has_method("show_toast") and text != "":
+		gm.show_toast(text)
 
 func _end() -> void:
 	_placing = false

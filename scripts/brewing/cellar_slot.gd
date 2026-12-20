@@ -65,7 +65,15 @@ func interact_from_manager() -> void:
 		for size in CellarSlots.SIZES:
 			var b := Button.new()
 			b.text = "%d BBL" % int(size)
-			b.pressed.connect(_buy.bind(String(spec[0]), int(size), layer))
+			var tank_bbl := int(size)
+			if not TankFarm.available(self) or (TankFarm.is_outdoor_or_roof_tank(tank_bbl) and not TankFarm.tank_unlocked(self, tank_bbl)):
+				b.disabled = true
+				var why := TankFarm.tank_lock_reason(self, tank_bbl)
+				if why == "":
+					why = TankFarm.lock_reason(self)
+				b.tooltip_text = why
+			else:
+				b.pressed.connect(_buy.bind(String(spec[0]), tank_bbl, layer))
 			row.add_child(b)
 		vb.add_child(row)
 	var cancel := Button.new()
@@ -76,6 +84,8 @@ func interact_from_manager() -> void:
 	get_tree().current_scene.add_child(layer)
 
 func _buy(t: String, size: int, layer: CanvasLayer) -> void:
+	if not TankFarm.available(self) or (TankFarm.is_outdoor_or_roof_tank(size) and not TankFarm.tank_unlocked(self, size)):
+		return
 	CellarSlots.buy(slot_module, slot_index, t, size)
 	if is_instance_valid(layer):
 		layer.queue_free()

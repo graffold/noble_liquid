@@ -610,6 +610,12 @@ func _is_placement_valid(world_pos: Vector2) -> bool:
 			_reject_reason = "must sit on epoxy floor"
 			return false
 
+	# Outdoor / roof tanks (400 BBL+) may only sit on a retrofitted tank roof.
+	if sg != null and _is_outdoor_or_roof_vessel(_moving_vessel):
+		if not sg.has_method("is_tank_roof_at") or not sg.is_tank_roof_at("brewery", world_pos):
+			_reject_reason = "needs a reinforced tank roof — retrofit this roof section first"
+			return false
+
 	# Check overlap with other vessels (FermentorTanks, BrightTanks, Vessels, filters, swing panels, etc.)
 	var all_vessels: Array = []
 	all_vessels.append_array(get_tree().get_nodes_in_group("fermentor_tanks"))
@@ -665,6 +671,14 @@ func _requires_epoxy(vessel: Node) -> bool:
 	return vessel.is_in_group("fermentor_tanks") \
 		or vessel.is_in_group("bright_tanks") \
 		or vessel.is_in_group("filters")
+
+func _is_outdoor_or_roof_vessel(vessel: Node) -> bool:
+	if vessel == null:
+		return false
+	if not (vessel.is_in_group("fermentor_tanks") or vessel.is_in_group("bright_tanks")):
+		return false
+	var cap := int(vessel.get("capacity_bbl"))
+	return TankFarm.is_outdoor_or_roof_tank(cap)
 
 ## The moving vessel's FEET footprint if it were placed at `world_pos` — its "Col"
 ## collision rect (where it actually stands), falling back to the Visual rect.

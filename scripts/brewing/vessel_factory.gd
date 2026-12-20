@@ -362,7 +362,7 @@ static func get_fermentor_catalog(brewhouse_bbl: int) -> Array:
 	var max_bbl = brewhouse_bbl * 4
 	var catalog: Array = []
 	for size in [5, 15, 30, 50, 100, 250, 400, 500, 1000, 2000]:
-		catalog.append({
+		catalog.append(_gated_tank_item({
 			"type": "fermentor",
 			"capacity_bbl": float(size),
 			"label": "%d BBL Fermentor" % size,
@@ -370,7 +370,7 @@ static func get_fermentor_catalog(brewhouse_bbl: int) -> Array:
 			"description": "A %d-barrel fermentation vessel for primary fermentation." % size,
 			"available": size <= max_bbl,
 			"dims": fermentor_dims(size, "normal"),
-		})
+		}, brewhouse_bbl))
 	return catalog
 
 ## Stubby fermentors — same sizes, shorter + wider, +20% clarity (spec §3).
@@ -378,7 +378,7 @@ static func get_stubby_fermentor_catalog(brewhouse_bbl: int) -> Array:
 	var max_bbl = brewhouse_bbl * 4
 	var catalog: Array = []
 	for size in [5, 15, 30, 50, 100, 250, 400, 500, 1000, 2000]:
-		catalog.append({
+		catalog.append(_gated_tank_item({
 			"type": "fermentor",
 			"capacity_bbl": float(size),
 			"label": "%d BBL Stubby Fermentor" % size,
@@ -386,7 +386,7 @@ static func get_stubby_fermentor_catalog(brewhouse_bbl: int) -> Array:
 			"description": "Shorter + wider %d-barrel FV. Fits low ceilings; clearer beer." % size,
 			"available": size <= max_bbl,
 			"dims": fermentor_dims(size, "stubby"),
-		})
+		}, brewhouse_bbl))
 	return catalog
 
 ## Horizontal lager tanks — full-function, shorter, clearest beer (spec §4).
@@ -409,15 +409,28 @@ static func get_bright_tank_catalog(brewhouse_bbl: int) -> Array:
 	var max_bbl = brewhouse_bbl * 4
 	var catalog: Array = []
 	for size in [5, 15, 30, 50, 100, 250, 500, 1000, 2000]:
-		catalog.append({
+		catalog.append(_gated_tank_item({
 			"type": "bright_tank",
 			"capacity_bbl": float(size),
 			"label": "%d BBL Bright Tank" % size,
 			"price": _bbt_price(size),
 			"description": "A %d-barrel bright tank for carbonation and serving." % size,
 			"available": size <= max_bbl,
-		})
+		}, brewhouse_bbl))
 	return catalog
+
+## Outdoor / roof tanks stay locked until the brewhouse can fill them.
+static func _gated_tank_item(item: Dictionary, brewhouse_bbl: int) -> Dictionary:
+	var size: int = int(item.get("capacity_bbl", 0))
+	if TankFarm.is_outdoor_or_roof_tank(size):
+		var req: int = TankFarm.required_brewhouse_bbl(size)
+		item["required_bbl"] = req
+		item["outdoor_roof"] = true
+		item["lock_tooltip"] = "Needs a %d BBL brewhouse to fill this %d BBL outdoor/roof tank" % [req, size]
+		if brewhouse_bbl < req:
+			item["available"] = false
+		item["description"] = String(item.get("description", "")) + " Outdoor/roof tank — needs a reinforced pad or tank roof."
+	return item
 
 ## Pricing: base cost scales with vessel size.
 ## Larger vessels get a per-BBL discount (economy of scale).
