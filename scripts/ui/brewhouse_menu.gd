@@ -150,11 +150,73 @@ func _build_ui() -> void:
 		)
 		vbox.add_child(detach_btn)
 
+	_add_move_sell_buttons(vbox)
+
 	var close_btn := Button.new()
 	close_btn.text = "Close"
 	close_btn.custom_minimum_size = Vector2(0, 36)
 	close_btn.pressed.connect(_on_close)
 	vbox.add_child(close_btn)
+
+## Move / sell this rig. Selling is blocked when it would leave 0 brewhouses.
+func _add_move_sell_buttons(vbox: VBoxContainer) -> void:
+	var site := _menu_site()
+	var move_btn := Button.new()
+	move_btn.text = "Move Brewhouse"
+	move_btn.custom_minimum_size = Vector2(0, 40)
+	var move_why := BrewhouseCommerce.move_block_reason(site)
+	move_btn.disabled = site == null or move_why != ""
+	move_btn.tooltip_text = "Pick up and reposition this whole brewhouse" if not move_btn.disabled else move_why
+	move_btn.pressed.connect(func() -> void:
+		var why := BrewhouseCommerce.move_block_reason(site)
+		if why != "":
+			var gm = get_node_or_null("/root/GameManager")
+			if gm and gm.has_method("show_toast"):
+				gm.show_toast(why, 3.0)
+			return
+		_on_close()
+		var vmm = get_node_or_null("/root/VesselMoveManager")
+		if vmm and site != null and vmm.has_method("start_move"):
+			var b = vmm.brewery_bounds() if vmm.has_method("brewery_bounds") else Rect2()
+			vmm.start_move(site, b)
+	)
+	vbox.add_child(move_btn)
+
+	var sell_btn := Button.new()
+	var price := int(BrewhouseCommerce.sell_value(site)) if site != null else 0
+	sell_btn.text = "Sell Brewhouse ($%d)" % price
+	sell_btn.custom_minimum_size = Vector2(0, 40)
+	var sell_why := BrewhouseCommerce.sell_block_reason(get_tree(), site)
+	sell_btn.disabled = sell_why != ""
+	sell_btn.tooltip_text = "Sell this brewhouse and keep at least one" if sell_why == "" else sell_why
+	sell_btn.pressed.connect(func() -> void:
+		var why := BrewhouseCommerce.sell(site)
+		if why != "":
+			var gm = get_node_or_null("/root/GameManager")
+			if gm and gm.has_method("show_toast"):
+				gm.show_toast(why, 3.0)
+			return
+		_on_close()
+	)
+	vbox.add_child(sell_btn)
+
+	if sell_why != "":
+		var sell_note := Label.new()
+		sell_note.text = sell_why
+		sell_note.add_theme_font_size_override("font_size", 12)
+		sell_note.add_theme_color_override("font_color", Color(1.0, 0.7, 0.4))
+		sell_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sell_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vbox.add_child(sell_note)
+
+func _menu_site() -> Node2D:
+	var mgr := _manager()
+	if mgr != null and mgr.get("active_site") is Node2D:
+		return mgr.active_site as Node2D
+	for s in get_tree().get_nodes_in_group("brewhouse_site"):
+		if s.get("is_primary") and s is Node2D:
+			return s as Node2D
+	return null
 
 func _open_recipe_creation() -> void:
 	var page = recipe_scene.instantiate()

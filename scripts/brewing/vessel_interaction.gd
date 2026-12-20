@@ -440,17 +440,41 @@ func _get_available_actions(bm: BrewhouseManager) -> Array:
 	# Move the WHOLE brewhouse — like "Move Tank" on an FV. Empty + not brewing.
 	var _site := _find_brewhouse_site()
 	var _vmm := _vessel.get_node_or_null("/root/VesselMoveManager")
-	var _can_move := _site != null and _vmm != null \
-		and _vessel.contents_type == Vessel.ContentsType.EMPTY \
-		and not (bm != null and bm.is_brewing)
+	var _move_why := BrewhouseCommerce.move_block_reason(_site) if _site != null else "No brewhouse selected."
+	var _can_move := _site != null and _vmm != null and _move_why == ""
 	actions.append({
 		"label": "Move Brewhouse",
 		"enabled": _can_move,
-		"tooltip": "Pick up and reposition this whole brewhouse" if _can_move else "Empty the vessels and finish any brew first",
+		"tooltip": "Pick up and reposition this whole brewhouse" if _can_move else _move_why,
 		"callback": func():
 			if _site and _vmm:
+				var why := BrewhouseCommerce.move_block_reason(_site)
+				if why != "":
+					var gm = _vessel.get_node_or_null("/root/GameManager")
+					if gm and gm.has_method("show_toast"):
+						gm.show_toast(why, 3.0)
+					return
 				var _b = _vmm.brewery_bounds() if _vmm.has_method("brewery_bounds") else Rect2()
 				_vmm.start_move(_site, _b)
+	})
+
+	# Sell this brewhouse once another is owned. Always keep ≥ 1.
+	var _tree := _vessel.get_tree()
+	var _sell_why := BrewhouseCommerce.sell_block_reason(_tree, _site) if _site != null else "No brewhouse selected."
+	var _can_sell := _site != null and _sell_why == ""
+	var _sell_price := int(BrewhouseCommerce.sell_value(_site)) if _site != null else 0
+	actions.append({
+		"label": "Sell Brewhouse ($%d)" % _sell_price,
+		"enabled": _can_sell,
+		"tooltip": "Sell this brewhouse and keep at least one" if _can_sell else _sell_why,
+		"callback": func():
+			if _site == null:
+				return
+			var why := BrewhouseCommerce.sell(_site)
+			if why != "":
+				var gm2 = get_node_or_null("/root/GameManager")
+				if gm2 and gm2.has_method("show_toast"):
+					gm2.show_toast(why, 3.0)
 	})
 
 	# Mill upgrades — buy a bigger mill for THIS brewhouse (mash tun only; wet mill
