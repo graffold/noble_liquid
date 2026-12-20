@@ -1,7 +1,9 @@
 extends CharacterBody2D
-## Walk the brewery floor. Keyboard, virtual stick, and tap-to-walk share one mover.
+## Side-view brewer. Keyboard, virtual stick, and tap-to-walk share one mover.
+## Floors lock Y unless the brewer is on a stair/ladder.
 
-const SPEED := 236.0
+const SPEED := 228.0
+const CLIMB := 196.0
 const ACCEL := 1680.0
 const FRICTION := 2100.0
 const ARRIVE := 10.0
@@ -10,10 +12,14 @@ const STEP_TIME := 0.11
 signal stepped
 signal turned
 
-var facing := Vector2.DOWN
+var facing := Vector2.RIGHT
 var touch_dir := Vector2.ZERO
 var walk_target: Variant = null
 var input_locked := false
+var on_ladder := false
+var floor_y := 430.0
+var climb_min := 200.0
+var climb_max := 680.0
 
 var _sprite: Sprite2D
 var _idle := {}
@@ -22,7 +28,7 @@ var _anim_t := 0.0
 var _step := 0
 var _breath := 0.0
 var _react := 0.0
-var _face_key := "down"
+var _stun := 0.0
 var _base_scale := Vector2(2.0, 2.0)
 
 
@@ -51,9 +57,9 @@ func _ready() -> void:
 	add_child(_sprite)
 	var col := CollisionShape2D.new()
 	var shape := RectangleShape2D.new()
-	shape.size = Vector2(18, 14)
+	shape.size = Vector2(16, 18)
 	col.shape = shape
-	col.position = Vector2(0, 4)
+	col.position = Vector2(0, 2)
 	add_child(col)
 	_apply_pose(false)
 
@@ -73,8 +79,9 @@ func _frames(facing_name: String) -> Array:
 
 
 func _physics_process(delta: float) -> void:
+	_stun = maxf(0.0, _stun - delta)
 	var dir := Vector2.ZERO
-	if not input_locked:
+	if not input_locked and _stun <= 0.0:
 		dir = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		if touch_dir.length() > 0.18:
 			dir = touch_dir
@@ -87,18 +94,33 @@ func _physics_process(delta: float) -> void:
 				dir = to_target.normalized()
 	if dir.length() > 1.0:
 		dir = dir.normalized()
-	var wish := dir * SPEED
-	if dir.length() > 0.08:
-		velocity = velocity.move_toward(wish, ACCEL * delta)
+	if on_ladder:
+		var wish := Vector2(dir.x * SPEED * 0.45, dir.y * CLIMB)
+		if dir.length() > 0.08:
+			velocity = velocity.move_toward(wish, ACCEL * delta)
+		else:
+			velocity = velocity.move_toward(Vector2.ZERO, FRICTION * delta)
 	else:
-		velocity = velocity.move_toward(Vector2.ZERO, FRICTION * delta)
+		var wish := Vector2(dir.x * SPEED, 0.0)
+		if absf(dir.x) > 0.08:
+			velocity = velocity.move_toward(wish, ACCEL * delta)
+		else:
+			velocity = velocity.move_toward(Vector2.ZERO, FRICTION * delta)
+		velocity.y = 0.0
 	var before := global_position
 	move_and_slide()
 	_corner_slide(dir, before)
+	if on_ladder:
+		global_position.y = clampf(global_position.y, climb_min, climb_max)
+	else:
+		global_position.y = floor_y
 	var moving := velocity.length() > 18.0
 	if moving:
 		var prev_face := facing
-		facing = velocity.normalized() if velocity.length() > 8.0 else dir
+		if on_ladder and absf(velocity.y) > absf(velocity.x):
+			facing = Vector2.UP if velocity.y < 0.0 else Vector2.DOWN
+		else:
+			facing = Vector2.RIGHT if velocity.x >= 0.0 else Vector2.LEFT
 		if facing.dot(prev_face) < 0.35:
 			turned.emit()
 		_anim_t += delta
@@ -121,14 +143,14 @@ func _corner_slide(dir: Vector2, before: Vector2) -> void:
 		return
 	var saved := global_position
 	var axis := Vector2(dir.x, 0.0) if absf(dir.x) >= absf(dir.y) else Vector2(0.0, dir.y)
+	if not on_ladder:
+		axis = Vector2(dir.x, 0.0)
+	if axis.length() < 0.08:
+		return
 	velocity = axis.normalized() * maxf(velocity.length(), SPEED * 0.55)
 	move_and_slide()
 	if global_position.distance_to(saved) < 0.35:
 		global_position = saved
-		var other := Vector2(0.0, dir.y) if axis.x != 0.0 else Vector2(dir.x, 0.0)
-		if other.length() > 0.08:
-			velocity = other.normalized() * maxf(SPEED * 0.55, 40.0)
-			move_and_slide()
 
 
 func set_touch_dir(dir: Vector2) -> void:
@@ -138,12 +160,18 @@ func set_touch_dir(dir: Vector2) -> void:
 
 
 func walk_to(point: Vector2) -> void:
-	if input_locked:
+	if input_locked or _stun > 0.0:
 		return
 	walk_target = point
 
 
 func react() -> void:
+	_react = 1.0
+
+
+func stun(seconds: float = 0.85) -> void:
+	_stun = seconds
+	halt()
 	_react = 1.0
 
 
@@ -160,13 +188,13 @@ func halt() -> void:
 
 
 func _apply_pose(moving: bool) -> void:
-	var key := "down"
+	var key := "right"
 	if absf(facing.x) > absf(facing.y):
 		key = "right" if facing.x > 0.0 else "left"
 	elif facing.y < 0.0:
 		key = "up"
-	_face_key = key
-	_sprite.flip_h = false
+	else:
+		key = "down"
 	if moving:
 		_sprite.texture = _walk[key][_step]
 	else:
@@ -176,3 +204,4 @@ func _apply_pose(moving: bool) -> void:
 	var pop := 1.0 + _react * 0.12
 	_sprite.position = Vector2(0, -bob)
 	_sprite.scale = _base_scale * pop
+	_sprite.modulate = Color(1.0, 0.72, 0.72) if _stun > 0.0 else Color.WHITE

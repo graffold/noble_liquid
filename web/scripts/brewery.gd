@@ -1,8 +1,8 @@
 extends Node2D
-## Compact walkable brewery + taproom teaser for noble.graffold.com.
-## Three Game Boy rooms: Brew Hall hub, Cellar, and Taproom.
+## Playable Noble Liquid vertical slice: 3-floor Crazy Castle cutaway,
+## Day Prep → Night Service, warp doors, rivals, and 2–4s micro-games.
 
-const ROOM := Vector2(960, 720)
+const BUILDING := Vector2(1280, 720)
 const BOARD := Color("2F5F78")
 const BOARD_DARK := Color("24506A")
 const WOOD := Color("8B5A3C")
@@ -11,39 +11,51 @@ const GOLD := Color("F2CF7E")
 const PEACH := Color("F5B5A8")
 const INK := Color("22303A")
 const AMBER_GLOW := Color("E89430")
-const UMBER := Color("2A1810")
-const EPOXY := Color("5E7A72")
-const CELLAR_FLOOR := Color("3E534C")
-const MASH_HOLD := 3.4
-const BOIL_WAIT := 2.2
-const FERMENT_WAIT := 3.6
-const POUR_SECONDS := 2.4
-const REACH := 118.0
-const DOOR_REACH := 62.0
+const REACH := 78.0
+const DOOR_REACH := 52.0
 const FADE_TIME := 0.16
+const NIGHT_SECONDS := 105.0
+const POUR_SECONDS := 2.4
+const PIZZA_SECONDS := 2.8
+const SOUND_SECONDS := 2.6
 
 const PlayerScript := preload("res://scripts/player.gd")
 const TouchScript := preload("res://scripts/touch_pad.gd")
 const TeaserScript := preload("res://scripts/teaser_card.gd")
-const GlassScript := preload("res://scripts/glass.gd")
 const BadgeScript := preload("res://scripts/station_badge.gd")
 const FxScript := preload("res://scripts/brew_fx.gd")
 const IrisScript := preload("res://scripts/iris.gd")
+const RivalScript := preload("res://scripts/rival.gd")
 
-enum Step { GRAIN, MASH, BOIL, FERMENT, POUR, DONE }
+enum Phase { DAY, NIGHT, SUMMARY }
 
-const ROOM_LABEL := {
-	"hall": "Brew Hall",
+const FLOORS := ["cellar", "taproom", "stage"]
+const FLOOR_LABEL := {
 	"cellar": "Cellar",
 	"taproom": "Taproom",
+	"stage": "Stage",
 }
+const FLOOR_Y := {
+	"cellar": 680.0,
+	"taproom": 430.0,
+	"stage": 200.0,
+}
+const BREWS := ["Crisp Pilsner", "Smoked Stout", "Yuzu Sour"]
+const PIZZAS := ["Spicy Pepperoni", "Truffle Mushroom", "Garlic Knots"]
+const BANDS := [
+	{"name": "Surf Punk Trio", "bpm": 168.0, "brew": 0, "pizza": 0},
+	{"name": "Doom Brass Band", "bpm": 92.0, "brew": 1, "pizza": 2},
+	{"name": "Lo-Fi Synth Duo", "bpm": 78.0, "brew": 2, "pizza": 1},
+]
 const DOORS := {
-	"hall_cellar": {"room": "hall", "to": "cellar", "back": "cellar_hall", "pos": Vector2(300, 590), "face": Vector2.DOWN, "caption": "Cellar"},
-	"hall_tap": {"room": "hall", "to": "taproom", "back": "tap_hall", "pos": Vector2(868, 360), "face": Vector2.RIGHT, "caption": "Taproom"},
-	"cellar_hall": {"room": "cellar", "to": "hall", "back": "hall_cellar", "pos": Vector2(300, 156), "face": Vector2.UP, "caption": "Brew Hall"},
-	"cellar_tap": {"room": "cellar", "to": "taproom", "back": "tap_cellar", "pos": Vector2(868, 360), "face": Vector2.RIGHT, "caption": "Taproom"},
-	"tap_hall": {"room": "taproom", "to": "hall", "back": "hall_tap", "pos": Vector2(92, 360), "face": Vector2.LEFT, "caption": "Brew Hall"},
-	"tap_cellar": {"room": "taproom", "to": "cellar", "back": "cellar_tap", "pos": Vector2(92, 560), "face": Vector2.LEFT, "caption": "Cellar"},
+	"brass_cellar": {"floor": "cellar", "to": "stage", "back": "brass_stage", "pos": Vector2(260, 680), "caption": "Brass Door A", "tint": "brass"},
+	"brass_stage": {"floor": "stage", "to": "cellar", "back": "brass_cellar", "pos": Vector2(260, 200), "caption": "Brass Door A", "tint": "brass"},
+	"crimson_tap": {"floor": "taproom", "to": "stage", "back": "crimson_booth", "pos": Vector2(980, 430), "caption": "Crimson Door B", "tint": "crimson"},
+	"crimson_booth": {"floor": "stage", "to": "taproom", "back": "crimson_tap", "pos": Vector2(980, 200), "caption": "Crimson Door B", "tint": "crimson"},
+}
+const STAIRS := {
+	"stair_left": {"x": 70.0, "floors": ["cellar", "taproom", "stage"]},
+	"stair_right": {"x": 1210.0, "floors": ["cellar", "taproom", "stage"]},
 }
 
 var _title_font: Font
@@ -55,12 +67,6 @@ var _world: Node2D
 var _hud: CanvasLayer
 var _touch: Control
 var _teaser: PanelContainer
-var _mash_panel: PanelContainer
-var _heat_label: Label
-var _pour_panel: Control
-var _glass: Control
-var _cool: Button
-var _heat_btn: Button
 var _dialog_root: Control
 var _dialog_name: Label
 var _dialog_body: Label
@@ -73,25 +79,24 @@ var _room_pill: Label
 var _full_game_btn: Button
 var _banner: Label
 var _fade: Control
-var _room_bits: Array = []
+var _micro_panel: Control
+var _micro_label: Label
+var _summary_panel: Control
+var _summary_label: Label
 var _anim_sprites: Array = []
 var _fx_t := 0.0
+var _rivals: Array = []
+var _crowd: Array = []
+var _band: Array = []
+var _traps: Dictionary = {}
+var _trap_drop: Dictionary = {}
 
-var _step := Step.GRAIN
-var _grain := 0.0
-var _heat := 0.56
-var _mash_held := 0.0
-var _boil_t := 0.0
-var _hopped := false
-var _ferment_t := 0.0
-var _fermenting := false
-var _fill := 0.0
-var _pouring := false
+var _phase := Phase.DAY
+var _floor := "taproom"
 var _near := ""
 var _stations: Dictionary = {}
 var _badges: Dictionary = {}
 var _publish_t := 0.0
-var _mash_open := false
 var _intro_open := true
 var _dialog_open := true
 var _dialog_collapsed := false
@@ -103,7 +108,6 @@ var _overlay_owns_ui := false
 var _teaser_wanted := false
 var _arrow_t := 0.0
 var _stick_from_overlay := Vector2.ZERO
-var _room := "hall"
 var _transitioning := false
 var _fade_t := 0.0
 var _fade_phase := 0
@@ -112,6 +116,30 @@ var _door_grace := 0.0
 var _banner_t := 0.0
 var _banner_text := ""
 var _door_dialog_armed := false
+
+var _brew := 0
+var _pizza := 0
+var _band_i := 0
+var _picked_brew := false
+var _picked_pizza := false
+var _picked_band := false
+var _night_t := 0.0
+var _cash := 0
+var _orders := 0
+var _bonks := 0
+var _combo := 0
+var _vibe := 0.0
+var _golden := 0.0
+var _order_kind := ""
+var _order_t := 0.0
+var _spawn_t := 0.0
+var _stun_grace := 0.0
+
+var _micro := ""
+var _micro_t := 0.0
+var _micro_hold := false
+var _pour_fill := 0.0
+var _holding_e := false
 
 
 func _ready() -> void:
@@ -122,11 +150,13 @@ func _ready() -> void:
 	_world = Node2D.new()
 	_world.y_sort_enabled = true
 	add_child(_world)
+	_paint_building()
+	_build_world()
 	_build_player()
-	_load_room("hall", Vector2(480, 390), Vector2.DOWN)
 	_build_hud()
 	_refresh_copy()
 	_publish_state()
+	_apply_shot_hook()
 
 
 func _load_font(path: String) -> Font:
@@ -148,199 +178,109 @@ func _load_ui_font(weight: float) -> Font:
 	return varied
 
 
-func _clear_room() -> void:
-	_stations.clear()
-	for badge in _badges.values():
-		if is_instance_valid(badge):
-			badge.free()
-	_badges.clear()
-	for bit in _room_bits:
-		if is_instance_valid(bit):
-			bit.free()
-	_room_bits.clear()
-	_anim_sprites.clear()
-	if _world:
-		for child in _world.get_children():
-			if child != _player:
-				child.free()
-
-
-func _keep(node: Node) -> Node:
-	_room_bits.append(node)
-	return node
-
-
-func _load_room(room_id: String, spawn: Vector2, face: Vector2) -> void:
-	_clear_room()
-	_room = room_id
-	match room_id:
-		"cellar":
-			_build_cellar()
-		"taproom":
-			_build_taproom()
-		_:
-			_build_hall()
-	_player.position = spawn
-	_player.call("halt")
-	_player.call("face", face)
-	_camera.limit_left = 0
-	_camera.limit_top = 0
-	_camera.limit_right = int(ROOM.x)
-	_camera.limit_bottom = int(ROOM.y)
-	_door_grace = 0.42
-	_fit_camera()
-	_refresh_copy()
-
-
-func _build_hall() -> void:
-	_paint_room("hall")
-	_add_sprite("res://assets/sprites/props/desk.png", Vector2(150, 150), 2.0)
-	_add_sprite("res://assets/sprites/props/crate.png", Vector2(210, 210), 2.0)
-	_add_sprite("res://assets/sprites/props/hops.png", Vector2(120, 250), 2.0)
-	var mash := _add_station("mash", "res://assets/sprites/props/mash_0.png", Vector2(320, 250), Vector2(70, 70), "Mash / Boil", 2.0, Vector2(0, -90))
-	_anim_sprites.append({"sprite": mash, "kind": "mash"})
-	_add_fx("steam", Vector2(320, 168), CHALK)
-	_add_fx("glow", Vector2(320, 230), AMBER_GLOW)
-	_add_sprite("res://assets/sprites/props/sack.png", Vector2(600, 220), 2.0)
-	_add_sprite("res://assets/sprites/props/sack.png", Vector2(648, 236), 2.0)
-	_add_station("grain", "res://assets/sprites/props/scale.png", Vector2(730, 268), Vector2(40, 40), "Grain Scale", 2.0, Vector2(0, -56))
-	_add_station("board", "res://assets/sprites/props/board.png", Vector2(820, 150), Vector2(50, 36), "Chalkboard", 2.0, Vector2(0, -64))
-	_add_lantern(Vector2(120, 78))
-	_add_lantern(Vector2(840, 78))
-	_add_fx("motes", Vector2(480, 360), GOLD)
-	_add_room_doors()
-	_block_room_walls(true, false)
-
-
-func _build_cellar() -> void:
-	_paint_room("cellar")
-	var ferment := _add_station("ferment", "res://assets/sprites/props/fermenter.png", Vector2(240, 300), Vector2(36, 60), "Fermentor", 2.0, Vector2(0, -84))
-	_anim_sprites.append({"sprite": ferment, "kind": "ferment"})
-	_add_fx("steam", Vector2(240, 220), Color("E7C98A"))
-	_add_sprite("res://assets/sprites/props/keg.png", Vector2(360, 320), 2.0)
-	_add_station("bright", "res://assets/sprites/props/fermenter.png", Vector2(500, 318), Vector2(36, 60), "Bright Tank", 2.0, Vector2(0, -84))
-	_add_sprite("res://assets/sprites/props/barrel.png", Vector2(680, 250), 2.0)
-	_add_sprite("res://assets/sprites/props/barrel_h.png", Vector2(750, 286), 2.0)
-	_add_sprite("res://assets/sprites/props/barrel.png", Vector2(690, 340), 2.0)
-	_add_sprite("res://assets/sprites/props/crate.png", Vector2(780, 360), 2.0)
-	_add_station("barrels", "res://assets/sprites/props/barrel.png", Vector2(730, 430), Vector2(30, 36), "Barrels", 2.0, Vector2(0, -56))
-	_add_lantern(Vector2(140, 78))
-	_add_lantern(Vector2(820, 78))
-	_add_fx("motes", Vector2(480, 360), Color("C9B6FF"))
-	_add_fx("glow", Vector2(240, 300), AMBER_GLOW)
-	_add_room_doors()
-	_block_room_walls(false, true)
-
-
-func _build_taproom() -> void:
-	_paint_room("taproom")
-	_add_sprite("res://assets/sprites/props/window.png", Vector2(220, 92), 2.0)
-	_add_sprite("res://assets/sprites/props/window.png", Vector2(760, 92), 2.0)
-	_add_sprite("res://assets/sprites/props/rug.png", Vector2(520, 470), 2.0)
-	_add_station("tap", "res://assets/sprites/props/bar.png", Vector2(520, 250), Vector2(140, 40), "Taps", 2.0, Vector2(0, -70))
-	_add_fx("glow", Vector2(520, 230), GOLD)
-	_add_sprite("res://assets/sprites/props/keg.png", Vector2(400, 210), 2.0)
-	_add_sprite("res://assets/sprites/props/keg.png", Vector2(640, 210), 2.0)
-	_add_sprite("res://assets/sprites/props/table.png", Vector2(300, 430), 2.0)
-	_add_sprite("res://assets/sprites/props/stool.png", Vector2(400, 360), 2.0)
-	_add_sprite("res://assets/sprites/props/stool.png", Vector2(470, 360), 2.0)
-	_add_sprite("res://assets/sprites/props/stool.png", Vector2(540, 360), 2.0)
-	_add_sprite("res://assets/sprites/props/stool.png", Vector2(610, 360), 2.0)
-	_add_candle(Vector2(470, 228))
-	_add_candle(Vector2(570, 228))
-	_add_station("door", "res://assets/sprites/props/door_tap.png", Vector2(500, 620), Vector2(36, 40), "Exit", 2.0, Vector2(0, -78))
-	_add_lantern(Vector2(150, 78))
-	_add_lantern(Vector2(810, 78))
-	_add_fx("motes", Vector2(480, 360), Color("F5B5A8"))
-	_add_room_doors()
-	_block_room_walls(false, false)
-
-
-func _paint_room(kind: String) -> void:
+func _paint_building() -> void:
 	var sprite := Sprite2D.new()
-	sprite.texture = load("res://assets/sprites/rooms/%s.png" % kind)
+	sprite.texture = load("res://assets/sprites/rooms/building.png")
 	sprite.centered = false
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.z_index = -20
 	add_child(sprite)
-	_keep(sprite)
 
 
-func _block_room_walls(hall: bool, cellar: bool) -> void:
-	_block(Rect2(0, 0, ROOM.x, 78))
-	_block(Rect2(0, 0, 36, ROOM.y))
-	_block(Rect2(ROOM.x - 36, 0, 36, ROOM.y))
-	if hall:
-		_block(Rect2(0, ROOM.y - 36, 250, 36))
-		_block(Rect2(350, ROOM.y - 36, ROOM.x - 350, 36))
-		_block(Rect2(ROOM.x - 36, 0, 36, 300))
-		_block(Rect2(ROOM.x - 36, 420, 36, ROOM.y - 420))
-	elif cellar:
-		_block(Rect2(0, ROOM.y - 36, ROOM.x, 36))
-		_block(Rect2(0, 0, 250, 78))
-		_block(Rect2(350, 0, ROOM.x - 350, 78))
-		_block(Rect2(ROOM.x - 36, 0, 36, 300))
-		_block(Rect2(ROOM.x - 36, 420, 36, ROOM.y - 420))
-	else:
-		_block(Rect2(0, ROOM.y - 36, ROOM.x, 36))
-		_block(Rect2(0, 0, 36, 300))
-		_block(Rect2(0, 420, 36, 90))
-		_block(Rect2(0, 610, 36, ROOM.y - 610))
+func _build_world() -> void:
+	_stations.clear()
+	_add_sprite("res://assets/sprites/props/mash_0.png", Vector2(420, 634), 1.6, "mash")
+	_add_fx("steam", Vector2(420, 574), CHALK)
+	_add_fx("glow", Vector2(420, 624), AMBER_GLOW)
+	_add_sprite("res://assets/sprites/props/barrel.png", Vector2(560, 656), 1.6)
+	_add_sprite("res://assets/sprites/props/barrel_h.png", Vector2(630, 664), 1.6)
+	_add_sprite("res://assets/sprites/props/barrel.png", Vector2(700, 656), 1.6)
+	_add_station("brew", Vector2(420, 680), "Featured Brew")
+	_add_sprite("res://assets/sprites/props/tapwall.png", Vector2(480, 394), 1.5)
+	_add_fx("glow", Vector2(480, 386), GOLD)
+	_add_station("tap", Vector2(480, 430), "Tap Wall")
+	_add_sprite("res://assets/sprites/props/oven_0.png", Vector2(780, 394), 1.5, "oven")
+	_add_fx("glow", Vector2(780, 396), AMBER_GLOW)
+	_add_station("oven", Vector2(780, 430), "Pizza Oven")
+	_add_station("pizza", Vector2(640, 430), "Pizza Special")
+	_add_sprite("res://assets/sprites/props/switch.png", Vector2(180, 402), 1.6)
+	_add_station("doors", Vector2(180, 430), "Open Doors")
+	_add_sprite("res://assets/sprites/props/flyer.png", Vector2(640, 168), 1.6)
+	_add_station("band", Vector2(640, 200), "Tonight's Band")
+	_add_sprite("res://assets/sprites/props/soundboard.png", Vector2(900, 168), 1.5)
+	_add_station("sound", Vector2(900, 200), "Soundbooth")
+	_add_trap("keg", "cellar", Vector2(620, 548), "trap_keg")
+	_add_trap("flour", "taproom", Vector2(700, 318), "trap_flour")
+	_add_trap("sandbag", "stage", Vector2(520, 88), "trap_sandbag")
+	_add_lantern(Vector2(180, 548))
+	_add_lantern(Vector2(1080, 548))
+	_add_lantern(Vector2(180, 318))
+	_add_lantern(Vector2(1100, 318))
+	_add_lantern(Vector2(360, 88))
+	_add_lantern(Vector2(920, 88))
+	_add_stairs()
+	_add_warp_doors()
+	_block(Rect2(0, 0, 48, BUILDING.y))
+	_block(Rect2(BUILDING.x - 48, 0, 48, BUILDING.y))
+	_block(Rect2(0, 0, BUILDING.x, 40))
+	_block(Rect2(0, BUILDING.y - 28, BUILDING.x, 28))
+	_spawn_band()
 
 
-func _add_room_doors() -> void:
+func _add_stairs() -> void:
+	for stair_id in STAIRS.keys():
+		var x: float = STAIRS[stair_id]["x"]
+		_add_sprite("res://assets/sprites/props/stairs.png", Vector2(x, 315), 1.4)
+		_add_sprite("res://assets/sprites/props/stairs.png", Vector2(x, 555), 1.4)
+		_stations[str(stair_id)] = Vector2(x, FLOOR_Y[_floor])
+
+
+func _add_warp_doors() -> void:
 	for door_id in DOORS.keys():
 		var info: Dictionary = DOORS[door_id]
-		if str(info["room"]) != _room:
-			continue
 		var pos: Vector2 = info["pos"]
-		var door_tex := "res://assets/sprites/props/door_cellar.png" if _room == "cellar" else "res://assets/sprites/props/door_hall.png"
-		if _room == "taproom":
-			door_tex = "res://assets/sprites/props/door_tap.png"
-		_add_sprite(door_tex, pos + Vector2(0, -28), 2.0)
-		_add_sprite("res://assets/sprites/props/mat.png", pos + Vector2(0, 28), 2.0)
-		_add_fx("glow", pos, GOLD)
-		var sign := Node2D.new()
-		sign.set_script(FxScript)
-		var inward := Vector2.ZERO
-		if pos.x > ROOM.x - 120.0:
-			inward.x = -70.0
-		elif pos.x < 120.0:
-			inward.x = 70.0
-		sign.position = pos + Vector2(0, -128) + inward
-		sign.z_index = 16
-		add_child(sign)
-		_keep(sign)
-		sign.call("setup", "sign", GOLD, str(info["caption"]), _ui_bold)
+		var tex := "res://assets/sprites/props/door_brass.png" if str(info["tint"]) == "brass" else "res://assets/sprites/props/door_crimson.png"
+		_add_sprite(tex, pos + Vector2(0, -36), 2.0)
+		_add_fx("glow", pos + Vector2(0, -20), GOLD if str(info["tint"]) == "brass" else PEACH)
 		_stations[str(door_id)] = pos
 		var badge := Node2D.new()
 		badge.set_script(BadgeScript)
-		badge.position = pos + Vector2(52, -20)
+		badge.position = pos + Vector2(0, -92)
 		add_child(badge)
 		badge.call("setup", str(info["caption"]), _ui_bold)
 		_badges[str(door_id)] = badge
 
 
-func _add_sprite(path: String, pos: Vector2, scale: float) -> Sprite2D:
+func _add_trap(id: String, floor_id: String, pos: Vector2, sprite_name: String) -> void:
+	var sprite := _add_sprite("res://assets/sprites/props/%s.png" % sprite_name, pos, 1.6)
+	_traps[id] = {"floor": floor_id, "pos": pos, "sprite": sprite, "armed": true, "drop": 0.0}
+	_stations["trap_" + id] = Vector2(pos.x, FLOOR_Y[floor_id])
+
+
+func _spawn_band() -> void:
+	_band.clear()
+	var spots := [Vector2(560, 188), Vector2(640, 188), Vector2(720, 188)]
+	var kinds := ["guitar", "brassman", "keys"]
+	for i in 3:
+		var sprite := _add_sprite("res://assets/sprites/props/%s_0.png" % kinds[i], spots[i], 1.7, "band")
+		_band.append(sprite)
+
+
+func _add_sprite(path: String, pos: Vector2, scale: float, kind: String = "") -> Sprite2D:
 	var sprite := Sprite2D.new()
 	sprite.texture = load(path)
 	sprite.position = pos
 	sprite.scale = Vector2(scale, scale)
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_world.add_child(sprite)
+	if kind != "":
+		_anim_sprites.append({"sprite": sprite, "kind": kind, "path": path})
 	return sprite
 
 
 func _add_lantern(pos: Vector2) -> void:
-	var sprite := _add_sprite("res://assets/sprites/props/lantern_0.png", pos, 2.0)
-	_anim_sprites.append({"sprite": sprite, "kind": "lantern"})
+	_add_sprite("res://assets/sprites/props/lantern_0.png", pos, 1.5, "lantern")
 	_add_fx("glow", pos + Vector2(0, 8), GOLD)
-
-
-func _add_candle(pos: Vector2) -> void:
-	var sprite := _add_sprite("res://assets/sprites/props/candle_0.png", pos, 2.0)
-	_anim_sprites.append({"sprite": sprite, "kind": "candle"})
-	_add_fx("glow", pos, GOLD)
 
 
 func _add_fx(kind: String, pos: Vector2, color: Color) -> void:
@@ -348,7 +288,6 @@ func _add_fx(kind: String, pos: Vector2, color: Color) -> void:
 	fx.set_script(FxScript)
 	fx.position = pos
 	add_child(fx)
-	_keep(fx)
 	fx.call("setup", kind, color)
 
 
@@ -360,17 +299,22 @@ func _burst(pos: Vector2, color: Color) -> void:
 	fx.call("setup", "burst", color)
 
 
-func _add_station(id: String, path: String, pos: Vector2, body: Vector2, caption: String, scale: float = 1.0, badge_offset: Vector2 = Vector2(0, 72)) -> Sprite2D:
-	var sprite := _add_sprite(path, pos, scale)
-	_stations[id] = pos + Vector2(0, body.y + 42.0)
+func _stars(pos: Vector2) -> void:
+	var fx := Node2D.new()
+	fx.set_script(FxScript)
+	fx.position = pos
+	add_child(fx)
+	fx.call("setup", "stars", GOLD)
+
+
+func _add_station(id: String, pos: Vector2, caption: String) -> void:
+	_stations[id] = pos
 	var badge := Node2D.new()
 	badge.set_script(BadgeScript)
-	badge.position = pos + badge_offset
+	badge.position = pos + Vector2(0, -78)
 	add_child(badge)
 	badge.call("setup", caption, _ui_bold)
 	_badges[id] = badge
-	sprite.z_index = 0
-	return sprite
 
 
 func _block(rect: Rect2) -> void:
@@ -384,26 +328,22 @@ func _block(rect: Rect2) -> void:
 	col.shape = shape
 	body.add_child(col)
 	add_child(body)
-	_keep(body)
 
 
 func _build_player() -> void:
 	_player = CharacterBody2D.new()
 	_player.set_script(PlayerScript)
-	_player.position = Vector2(480, 390)
+	_player.position = Vector2(640, FLOOR_Y["taproom"])
 	_world.add_child(_player)
 	_player.connect("stepped", _on_player_step)
 	_camera = Camera2D.new()
 	_camera.enabled = true
 	_camera.position_smoothing_enabled = true
-	_camera.limit_left = 0
-	_camera.limit_top = 0
-	_camera.limit_right = int(ROOM.x)
-	_camera.limit_bottom = int(ROOM.y)
-	_camera.offset = Vector2(0, -40)
+	_camera.position_smoothing_speed = 6.0
 	_player.add_child(_camera)
 	get_viewport().size_changed.connect(_fit_camera)
 	_fit_camera()
+	_sync_floor()
 
 
 func _on_player_step() -> void:
@@ -419,7 +359,6 @@ func _on_player_step() -> void:
 func _build_hud() -> void:
 	_hud = CanvasLayer.new()
 	add_child(_hud)
-
 	_fade = Control.new()
 	_fade.set_script(IrisScript)
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -437,7 +376,7 @@ func _build_hud() -> void:
 	_objective_pill.size = Vector2(320, 52)
 	_hud.add_child(_objective_pill)
 
-	_room_pill = _hud_label("Brew Hall", _ui_bold, 22, INK)
+	_room_pill = _hud_label("Taproom", _ui_bold, 22, INK)
 	_room_pill.position = Vector2(348, 16)
 	_room_pill.size = Vector2(160, 52)
 	_hud.add_child(_room_pill)
@@ -492,7 +431,7 @@ func _build_hud() -> void:
 	_dialog_body.size = Vector2(640, 120)
 	_dialog_root.add_child(_dialog_body)
 
-	_dialog_action = _hud_button("Let's brew", GOLD)
+	_dialog_action = _hud_button("Let's open", GOLD)
 	_dialog_action.position = Vector2(36, 184)
 	_dialog_action.size = Vector2(280, 56)
 	_dialog_action.pressed.connect(_try_interact)
@@ -508,49 +447,29 @@ func _build_hud() -> void:
 	_dialog_arrow.size = Vector2(40, 36)
 	_dialog_root.add_child(_dialog_arrow)
 
-	_mash_panel = PanelContainer.new()
-	_mash_panel.visible = false
-	_mash_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_mash_panel.offset_left = -220
-	_mash_panel.offset_right = 220
-	_mash_panel.offset_top = -110
-	_mash_panel.offset_bottom = 130
-	var mash_style := StyleBoxFlat.new()
-	mash_style.bg_color = BOARD_DARK
-	mash_style.border_color = GOLD
-	mash_style.set_border_width_all(6)
-	mash_style.set_corner_radius_all(16)
-	mash_style.set_content_margin_all(16)
-	_mash_panel.add_theme_stylebox_override("panel", mash_style)
-	var mash_box := VBoxContainer.new()
-	mash_box.add_theme_constant_override("separation", 12)
-	_mash_panel.add_child(mash_box)
-	_heat_label = _hud_label("Hold the mash in the band", _ui_bold, 26, CHALK)
-	mash_box.add_child(_heat_label)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	mash_box.add_child(row)
-	_cool = _hud_button("Cool", PEACH)
-	_cool.pressed.connect(func() -> void: _heat = clampf(_heat - 0.08, 0.0, 1.0))
-	row.add_child(_cool)
-	_heat_btn = _hud_button("Heat", GOLD)
-	_heat_btn.pressed.connect(func() -> void: _heat = clampf(_heat + 0.08, 0.0, 1.0))
-	row.add_child(_heat_btn)
-	_hud.add_child(_mash_panel)
+	_micro_panel = Control.new()
+	_micro_panel.visible = false
+	_micro_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_micro_panel.offset_left = -180
+	_micro_panel.offset_right = 180
+	_micro_panel.offset_top = -70
+	_micro_panel.offset_bottom = 70
+	_hud.add_child(_micro_panel)
+	_micro_label = _hud_label("", _ui_bold, 24, CHALK)
+	_micro_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_micro_panel.add_child(_micro_label)
 
-	_pour_panel = Control.new()
-	_pour_panel.visible = false
-	_pour_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_pour_panel.offset_left = -90
-	_pour_panel.offset_right = 90
-	_pour_panel.offset_top = -180
-	_pour_panel.offset_bottom = 80
-	_pour_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_glass = Control.new()
-	_glass.set_script(GlassScript)
-	_glass.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_pour_panel.add_child(_glass)
-	_hud.add_child(_pour_panel)
+	_summary_panel = Control.new()
+	_summary_panel.visible = false
+	_summary_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_summary_panel.offset_left = -220
+	_summary_panel.offset_right = 220
+	_summary_panel.offset_top = -160
+	_summary_panel.offset_bottom = 160
+	_hud.add_child(_summary_panel)
+	_summary_label = _hud_label("", _ui_bold, 24, CHALK)
+	_summary_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_summary_panel.add_child(_summary_label)
 
 	_teaser = PanelContainer.new()
 	_teaser.set_script(TeaserScript)
@@ -581,9 +500,10 @@ func _build_hud() -> void:
 		_room_pill.visible = false
 		_full_game_btn.visible = false
 		_dialog_root.visible = false
-		_mash_panel.visible = false
 		_teaser.visible = false
 		_banner.visible = false
+		_micro_panel.visible = false
+		_summary_panel.visible = false
 	_fit_dialog()
 	_refresh_dialog()
 
@@ -619,17 +539,19 @@ func _hud_button(text: String, fill: Color) -> Button:
 
 func _process(delta: float) -> void:
 	_door_grace = maxf(0.0, _door_grace - delta)
+	_stun_grace = maxf(0.0, _stun_grace - delta)
 	_fx_t += delta
 	_tick_room_anim()
 	_tick_transition(delta)
+	_sync_floor()
+	_refresh_stair_stations()
 	_near = _nearest_station()
 	_maybe_collapse_for_door()
 	_try_walk_door()
+	_tick_traps(delta)
+	_tick_night(delta)
+	_tick_micro(delta)
 	_refresh_station_cues()
-	_tick_mash(delta)
-	_tick_boil(delta)
-	_tick_ferment(delta)
-	_tick_pour(delta)
 	_refresh_dialog()
 	_arrow_t += delta * 5.0
 	if _dialog_arrow and not _overlay_owns_ui:
@@ -646,6 +568,8 @@ func _process(delta: float) -> void:
 	_poll_web_commands()
 	if _stick_from_overlay.length() > 0.18:
 		_player.call("set_touch_dir", _stick_from_overlay)
+	_holding_e = Input.is_action_pressed("interact") or _micro_hold
+	_fit_camera()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -656,7 +580,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_try_interact()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if _teaser.visible or _mash_open or _transitioning:
+		if _teaser.visible or _transitioning or _micro != "" or _phase == Phase.SUMMARY:
 			return
 		_player.call("walk_to", get_global_mouse_position())
 
@@ -666,7 +590,7 @@ func _on_stick(dir: Vector2) -> void:
 
 
 func _on_tap_world(screen_pos: Vector2) -> void:
-	if _teaser.visible or _mash_open or _intro_open or _transitioning:
+	if _teaser.visible or _intro_open or _transitioning or _micro != "":
 		return
 	_walk_screen(screen_pos)
 
@@ -685,6 +609,8 @@ func _station_at(world: Vector2) -> String:
 	var best := ""
 	var best_d := REACH
 	for id in _stations.keys():
+		if not _station_on_floor(str(id)):
+			continue
 		var d: float = world.distance_to(_stations[id])
 		if d < best_d:
 			best_d = d
@@ -696,6 +622,8 @@ func _nearest_station() -> String:
 	var best := ""
 	var best_d := REACH
 	for id in _stations.keys():
+		if not _station_on_floor(str(id)):
+			continue
 		var reach := DOOR_REACH if DOORS.has(str(id)) else REACH
 		var d: float = _player.global_position.distance_to(_stations[id])
 		if d < reach and d < best_d:
@@ -704,8 +632,52 @@ func _nearest_station() -> String:
 	return best
 
 
+func _station_on_floor(id: String) -> bool:
+	if STAIRS.has(id):
+		return true
+	if DOORS.has(id):
+		return str(DOORS[id]["floor"]) == _floor
+	if id.begins_with("trap_"):
+		var trap_id := id.substr(5)
+		return _traps.has(trap_id) and str(_traps[trap_id]["floor"]) == _floor
+	var pos: Vector2 = _stations[id]
+	return absf(pos.y - FLOOR_Y[_floor]) < 40.0
+
+
+func _refresh_stair_stations() -> void:
+	for stair_id in STAIRS.keys():
+		_stations[stair_id] = Vector2(STAIRS[stair_id]["x"], FLOOR_Y[_floor])
+
+
+func _on_ladder() -> bool:
+	var x := _player.global_position.x
+	return absf(x - 70.0) < 28.0 or absf(x - 1210.0) < 28.0
+
+
+func _floor_from_y(y: float) -> String:
+	if y < 315.0:
+		return "stage"
+	if y < 555.0:
+		return "taproom"
+	return "cellar"
+
+
+func _sync_floor() -> void:
+	var ladder := _on_ladder()
+	_player.set("on_ladder", ladder)
+	_player.set("climb_min", FLOOR_Y["stage"])
+	_player.set("climb_max", FLOOR_Y["cellar"])
+	if ladder:
+		_floor = _floor_from_y(_player.global_position.y)
+		_player.set("floor_y", FLOOR_Y[_floor])
+	else:
+		_player.set("floor_y", FLOOR_Y[_floor])
+		_player.global_position.y = FLOOR_Y[_floor]
+
+
 func _tick_room_anim() -> void:
 	var frame := int(_fx_t * 6.0) % 4
+	var beat := 0.5 + 0.5 * sin(_fx_t * _band_bpm() * TAU / 60.0)
 	for item in _anim_sprites:
 		var sprite: Sprite2D = item["sprite"]
 		if not is_instance_valid(sprite):
@@ -715,10 +687,23 @@ func _tick_room_anim() -> void:
 				sprite.texture = load("res://assets/sprites/props/mash_%d.png" % frame)
 			"lantern":
 				sprite.texture = load("res://assets/sprites/props/lantern_%d.png" % frame)
-			"candle":
-				sprite.texture = load("res://assets/sprites/props/candle_%d.png" % frame)
+			"oven":
+				sprite.texture = load("res://assets/sprites/props/oven_%d.png" % frame)
+			"band":
+				if _phase == Phase.NIGHT:
+					sprite.position.y = 188.0 - beat * 6.0
 			_:
 				pass
+	for rival in _rivals:
+		if is_instance_valid(rival) and _phase == Phase.NIGHT:
+			_maybe_bump(rival)
+	for body in _crowd:
+		if is_instance_valid(body) and _phase == Phase.NIGHT:
+			body.position.y = float(body.get_meta("base_y")) - beat * 5.0
+
+
+func _band_bpm() -> float:
+	return float(BANDS[_band_i]["bpm"])
 
 
 func _fit_camera() -> void:
@@ -727,14 +712,44 @@ func _fit_camera() -> void:
 	var view := get_viewport_rect().size
 	if view.x < 2.0 or view.y < 2.0:
 		return
-	var zx := view.x / (ROOM.x + 16.0)
-	var zy := view.y / (ROOM.y + 16.0)
-	var z := clampf(minf(zx, zy), 0.62, 1.45)
-	_camera.zoom = Vector2(z, z)
+	var fit := minf(view.x / BUILDING.x, view.y / BUILDING.y)
+	if _fit_building_view(view):
+		_camera.zoom = Vector2(fit, fit)
+		_camera.position_smoothing_enabled = false
+	else:
+		# Stretch expand keeps a wide internal viewport on phones, so follow
+		# the brewer and scale until one floor fills the portrait canvas.
+		var z := view.x / 520.0
+		_camera.zoom = Vector2(z, z)
+		_camera.position_smoothing_enabled = true
+	_follow_camera()
+
+
+func _fit_building_view(view: Vector2) -> bool:
+	return view.x / maxf(view.y, 1.0) >= 1.2
+
+
+func _follow_camera() -> void:
+	if _camera == null:
+		return
+	var view := get_viewport_rect().size
+	if _fit_building_view(view):
+		_camera.limit_left = 0
+		_camera.limit_top = 0
+		_camera.limit_right = int(BUILDING.x)
+		_camera.limit_bottom = int(BUILDING.y)
+		# Keep the cutaway centered by parking the camera on the building middle.
+		_camera.position = BUILDING * 0.5 - _player.global_position
+	else:
+		_camera.limit_left = 0
+		_camera.limit_top = 0
+		_camera.limit_right = int(BUILDING.x)
+		_camera.limit_bottom = int(BUILDING.y)
+		_camera.position = Vector2(0, -36)
 
 
 func _maybe_collapse_for_door() -> void:
-	if _mash_open or _intro_open or _transitioning:
+	if _intro_open or _transitioning:
 		return
 	if DOORS.has(_near):
 		if not _door_dialog_armed:
@@ -745,12 +760,12 @@ func _maybe_collapse_for_door() -> void:
 
 
 func _try_walk_door() -> void:
-	if _transitioning or _door_grace > 0.0 or _mash_open or _teaser_open() or _intro_open:
+	if _transitioning or _door_grace > 0.0 or _teaser_open() or _intro_open or _micro != "":
 		return
 	if not DOORS.has(_near):
 		return
 	var door: Dictionary = DOORS[_near]
-	if _player.global_position.distance_to(door["pos"]) <= 36.0:
+	if _player.global_position.distance_to(door["pos"]) <= 34.0:
 		_begin_transition(_near)
 
 
@@ -761,13 +776,16 @@ func _try_interact() -> void:
 		return
 	if _overlay_owns_ui and _teaser_open():
 		return
+	if _phase == Phase.SUMMARY:
+		_play_again()
+		return
+	if _micro != "":
+		_micro_action()
+		return
 	if _intro_open:
 		_intro_open = false
 		_refresh_dialog()
 		_publish_state()
-		return
-	if _mash_open:
-		_heat = clampf(_heat + 0.08, 0.0, 1.0)
 		return
 	if _near == "":
 		_dialog_mode = "hint"
@@ -778,20 +796,322 @@ func _try_interact() -> void:
 		return
 	_player.call("react")
 	match _near:
-		"grain":
-			_use_grain()
-		"mash":
-			_use_brewhouse()
-		"ferment", "bright":
-			_use_ferment()
+		"brew":
+			_cycle_brew()
+		"pizza":
+			_cycle_pizza()
+		"band":
+			_cycle_band()
+		"doors":
+			_open_night()
 		"tap":
-			_use_tap()
-		"board", "door":
-			_open_teaser()
-		"barrels":
-			_dialog_mode = "station"
+			_start_micro("pour")
+		"oven":
+			_start_micro("pizza")
+		"sound":
+			_start_micro("sound")
+		"trap_keg", "trap_flour", "trap_sandbag":
+			_drop_trap(_near.substr(5))
 		_:
 			pass
+	_refresh_copy()
+	_refresh_dialog()
+	_publish_state()
+
+
+func _cycle_brew() -> void:
+	if _phase != Phase.DAY:
+		return
+	_brew = (_brew + 1) % BREWS.size() if _picked_brew else _brew
+	_picked_brew = true
+	_burst(_stations["brew"], GOLD)
+
+
+func _cycle_pizza() -> void:
+	if _phase != Phase.DAY:
+		return
+	_pizza = (_pizza + 1) % PIZZAS.size() if _picked_pizza else _pizza
+	_picked_pizza = true
+	_burst(_stations["pizza"], PEACH)
+
+
+func _cycle_band() -> void:
+	if _phase != Phase.DAY:
+		return
+	_band_i = (_band_i + 1) % BANDS.size() if _picked_band else _band_i
+	_picked_band = true
+	_burst(_stations["band"], GOLD)
+
+
+func _open_night() -> void:
+	if _phase != Phase.DAY:
+		return
+	_picked_brew = true
+	_picked_pizza = true
+	_picked_band = true
+	_phase = Phase.NIGHT
+	_night_t = NIGHT_SECONDS
+	_cash = 0
+	_orders = 0
+	_bonks = 0
+	_combo = 0
+	_vibe = 0.12
+	_golden = 0.0
+	_order_kind = ""
+	_spawn_t = 1.2
+	_spawn_night_cast()
+	_banner_text = str(BANDS[_band_i]["name"])
+	_banner_t = 1.6
+	_sync_input_lock()
+
+
+func _spawn_night_cast() -> void:
+	_clear_night_cast()
+	var inspector := Node2D.new()
+	inspector.set_script(RivalScript)
+	add_child(inspector)
+	inspector.call("setup", "inspector", FLOOR_Y["taproom"], 150.0, 1120.0, 1.0)
+	_rivals.append(inspector)
+	var rival := Node2D.new()
+	rival.set_script(RivalScript)
+	add_child(rival)
+	rival.call("setup", "rival", FLOOR_Y["cellar"], 160.0, 1100.0, -1.0)
+	_rivals.append(rival)
+	for i in 8:
+		var patron := Sprite2D.new()
+		patron.texture = load("res://assets/sprites/props/patron_%d.png" % (i % 2))
+		patron.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		patron.scale = Vector2(1.6, 1.6)
+		var floor_id := "taproom" if i < 5 else "stage"
+		var x := 220.0 + float(i) * 90.0
+		patron.position = Vector2(x, FLOOR_Y[floor_id] - 8.0)
+		patron.set_meta("base_y", patron.position.y)
+		_world.add_child(patron)
+		_crowd.append(patron)
+
+
+func _clear_night_cast() -> void:
+	for rival in _rivals:
+		if is_instance_valid(rival):
+			rival.queue_free()
+	_rivals.clear()
+	for body in _crowd:
+		if is_instance_valid(body):
+			body.queue_free()
+	_crowd.clear()
+
+
+func _tick_night(delta: float) -> void:
+	if _phase != Phase.NIGHT:
+		return
+	_night_t -= delta
+	_golden = maxf(0.0, _golden - delta)
+	if _order_kind != "":
+		_order_t -= delta
+		if _order_t <= 0.0:
+			_order_kind = ""
+			_combo = 0
+	_spawn_t -= delta
+	if _order_kind == "" and _spawn_t <= 0.0:
+		_spawn_order()
+	if _night_t <= 0.0:
+		_end_night()
+
+
+func _spawn_order() -> void:
+	var kinds := ["beer", "pizza", "sound"]
+	_order_kind = kinds[int(_fx_t * 3.0) % 3]
+	_order_t = 16.0
+	_spawn_t = 3.4
+	_banner_text = _order_banner()
+	_banner_t = 1.2
+
+
+func _order_banner() -> String:
+	match _order_kind:
+		"beer":
+			return "Pint up!"
+		"pizza":
+			return "Pie up!"
+		"sound":
+			return "Feedback!"
+		_:
+			return ""
+
+
+func _start_micro(kind: String) -> void:
+	if _phase != Phase.NIGHT:
+		_dialog_mode = "station"
+		return
+	_micro = kind
+	_micro_t = 0.0
+	_pour_fill = 0.0
+	_sync_input_lock()
+
+
+func _tick_micro(delta: float) -> void:
+	if _micro == "":
+		return
+	_micro_t += delta
+	if _micro == "pour":
+		if _holding_e:
+			_pour_fill = minf(1.0, _pour_fill + delta / POUR_SECONDS)
+		elif _pour_fill > 0.04 and not _micro_hold:
+			_resolve_pour()
+		if _micro_t >= POUR_SECONDS + 1.2 and not _micro_hold:
+			_resolve_pour()
+	elif _micro == "pizza" and _micro_t >= PIZZA_SECONDS + 0.6:
+		_finish_micro(false)
+	elif _micro == "sound" and _micro_t >= SOUND_SECONDS + 0.8:
+		_finish_micro(false)
+	if not _overlay_owns_ui and _micro_label:
+		_micro_label.text = _micro_copy()
+
+
+func _micro_action() -> void:
+	if _micro == "pour":
+		return
+	if _micro == "pizza":
+		var sweet := _micro_t >= 1.45 and _micro_t <= 2.15
+		_finish_micro(sweet)
+	elif _micro == "sound":
+		var needle := fmod(_micro_t * 1.35, 1.0)
+		var sweet := needle >= 0.42 and needle <= 0.62
+		_finish_micro(sweet)
+
+
+func _resolve_pour() -> void:
+	var sweet := _pour_fill >= 0.72 and _pour_fill <= 0.94
+	_finish_micro(sweet)
+
+
+func _finish_micro(success: bool) -> void:
+	var kind := _micro
+	_micro = ""
+	_pour_fill = 0.0
+	_micro_hold = false
+	_sync_input_lock()
+	if not success:
+		_combo = 0
+		_banner_text = "Missed it"
+		_banner_t = 0.8
+		return
+	var pay := 8 + _combo * 2
+	var synergy := _synergy_hit(kind)
+	if synergy:
+		pay = int(pay * 1.6)
+		_vibe = minf(1.0, _vibe + 0.18)
+	else:
+		_vibe = minf(1.0, _vibe + 0.08)
+	if _vibe >= 1.0:
+		_golden = 8.0
+		_vibe = 0.35
+		_banner_text = "Golden Hour!"
+		_banner_t = 1.4
+	if _golden > 0.0:
+		pay *= 2
+	_cash += pay
+	_orders += 1
+	_combo += 1
+	if _order_kind != "":
+		_order_kind = ""
+	_burst(_player.global_position, GOLD)
+
+
+func _synergy_hit(kind: String) -> bool:
+	var band: Dictionary = BANDS[_band_i]
+	if kind == "pour":
+		return _brew == int(band["brew"])
+	if kind == "pizza":
+		return _pizza == int(band["pizza"])
+	return true
+
+
+func _micro_copy() -> String:
+	if _micro == "pour":
+		return "Hold to pour  %d%%" % int(_pour_fill * 100.0)
+	if _micro == "pizza":
+		return "Tap at the golden crust"
+	return "Hit the green EQ"
+
+
+func _drop_trap(id: String) -> void:
+	if _phase != Phase.NIGHT or not _traps.has(id):
+		return
+	var trap: Dictionary = _traps[id]
+	if str(trap["floor"]) != _floor:
+		return
+	trap["drop"] = 0.45
+	trap["armed"] = false
+	_traps[id] = trap
+	var hit := false
+	for rival in _rivals:
+		if not is_instance_valid(rival):
+			continue
+		if absf(rival.position.x - float(trap["pos"].x)) < 46.0 and absf(rival.position.y - FLOOR_Y[_floor]) < 30.0:
+			rival.call("bonk")
+			_stars(rival.position + Vector2(0, -36))
+			_bonks += 1
+			_cash += 12
+			hit = true
+	if hit:
+		_banner_text = "BONK!"
+		_banner_t = 0.9
+	else:
+		_banner_text = "Trap dropped"
+		_banner_t = 0.6
+
+
+func _tick_traps(delta: float) -> void:
+	for id in _traps.keys():
+		var trap: Dictionary = _traps[id]
+		var sprite: Sprite2D = trap["sprite"]
+		if float(trap["drop"]) > 0.0:
+			trap["drop"] = float(trap["drop"]) - delta
+			if is_instance_valid(sprite):
+				sprite.position.y += 220.0 * delta
+			if float(trap["drop"]) <= 0.0:
+				trap["drop"] = 0.0
+				trap["armed"] = true
+				if is_instance_valid(sprite):
+					sprite.position = trap["pos"]
+		_traps[id] = trap
+
+
+func _maybe_bump(rival: Node2D) -> void:
+	if _stun_grace > 0.0 or _micro != "" or _transitioning:
+		return
+	if rival.get("stunned") > 0.0:
+		return
+	if _player.global_position.distance_to(rival.position) < 28.0:
+		_player.call("stun", 0.85)
+		_combo = 0
+		_stun_grace = 1.1
+		_banner_text = "Bumped!"
+		_banner_t = 0.7
+
+
+func _end_night() -> void:
+	_phase = Phase.SUMMARY
+	_micro = ""
+	_order_kind = ""
+	_clear_night_cast()
+	_sync_input_lock()
+	_refresh_copy()
+	_refresh_dialog()
+
+
+func _play_again() -> void:
+	_phase = Phase.DAY
+	_night_t = 0.0
+	_micro = ""
+	_order_kind = ""
+	_dialog_collapsed = false
+	_intro_open = false
+	_floor = "taproom"
+	_player.position = Vector2(640, FLOOR_Y["taproom"])
+	_player.call("halt")
+	_sync_input_lock()
 	_refresh_copy()
 	_refresh_dialog()
 	_publish_state()
@@ -801,7 +1121,7 @@ func _begin_transition(door_id: String) -> void:
 	if _transitioning or not DOORS.has(door_id):
 		return
 	var door: Dictionary = DOORS[door_id]
-	if str(door["room"]) != _room:
+	if str(door["floor"]) != _floor:
 		return
 	_pending_door = door_id
 	_transitioning = true
@@ -830,6 +1150,7 @@ func _tick_transition(delta: float) -> void:
 			_fade_phase = 0
 			_pending_door = ""
 			_fade.set("amount", 0.0)
+			_door_grace = 0.42
 			_sync_input_lock()
 
 
@@ -838,11 +1159,13 @@ func _finish_transition_swap() -> void:
 	var dest := str(door["to"])
 	var back := str(door["back"])
 	var arrival: Dictionary = DOORS[back]
-	var face: Vector2 = arrival["face"] * -1.0
-	var spawn: Vector2 = arrival["pos"] + face * 92.0
-	_load_room(dest, spawn, face)
-	_banner_text = str(ROOM_LABEL[dest])
-	_banner_t = 1.35
+	_floor = dest
+	_player.position = arrival["pos"] + Vector2(36, 0)
+	_player.call("halt")
+	_player.call("face", Vector2.RIGHT)
+	_sync_floor()
+	_banner_text = str(FLOOR_LABEL[dest])
+	_banner_t = 1.2
 	_near = back
 	_refresh_copy()
 	_publish_state()
@@ -852,99 +1175,6 @@ func _teaser_open() -> bool:
 	if _overlay_owns_ui:
 		return _teaser_wanted
 	return _teaser.visible
-
-
-func _use_grain() -> void:
-	if _step != Step.GRAIN:
-		return
-	_grain = minf(1.0, _grain + 0.18)
-	_burst(_stations.get("grain", _player.global_position), GOLD)
-	if _grain >= 0.62:
-		_step = Step.MASH
-
-
-func _use_brewhouse() -> void:
-	if _step == Step.MASH:
-		_mash_open = true
-		_dialog_collapsed = false
-		if not _overlay_owns_ui:
-			_mash_panel.visible = true
-		_sync_input_lock()
-		return
-	if _step == Step.BOIL:
-		if _boil_t >= BOIL_WAIT and not _hopped:
-			_hopped = true
-			_burst(_stations.get("mash", _player.global_position), PEACH)
-		return
-	if _step == Step.GRAIN:
-		return
-
-
-func _use_ferment() -> void:
-	if _step != Step.FERMENT:
-		return
-	_fermenting = true
-	_burst(_player.global_position, GOLD)
-
-
-func _use_tap() -> void:
-	if _step != Step.POUR and _step != Step.DONE:
-		return
-	if _step == Step.DONE:
-		_fill = 0.0
-		_glass.set("fill", 0.0)
-	_step = Step.POUR
-	_pouring = true
-	_pour_panel.visible = true
-	_burst(_stations.get("tap", _player.global_position), CHALK)
-
-
-func _tick_mash(delta: float) -> void:
-	if not _mash_open:
-		return
-	_heat = clampf(_heat - delta * 0.012, 0.0, 1.0)
-	if _heat >= 0.42 and _heat <= 0.78:
-		_mash_held += delta
-		_heat_label.text = "Hold the mash  %d%%" % int(clampf(_mash_held / MASH_HOLD, 0.0, 1.0) * 100.0)
-		if _mash_held >= MASH_HOLD:
-			_mash_open = false
-			_mash_panel.visible = false
-			_step = Step.BOIL
-			_boil_t = 0.0
-			_sync_input_lock()
-	else:
-		_heat_label.text = "Keep the mash in the band  heat %d%%" % int(_heat * 100.0)
-
-
-func _tick_boil(delta: float) -> void:
-	if _step != Step.BOIL:
-		return
-	_boil_t += delta
-	if _hopped and _boil_t >= BOIL_WAIT + 2.4:
-		_step = Step.FERMENT
-	elif not _hopped and _boil_t >= BOIL_WAIT:
-		pass
-
-
-func _tick_ferment(delta: float) -> void:
-	if not _fermenting:
-		return
-	_ferment_t += delta
-	if _ferment_t >= FERMENT_WAIT:
-		_fermenting = false
-		_step = Step.POUR
-
-
-func _tick_pour(delta: float) -> void:
-	if not _pouring:
-		return
-	_fill = minf(1.0, _fill + delta / POUR_SECONDS)
-	_glass.set("fill", _fill)
-	if _fill >= 1.0:
-		_pouring = false
-		_pour_panel.visible = false
-		_step = Step.DONE
-		_open_teaser()
 
 
 func _fit_teaser() -> void:
@@ -976,11 +1206,12 @@ func _fit_dialog() -> void:
 
 
 func _sync_input_lock() -> void:
-	# Mash, the full-game card, and room fades all own movement.
-	_player.set("input_locked", _mash_open or _teaser_open() or _transitioning)
+	_player.set("input_locked", _teaser_open() or _transitioning or _micro != "" or _phase == Phase.SUMMARY)
 
 
 func _open_teaser() -> void:
+	if _micro != "":
+		return
 	_intro_open = false
 	_teaser_wanted = true
 	_teaser.call("open_card")
@@ -999,8 +1230,6 @@ func _on_teaser_dismissed() -> void:
 
 
 func _toggle_dialog() -> void:
-	if _mash_open:
-		return
 	_dialog_collapsed = not _dialog_collapsed
 	_refresh_dialog()
 	_publish_state()
@@ -1010,47 +1239,43 @@ func _refresh_copy() -> void:
 	if _objective_pill:
 		_objective_pill.text = _objective_text()
 	if _room_pill:
-		_room_pill.text = str(ROOM_LABEL.get(_room, "Brew Hall"))
+		_room_pill.text = str(FLOOR_LABEL.get(_floor, "Taproom"))
 
 
 func _objective_text() -> String:
-	match _step:
-		Step.GRAIN:
-			return "1/4 · Grain Scale"
-		Step.MASH, Step.BOIL:
-			return "2/4 · Mash & Boil"
-		Step.FERMENT:
-			return "3/4 · Fermentor"
-		Step.POUR:
-			return "4/4 · Taproom"
-		_:
-			return "Done · Full Game"
+	if _phase == Phase.NIGHT:
+		var secs := int(ceil(_night_t))
+		return "Night · %d:%02d · $%d" % [secs / 60, secs % 60, _cash]
+	if _phase == Phase.SUMMARY:
+		return "Closed · $%d" % _cash
+	return "Day Prep · Open Doors"
 
 
 func _target_station() -> String:
-	match _step:
-		Step.GRAIN:
-			return "grain" if _room == "hall" else _door_toward("hall")
-		Step.MASH, Step.BOIL:
-			return "mash" if _room == "hall" else _door_toward("hall")
-		Step.FERMENT:
-			return "ferment" if _room == "cellar" else _door_toward("cellar")
-		Step.POUR:
-			return "tap" if _room == "taproom" else _door_toward("taproom")
-		_:
-			return "door" if _room == "taproom" else _door_toward("taproom")
-
-
-func _door_toward(dest: String) -> String:
-	for door_id in DOORS.keys():
-		var info: Dictionary = DOORS[door_id]
-		if str(info["room"]) == _room and str(info["to"]) == dest:
-			return str(door_id)
-	for door_id in DOORS.keys():
-		var info: Dictionary = DOORS[door_id]
-		if str(info["room"]) == _room:
-			return str(door_id)
+	if _phase == Phase.DAY:
+		if not _picked_brew:
+			return "brew" if _floor == "cellar" else _route_toward("cellar")
+		if not _picked_pizza:
+			return "pizza" if _floor == "taproom" else _route_toward("taproom")
+		if not _picked_band:
+			return "band" if _floor == "stage" else _route_toward("stage")
+		return "doors" if _floor == "taproom" else _route_toward("taproom")
+	if _phase == Phase.NIGHT:
+		if _order_kind == "beer":
+			return "tap" if _floor == "taproom" else _route_toward("taproom")
+		if _order_kind == "pizza":
+			return "oven" if _floor == "taproom" else _route_toward("taproom")
+		if _order_kind == "sound":
+			return "sound" if _floor == "stage" else _route_toward("stage")
 	return ""
+
+
+func _route_toward(dest: String) -> String:
+	for door_id in DOORS.keys():
+		var info: Dictionary = DOORS[door_id]
+		if str(info["floor"]) == _floor and str(info["to"]) == dest:
+			return str(door_id)
+	return "stair_left"
 
 
 func _refresh_station_cues() -> void:
@@ -1058,26 +1283,30 @@ func _refresh_station_cues() -> void:
 	for id in _badges.keys():
 		_badges[id].call("set_state", str(id) == target, str(id) == _near)
 	if _touch:
-		_touch.call("set_ready", _near != "" and not _teaser_open() and not _mash_open and not _transitioning)
+		_touch.call("set_ready", _near != "" and not _teaser_open() and not _transitioning)
 
 
 func _speaker_for(id: String) -> String:
 	match id:
-		"grain":
-			return "GRAIN SCALE"
-		"mash":
-			return "MASH & BOIL"
-		"ferment", "bright":
-			return "FERMENTOR"
+		"brew":
+			return "BREWHOUSE"
+		"pizza", "oven":
+			return "PIZZA OVEN"
+		"band":
+			return "STAGE"
 		"tap":
 			return "TAPROOM"
-		"board", "door":
-			return "BREWERY"
-		"barrels":
-			return "CELLAR"
+		"sound":
+			return "SOUND BOOTH"
+		"doors":
+			return "FRONT DOOR"
 		_:
 			if DOORS.has(id):
 				return str(DOORS[id]["caption"]).to_upper()
+			if STAIRS.has(id):
+				return "STAIRS"
+			if id.begins_with("trap_"):
+				return "DROP TRAP"
 			return "BREWERY"
 
 
@@ -1086,25 +1315,24 @@ func _refresh_dialog() -> void:
 		_dialog_open = false
 		_dialog_root.visible = false
 		return
-	if _mash_open:
+	if _phase == Phase.SUMMARY:
 		_dialog_open = true
-		_dialog_collapsed = false
-		_dialog_mode = "mash"
-		_dialog_speaker = "MASH & BOIL"
-		_dialog_text = _heat_label.text
-		_dialog_action_label = "Heat"
-	elif _pouring:
+		_dialog_mode = "summary"
+		_dialog_speaker = "LAST CALL"
+		_dialog_text = _summary_text()
+		_dialog_action_label = "Next Night"
+	elif _micro != "":
 		_dialog_open = true
-		_dialog_mode = "pour"
-		_dialog_speaker = "TAPROOM"
-		_dialog_text = "The pint is filling. Let the head settle."
-		_dialog_action_label = ""
+		_dialog_mode = "micro"
+		_dialog_speaker = _speaker_for("tap" if _micro == "pour" else ("oven" if _micro == "pizza" else "sound"))
+		_dialog_text = _micro_copy()
+		_dialog_action_label = "Hold" if _micro == "pour" else "Hit it"
 	elif _intro_open:
 		_dialog_open = true
 		_dialog_mode = "intro"
 		_dialog_speaker = "BREWERY"
-		_dialog_text = "Walk the Brew Hall, take a door to the Cellar or Taproom, and brew a pint."
-		_dialog_action_label = "Let's brew"
+		_dialog_text = "Prep the three floors, duck the warp doors, then hit Open Doors for night service."
+		_dialog_action_label = "Let's open"
 	elif _near != "":
 		_dialog_open = true
 		_dialog_mode = "station"
@@ -1113,7 +1341,7 @@ func _refresh_dialog() -> void:
 	elif _dialog_mode == "hint":
 		_dialog_open = true
 		_dialog_speaker = "BREWERY"
-		_dialog_text = "Walk up to a station or a doorway, then tap or press E."
+		_dialog_text = "Walk the floors, take the stairs or a warp door, then tap or press E."
 		_dialog_action_label = "Got it"
 	else:
 		_dialog_open = false
@@ -1133,73 +1361,65 @@ func _refresh_dialog() -> void:
 	_dialog_hint.visible = not _dialog_collapsed
 	_dialog_arrow.visible = not _dialog_collapsed
 	_dialog_toggle.text = "Show" if _dialog_collapsed else "Hide"
-	_dialog_toggle.visible = _dialog_open and not _mash_open
-	_mash_panel.visible = _mash_open
+	_dialog_toggle.visible = _dialog_open
+	_micro_panel.visible = _micro != ""
+	_summary_panel.visible = _phase == Phase.SUMMARY
+	if _summary_label:
+		_summary_label.text = _summary_text()
+
+
+func _summary_text() -> String:
+	var rating := "House favorite" if _orders >= 8 and _synergy_ready() else ("Solid night" if _orders >= 4 else "Quiet room")
+	return "Cash $%d  ·  Orders %d  ·  Bonks %d  ·  %s" % [_cash, _orders, _bonks, rating]
+
+
+func _synergy_ready() -> bool:
+	var band: Dictionary = BANDS[_band_i]
+	return _brew == int(band["brew"]) and _pizza == int(band["pizza"])
 
 
 func _fill_station_dialog(id: String) -> void:
 	if DOORS.has(id):
-		_dialog_text = "The doorway is open. Walk through, or tap to enter."
+		_dialog_text = "Duck through the warp door, or walk in."
 		_dialog_action_label = "Enter"
 		return
+	if STAIRS.has(id):
+		_dialog_text = "Stairs run the height of the house. Hold Up or Down to climb."
+		_dialog_action_label = ""
+		return
+	if id.begins_with("trap_"):
+		_dialog_text = "Wait until a rival walks underneath, then drop it."
+		_dialog_action_label = "Drop"
+		return
 	match id:
-		"grain":
-			if _step != Step.GRAIN:
-				_dialog_text = "The grain is already weighed. The mash tun is next."
-				_dialog_action_label = ""
-			elif _grain <= 0.0:
-				_dialog_text = "Pale malt, still in the sack. Weigh it until the needle sits in the band."
-				_dialog_action_label = "Weigh Grain"
+		"brew":
+			_dialog_text = "Tonight's featured brew is %s. Tap to cycle Pilsner, Stout, or Yuzu Sour." % BREWS[_brew]
+			_dialog_action_label = "Pick Brew"
+		"pizza":
+			_dialog_text = "The pizza special is %s. Tap to cycle the board." % PIZZAS[_pizza]
+			_dialog_action_label = "Pick Pizza"
+		"band":
+			var band: Dictionary = BANDS[_band_i]
+			_dialog_text = "%s wants %s and %s." % [band["name"], BREWS[int(band["brew"])], PIZZAS[int(band["pizza"])]]
+			_dialog_action_label = "Pick Band"
+		"doors":
+			if _phase == Phase.DAY:
+				_dialog_text = "The room is set. Open the doors and start night service."
+				_dialog_action_label = "Open Doors!"
 			else:
-				_dialog_text = "A little more. Keep adding malt until the needle settles in the band."
-				_dialog_action_label = "Weigh Grain"
-		"mash":
-			if _step == Step.GRAIN:
-				_dialog_text = "Weigh the malt at the grain scale before you mash in."
-				_dialog_action_label = ""
-			elif _step == Step.MASH:
-				_dialog_text = "The mash tun is warm. Hold the heat in the band until the mash is done."
-				_dialog_action_label = "Mash & Boil"
-			elif _step == Step.BOIL and _boil_t < BOIL_WAIT:
-				_dialog_text = "The kettle is climbing toward a rolling boil."
-				_dialog_action_label = ""
-			elif _step == Step.BOIL and not _hopped:
-				_dialog_text = "The wort is rolling. Add the hops and let the boil finish."
-				_dialog_action_label = "Add Hops"
-			elif _step == Step.BOIL:
-				_dialog_text = "Hops are in. Stay close while the boil finishes."
-				_dialog_action_label = ""
-			else:
-				_dialog_text = "The brewhouse is quiet. The pint is waiting at the taps."
-				_dialog_action_label = ""
-		"ferment", "bright":
-			if _step == Step.FERMENT and not _fermenting:
-				_dialog_text = "The fermentor is clean and cold. Rest the batch overnight."
-				_dialog_action_label = "Ferment"
-			elif _fermenting:
-				_dialog_text = "The beer is resting. Give it a moment."
-				_dialog_action_label = ""
-			elif _step == Step.POUR or _step == Step.DONE:
-				_dialog_text = "The batch is already bright. Pour it at the taps."
-				_dialog_action_label = ""
-			else:
-				_dialog_text = "Finish the boil before you walk the beer to the cellar."
+				_dialog_text = "Night service is already rolling."
 				_dialog_action_label = ""
 		"tap":
-			if _step == Step.POUR or _step == Step.DONE:
-				_dialog_text = "Pull a pint from the tap. Let it settle with a good head."
-				_dialog_action_label = "Pour Pint"
-			else:
-				_dialog_text = "Brew the batch before you pour a pint."
-				_dialog_action_label = ""
-		"barrels":
-			_dialog_text = "Oak barrels rest in the cool dark. The full cellar lives in the desktop brewery."
-			_dialog_action_label = ""
-		"board", "door":
-			_dialog_text = "The full brewery is on Mac, Windows, and Linux."
-			_dialog_action_label = "Get Full Game"
+			_dialog_text = "Hold to pour, then release in the foam band."
+			_dialog_action_label = "Pour Pint" if _phase == Phase.NIGHT else ""
+		"oven":
+			_dialog_text = "Watch the crust. Tap when it turns gold, before it chars."
+			_dialog_action_label = "Pull Pie" if _phase == Phase.NIGHT else ""
+		"sound":
+			_dialog_text = "The needle is hunting. Hit it in the green EQ for an encore boost."
+			_dialog_action_label = "Tame Amp" if _phase == Phase.NIGHT else ""
 		_:
-			_dialog_text = "The floor is quiet."
+			_dialog_text = "The floor is humming."
 			_dialog_action_label = ""
 
 
@@ -1210,17 +1430,9 @@ func _publish_state() -> void:
 		"ready": true,
 		"x": _player.global_position.x,
 		"y": _player.global_position.y,
-		"step": _step_name(),
+		"phase": _phase_name(),
 		"near": _near,
 		"teaser": _teaser_open(),
-		"pint": _fill,
-		"grain": _grain,
-		"mash": _mash_held,
-		"heat": _heat,
-		"mash_open": _mash_open,
-		"hopped": _hopped,
-		"fermenting": _fermenting,
-		"pouring": _pouring,
 		"objective": _objective_text(),
 		"dialog_open": _dialog_open and not _teaser_open(),
 		"dialog_collapsed": _dialog_collapsed,
@@ -1229,10 +1441,26 @@ func _publish_state() -> void:
 		"action": _dialog_action_label,
 		"dialog_mode": _dialog_mode,
 		"intro": _intro_open,
-		"room": _room,
-		"room_name": str(ROOM_LABEL.get(_room, "Brew Hall")),
+		"room": _floor,
+		"room_name": str(FLOOR_LABEL.get(_floor, "Taproom")),
 		"banner": _banner_text if _banner_t > 0.0 else "",
 		"transitioning": _transitioning,
+		"mash_open": false,
+		"micro": _micro,
+		"micro_t": _micro_t,
+		"pour_fill": _pour_fill,
+		"night_t": _night_t,
+		"cash": _cash,
+		"orders": _orders,
+		"bonks": _bonks,
+		"vibe": _vibe,
+		"golden": _golden > 0.0,
+		"order": _order_kind,
+		"brew": BREWS[_brew],
+		"pizza": PIZZAS[_pizza],
+		"band": str(BANDS[_band_i]["name"]),
+		"bpm": _band_bpm(),
+		"summary": _summary_text() if _phase == Phase.SUMMARY else "",
 	}
 	JavaScriptBridge.eval("window.NobleLiquid = %s;" % JSON.stringify(payload), true)
 
@@ -1266,6 +1494,8 @@ func _poll_one_web_command() -> bool:
 		if typeof(stick) == TYPE_DICTIONARY:
 			_stick_from_overlay = Vector2(float(stick.get("x", 0.0)), float(stick.get("y", 0.0)))
 			_player.call("set_touch_dir", _stick_from_overlay)
+	if cmd.has("hold"):
+		_micro_hold = bool(cmd["hold"])
 	if cmd.has("interact") and bool(cmd["interact"]):
 		_try_interact()
 	if cmd.has("confirm") and bool(cmd["confirm"]):
@@ -1280,36 +1510,66 @@ func _poll_one_web_command() -> bool:
 		else:
 			_try_interact()
 	if cmd.has("collapse") and bool(cmd["collapse"]):
-		if not _mash_open:
-			_dialog_collapsed = true
-			_refresh_dialog()
+		_dialog_collapsed = true
+		_refresh_dialog()
 	if cmd.has("expand") and bool(cmd["expand"]):
 		_dialog_collapsed = false
 		_refresh_dialog()
-	if cmd.has("heat") and bool(cmd["heat"]):
-		_heat = clampf(_heat + 0.08, 0.0, 1.0)
-	if cmd.has("cool") and bool(cmd["cool"]):
-		_heat = clampf(_heat - 0.08, 0.0, 1.0)
+	if cmd.has("open_doors") and bool(cmd["open_doors"]):
+		_open_night()
+	if cmd.has("play_again") and bool(cmd["play_again"]):
+		_play_again()
 	if cmd.has("teaser") and bool(cmd["teaser"]):
-		_open_teaser()
+		if _micro == "":
+			_open_teaser()
 	if cmd.has("dismiss") and bool(cmd["dismiss"]):
 		_teaser_wanted = false
 		_teaser.call("_dismiss")
 		_sync_input_lock()
+	if cmd.has("shot"):
+		_apply_shot(str(cmd["shot"]))
 	return true
 
 
-func _step_name() -> String:
-	match _step:
-		Step.GRAIN:
-			return "grain"
-		Step.MASH:
-			return "mash"
-		Step.BOIL:
-			return "boil"
-		Step.FERMENT:
-			return "ferment"
-		Step.POUR:
-			return "pour"
+func _apply_shot_hook() -> void:
+	if not OS.has_feature("web"):
+		return
+	var raw: Variant = JavaScriptBridge.eval("(function(){ try { return new URLSearchParams(location.search).get('shot') || ''; } catch (e) { return ''; } })()", true)
+	if typeof(raw) == TYPE_STRING and str(raw) != "":
+		_apply_shot(str(raw))
+
+
+func _apply_shot(shot: String) -> void:
+	_intro_open = false
+	_dialog_collapsed = true
+	if shot == "night" or shot == "pour" or shot == "mobile":
+		_picked_brew = true
+		_picked_pizza = true
+		_picked_band = true
+		if _phase != Phase.NIGHT:
+			_open_night()
+	if shot == "pour":
+		_floor = "taproom"
+		_player.position = Vector2(480, FLOOR_Y["taproom"])
+		_start_micro("pour")
+		_pour_fill = 0.78
+		_micro_t = 1.6
+		_micro_hold = true
+	if shot == "night":
+		_order_kind = "beer"
+		_order_t = 12.0
+		_banner_text = "Pint up!"
+		_banner_t = 8.0
+	_refresh_copy()
+	_refresh_dialog()
+	_publish_state()
+
+
+func _phase_name() -> String:
+	match _phase:
+		Phase.NIGHT:
+			return "night"
+		Phase.SUMMARY:
+			return "summary"
 		_:
-			return "done"
+			return "day"

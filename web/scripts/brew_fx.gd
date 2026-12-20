@@ -22,8 +22,8 @@ func setup(fx_kind: String, color: Color = GOLD, text: String = "", font: Font =
 	_font = font
 	if kind != "sign":
 		z_index = 8
-	if kind == "burst" or kind == "puff":
-		_life = 0.55 if kind == "burst" else 0.38
+	if kind == "burst" or kind == "puff" or kind == "stars":
+		_life = 0.7 if kind == "stars" else (0.55 if kind == "burst" else 0.38)
 		for i in 10 if kind == "burst" else 5:
 			_bits.append([
 				randf_range(-10.0, 10.0),
@@ -37,7 +37,7 @@ func setup(fx_kind: String, color: Color = GOLD, text: String = "", font: Font =
 
 func _process(delta: float) -> void:
 	_t += delta
-	if kind == "burst" or kind == "puff":
+	if kind == "burst" or kind == "puff" or kind == "stars":
 		_life -= delta
 		if _life <= 0.0:
 			queue_free()
@@ -110,5 +110,16 @@ func _draw() -> void:
 			for bit in _bits:
 				var p := Vector2(float(bit[0]) * (1.2 - fade), float(bit[1]) - (1.0 - fade) * 10.0)
 				draw_rect(Rect2(p, Vector2(3, 2)), Color(CHALK, 0.45 * fade), true)
+		"stars":
+			var fade := clampf(_life / 0.7, 0.0, 1.0)
+			for i in 5:
+				var ang := _t * 6.0 + float(i) * TAU / 5.0
+				var p := Vector2(cos(ang), sin(ang)) * (10.0 + (1.0 - fade) * 16.0)
+				draw_rect(Rect2(p, Vector2(4, 4)), Color(GOLD, fade), true)
+				draw_rect(Rect2(p + Vector2(1, 1), Vector2(2, 2)), Color(CHALK, fade), true)
+		"beat":
+			var pulse := 0.45 + 0.55 * absf(sin(_t * tint.r))
+			draw_circle(Vector2.ZERO, 22.0 + pulse * 10.0, Color(GOLD, 0.10 * pulse))
+			draw_circle(Vector2.ZERO, 8.0, Color(Color("E89430"), 0.35 + pulse * 0.4))
 		_:
 			pass

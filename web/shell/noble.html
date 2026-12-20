@@ -15,13 +15,15 @@ html, body, #canvas {
 }
 
 html, body {
+	width: 100%;
 	height: 100%;
-	overflow-x: clip;
+	height: 100dvh;
+	overflow: hidden;
 }
 
 body {
 	color: #FBF5F0;
-	background-color: #2A1810;
+	background-color: #1B3342;
 	overflow: hidden;
 	touch-action: none;
 	font-family: Outfit, "Trebuchet MS", sans-serif;
@@ -32,8 +34,12 @@ body {
 
 #canvas {
 	display: block;
+	position: fixed;
+	inset: 0;
 	width: 100%;
 	height: 100%;
+	width: 100vw;
+	height: 100dvh;
 }
 
 #canvas:focus {
@@ -579,6 +585,106 @@ body {
 	transform: translateX(-50%) translateY(0);
 }
 
+#open-doors, #play-again {
+	pointer-events: auto;
+	border: 0;
+	cursor: pointer;
+	font-family: Outfit, sans-serif;
+	font-weight: 700;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+
+#open-doors {
+	display: none;
+	background: var(--gold);
+	color: var(--ink);
+	border-radius: 16px;
+	padding: 0 16px;
+	font-size: 20px;
+	height: 52px;
+	min-height: 52px;
+	box-shadow: 0 0 0 3px var(--wood);
+}
+
+#open-doors.show { display: inline-flex; align-items: center; justify-content: center; }
+
+#microgame, #summary {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	width: min(420px, calc(100% - 32px));
+	background: var(--navy);
+	border: 4px solid var(--gold);
+	outline: 4px solid var(--wood);
+	border-radius: 16px;
+	padding: 18px;
+	pointer-events: none;
+	opacity: 0;
+	visibility: hidden;
+	z-index: 13;
+}
+
+#microgame.show, #summary.show {
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+}
+
+#micro-title, #summary-title {
+	margin: 0 0 10px;
+	font-family: "Zilla Slab", Georgia, serif;
+	font-size: 22px;
+	color: var(--gold);
+}
+
+#micro-copy, #summary-copy {
+	margin: 0 0 12px;
+	font-size: 20px;
+	line-height: 1.35;
+	color: var(--cream);
+}
+
+#micro-meter {
+	position: relative;
+	height: 28px;
+	border-radius: 999px;
+	background: var(--slate);
+	overflow: hidden;
+	box-shadow: 0 0 0 3px var(--wood);
+}
+
+#micro-fill {
+	height: 100%;
+	width: 0%;
+	background: var(--gold);
+}
+
+#micro-zone {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 72%;
+	width: 22%;
+	background: rgba(242, 207, 126, 0.28);
+	border-left: 2px solid var(--gold-hot);
+	border-right: 2px solid var(--gold-hot);
+}
+
+#play-again {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	min-height: 56px;
+	border-radius: 14px;
+	font-size: 20px;
+	background: var(--gold);
+	color: var(--ink);
+	box-shadow: 0 0 0 3px var(--wood);
+}
+
 :focus { outline: none; }
 :focus-visible {
 	outline: 3px solid var(--gold-hot);
@@ -605,7 +711,7 @@ body {
 		transform: translateX(-50%) translateY(0);
 	}
 	#dialog-text { font-size: 26px; }
-	.pill, #full-game, #room-pill, #dialog-pill { font-size: 22px; }
+	.pill, #full-game, #room-pill, #dialog-pill, #open-doors { font-size: 22px; }
 	#touch-layer { display: none !important; }
 	#dialog.collapsed {
 		bottom: 28px;
@@ -677,8 +783,9 @@ body {
 
 		<div id="overlay" hidden>
 			<div id="hud">
-				<div class="pill" id="objective">1/4 · Grain Scale</div>
-				<div class="pill" id="room-pill">Brew Hall</div>
+				<div class="pill" id="objective">Day Prep · Open Doors</div>
+				<div class="pill" id="room-pill">Taproom</div>
+				<button class="pressable" id="open-doors" type="button">Open Doors!</button>
 				<button class="pill pressable" id="full-game" type="button">Full Game</button>
 			</div>
 			<div id="room-banner">Brew Hall</div>
@@ -725,6 +832,16 @@ body {
 					<button class="modal-btn ghost pressable" id="btn-keep" type="button">Keep exploring</button>
 				</div>
 			</div>
+			<div id="microgame" aria-live="polite">
+				<div id="micro-title">Taproom Pour</div>
+				<p id="micro-copy">Hold E, release in the foam.</p>
+				<div id="micro-meter"><div id="micro-fill"></div><div id="micro-zone"></div></div>
+			</div>
+			<div id="summary" role="dialog" aria-labelledby="summary-title">
+				<div id="summary-title">Last Call</div>
+				<p id="summary-copy"></p>
+				<button class="pressable" id="play-again" type="button">Next Night</button>
+			</div>
 			<div id="toast" role="status" aria-live="polite">Copied!</div>
 		</div>
 
@@ -754,6 +871,14 @@ function isTouchUi() {
 	const root = document.getElementById("overlay");
 	const objective = document.getElementById("objective");
 	const roomPill = document.getElementById("room-pill");
+	const openDoors = document.getElementById("open-doors");
+	const microgame = document.getElementById("microgame");
+	const microTitle = document.getElementById("micro-title");
+	const microCopy = document.getElementById("micro-copy");
+	const microFill = document.getElementById("micro-fill");
+	const microZone = document.getElementById("micro-zone");
+	const summary = document.getElementById("summary");
+	const summaryCopy = document.getElementById("summary-copy");
 	const roomBanner = document.getElementById("room-banner");
 	const dialog = document.getElementById("dialog");
 	const nameplate = document.getElementById("nameplate");
@@ -790,12 +915,37 @@ function isTouchUi() {
 		}
 		root.hidden = false;
 		showTouch();
-		objective.textContent = state.objective || "1/4 · Grain Scale";
-		roomPill.textContent = state.room_name || "Brew Hall";
+		objective.textContent = state.objective || "Day Prep · Open Doors";
+		roomPill.textContent = state.room_name || "Taproom";
+		const teaser = !!state.teaser;
+		openDoors.classList.toggle("show", state.phase === "day" && !teaser);
+		const micro = state.micro || "";
+		microgame.classList.toggle("show", !!micro && !teaser);
+		if (micro) {
+			microTitle.textContent = micro === "pour" ? "Taproom Pour" : (micro === "pizza" ? "Pizza Pull" : "Amp Tame");
+			microCopy.textContent = state.text || "";
+			if (micro === "pour") {
+				microFill.style.width = Math.round(Math.min(1, state.pour_fill || 0) * 100) + "%";
+				microZone.style.left = "72%";
+				microZone.style.width = "22%";
+			} else if (micro === "pizza") {
+				const t = Math.min(1, (state.micro_t || 0) / 2.8);
+				microFill.style.width = Math.round(t * 100) + "%";
+				microZone.style.left = "52%";
+				microZone.style.width = "25%";
+			} else {
+				const needle = ((state.micro_t || 0) * 1.35) % 1;
+				microFill.style.width = Math.round(needle * 100) + "%";
+				microZone.style.left = "42%";
+				microZone.style.width = "20%";
+			}
+		}
+		summary.classList.toggle("show", state.phase === "summary" && !teaser);
+		if (state.phase === "summary") summaryCopy.textContent = state.summary || "";
+		window.NobleBeat && window.NobleBeat.sync(state);
 		const banner = state.banner || "";
 		roomBanner.textContent = banner;
 		roomBanner.classList.toggle("show", !!banner);
-		const teaser = !!state.teaser;
 		modal.classList.toggle("open", teaser);
 		const open = !!state.dialog_open && !teaser;
 		const collapsed = !!state.dialog_collapsed && !state.mash_open;
@@ -859,6 +1009,16 @@ function isTouchUi() {
 		sendCmd({ teaser: true });
 		focusCanvas();
 	});
+	openDoors.addEventListener("click", (ev) => {
+		ev.preventDefault();
+		sendCmd({ open_doors: true });
+		focusCanvas();
+	});
+	document.getElementById("play-again").addEventListener("click", (ev) => {
+		ev.preventDefault();
+		sendCmd({ play_again: true });
+		focusCanvas();
+	});
 	dialog.addEventListener("pointerup", (ev) => {
 		if (ev.target.closest("button")) return;
 		if (dialog.classList.contains("collapsed")) {
@@ -897,9 +1057,16 @@ function isTouchUi() {
 		sendCmd({ heat: true });
 		focusCanvas();
 	});
+	touchE.addEventListener("pointerdown", (ev) => {
+		ev.preventDefault();
+		ev.stopPropagation();
+		sendCmd({ hold: true });
+		focusCanvas();
+	});
 	touchE.addEventListener("pointerup", (ev) => {
 		ev.preventDefault();
 		ev.stopPropagation();
+		sendCmd({ hold: false });
 		sendCmd({ interact: true });
 		focusCanvas();
 	});
@@ -964,7 +1131,7 @@ function isTouchUi() {
 	canvas.addEventListener("pointerup", (ev) => {
 		if (ev.target !== canvas) return;
 		const state = window.NobleLiquid;
-		if (!state || state.teaser || state.mash_open || state.intro || state.transitioning) return;
+		if (!state || state.teaser || state.mash_open || state.intro || state.transitioning || state.micro || state.phase === "summary") return;
 		sendCmd({ walk_screen: { x: ev.clientX, y: ev.clientY } });
 	});
 
@@ -1026,8 +1193,53 @@ function isTouchUi() {
 					statusProgress.removeAttribute("max");
 				}
 			},
-		}).then(() => setStatusMode("hidden"), displayFailureNotice);
+		}).then(() => {
+			setStatusMode("hidden");
+			const shot = new URLSearchParams(location.search).get("shot");
+			if (shot) sendCmd({ shot: shot });
+		}, displayFailureNotice);
 	}
+}());
+
+(function beat() {
+	let ctx = null;
+	let timer = 0;
+	let playing = false;
+	function ensure() {
+		if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+		if (ctx.state === "suspended") ctx.resume();
+		return ctx;
+	}
+	function click(freq, dur, gain) {
+		const audio = ensure();
+		const osc = audio.createOscillator();
+		const amp = audio.createGain();
+		osc.type = "square";
+		osc.frequency.value = freq;
+		amp.gain.value = gain;
+		osc.connect(amp);
+		amp.connect(audio.destination);
+		osc.start();
+		amp.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + dur);
+		osc.stop(audio.currentTime + dur);
+	}
+	window.NobleBeat = {
+		sync: function (state) {
+			const night = state && state.phase === "night" && !state.teaser;
+			if (night && !playing) {
+				playing = true;
+				const bpm = state.bpm || 120;
+				const step = 60000 / bpm / 2;
+				timer = setInterval(() => {
+					click(110, 0.08, 0.03);
+					click(220 + (state.bpm || 120) * 0.2, 0.05, 0.02);
+				}, step);
+			} else if (!night && playing) {
+				playing = false;
+				clearInterval(timer);
+			}
+		},
+	};
 }());
 		</script>
 	</body>

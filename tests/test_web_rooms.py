@@ -1,4 +1,4 @@
-"""Room graph, collapsible dialog, and navigation polish for the web teaser."""
+"""Floor graph, collapsible dialog, and navigation polish for the web slice."""
 
 from __future__ import annotations
 
@@ -9,23 +9,19 @@ from hypothesis import strategies as st
 
 from helpers import css_font_sizes, read
 
-ROOMS = ("hall", "cellar", "taproom")
-ROOM_LABELS = ("Brew Hall", "Cellar", "Taproom")
+FLOORS = ("cellar", "taproom", "stage")
+FLOOR_LABELS = ("Cellar", "Taproom", "Stage")
 DOORS = (
-    "hall_cellar",
-    "hall_tap",
-    "cellar_hall",
-    "cellar_tap",
-    "tap_hall",
-    "tap_cellar",
+    "brass_cellar",
+    "brass_stage",
+    "crimson_tap",
+    "crimson_booth",
 )
 RETURNS = {
-    "hall_cellar": "cellar_hall",
-    "cellar_hall": "hall_cellar",
-    "hall_tap": "tap_hall",
-    "tap_hall": "hall_tap",
-    "cellar_tap": "tap_cellar",
-    "tap_cellar": "cellar_tap",
+    "brass_cellar": "brass_stage",
+    "brass_stage": "brass_cellar",
+    "crimson_tap": "crimson_booth",
+    "crimson_booth": "crimson_tap",
 }
 
 
@@ -61,16 +57,16 @@ def test_mobile_css_floor_still_holds_after_dialog_chrome() -> None:
     assert too_small == [], f"font-size below 18px: {too_small}"
 
 
-def test_brewery_defines_three_connected_rooms() -> None:
+def test_brewery_defines_three_connected_floors() -> None:
     brewery = read("web/scripts/brewery.gd")
-    for label in ROOM_LABELS:
+    for label in FLOOR_LABELS:
         assert label in brewery
     for door in DOORS:
         assert door in brewery
     for src, dest in RETURNS.items():
         assert src in brewery and dest in brewery
-    assert "Brew Hall" in brewery
-    assert "_room" in brewery or "current_room" in brewery
+    assert "stair_left" in brewery and "stair_right" in brewery
+    assert "_floor" in brewery
     assert "transition" in brewery.lower()
 
 
@@ -86,6 +82,7 @@ def test_player_has_accel_and_corner_slide() -> None:
     assert "ACCEL" in player or "accel" in player
     assert "move_toward" in player or "lerp" in player
     assert "slide" in player.lower()
+    assert "on_ladder" in player
 
 
 def test_station_badges_show_nearby_interact_prompt() -> None:
@@ -102,6 +99,15 @@ def test_overlay_stick_has_deadzone_and_canvas_walk() -> None:
     assert "walk_screen" in brewery or 'cmd.has("walk")' in brewery
 
 
+def test_canvas_fills_the_viewport() -> None:
+    html = read("web/shell/noble.html")
+    project = read("web/project.godot")
+    assert "100dvh" in html
+    assert "position: fixed" in html
+    assert 'window/stretch/aspect="expand"' in project
+    assert 'window/stretch/mode="canvas_items"' in project
+
+
 @given(st.sampled_from(DOORS))
 @settings(max_examples=len(DOORS), deadline=None)
 def test_door_return_map_is_involutive(door: str) -> None:
@@ -110,8 +116,8 @@ def test_door_return_map_is_involutive(door: str) -> None:
     assert back != door
 
 
-@given(st.sampled_from(ROOMS))
-@settings(max_examples=len(ROOMS), deadline=None)
-def test_each_room_label_is_short_enough_for_the_hud(room: str) -> None:
-    labels = {"hall": "Brew Hall", "cellar": "Cellar", "taproom": "Taproom"}
-    assert 3 <= len(labels[room]) <= 12
+@given(st.sampled_from(FLOORS))
+@settings(max_examples=len(FLOORS), deadline=None)
+def test_each_floor_label_is_short_enough_for_the_hud(floor: str) -> None:
+    labels = {"cellar": "Cellar", "taproom": "Taproom", "stage": "Stage"}
+    assert 3 <= len(labels[floor]) <= 12

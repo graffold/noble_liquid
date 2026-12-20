@@ -22,8 +22,10 @@ REQUIRED_IDS = (
     "touch-e",
     "modal",
     "btn-keep",
-    "mash-cool",
-    "mash-heat",
+    "open-doors",
+    "microgame",
+    "summary",
+    "play-again",
 )
 
 WORKER_CAP = 25 * 1024 * 1024
@@ -49,14 +51,15 @@ def test_mobile_body_text_css_floor_is_at_least_18px() -> None:
 def test_cache_bust_query_is_consistent() -> None:
     script = read("web/export_web.sh")
     versions = set(re.findall(r"\?v=(\d+)", script))
-    assert versions == {"8"}
-    assert script.count("?v=8") >= 3
+    assert versions == {"9"}
+    assert script.count("?v=9") >= 3
 
 
 def test_export_script_enforces_cloudflare_and_pck_caps() -> None:
     script = read("web/export_web.sh")
     assert "25 * 1024 * 1024" in script
     assert "15 * 1024 * 1024" in script
+    assert "1.2 * 1024 * 1024" in script
     assert "quality=11" in script
     # Caps themselves stay below the Worker limit even before a rebuild.
     assert PCK_TARGET < WORKER_CAP
