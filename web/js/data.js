@@ -63,6 +63,89 @@
 
 	const HOP_AXES = ["citrus", "tropical", "berry_stonefruit", "floral", "herbal_spicy", "pine_resin", "dank", "aa"];
 
+	/* Handcrafted cozy brewery palette — aged oak, copper, lantern amber, cave slate. */
+	const PALETTE = {
+		navy: "#1B3342",
+		slate: "#24506A",
+		board: "#2F5F78",
+		gold: "#F2CF7E",
+		goldHot: "#FFF4D2",
+		wood: "#8B5A3C",
+		cream: "#FBF5F0",
+		ink: "#22303A",
+		peach: "#F5B5A8",
+		epoxy: "#5E7A72",
+		oak: "#7A4A2C",
+		oakLight: "#A56B3C",
+		oakDark: "#4A2C1A",
+		cedar: "#6B3E28",
+		copper: "#C77A47",
+		copperHot: "#E8A86A",
+		copperDark: "#8A4A28",
+		steel: "#C5D0D6",
+		steelDark: "#7E8C94",
+		amber: "#E0A03A",
+		amberDeep: "#B86A1C",
+		lantern: "#F2C56A",
+		parchment: "#F3E2C4",
+		chalkboard: "#24382C",
+		limestone: "#6A645C",
+		cave: "#2A2622",
+		moss: "#4F6B3A",
+		hop: "#3E7A3A",
+		hopGold: "#C9A227",
+		pine: "#1E3A28",
+		pineLight: "#3F6A42",
+		foam: "#F7F1E4",
+		rug: "#8B2E2A",
+		rugGold: "#C9A24A",
+	};
+
+	const BREWER_LOOKS = {
+		hearth: { skin: "#E8B892", hair: "#6B3A22", shirt: "#C45C3A", apron: "#F0E2C8", pants: "#3A4A5C", hat: "#3D2A22", accent: "#F2CF7E" },
+		cellar: { skin: "#D4A574", hair: "#2A1C14", shirt: "#4A6A58", apron: "#6B5344", pants: "#3D4A3A", hat: "#C45C3A", accent: "#C77A47" },
+		taproom: { skin: "#F0C8A0", hair: "#C9A227", shirt: "#2F5F78", apron: "#8B5A3C", pants: "#2A2420", hat: "#2F5F78", accent: "#F2CF7E" },
+		orchard: { skin: "#E0B080", hair: "#8B4518", shirt: "#B84A32", apron: "#5A7A3A", pants: "#4A3A28", hat: "#5A7A3A", accent: "#C9A227" },
+		nightshift: { skin: "#C9956C", hair: "#1A1410", shirt: "#3A3A48", apron: "#2A2830", pants: "#1E1E28", hat: "#4A3B57", accent: "#F9D27A" },
+		garden: { skin: "#F2D0B0", hair: "#D4A017", shirt: "#E8DCC8", apron: "#6A8A4A", pants: "#4A5A3A", hat: "#C9A227", accent: "#7DCEA0" },
+	};
+
+	const TAPROOM_SEATS = [
+		{ badge: "T1", x: 170, y: 392, kind: "table" },
+		{ badge: "T2", x: 330, y: 392, kind: "table" },
+		{ badge: "T3", x: 490, y: 392, kind: "table" },
+		{ badge: "T4", x: 650, y: 392, kind: "table" },
+		{ badge: "B1", x: 300, y: 248, kind: "stool" },
+		{ badge: "B2", x: 390, y: 248, kind: "stool" },
+	];
+
+	const PATRON_LOOKS = [
+		{ skin: "#E8B892", hair: "#3A2418", shirt: "#8B3A32", pants: "#2C3340" },
+		{ skin: "#D4A574", hair: "#C9A227", shirt: "#2F5F78", pants: "#3A2A22" },
+		{ skin: "#F0C8A0", hair: "#6B3A22", shirt: "#4F6B3A", pants: "#3A3228" },
+		{ skin: "#C9956C", hair: "#1A1410", shirt: "#6B3E58", pants: "#243028" },
+		{ skin: "#E0B080", hair: "#8B4518", shirt: "#C77A47", pants: "#2A2420" },
+		{ skin: "#F2D0B0", hair: "#4A3020", shirt: "#24506A", pants: "#3D2A22" },
+	];
+
+	const AREA_SPAWNS = {
+		floor: { x: 210, y: 430, facing: "up" },
+		taproom: { x: 470, y: 520, facing: "up" },
+		forest: { x: 140, y: 470, facing: "right" },
+		breeding: { x: 220, y: 390, facing: "up" },
+		cave: { x: 180, y: 430, facing: "right" },
+		yard: { x: 200, y: 400, facing: "right" },
+	};
+
+	const CARRY_BY_AREA = {
+		floor: "sack",
+		taproom: "pint",
+		forest: "can",
+		breeding: "bines",
+		cave: "lantern",
+		yard: "mallet",
+	};
+
 	function pick(list, rng) {
 		const n = rng ? rng() : Math.random();
 		return list[Math.floor(n * list.length) % list.length];
@@ -85,6 +168,11 @@
 		return 500;
 	}
 
+	function brewerLook(brewer) {
+		const id = brewer && brewer.id ? brewer.id : "hearth";
+		return BREWER_LOOKS[id] || BREWER_LOOKS.hearth;
+	}
+
 	global.NLData = {
 		STARTER_BREWERY_NAMES,
 		STARTER_BREWER_PRESETS,
@@ -100,13 +188,22 @@
 		PIPE_COLORS,
 		FRUIT_BOOSTS,
 		HOP_AXES,
+		PALETTE,
+		BREWER_LOOKS,
+		TAPROOM_SEATS,
+		PATRON_LOOKS,
+		AREA_SPAWNS,
+		CARRY_BY_AREA,
 		PREPARE_EXPANSION_COST: 150,
 		HEAVY_FOUNDATION_COST: 450,
 		ROOF_RETROFIT_COST: 350,
 		FEST_WIN: 50,
 		GOLD_PRESTIGE: 40,
+		WALK_SPEED: 188,
+		INTERACT_REACH: 78,
 		pick,
 		cattyTier,
 		requiredBrewhouseBbl,
+		brewerLook,
 	};
 }(window));

@@ -4,7 +4,7 @@
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 		<title>Noble Liquid</title>
-		<link rel="stylesheet" href="css/play.css?v=7">
+		<link rel="stylesheet" href="css/play.css?v=8">
 	</head>
 	<body>
 		<canvas id="game-canvas" width="960" height="640">Noble Liquid brewery floor</canvas>
@@ -173,6 +173,18 @@
 			</div>
 		</aside>
 
+		<div id="touch-pad" aria-label="Walk pad">
+			<button type="button" data-dir="up" aria-label="Walk up">▲</button>
+			<div class="pad-mid">
+				<button type="button" data-dir="left" aria-label="Walk left">◀</button>
+				<div id="touch-stick" aria-label="Walk stick"><div id="touch-knob"></div></div>
+				<button type="button" data-dir="right" aria-label="Walk right">▶</button>
+			</div>
+			<button type="button" data-dir="down" aria-label="Walk down">▼</button>
+		</div>
+		<button id="touch-e" type="button" aria-label="Interact">E</button>
+		<button id="btn-pad-toggle" class="hud-pill" type="button">Walk Pad</button>
+
 		<div id="download-banner">
 			<button class="hud-pill" id="btn-download-hud" type="button" onclick="document.getElementById('download-modal').classList.add('open')">Full Game</button>
 		</div>
@@ -189,9 +201,9 @@
 
 		<div id="toast" role="status" aria-live="polite"></div>
 
-		<script src="js/data.js?v=7"></script>
-		<script src="js/state.js?v=7"></script>
-		<script src="js/render.js?v=7"></script>
-		<script src="js/app.js?v=7"></script>
+		<script src="js/data.js?v=8"></script>
+		<script src="js/state.js?v=8"></script>
+		<script src="js/render.js?v=8"></script>
+		<script src="js/app.js?v=8"></script>
 	</body>
 </html>

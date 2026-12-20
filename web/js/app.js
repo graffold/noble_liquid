@@ -1,4 +1,4 @@
-/* Noble Liquid playable web client: Quick Start, Phases 1–3, download banner. */
+/* Noble Liquid playable web client: Quick Start, Phases 1–3, walking brewer, download banner. */
 (function (global) {
 	"use strict";
 
@@ -9,6 +9,8 @@
 	let state = S.freshState();
 	let toastTimer = 0;
 	let lastTs = 0;
+	let lastOrderSig = "";
+	const held = { left: false, right: false, up: false, down: false };
 
 	const $ = (id) => document.getElementById(id);
 
@@ -26,8 +28,20 @@
 		toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
 	}
 
+	function typingTarget(ev) {
+		const tag = ev.target && ev.target.tagName;
+		return tag === "INPUT" || tag === "TEXTAREA";
+	}
+
+	function syncHeld() {
+		state.input.left = held.left;
+		state.input.right = held.right;
+		state.input.up = held.up;
+		state.input.down = held.down;
+	}
+
 	function setArea(area) {
-		state.area = area;
+		S.enterArea(state, area);
 		show("order-dropdown", area === "taproom");
 		show("comment-log", area === "taproom");
 		show("catty-meter", area === "taproom");
@@ -50,8 +64,11 @@
 		show("brew-tutorial", true);
 		show("download-banner", true);
 		show("place-panel", false);
+		show("touch-pad", true);
+		show("touch-e", true);
+		show("btn-pad-toggle", true);
 		setArea("floor");
-		toast("Welcome to " + state.breweryName);
+		toast("Welcome to " + state.breweryName + " · WASD or tap to walk");
 	}
 
 	function renderHud() {
@@ -62,6 +79,8 @@
 		$("tutorial-copy").textContent = state.tutorial.step;
 		const tier = D.cattyTier(state.cattyCount);
 		$("catty-meter").textContent = "Catty Social Media · tier " + (tier + 1) + "/4 · " + D.CATTY_LINES[tier];
+		const eBtn = $("touch-e");
+		if (eBtn) eBtn.classList.toggle("ready", !!state.near);
 	}
 
 	function paintLists() {
@@ -119,6 +138,89 @@
 		$("brand-name").value = state.breweryName;
 		fillPresets("brand-logos", D.STARTER_LOGO_PRESETS, state.logo.id, (logo) => { state.logo = logo; });
 		fillPresets("brand-brewers", D.STARTER_BREWER_PRESETS, state.brewer.id, (brewer) => { state.brewer = brewer; });
+	}
+
+	function canvasPoint(ev) {
+		const rect = canvas.getBoundingClientRect();
+		return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+	}
+
+	function onCanvasPointer(ev) {
+		if (state.screen !== "play") return;
+		if (ev.target !== canvas) return;
+		const pt = canvasPoint(ev);
+		const station = S.stationAt(state, pt.x, pt.y);
+		if (station && Math.hypot(station.x - state.player.x, station.y - state.player.y) <= D.INTERACT_REACH) {
+			toast(S.interactNearest(state));
+			paintLists();
+			renderHud();
+			return;
+		}
+		S.walkTo(state, pt.x, pt.y);
+		if (station) {
+			state.player.target = { x: station.x, y: station.y + 28 };
+			state.player.dest = { x: station.x, y: station.y + 28, t: 0.8 };
+		}
+	}
+
+	function bindMoveKey(ev, down) {
+		const key = ev.key;
+		const code = ev.code;
+		if (key === "a" || key === "A" || code === "KeyA" || key === "ArrowLeft") held.left = down;
+		if (key === "d" || key === "D" || code === "KeyD" || key === "ArrowRight") held.right = down;
+		if (key === "w" || key === "W" || code === "KeyW" || key === "ArrowUp") held.up = down;
+		if (key === "s" || key === "S" || code === "KeyS" || key === "ArrowDown") held.down = down;
+		syncHeld();
+	}
+
+	function bindPad() {
+		const pad = $("touch-pad");
+		if (!pad) return;
+		const setDir = (dir, on) => {
+			if (dir === "left") held.left = on;
+			if (dir === "right") held.right = on;
+			if (dir === "up") held.up = on;
+			if (dir === "down") held.down = on;
+			syncHeld();
+		};
+		pad.querySelectorAll("[data-dir]").forEach((btn) => {
+			const dir = btn.getAttribute("data-dir");
+			btn.addEventListener("pointerdown", (ev) => { ev.preventDefault(); setDir(dir, true); });
+			btn.addEventListener("pointerup", () => setDir(dir, false));
+			btn.addEventListener("pointerleave", () => setDir(dir, false));
+			btn.addEventListener("pointercancel", () => setDir(dir, false));
+		});
+		const stick = $("touch-stick");
+		if (stick) {
+			const knob = $("touch-knob");
+			let active = false;
+			const apply = (ev) => {
+				const rect = stick.getBoundingClientRect();
+				const cx = rect.left + rect.width / 2;
+				const cy = rect.top + rect.height / 2;
+				let dx = (ev.clientX - cx) / (rect.width / 2);
+				let dy = (ev.clientY - cy) / (rect.height / 2);
+				const len = Math.hypot(dx, dy);
+				if (len > 1) { dx /= len; dy /= len; }
+				state.touchDir = { x: dx, y: dy };
+				if (knob) {
+					knob.style.transform = "translate(" + (dx * 28) + "px," + (dy * 28) + "px)";
+				}
+			};
+			stick.addEventListener("pointerdown", (ev) => {
+				active = true;
+				stick.setPointerCapture(ev.pointerId);
+				apply(ev);
+			});
+			stick.addEventListener("pointermove", (ev) => { if (active) apply(ev); });
+			const end = () => {
+				active = false;
+				state.touchDir = { x: 0, y: 0 };
+				if (knob) knob.style.transform = "translate(0,0)";
+			};
+			stick.addEventListener("pointerup", end);
+			stick.addEventListener("pointercancel", end);
+		}
 	}
 
 	function bindUi() {
@@ -205,6 +307,19 @@
 		$("btn-heavy").addEventListener("click", () => toast(S.heavyFoundation(state, [3, 0])));
 		$("btn-roof").addEventListener("click", () => toast(S.retrofitRoof(state, [0, 3])));
 		$("btn-catty").addEventListener("click", () => { toast(S.noteCatty(state)); renderHud(); });
+		if ($("touch-e")) {
+			$("touch-e").addEventListener("click", () => {
+				toast(S.interactNearest(state));
+				paintLists();
+				renderHud();
+			});
+		}
+		if ($("btn-pad-toggle")) {
+			$("btn-pad-toggle").addEventListener("click", () => {
+				const pad = $("touch-pad");
+				pad.classList.toggle("force");
+			});
+		}
 		$("order-list").addEventListener("click", (ev) => {
 			const row = ev.target.closest("[data-order]");
 			if (!row) return;
@@ -229,13 +344,31 @@
 			btn.addEventListener("click", () => setArea(btn.getAttribute("data-area")));
 		});
 
+		canvas.addEventListener("pointerdown", onCanvasPointer);
+		bindPad();
+
 		window.addEventListener("keydown", (ev) => {
+			if (typingTarget(ev)) return;
+			if (state.screen === "play") {
+				bindMoveKey(ev, true);
+				if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].indexOf(ev.key) >= 0) ev.preventDefault();
+				if (ev.key === "e" || ev.key === "E" || ev.key === " " || ev.code === "Space") {
+					ev.preventDefault();
+					toast(S.interactNearest(state));
+					paintLists();
+					renderHud();
+				}
+			}
 			if (ev.key === "m" || ev.key === "M") {
 				if (state.area === "forest") {
 					state.forest.mapOpen = !state.forest.mapOpen;
 					show("forest-map", state.forest.mapOpen);
 				}
 			}
+		});
+		window.addEventListener("keyup", (ev) => {
+			if (typingTarget(ev)) return;
+			bindMoveKey(ev, false);
 		});
 
 		const tutorial = $("brew-tutorial");
@@ -264,7 +397,18 @@
 			if (!state.brew.active) toast(state.toast);
 			renderHud();
 		}
-		if (state.screen === "play") R.draw(canvas, state);
+		if (state.screen === "play") {
+			S.tickWorld(state, dt);
+			renderHud();
+			const sig = state.orders.map((o) => o.id + ":" + Math.floor(o.remain)).join(",") + "|" + state.comments.length;
+			if (sig !== lastOrderSig) {
+				lastOrderSig = sig;
+				paintLists();
+			}
+			R.draw(canvas, state);
+		} else {
+			R.draw(canvas, state);
+		}
 		requestAnimationFrame(frame);
 	}
 
@@ -302,11 +446,15 @@
 
 	global.NobleLiquid = {
 		getState: () => state,
+		getPlayer: () => state.player,
+		getNpcs: () => state.npcs,
 		quickStart: () => { S.quickStart(state); enterPlay(); },
 		startBrew: () => S.startBrew(state),
 		completeKnockout: (bbl, q) => S.completeKnockout(state, bbl, q),
 		filterPartial: (n) => S.filterPartial(state, n),
 		setArea,
+		walkTo: (x, y) => S.walkTo(state, x, y),
+		interact: () => S.interactNearest(state),
 		crossHop: () => S.crossHop(state),
 		prepareExpansion: () => {
 			const ring = S.adjacentPlots(state);

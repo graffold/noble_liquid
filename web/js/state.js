@@ -16,6 +16,23 @@
 		};
 	}
 
+	function freshPlayer(area) {
+		const spawn = D.AREA_SPAWNS[area || "floor"] || D.AREA_SPAWNS.floor;
+		return {
+			x: spawn.x,
+			y: spawn.y,
+			vx: 0,
+			vy: 0,
+			facing: spawn.facing,
+			moving: false,
+			anim: 0,
+			frame: 0,
+			target: null,
+			dest: null,
+			carried: D.CARRY_BY_AREA[area || "floor"] || "sack",
+		};
+	}
+
 	function freshState() {
 		return {
 			screen: "title",
@@ -29,8 +46,17 @@
 			month: 3,
 			day: 1,
 			minute: 6 * 60,
+			time: 0,
+			viewW: 960,
+			viewH: 640,
 			brewhouses: 1,
 			brewhouseBbl: 5,
+			player: freshPlayer("floor"),
+			input: { left: false, right: false, up: false, down: false, interact: false },
+			touchDir: { x: 0, y: 0 },
+			near: null,
+			npcs: [],
+			thorne: { x: 168, y: 268, anim: 0, facing: "down" },
 			brew: {
 				active: false,
 				step: "idle",
@@ -122,6 +148,19 @@
 		return message;
 	}
 
+	function placePlayer(state, area) {
+		const spawn = D.AREA_SPAWNS[area] || D.AREA_SPAWNS.floor;
+		state.player.x = spawn.x;
+		state.player.y = spawn.y;
+		state.player.facing = spawn.facing;
+		state.player.vx = 0;
+		state.player.vy = 0;
+		state.player.moving = false;
+		state.player.target = null;
+		state.player.dest = null;
+		state.player.carried = D.CARRY_BY_AREA[area] || "sack";
+	}
+
 	function applyIdentity(state, name, logo, brewer, tier) {
 		state.breweryName = (name || "").trim() || D.STARTER_BREWERY_NAMES[0];
 		state.logo = logo || D.STARTER_LOGO_PRESETS[0];
@@ -129,6 +168,7 @@
 		state.setupTier = tier;
 		state.screen = "play";
 		state.area = "floor";
+		placePlayer(state, "floor");
 		seedTaproom(state);
 		maybeFestMorning(state);
 		return state;
@@ -246,15 +286,46 @@
 		return toast(state, "Second brewhouse ready to Move or Sell.");
 	}
 
+	function doorPoint(state) {
+		return { x: Math.max(80, (state.viewW || 960) * 0.5), y: Math.max(120, (state.viewH || 640) - 72) };
+	}
+
+	function spawnPatron(state, order, index) {
+		const door = doorPoint(state);
+		const look = D.PATRON_LOOKS[index % D.PATRON_LOOKS.length];
+		return {
+			id: "npc-" + order.id,
+			orderId: order.id,
+			badge: order.badge,
+			name: order.badge + " Regular",
+			beer: order.beer,
+			x: door.x + (index - 1) * 18,
+			y: door.y,
+			tx: order.x,
+			ty: order.y + 18,
+			phase: "enter",
+			facing: "up",
+			moving: true,
+			anim: 0,
+			frame: 0,
+			sip: 0,
+			hearts: 0,
+			look,
+			remain: order.remain,
+		};
+	}
+
 	function seedTaproom(state) {
+		const seats = D.TAPROOM_SEATS;
 		state.orders = [
-			{ id: 1, badge: "T1", remain: 42, beer: "Pale Ale", x: 180, y: 300 },
-			{ id: 2, badge: "B2", remain: 18, beer: "Pale Ale", x: 320, y: 340 },
-			{ id: 3, badge: "T2", remain: 70, beer: "Pale Ale", x: 460, y: 300 },
+			{ id: 1, badge: "T1", remain: 42, beer: "Pale Ale", x: seats[0].x, y: seats[0].y },
+			{ id: 2, badge: "B2", remain: 18, beer: "Pale Ale", x: seats[5].x, y: seats[5].y },
+			{ id: 3, badge: "T2", remain: 70, beer: "Pale Ale", x: seats[1].x, y: seats[1].y },
 		];
 		state.orders.sort((a, b) => a.remain - b.remain || a.id - b.id);
 		state.comments = [];
 		state.cattyCount = 0;
+		state.npcs = state.orders.map((order, i) => spawnPatron(state, order, i));
 	}
 
 	function serveOrder(state, orderId) {
@@ -270,6 +341,12 @@
 		});
 		state.cash += 8;
 		state.selectedOrder = -1;
+		const npc = state.npcs.find((n) => n.orderId === orderId);
+		if (npc) {
+			npc.phase = "celebrate";
+			npc.hearts = 1.6;
+			npc.moving = false;
+		}
 		return toast(state, "Served " + order.badge);
 	}
 
@@ -420,8 +497,296 @@
 		return "";
 	}
 
+	function walkBounds(state) {
+		const w = state.viewW || 960;
+		const h = state.viewH || 640;
+		return { minX: 36, minY: 96, maxX: w - 36, maxY: h - 48 };
+	}
+
+	function clampPlayer(state) {
+		const b = walkBounds(state);
+		state.player.x = Math.max(b.minX, Math.min(b.maxX, state.player.x));
+		state.player.y = Math.max(b.minY, Math.min(b.maxY, state.player.y));
+	}
+
+	function facingFrom(dx, dy, fallback) {
+		if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return fallback;
+		if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? "left" : "right";
+		return dy < 0 ? "up" : "down";
+	}
+
+	function walkTo(state, x, y) {
+		const b = walkBounds(state);
+		state.player.target = {
+			x: Math.max(b.minX, Math.min(b.maxX, x)),
+			y: Math.max(b.minY, Math.min(b.maxY, y)),
+		};
+		state.player.dest = { x: state.player.target.x, y: state.player.target.y, t: 0.7 };
+		return state.player.target;
+	}
+
+	function stationsFor(state) {
+		const area = state.area;
+		const list = [];
+		if (area === "floor") {
+			list.push({ id: "mash", x: 128, y: 188, prompt: "[E] Mash In", action: "mash" });
+			list.push({ id: "scale", x: 620, y: 250, prompt: "[E] Weigh Grain", action: "mash" });
+			state.tanks.forEach((t) => {
+				list.push({
+					id: t.id,
+					x: t.x + 26,
+					y: t.y + 40,
+					prompt: t.kind === "BBT" ? "[E] Filter to BBT" : "[E] Check " + t.kind,
+					action: t.kind === "BBT" ? "filter" : "tanks",
+				});
+			});
+		} else if (area === "taproom") {
+			D.TAPROOM_SEATS.forEach((seat) => {
+				const order = state.orders.find((o) => o.badge === seat.badge);
+				list.push({
+					id: seat.badge,
+					x: seat.x,
+					y: seat.y,
+					prompt: order ? "[E] Serve " + seat.badge : "[E] Check " + seat.badge,
+					action: "serve",
+					orderId: order ? order.id : -1,
+				});
+			});
+			list.push({ id: "taps", x: 340, y: 188, prompt: "[E] Pour Pint", action: "taps" });
+		} else if (area === "breeding") {
+			list.push({ id: "bench", x: 280, y: 210, prompt: "[E] Cross Hops", action: "cross" });
+			list.push({ id: "thorne", x: state.thorne.x, y: state.thorne.y, prompt: "[E] Ask Dr. Aris Thorne", action: "cross" });
+		} else if (area === "cave") {
+			list.push({ id: "loop", x: 220, y: 220, prompt: "[E] Inspect Pipe Loop", action: "cave" });
+		} else if (area === "forest") {
+			list.push({ id: "pump", x: 78, y: (state.viewH || 640) - 102, prompt: "[E] Work Water Pump", action: "pump" });
+			state.forest.plants.forEach((p) => {
+				list.push({ id: p.id, x: p.x, y: p.y, prompt: "[E] Forage " + p.name, action: "forage" });
+			});
+			state.forest.springs.forEach((s) => {
+				list.push({ id: s.id, x: s.x, y: s.y, prompt: "[E] Taste " + s.name, action: "spring" });
+			});
+		} else if (area === "yard") {
+			list.push({ id: "expand", x: 176, y: 196, prompt: "[E] Prepare for Expansion", action: "expand" });
+		}
+		return list;
+	}
+
+	function nearestStation(state) {
+		const px = state.player.x;
+		const py = state.player.y;
+		let best = null;
+		let bestD = D.INTERACT_REACH;
+		stationsFor(state).forEach((st) => {
+			const d = Math.hypot(st.x - px, st.y - py);
+			if (d <= bestD) {
+				bestD = d;
+				best = st;
+			}
+		});
+		return best;
+	}
+
+	function interactNearest(state) {
+		const st = nearestStation(state);
+		state.near = st;
+		if (!st) return toast(state, "Walk closer to a station, table, or pump.");
+		if (st.action === "mash") return startBrew(state);
+		if (st.action === "filter") return filterPartial(state, 1.5);
+		if (st.action === "tanks") return toast(state, st.prompt.replace("[E] ", "") + " · use Tanks for fills.");
+		if (st.action === "serve") {
+			if (st.orderId > 0) return serveOrder(state, st.orderId);
+			return toast(state, st.id + " is waiting on the next guest.");
+		}
+		if (st.action === "taps") return toast(state, "Pint poured · walk it to a waiting table.");
+		if (st.action === "cross") return crossHop(state);
+		if (st.action === "cave") return toast(state, state.cave.loop.name + " · Yeast amber, Airflow cyan, CIP magenta, Transfer copper.");
+		if (st.action === "pump") return toast(state, "Hand pump primed · forest water is ready.");
+		if (st.action === "forage") return toast(state, "Foraged a sprig for the next brew.");
+		if (st.action === "spring") return toast(state, "Spring water tasted · clean and cold.");
+		if (st.action === "expand") {
+			const ring = adjacentPlots(state);
+			return ring[0] ? prepareExpansion(state, ring[0]) : toast(state, "No adjacent plot left.");
+		}
+		return toast(state, st.prompt);
+	}
+
+	function stationAt(state, x, y) {
+		let best = null;
+		let bestD = 42;
+		stationsFor(state).forEach((st) => {
+			const d = Math.hypot(st.x - x, st.y - y);
+			if (d <= bestD) {
+				bestD = d;
+				best = st;
+			}
+		});
+		return best;
+	}
+
+	function enterArea(state, area) {
+		state.area = area;
+		placePlayer(state, area);
+		state.near = null;
+		if (area === "taproom" && (!state.npcs || !state.npcs.length) && state.orders.length) {
+			state.npcs = state.orders.map((order, i) => spawnPatron(state, order, i));
+		}
+		return state;
+	}
+
+	function tickWalker(body, tx, ty, speed, dt) {
+		const dx = tx - body.x;
+		const dy = ty - body.y;
+		const dist = Math.hypot(dx, dy);
+		if (dist <= 6) {
+			body.moving = false;
+			body.vx = 0;
+			body.vy = 0;
+			return true;
+		}
+		body.vx = (dx / dist) * speed;
+		body.vy = (dy / dist) * speed;
+		body.x += body.vx * dt;
+		body.y += body.vy * dt;
+		body.facing = facingFrom(dx, dy, body.facing);
+		body.moving = true;
+		body.anim = (body.anim || 0) + dt;
+		if (body.anim >= 0.12) {
+			body.anim = 0;
+			body.frame = ((body.frame || 0) + 1) % 4;
+		}
+		return false;
+	}
+
+	function tickPlayer(state, dt) {
+		const p = state.player;
+		let dx = 0;
+		let dy = 0;
+		if (state.input.left) dx -= 1;
+		if (state.input.right) dx += 1;
+		if (state.input.up) dy -= 1;
+		if (state.input.down) dy += 1;
+		if (state.touchDir && (Math.abs(state.touchDir.x) > 0.18 || Math.abs(state.touchDir.y) > 0.18)) {
+			dx = state.touchDir.x;
+			dy = state.touchDir.y;
+			p.target = null;
+		}
+		if (dx || dy) {
+			p.target = null;
+			const len = Math.hypot(dx, dy) || 1;
+			dx /= len;
+			dy /= len;
+			p.vx = dx * D.WALK_SPEED;
+			p.vy = dy * D.WALK_SPEED;
+			p.x += p.vx * dt;
+			p.y += p.vy * dt;
+			p.facing = facingFrom(dx, dy, p.facing);
+			p.moving = true;
+			p.anim += dt;
+			if (p.anim >= 0.12) {
+				p.anim = 0;
+				p.frame = (p.frame + 1) % 4;
+			}
+		} else if (p.target) {
+			const arrived = tickWalker(p, p.target.x, p.target.y, D.WALK_SPEED, dt);
+			if (arrived) p.target = null;
+		} else {
+			p.moving = false;
+			p.vx = 0;
+			p.vy = 0;
+		}
+		if (p.dest) {
+			p.dest.t -= dt;
+			if (p.dest.t <= 0 || (!p.target && !p.moving)) p.dest = p.target ? p.dest : null;
+			if (p.dest && p.dest.t <= 0) p.dest = null;
+		}
+		clampPlayer(state);
+		state.near = nearestStation(state);
+	}
+
+	function tickNpcs(state, dt) {
+		const door = doorPoint(state);
+		state.npcs.forEach((npc) => {
+			npc.sip = (npc.sip || 0) + dt;
+			if (npc.hearts > 0) npc.hearts -= dt;
+			if (npc.phase === "enter" || npc.phase === "walk") {
+				const arrived = tickWalker(npc, npc.tx, npc.ty, 132, dt);
+				if (arrived) {
+					npc.phase = "sit";
+					npc.facing = "up";
+				}
+			} else if (npc.phase === "sit") {
+				npc.moving = false;
+				npc.phase = "sip";
+			} else if (npc.phase === "sip") {
+				npc.moving = false;
+				const order = state.orders.find((o) => o.id === npc.orderId);
+				if (order) npc.remain = order.remain;
+			} else if (npc.phase === "celebrate") {
+				npc.moving = false;
+				if (npc.hearts <= 0) {
+					npc.phase = "leave";
+					npc.tx = door.x;
+					npc.ty = door.y;
+				}
+			} else if (npc.phase === "leave" || npc.phase === "storm") {
+				const arrived = tickWalker(npc, door.x, door.y, npc.phase === "storm" ? 168 : 124, dt);
+				if (arrived) npc.phase = "gone";
+			}
+		});
+		state.npcs = state.npcs.filter((n) => n.phase !== "gone");
+	}
+
+	function tickOrders(state, dt) {
+		const expired = [];
+		state.orders.forEach((order) => {
+			order.remain = Math.max(0, order.remain - dt * 3.2);
+			if (order.remain <= 0) expired.push(order.id);
+		});
+		expired.forEach((id) => {
+			const order = state.orders.find((o) => o.id === id);
+			state.orders = state.orders.filter((o) => o.id !== id);
+			const npc = state.npcs.find((n) => n.orderId === id);
+			if (npc) {
+				npc.phase = "storm";
+				const door = doorPoint(state);
+				npc.tx = door.x;
+				npc.ty = door.y;
+			}
+			if (order) {
+				state.commentSeq += 1;
+				state.comments.push({
+					id: state.commentSeq,
+					who: order.badge + " Regular",
+					text: "Waited too long and left.",
+					crossed: false,
+				});
+			}
+		});
+	}
+
+	function tickWorld(state, dt) {
+		if (state.screen !== "play") return;
+		state.time += dt;
+		tickPlayer(state, dt);
+		tickNpcs(state, dt);
+		if (state.area === "taproom") tickOrders(state, dt);
+		state.thorne.anim += dt;
+		if (state.input.interact) {
+			state.input.interact = false;
+			interactNearest(state);
+		}
+	}
+
+	function setView(state, w, h) {
+		state.viewW = w;
+		state.viewH = h;
+		clampPlayer(state);
+	}
+
 	global.NLState = {
 		freshState,
+		freshPlayer,
 		applyIdentity,
 		quickStart,
 		startBrew,
@@ -451,5 +816,16 @@
 		outdoorLockReason,
 		applyFill,
 		toast,
+		placePlayer,
+		enterArea,
+		walkTo,
+		stationsFor,
+		nearestStation,
+		stationAt,
+		interactNearest,
+		tickWorld,
+		tickPlayer,
+		setView,
+		seedTaproom,
 	};
 }(window));
