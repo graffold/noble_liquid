@@ -10,6 +10,8 @@ const CHALK := Color("FBF5F0")
 const GOLD := Color("F2CF7E")
 const PEACH := Color("F5B5A8")
 const INK := Color("22303A")
+const AMBER_GLOW := Color("E89430")
+const UMBER := Color("2A1810")
 const EPOXY := Color("5E7A72")
 const CELLAR_FLOOR := Color("3E534C")
 const MASH_HOLD := 3.4
@@ -26,6 +28,7 @@ const TeaserScript := preload("res://scripts/teaser_card.gd")
 const GlassScript := preload("res://scripts/glass.gd")
 const BadgeScript := preload("res://scripts/station_badge.gd")
 const FxScript := preload("res://scripts/brew_fx.gd")
+const IrisScript := preload("res://scripts/iris.gd")
 
 enum Step { GRAIN, MASH, BOIL, FERMENT, POUR, DONE }
 
@@ -69,8 +72,10 @@ var _objective_pill: Label
 var _room_pill: Label
 var _full_game_btn: Button
 var _banner: Label
-var _fade: ColorRect
+var _fade: Control
 var _room_bits: Array = []
+var _anim_sprites: Array = []
+var _fx_t := 0.0
 
 var _step := Step.GRAIN
 var _grain := 0.0
@@ -153,6 +158,7 @@ func _clear_room() -> void:
 		if is_instance_valid(bit):
 			bit.free()
 	_room_bits.clear()
+	_anim_sprites.clear()
 	if _world:
 		for child in _world.get_children():
 			if child != _player:
@@ -187,80 +193,99 @@ func _load_room(room_id: String, spawn: Vector2, face: Vector2) -> void:
 
 
 func _build_hall() -> void:
-	_tile_floor("res://assets/floors/epoxy.png", Rect2(0, 0, ROOM.x, ROOM.y), EPOXY)
-	_wall_strip(0)
-	_mood(Color(0.18, 0.28, 0.22, 0.08))
-	_add_sprite("res://assets/stations/desk.png", Vector2(150, 150), 1.0)
-	_add_station("mash", "res://assets/stations/brewhouse.png", Vector2(300, 250), Vector2(250, 90), "Mash / Boil", 1.0, Vector2(0, 78))
-	_add_fx("foam", Vector2(300, 188), GOLD)
-	_add_fx("steam", Vector2(318, 168), CHALK)
-	_add_sprite("res://assets/stations/sack.png", Vector2(600, 214), 1.35)
-	_add_sprite("res://assets/stations/sack.png", Vector2(652, 232), 1.2)
-	_add_station("grain", "res://assets/stations/scale.png", Vector2(730, 268), Vector2(80, 54), "Grain Scale", 1.7, Vector2(0, 86))
-	_add_station("board", "res://assets/stations/chalkboard.png", Vector2(820, 168), Vector2(150, 44), "Chalkboard", 1.15, Vector2(-8, -78))
-	_add_fx("lantern", Vector2(120, 96), GOLD)
-	_add_fx("lantern", Vector2(840, 96), GOLD)
+	_paint_room("hall")
+	_add_sprite("res://assets/sprites/props/desk.png", Vector2(150, 150), 2.0)
+	_add_sprite("res://assets/sprites/props/crate.png", Vector2(210, 210), 2.0)
+	_add_sprite("res://assets/sprites/props/hops.png", Vector2(120, 250), 2.0)
+	var mash := _add_station("mash", "res://assets/sprites/props/mash_0.png", Vector2(320, 250), Vector2(70, 70), "Mash / Boil", 2.0, Vector2(0, -90))
+	_anim_sprites.append({"sprite": mash, "kind": "mash"})
+	_add_fx("steam", Vector2(320, 168), CHALK)
+	_add_fx("glow", Vector2(320, 230), AMBER_GLOW)
+	_add_sprite("res://assets/sprites/props/sack.png", Vector2(600, 220), 2.0)
+	_add_sprite("res://assets/sprites/props/sack.png", Vector2(648, 236), 2.0)
+	_add_station("grain", "res://assets/sprites/props/scale.png", Vector2(730, 268), Vector2(40, 40), "Grain Scale", 2.0, Vector2(0, -56))
+	_add_station("board", "res://assets/sprites/props/board.png", Vector2(820, 150), Vector2(50, 36), "Chalkboard", 2.0, Vector2(0, -64))
+	_add_lantern(Vector2(120, 78))
+	_add_lantern(Vector2(840, 78))
+	_add_fx("motes", Vector2(480, 360), GOLD)
 	_add_room_doors()
-	_block(Rect2(0, 0, ROOM.x, 78))
-	_block(Rect2(0, 0, 36, ROOM.y))
-	_block(Rect2(ROOM.x - 36, 0, 36, ROOM.y))
-	_block(Rect2(0, ROOM.y - 36, 250, 36))
-	_block(Rect2(350, ROOM.y - 36, ROOM.x - 350, 36))
-	_block(Rect2(ROOM.x - 36, 0, 36, 300))
-	_block(Rect2(ROOM.x - 36, 420, 36, ROOM.y - 420))
+	_block_room_walls(true, false)
 
 
 func _build_cellar() -> void:
-	_tile_floor("res://assets/floors/epoxy.png", Rect2(0, 0, ROOM.x, ROOM.y), CELLAR_FLOOR)
-	_wall_strip(0)
-	_mood(Color(0.08, 0.12, 0.18, 0.28))
-	_add_station("ferment", "res://assets/stations/fermentor.png", Vector2(240, 300), Vector2(70, 46), "Fermentor", 1.0, Vector2(42, 78))
-	_add_fx("steam", Vector2(240, 230), Color("D7E4EA"))
-	_add_sprite("res://assets/stations/unitank.png", Vector2(400, 318), 1.0)
-	_add_station("bright", "res://assets/stations/bright_tank.png", Vector2(540, 318), Vector2(70, 46), "Bright Tank", 1.0, Vector2(0, 78))
-	_add_fx("barrel", Vector2(700, 250), WOOD)
-	_add_fx("barrel", Vector2(760, 292), WOOD)
-	_add_fx("barrel", Vector2(700, 334), WOOD)
-	_add_station("barrels", "res://assets/stations/pint.png", Vector2(730, 430), Vector2(40, 30), "Barrels", 1.15, Vector2(0, 64))
-	_add_fx("lantern", Vector2(140, 110), Color("E7C98A"))
-	_add_fx("lantern", Vector2(820, 110), Color("E7C98A"))
+	_paint_room("cellar")
+	var ferment := _add_station("ferment", "res://assets/sprites/props/fermenter.png", Vector2(240, 300), Vector2(36, 60), "Fermentor", 2.0, Vector2(0, -84))
+	_anim_sprites.append({"sprite": ferment, "kind": "ferment"})
+	_add_fx("steam", Vector2(240, 220), Color("E7C98A"))
+	_add_sprite("res://assets/sprites/props/keg.png", Vector2(360, 320), 2.0)
+	_add_station("bright", "res://assets/sprites/props/fermenter.png", Vector2(500, 318), Vector2(36, 60), "Bright Tank", 2.0, Vector2(0, -84))
+	_add_sprite("res://assets/sprites/props/barrel.png", Vector2(680, 250), 2.0)
+	_add_sprite("res://assets/sprites/props/barrel_h.png", Vector2(750, 286), 2.0)
+	_add_sprite("res://assets/sprites/props/barrel.png", Vector2(690, 340), 2.0)
+	_add_sprite("res://assets/sprites/props/crate.png", Vector2(780, 360), 2.0)
+	_add_station("barrels", "res://assets/sprites/props/barrel.png", Vector2(730, 430), Vector2(30, 36), "Barrels", 2.0, Vector2(0, -56))
+	_add_lantern(Vector2(140, 78))
+	_add_lantern(Vector2(820, 78))
+	_add_fx("motes", Vector2(480, 360), Color("C9B6FF"))
+	_add_fx("glow", Vector2(240, 300), AMBER_GLOW)
 	_add_room_doors()
-	_block(Rect2(0, 0, ROOM.x, 78))
-	_block(Rect2(0, 0, 36, ROOM.y))
-	_block(Rect2(ROOM.x - 36, 0, 36, ROOM.y))
-	_block(Rect2(0, ROOM.y - 36, ROOM.x, 36))
-	_block(Rect2(0, 0, 250, 78))
-	_block(Rect2(350, 0, ROOM.x - 350, 78))
-	_block(Rect2(ROOM.x - 36, 0, 36, 300))
-	_block(Rect2(ROOM.x - 36, 420, 36, ROOM.y - 420))
+	_block_room_walls(false, true)
 
 
 func _build_taproom() -> void:
-	_tile_floor("res://assets/floors/wood.png", Rect2(0, 0, ROOM.x, ROOM.y), Color("6B4428"))
-	_wall_strip(0)
-	_mood(Color(0.28, 0.16, 0.08, 0.10))
-	_add_sprite("res://assets/stations/bay.png", Vector2(280, 150), 1.0)
-	_add_sprite("res://assets/stations/backbar.png", Vector2(540, 150), 1.05)
-	_add_sprite("res://assets/stations/faucet.png", Vector2(520, 180), 1.1)
-	_add_sprite("res://assets/stations/tap_handle.png", Vector2(520, 148), 1.0)
-	_add_sprite("res://assets/stations/faucet.png", Vector2(580, 180), 1.1)
-	_add_sprite("res://assets/stations/tap_handle.png", Vector2(580, 148), 1.0)
-	_add_station("tap", "res://assets/stations/bar.png", Vector2(520, 290), Vector2(300, 36), "Taps", 1.0, Vector2(0, -62))
-	_add_sprite("res://assets/stations/stool.png", Vector2(380, 380), 1.0)
-	_add_sprite("res://assets/stations/stool.png", Vector2(470, 380), 1.0)
-	_add_sprite("res://assets/stations/stool.png", Vector2(560, 380), 1.0)
-	_add_sprite("res://assets/stations/stool.png", Vector2(650, 380), 1.0)
-	_add_station("door", "res://assets/stations/door.png", Vector2(500, 640), Vector2(70, 28), "Exit", 1.0, Vector2(0, 78))
-	_add_fx("lantern", Vector2(160, 100), GOLD)
-	_add_fx("lantern", Vector2(800, 100), GOLD)
+	_paint_room("taproom")
+	_add_sprite("res://assets/sprites/props/window.png", Vector2(220, 92), 2.0)
+	_add_sprite("res://assets/sprites/props/window.png", Vector2(760, 92), 2.0)
+	_add_sprite("res://assets/sprites/props/rug.png", Vector2(520, 470), 2.0)
+	_add_station("tap", "res://assets/sprites/props/bar.png", Vector2(520, 250), Vector2(140, 40), "Taps", 2.0, Vector2(0, -70))
+	_add_fx("glow", Vector2(520, 230), GOLD)
+	_add_sprite("res://assets/sprites/props/keg.png", Vector2(400, 210), 2.0)
+	_add_sprite("res://assets/sprites/props/keg.png", Vector2(640, 210), 2.0)
+	_add_sprite("res://assets/sprites/props/table.png", Vector2(300, 430), 2.0)
+	_add_sprite("res://assets/sprites/props/stool.png", Vector2(400, 360), 2.0)
+	_add_sprite("res://assets/sprites/props/stool.png", Vector2(470, 360), 2.0)
+	_add_sprite("res://assets/sprites/props/stool.png", Vector2(540, 360), 2.0)
+	_add_sprite("res://assets/sprites/props/stool.png", Vector2(610, 360), 2.0)
+	_add_candle(Vector2(470, 228))
+	_add_candle(Vector2(570, 228))
+	_add_station("door", "res://assets/sprites/props/door_tap.png", Vector2(500, 620), Vector2(36, 40), "Exit", 2.0, Vector2(0, -78))
+	_add_lantern(Vector2(150, 78))
+	_add_lantern(Vector2(810, 78))
+	_add_fx("motes", Vector2(480, 360), Color("F5B5A8"))
 	_add_room_doors()
+	_block_room_walls(false, false)
+
+
+func _paint_room(kind: String) -> void:
+	var sprite := Sprite2D.new()
+	sprite.texture = load("res://assets/sprites/rooms/%s.png" % kind)
+	sprite.centered = false
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.z_index = -20
+	add_child(sprite)
+	_keep(sprite)
+
+
+func _block_room_walls(hall: bool, cellar: bool) -> void:
 	_block(Rect2(0, 0, ROOM.x, 78))
 	_block(Rect2(0, 0, 36, ROOM.y))
 	_block(Rect2(ROOM.x - 36, 0, 36, ROOM.y))
-	_block(Rect2(0, ROOM.y - 36, ROOM.x, 36))
-	_block(Rect2(0, 0, 36, 300))
-	_block(Rect2(0, 420, 36, 90))
-	_block(Rect2(0, 610, 36, ROOM.y - 610))
+	if hall:
+		_block(Rect2(0, ROOM.y - 36, 250, 36))
+		_block(Rect2(350, ROOM.y - 36, ROOM.x - 350, 36))
+		_block(Rect2(ROOM.x - 36, 0, 36, 300))
+		_block(Rect2(ROOM.x - 36, 420, 36, ROOM.y - 420))
+	elif cellar:
+		_block(Rect2(0, ROOM.y - 36, ROOM.x, 36))
+		_block(Rect2(0, 0, 250, 78))
+		_block(Rect2(350, 0, ROOM.x - 350, 78))
+		_block(Rect2(ROOM.x - 36, 0, 36, 300))
+		_block(Rect2(ROOM.x - 36, 420, 36, ROOM.y - 420))
+	else:
+		_block(Rect2(0, ROOM.y - 36, ROOM.x, 36))
+		_block(Rect2(0, 0, 36, 300))
+		_block(Rect2(0, 420, 36, 90))
+		_block(Rect2(0, 610, 36, ROOM.y - 610))
 
 
 func _add_room_doors() -> void:
@@ -269,11 +294,20 @@ func _add_room_doors() -> void:
 		if str(info["room"]) != _room:
 			continue
 		var pos: Vector2 = info["pos"]
-		_add_sprite("res://assets/stations/door.png", pos + Vector2(0, -28), 1.12)
-		_add_fx("mat", pos + Vector2(0, 22), GOLD)
+		var door_tex := "res://assets/sprites/props/door_cellar.png" if _room == "cellar" else "res://assets/sprites/props/door_hall.png"
+		if _room == "taproom":
+			door_tex = "res://assets/sprites/props/door_tap.png"
+		_add_sprite(door_tex, pos + Vector2(0, -28), 2.0)
+		_add_sprite("res://assets/sprites/props/mat.png", pos + Vector2(0, 28), 2.0)
+		_add_fx("glow", pos, GOLD)
 		var sign := Node2D.new()
 		sign.set_script(FxScript)
-		sign.position = pos + Vector2(0, -128)
+		var inward := Vector2.ZERO
+		if pos.x > ROOM.x - 120.0:
+			inward.x = -70.0
+		elif pos.x < 120.0:
+			inward.x = 70.0
+		sign.position = pos + Vector2(0, -128) + inward
 		sign.z_index = 16
 		add_child(sign)
 		_keep(sign)
@@ -281,66 +315,10 @@ func _add_room_doors() -> void:
 		_stations[str(door_id)] = pos
 		var badge := Node2D.new()
 		badge.set_script(BadgeScript)
-		badge.position = pos + Vector2(46, -28)
+		badge.position = pos + Vector2(52, -20)
 		add_child(badge)
 		badge.call("setup", str(info["caption"]), _ui_bold)
 		_badges[str(door_id)] = badge
-
-
-func _mood(color: Color) -> void:
-	var wash := ColorRect.new()
-	wash.color = color
-	wash.position = Vector2.ZERO
-	wash.size = ROOM
-	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wash.z_index = -8
-	add_child(wash)
-	_keep(wash)
-
-
-func _tile_floor(path: String, rect: Rect2, fallback: Color) -> void:
-	var bg := ColorRect.new()
-	bg.color = fallback
-	bg.position = rect.position
-	bg.size = rect.size
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.z_index = -20
-	add_child(bg)
-	_keep(bg)
-	var tex := load(path) as Texture2D
-	if tex == null:
-		return
-	var sprite := Sprite2D.new()
-	sprite.texture = tex
-	sprite.centered = false
-	sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-	sprite.region_enabled = true
-	sprite.region_rect = Rect2(Vector2.ZERO, rect.size)
-	sprite.position = rect.position
-	sprite.z_index = -19
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	add_child(sprite)
-	_keep(sprite)
-
-
-func _wall_strip(y: float) -> void:
-	var tex := load("res://assets/walls/pub.png") as Texture2D
-	if tex == null:
-		return
-	var x := 0.0
-	var step := tex.get_width() * 0.55
-	while x < ROOM.x - 4.0:
-		var sprite := Sprite2D.new()
-		sprite.texture = tex
-		sprite.centered = false
-		sprite.position = Vector2(x, y)
-		var remain := ROOM.x - x
-		var scale_x := 0.55 if remain >= step else remain / float(tex.get_width())
-		sprite.scale = Vector2(scale_x, 0.28)
-		sprite.z_index = -10
-		add_child(sprite)
-		_keep(sprite)
-		x += step
 
 
 func _add_sprite(path: String, pos: Vector2, scale: float) -> Sprite2D:
@@ -351,6 +329,18 @@ func _add_sprite(path: String, pos: Vector2, scale: float) -> Sprite2D:
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_world.add_child(sprite)
 	return sprite
+
+
+func _add_lantern(pos: Vector2) -> void:
+	var sprite := _add_sprite("res://assets/sprites/props/lantern_0.png", pos, 2.0)
+	_anim_sprites.append({"sprite": sprite, "kind": "lantern"})
+	_add_fx("glow", pos + Vector2(0, 8), GOLD)
+
+
+func _add_candle(pos: Vector2) -> void:
+	var sprite := _add_sprite("res://assets/sprites/props/candle_0.png", pos, 2.0)
+	_anim_sprites.append({"sprite": sprite, "kind": "candle"})
+	_add_fx("glow", pos, GOLD)
 
 
 func _add_fx(kind: String, pos: Vector2, color: Color) -> void:
@@ -370,7 +360,7 @@ func _burst(pos: Vector2, color: Color) -> void:
 	fx.call("setup", "burst", color)
 
 
-func _add_station(id: String, path: String, pos: Vector2, body: Vector2, caption: String, scale: float = 1.0, badge_offset: Vector2 = Vector2(0, 72)) -> void:
+func _add_station(id: String, path: String, pos: Vector2, body: Vector2, caption: String, scale: float = 1.0, badge_offset: Vector2 = Vector2(0, 72)) -> Sprite2D:
 	var sprite := _add_sprite(path, pos, scale)
 	_stations[id] = pos + Vector2(0, body.y + 42.0)
 	var badge := Node2D.new()
@@ -380,6 +370,7 @@ func _add_station(id: String, path: String, pos: Vector2, body: Vector2, caption
 	badge.call("setup", caption, _ui_bold)
 	_badges[id] = badge
 	sprite.z_index = 0
+	return sprite
 
 
 func _block(rect: Rect2) -> void:
@@ -429,8 +420,8 @@ func _build_hud() -> void:
 	_hud = CanvasLayer.new()
 	add_child(_hud)
 
-	_fade = ColorRect.new()
-	_fade.color = Color(0.06, 0.08, 0.10, 0.0)
+	_fade = Control.new()
+	_fade.set_script(IrisScript)
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(_fade)
@@ -628,6 +619,8 @@ func _hud_button(text: String, fill: Color) -> Button:
 
 func _process(delta: float) -> void:
 	_door_grace = maxf(0.0, _door_grace - delta)
+	_fx_t += delta
+	_tick_room_anim()
 	_tick_transition(delta)
 	_near = _nearest_station()
 	_maybe_collapse_for_door()
@@ -709,6 +702,23 @@ func _nearest_station() -> String:
 			best_d = d
 			best = str(id)
 	return best
+
+
+func _tick_room_anim() -> void:
+	var frame := int(_fx_t * 6.0) % 4
+	for item in _anim_sprites:
+		var sprite: Sprite2D = item["sprite"]
+		if not is_instance_valid(sprite):
+			continue
+		match str(item["kind"]):
+			"mash":
+				sprite.texture = load("res://assets/sprites/props/mash_%d.png" % frame)
+			"lantern":
+				sprite.texture = load("res://assets/sprites/props/lantern_%d.png" % frame)
+			"candle":
+				sprite.texture = load("res://assets/sprites/props/candle_%d.png" % frame)
+			_:
+				pass
 
 
 func _fit_camera() -> void:
@@ -804,22 +814,22 @@ func _begin_transition(door_id: String) -> void:
 
 func _tick_transition(delta: float) -> void:
 	if not _transitioning:
-		_fade.color.a = 0.0
+		_fade.set("amount", 0.0)
 		return
 	_fade_t += delta
 	if _fade_phase == 1:
-		_fade.color.a = clampf(_fade_t / FADE_TIME, 0.0, 1.0)
+		_fade.set("amount", clampf(_fade_t / FADE_TIME, 0.0, 1.0))
 		if _fade_t >= FADE_TIME:
 			_finish_transition_swap()
 			_fade_phase = 2
 			_fade_t = 0.0
 	elif _fade_phase == 2:
-		_fade.color.a = 1.0 - clampf(_fade_t / FADE_TIME, 0.0, 1.0)
+		_fade.set("amount", 1.0 - clampf(_fade_t / FADE_TIME, 0.0, 1.0))
 		if _fade_t >= FADE_TIME:
 			_transitioning = false
 			_fade_phase = 0
 			_pending_door = ""
-			_fade.color.a = 0.0
+			_fade.set("amount", 0.0)
 			_sync_input_lock()
 
 
@@ -829,7 +839,7 @@ func _finish_transition_swap() -> void:
 	var back := str(door["back"])
 	var arrival: Dictionary = DOORS[back]
 	var face: Vector2 = arrival["face"] * -1.0
-	var spawn: Vector2 = arrival["pos"] + face * 54.0
+	var spawn: Vector2 = arrival["pos"] + face * 92.0
 	_load_room(dest, spawn, face)
 	_banner_text = str(ROOM_LABEL[dest])
 	_banner_t = 1.35

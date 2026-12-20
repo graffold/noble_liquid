@@ -22,8 +22,8 @@ var _anim_t := 0.0
 var _step := 0
 var _breath := 0.0
 var _react := 0.0
-var _face_key := "front"
-var _base_scale := Vector2(1.55, 1.55)
+var _face_key := "down"
+var _base_scale := Vector2(2.0, 2.0)
 
 
 func _ready() -> void:
@@ -32,19 +32,21 @@ func _ready() -> void:
 	collision_mask = 1
 	max_slides = 6
 	_idle = {
-		"front": load("res://assets/player/idle_front.png"),
-		"side": load("res://assets/player/idle_side.png"),
-		"back": load("res://assets/player/idle_back.png"),
+		"down": _idle_frames("down"),
+		"up": _idle_frames("up"),
+		"left": _idle_frames("left"),
+		"right": _idle_frames("right"),
 	}
 	_walk = {
-		"front": _frames("front"),
-		"side": _frames("side"),
-		"back": _frames("back"),
+		"down": _frames("down"),
+		"up": _frames("up"),
+		"left": _frames("left"),
+		"right": _frames("right"),
 	}
 	_sprite = Sprite2D.new()
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_sprite.centered = true
-	_sprite.offset = Vector2(0, -28)
+	_sprite.offset = Vector2(0, -16)
 	_sprite.scale = _base_scale
 	add_child(_sprite)
 	var col := CollisionShape2D.new()
@@ -56,10 +58,17 @@ func _ready() -> void:
 	_apply_pose(false)
 
 
+func _idle_frames(facing_name: String) -> Array:
+	return [
+		load("res://assets/sprites/player/idle_%s_0.png" % facing_name),
+		load("res://assets/sprites/player/idle_%s_1.png" % facing_name),
+	]
+
+
 func _frames(facing_name: String) -> Array:
 	var frames: Array = []
 	for i in 4:
-		frames.append(load("res://assets/player/walk_%s_%d.png" % [facing_name, i]))
+		frames.append(load("res://assets/sprites/player/walk_%s_%d.png" % [facing_name, i]))
 	return frames
 
 
@@ -110,7 +119,6 @@ func _corner_slide(dir: Vector2, before: Vector2) -> void:
 		return
 	if global_position.distance_to(before) > 1.2:
 		return
-	# Forgiving corner assist: if a diagonal snags, keep the stronger axis.
 	var saved := global_position
 	var axis := Vector2(dir.x, 0.0) if absf(dir.x) >= absf(dir.y) else Vector2(0.0, dir.y)
 	velocity = axis.normalized() * maxf(velocity.length(), SPEED * 0.55)
@@ -152,22 +160,19 @@ func halt() -> void:
 
 
 func _apply_pose(moving: bool) -> void:
-	var key := "front"
-	var flip := false
+	var key := "down"
 	if absf(facing.x) > absf(facing.y):
-		key = "side"
-		flip = facing.x < 0.0
+		key = "right" if facing.x > 0.0 else "left"
 	elif facing.y < 0.0:
-		key = "back"
-	if key != _face_key:
-		_face_key = key
-	_sprite.flip_h = flip
+		key = "up"
+	_face_key = key
+	_sprite.flip_h = false
 	if moving:
 		_sprite.texture = _walk[key][_step]
 	else:
-		_sprite.texture = _idle[key]
-	var bob := sin(_breath) * (2.4 if moving else 1.3)
-	var squash := 1.0 + sin(_breath * (2.0 if moving else 1.0)) * (0.045 if moving else 0.02)
-	var pop := 1.0 + _react * 0.16
+		var idle_i := 1 if int(_breath) % 2 == 0 else 0
+		_sprite.texture = _idle[key][idle_i]
+	var bob := sin(_breath) * (1.6 if moving else 0.8)
+	var pop := 1.0 + _react * 0.12
 	_sprite.position = Vector2(0, -bob)
-	_sprite.scale = Vector2(_base_scale.x * pop / squash, _base_scale.y * pop * squash)
+	_sprite.scale = _base_scale * pop

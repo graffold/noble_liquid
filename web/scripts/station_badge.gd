@@ -1,22 +1,22 @@
 extends Node2D
-## Gold station cue: glow plus a bobbing ! / [E] marker. Dialog carries the words.
-
-const GOLD := Color("F2CF7E")
-const GLOW := Color("F2CF7E")
-const INK := Color("22303A")
+## Pixel speech-bubble cue: bobbing ! when it is the next station, [E] when nearby.
 
 var caption := ""
 var active := false
 var nearby := false
 var _font: Font
 var _bob := 0.0
-var _pulse := 0.0
+var _bang: Texture2D
+var _prompt: Texture2D
 
 
 func setup(text: String, font: Font) -> void:
 	caption = text
 	_font = font
-	z_index = 12
+	z_index = 18
+	_bang = load("res://assets/sprites/props/badge_bang.png")
+	_prompt = load("res://assets/sprites/props/badge_e.png")
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	queue_redraw()
 
 
@@ -31,34 +31,15 @@ func set_state(is_active: bool, is_nearby: bool) -> void:
 func _process(delta: float) -> void:
 	if active or nearby:
 		_bob += delta * 4.2
-		_pulse += delta * 3.4
 		queue_redraw()
 
 
 func _draw() -> void:
 	if not active and not nearby:
 		return
-	var glow := 18.0 + sin(_pulse) * 3.0
-	draw_circle(Vector2.ZERO, glow + 10.0, Color(GLOW, 0.10 if active else 0.06))
-	draw_arc(Vector2.ZERO, glow, 0.0, TAU, 28, Color(GOLD, 0.85 if active else 0.45), 3.0, true)
-	var tip_y := -34.0 - sin(_bob) * 6.0
-	if nearby:
-		var prompt := "[E]"
-		if _font:
-			var fs := 18
-			var ts := _font.get_string_size(prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-			var box := Rect2(Vector2(-ts.x * 0.5 - 8.0, tip_y - 22.0), Vector2(ts.x + 16.0, 24.0))
-			draw_rect(box, GOLD, true)
-			draw_rect(box, Color("8B5A3C"), false, 2.0)
-			draw_string(_font, Vector2(-ts.x * 0.5, tip_y - 4.0), prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, INK)
+	var tip_y := -28.0 - sin(_bob) * 4.0
+	if nearby and _prompt:
+		draw_texture_rect(_prompt, Rect2(-28, tip_y - 28, 56, 32), false)
 		return
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(-11, tip_y),
-		Vector2(11, tip_y),
-		Vector2(0, tip_y + 16.0),
-	]), GOLD)
-	if _font:
-		var mark := "!"
-		var fs := 28
-		var ts := _font.get_string_size(mark, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-		draw_string(_font, Vector2(-ts.x * 0.5, tip_y - 8.0), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, GOLD)
+	if active and _bang:
+		draw_texture_rect(_bang, Rect2(-16, tip_y - 32, 32, 40), false)

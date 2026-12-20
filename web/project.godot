@@ -7,7 +7,7 @@ config/name="Noble Liquid"
 config/description="Walk the brewery floor, brew a pint, and get the full game."
 run/main_scene="res://scenes/brewery.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
-boot_splash/bg_color=Color(0.184, 0.373, 0.471, 1)
+boot_splash/bg_color=Color(0.165, 0.094, 0.063, 1)
 
 [display]
 
@@ -61,3 +61,4 @@ interact={
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/canvas_textures/default_texture_filter=0
+environment/defaults/default_clear_color=Color(0.165, 0.094, 0.063, 1)

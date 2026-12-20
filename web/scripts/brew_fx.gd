@@ -48,11 +48,22 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	match kind:
 		"steam":
-			for i in 4:
-				var rise := fmod(_t * 0.55 + float(i) * 0.23, 1.0)
-				var x := sin(_t * 1.7 + float(i)) * 7.0
-				var y := -10.0 - rise * 46.0
-				draw_circle(Vector2(x, y), 5.0 + rise * 6.0, Color(CHALK, 0.22 * (1.0 - rise)))
+			for i in 5:
+				var rise := fmod(_t * 0.55 + float(i) * 0.19, 1.0)
+				var x := sin(_t * 1.7 + float(i)) * 8.0
+				var y := -10.0 - rise * 52.0
+				draw_rect(Rect2(x, y, 3, 3), Color(CHALK, 0.55 * (1.0 - rise)), true)
+				draw_rect(Rect2(x + 2, y - 2, 2, 2), Color(GOLD, 0.35 * (1.0 - rise)), true)
+		"glow":
+			var pulse := 0.55 + 0.2 * sin(_t * 3.2)
+			draw_circle(Vector2.ZERO, 34.0, Color(tint, 0.10 * pulse))
+			draw_circle(Vector2.ZERO, 18.0, Color(tint, 0.16 * pulse))
+		"motes":
+			for i in 10:
+				var drift := fmod(_t * 0.18 + float(i) * 0.13, 1.0)
+				var x := -80.0 + float(i) * 18.0 + sin(_t + float(i)) * 10.0
+				var y := 40.0 - drift * 90.0
+				draw_rect(Rect2(x, y, 2, 2), Color(tint, 0.55 * (1.0 - drift)), true)
 		"foam":
 			for i in 5:
 				var bob := sin(_t * 3.2 + float(i) * 0.9) * 3.0
@@ -91,12 +102,13 @@ func _draw() -> void:
 			var fade := clampf(_life / 0.55, 0.0, 1.0)
 			for bit in _bits:
 				var p := Vector2(float(bit[0]) + float(bit[2]) * (1.0 - fade), float(bit[1]) + float(bit[3]) * (1.0 - fade))
-				draw_circle(p, float(bit[4]) * fade, Color(tint, fade))
-				draw_circle(p + Vector2(2, -2), float(bit[4]) * 0.45 * fade, Color(CHALK, fade))
+				var s := maxf(2.0, float(bit[4]) * fade)
+				draw_rect(Rect2(p, Vector2(s, s)), Color(tint, fade), true)
+				draw_rect(Rect2(p + Vector2(1, -1), Vector2(2, 2)), Color(CHALK, fade), true)
 		"puff":
 			var fade := clampf(_life / 0.38, 0.0, 1.0)
 			for bit in _bits:
 				var p := Vector2(float(bit[0]) * (1.2 - fade), float(bit[1]) - (1.0 - fade) * 10.0)
-				draw_circle(p, float(bit[4]) * (1.3 - fade), Color(CHALK, 0.35 * fade))
+				draw_rect(Rect2(p, Vector2(3, 2)), Color(CHALK, 0.45 * fade), true)
 		_:
 			pass
