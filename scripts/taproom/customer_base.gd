@@ -206,6 +206,8 @@ const BAR_REACH_HALF_W: float = 72.0    # stools are 60 apart → a little overl
 const BAR_REACH_UP:     float = 91.0    # how far behind the bar (toward the taps) — stool 258 − 91 = 167, same pour/serve split
 const BAR_REACH_DOWN:   float = 40.0    # still works from the customer's own side
 var is_bar_seat: bool = false           # set by CustomerSpawner._apply_bar_reach
+var seat_badge: String = ""             # shared table/bar badge, e.g. T1 / B2
+var _badge_label: Label = null
 
 ## True if the player is close enough to hand this customer a beer.
 func player_in_serve_reach(player: Node2D) -> bool:
@@ -277,6 +279,9 @@ func _ready() -> void:
 	z_index = 2   # always in front of the 3D bar counter (z 1) — guests sit on the customer side
 	add_to_group("customers")
 	_apply_visuals()
+	_ensure_badge_label()
+	if seat_badge != "" and _badge_label:
+		_badge_label.text = seat_badge
 	# (12-11) keep upright with the turned view even while the game is paused
 	# (menus, the opening swing) — the order bubble read sideways otherwise.
 	var tv0 = get_node_or_null("/root/TaproomView")
@@ -362,6 +367,17 @@ func patience_fraction() -> float:
 	if max_patience <= 0.0:
 		return 0.0
 	return clampf(patience_timer / max_patience, 0.0, 1.0)
+
+## Seconds of patience still left. Order tickets sort most-urgent first.
+func remaining_patience() -> float:
+	return maxf(max_patience - patience_timer, 0.0)
+
+func set_seat_badge(badge: String) -> void:
+	seat_badge = badge
+	_ensure_badge_label()
+	if _badge_label:
+		_badge_label.text = badge
+		_badge_label.visible = badge != ""
 
 # ── Click-to-serve ────────────────────────────────────────────────────────────
 
@@ -777,6 +793,7 @@ func receive_pint(pint: Dictionary) -> void:
 
 	# Live floating feedback: objective beer quality + the customer's 1–5★ verdict.
 	_show_serve_feedback(served_style, beer_quality, score)
+	_log_serve_comment(served_style, beer_quality, score)
 
 	_consider_togo_purchase()
 
@@ -1021,7 +1038,43 @@ func _exit_tree() -> void:
 			_pint_view._refresh()
 		_put_glass_down()
 
+func _log_serve_comment(served_style: String, beer_quality: float, sat: float) -> void:
+	var stars := clampf(round(sat / 10.0) / 2.0, 0.5, 5.0)
+	var reaction := "Loved it."
+	if sat < 45.0:
+		reaction = "Not happy with that pour."
+	elif sat < 70.0:
+		reaction = "It's fine, I guess."
+	var who := str(TYPE_NAMES.get(customer_type, "Guest"))
+	if seat_badge != "":
+		who = "%s %s" % [seat_badge, who]
+	var text := "%s · Q%d · %s — %s" % [
+		served_style.replace("_", " ").capitalize(), int(round(beer_quality)),
+		_stars_string(stars), reaction]
+	var log := get_tree().get_first_node_in_group("taproom_comment_log")
+	if log and log.has_method("append_comment"):
+		log.append_comment(who, text)
+
+func _ensure_badge_label() -> void:
+	if _badge_label != null and is_instance_valid(_badge_label):
+		return
+	_badge_label = Label.new()
+	_badge_label.name = "SeatBadge"
+	_badge_label.add_theme_font_size_override("font_size", 9)
+	_badge_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_badge_label.add_theme_constant_override("outline_size", 3)
+	_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_badge_label.position = Vector2(-12, -78)
+	_badge_label.z_index = 20
+	add_child(_badge_label)
+
 func _float_text(msg: String, col: Color) -> void:
+	var log := get_tree().get_first_node_in_group("taproom_comment_log")
+	if log and log.has_method("append_comment"):
+		var who := str(TYPE_NAMES.get(customer_type, "Guest"))
+		if seat_badge != "":
+			who = "%s %s" % [seat_badge, who]
+		log.append_comment(who, msg)
 	var fb := Label.new()
 	fb.text = msg
 	fb.add_theme_font_size_override("font_size", 11)

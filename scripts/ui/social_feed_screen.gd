@@ -111,7 +111,7 @@ func _build() -> void:
 		left.add_child(b)
 		_mode_btns[mid] = b
 	var hint := Label.new()
-	hint.text = "\nLike and comment on other breweries to make friends — catty comments make rivals.\n\nAnswer nitpickers catty, mid or polite (~2 min each). Fans love catty, snobs respect polite — but only if the nitpicker was wrong does catty come out clean.\n\nWarm people (60+) come visit; 3 good visits makes a Regular.\n\nMessage real accounts — and poach other breweries' workers."
+	hint.text = "\nLike and comment on other breweries to make friends — catty comments make rivals. The more catty posts you publish, the cattier the wording gets.\n\nAnswer nitpickers catty, mid or polite (~2 min each). Fans love catty, snobs respect polite — but only if the nitpicker was wrong does catty come out clean.\n\nWarm people (60+) come visit; 3 good visits makes a Regular.\n\nMessage real accounts — and poach other breweries' workers."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", COL_DIM)
@@ -400,7 +400,11 @@ func _detail_post(p: Dictionary) -> void:
 		fc.pressed.connect(func(): _act(_sf.comment(pid, "friendly")))
 		row.add_child(fc)
 		var cc := Button.new()
-		cc.text = "😼 Catty comment (2 min)"
+		var catty_n: int = int(_sf.catty_count) if _sf.get("catty_count") != null else 0
+		var tier_nm := "mild shade"
+		if _sf.has_method("cattiness_tier"):
+			tier_nm = ["mild shade", "snarky", "spicy drama", "unhinged brewery beef"][clampi(int(_sf.cattiness_tier()), 0, 3)]
+		cc.text = "😼 Catty comment (2 min) · %s (%d)" % [tier_nm, catty_n]
 		cc.pressed.connect(func(): _act(_sf.comment(pid, "catty")))
 		row.add_child(cc)
 	_detail.add_child(HSeparator.new())

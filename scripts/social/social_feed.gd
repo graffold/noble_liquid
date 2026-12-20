@@ -24,6 +24,7 @@ extends Node
 signal feed_changed
 
 const L := preload("res://scripts/social/social_lines.gd")
+const Cattiness := preload("res://scripts/social/cattiness.gd")
 
 const FEED_CAP := 180
 const REPLY_MINUTES := 2.0
@@ -79,6 +80,7 @@ var feed: Array = []          # newest LAST
 var threads: Dictionary = {}  # person id → [{from, text, day}]
 var pending_visits: Array = []   # [{pid, day, tag_from, tries}]
 var seq: int = 0
+var catty_count: int = 0          # persistent cattiness meter (catty comments + replies)
 var _mirrored_hids: Dictionary = {}
 var _caps: Dictionary = {}
 var _caps_day: int = -1
@@ -711,7 +713,10 @@ func reply_options(post: Dictionary, c: Dictionary) -> Array:
 	var tok := _reply_tokens(post.get("beer", {}), c)
 	var out: Array = []
 	for i in 3:
-		out.append({"tone": L.REPLY_TONES[i], "text": L.fill(str(keys[i]), tok)})
+		var line := str(keys[i])
+		if i == 0:
+			line = Cattiness.reply_line(catty_count, str(c.get("reply_key", "wrong")))
+		out.append({"tone": L.REPLY_TONES[i], "text": L.fill(line, tok)})
 	return out
 
 
@@ -744,6 +749,7 @@ func reply(pid: int, cid: int, tone: String) -> Dictionary:
 			_warm_kind(["snob", "whale"], 2.0)
 			msg = "Polite reply — the snobs noticed. Cred up%s." % (" (they had a point, and you owned it)" if right else "")
 		"catty":
+			_note_catty()
 			_sm_add("hype", b, 3.0 if not right else 2.0)
 			if right:
 				_sm_add("cred", b, -3.0)
@@ -825,6 +831,9 @@ func comment(pid: int, tone: String) -> Dictionary:
 		return {"ok": false, "text": "Can't comment there."}
 	_spend(REPLY_MINUTES)
 	var text := L.pick(_rng, L.YOU_COMMENT.get(tone, L.YOU_COMMENT["friendly"]))
+	if tone == "catty":
+		text = Cattiness.pick_comment(_rng, catty_count)
+		_note_catty()
 	_add_comment(post, {"who_kind": "you", "who": "you", "name": _you_name(), "text": text, "tone": "you_" + tone})
 	var msg := ""
 	if str(post.get("author_kind", "")) == "brewery":
@@ -1377,10 +1386,16 @@ func _warm_kind(kinds: Array, amt: float) -> void:
 #  Save
 # ═════════════════════════════════════════════════════════════════════════════
 
+func cattiness_tier() -> int:
+	return Cattiness.tier_for_count(catty_count)
+
+func _note_catty() -> void:
+	catty_count += 1
+
 func get_save_data() -> Dictionary:
 	return {"seed": seed, "people": people.duplicate(true), "breweries": breweries.duplicate(true),
 		"feed": feed.duplicate(true), "threads": threads.duplicate(true), "visits": pending_visits.duplicate(true),
-		"seq": seq, "mirrored": _mirrored_hids.duplicate()}
+		"seq": seq, "mirrored": _mirrored_hids.duplicate(), "catty_count": catty_count}
 
 
 func load_save_data(d: Dictionary) -> void:
@@ -1391,6 +1406,7 @@ func load_save_data(d: Dictionary) -> void:
 	threads = (d.get("threads", {}) as Dictionary).duplicate(true)
 	pending_visits = (d.get("visits", []) as Array).duplicate(true)
 	seq = int(d.get("seq", 0))
+	catty_count = int(d.get("catty_count", 0))
 	_mirrored_hids = (d.get("mirrored", {}) as Dictionary).duplicate()
 	# JSON turns ints into floats — fine for our int() reads everywhere.
 	_gen_breweries()   # adds any brewery that's new since the save
@@ -1399,4 +1415,4 @@ func load_save_data(d: Dictionary) -> void:
 func reset() -> void:
 	seed = 0
 	people.clear(); breweries.clear(); feed.clear(); threads.clear(); pending_visits.clear()
-	seq = 0; _mirrored_hids.clear()
+	seq = 0; catty_count = 0; _mirrored_hids.clear()
