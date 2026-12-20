@@ -72,9 +72,46 @@ jobs:
           path: ${{ matrix.upload }}
           if-no-files-found: error
 
+  package-dmg:
+    name: Package macOS DMG
+    needs: export
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NobleLiquid-macOS.zip
+
+      - name: Build NobleLiquid-macOS.dmg
+        run: |
+          set -euo pipefail
+          STAGE="${RUNNER_TEMP}/dmg-stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE"
+          unzip -q NobleLiquid-macOS.zip -d "$STAGE"
+          test -d "$STAGE/Noble Liquid.app"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "Noble Liquid" -srcfolder "$STAGE" -ov -format UDZO NobleLiquid-macOS.dmg
+          test -f NobleLiquid-macOS.dmg
+
+      - name: Verify DMG mounts
+        run: |
+          set -euo pipefail
+          MOUNT="${RUNNER_TEMP}/dmg-mount"
+          mkdir -p "$MOUNT"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" NobleLiquid-macOS.dmg
+          test -d "$MOUNT/Noble Liquid.app"
+          hdiutil detach "$MOUNT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NobleLiquid-macOS.dmg
+          path: NobleLiquid-macOS.dmg
+          if-no-files-found: error
+
   publish:
     name: Publish GitHub release
-    needs: export
+    needs: [export, package-dmg]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -89,6 +126,7 @@ jobs:
           generate_release_notes: true
           files: |
             dist/NobleLiquid-macOS.zip
+            dist/NobleLiquid-macOS.dmg
             dist/NobleLiquid-linux.tar.gz
             dist/NobleLiquid-windows.zip
           body: |
@@ -104,3 +142,52 @@ jobs:
             brew tap graffold/noble-liquid https://github.com/graffold/noble_liquid
             brew install --cask noble-liquid
             ```
+
+  bump-cask:
+    name: Bump Homebrew cask version
+    needs: publish
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Update Casks/noble-liquid.rb
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          CURRENT="$(sed -n 's/^  version "\(.*\)"/\1/p' Casks/noble-liquid.rb)"
+          if [ -z "$CURRENT" ]; then
+            echo "Could not read version from Casks/noble-liquid.rb" >&2
+            exit 1
+          fi
+          if [ "$CURRENT" = "$VERSION" ]; then
+            echo "Cask already at ${VERSION}; skipping."
+            exit 0
+          fi
+          python3 - "$VERSION" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          version = sys.argv[1]
+          path = pathlib.Path("Casks/noble-liquid.rb")
+          text = path.read_text(encoding="utf-8")
+          updated, count = re.subn(
+              r'(version\s+")[^"]+(")',
+              rf'\g<1>{version}\2',
+              text,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("failed to update cask version")
+          path.write_text(updated, encoding="utf-8")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/noble-liquid.rb
+          git commit -m "Bump Homebrew cask to ${VERSION} [skip ci]"
+          git push origin HEAD:main
