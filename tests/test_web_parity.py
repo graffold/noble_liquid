@@ -22,7 +22,7 @@ FORBIDDEN = (
     "livemusic",
     "nintendo",
 )
-CACHE_BUST = "?v=7"
+CACHE_BUST = "?v=8"
 RELEASES = "https://github.com/graffold/noble_liquid/releases/latest"
 BREW_TAP = "brew tap graffold/noble-liquid https://github.com/graffold/noble_liquid"
 BREW_INSTALL = "brew install --cask noble-liquid"
@@ -51,11 +51,12 @@ def _bundle() -> str:
     return "\n".join(chunks)
 
 
-def test_playable_index_exists_with_cache_bust_v7() -> None:
+def test_playable_index_exists_with_cache_bust_v8() -> None:
     html = read(INDEX)
     assert 'id="game-canvas"' in html or 'id="play-canvas"' in html
     assert CACHE_BUST in html
     assert html.count(CACHE_BUST) >= 2
+    assert "?v=7" not in html
     assert "?v=6" not in html
     assert 'src="js/' in html or "src='js/" in html
 
@@ -180,3 +181,31 @@ def test_web_js_files_are_present_for_syntax_checks() -> None:
     playable = [src for src in scripts if src.startswith("js/")]
     assert playable
     assert all(CACHE_BUST in src for src in playable)
+
+
+def test_walking_brewer_npcs_controls_and_cozy_palette() -> None:
+    html = read(INDEX)
+    bundle = _bundle()
+    css = (WEB / "css" / "play.css").read_text(encoding="utf-8")
+    assert "?v=8" in html
+    assert 'id="touch-pad"' in html
+    assert 'id="touch-e"' in html
+    assert "player" in bundle
+    assert "freshPlayer" in bundle or "state.player" in bundle
+    assert "WALK_SPEED" in bundle or "walkTo" in bundle
+    assert "ArrowRight" in bundle and "KeyD" in bundle
+    assert "WASD" in bundle or "KeyW" in bundle
+    assert "walkTo" in bundle
+    assert "interactNearest" in bundle
+    assert "[E] Mash In" in bundle
+    assert "[E] Serve" in bundle
+    assert "[E] Cross Hops" in bundle
+    assert "npcs" in bundle
+    assert "Dr. Aris Thorne" in bundle
+    assert "phase" in bundle and "celebrate" in bundle
+    assert "T1" in bundle and "T4" in bundle and "B1" in bundle and "B2" in bundle
+    for token in ("#C77A47", "#E0A03A", "#7A4A2C", "#F3E2C4", "#24382C", "copper", "oak", "lantern"):
+        assert token in bundle or token in css
+    assert "assets/floors/wood.png" in bundle
+    assert "assets/stations/brewhouse.png" in bundle
+    assert "fireflies" in bundle.lower() or "rgba(242, 207, 126" in bundle
