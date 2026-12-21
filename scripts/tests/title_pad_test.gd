@@ -3,8 +3,8 @@ extends SceneTree
 #   • a title button has the highlight on open; D-pad left/right moves along the
 #     row of tap handles (the title menu is a row since 12-08)
 #   • A on "Load Game" opens the slot page with a slot highlighted (with no
-#     saves on the machine, Load Game is greyed out and the slot walk below
-#     runs on the New Game slot page instead)
+#     saves on the machine, Load Game is greyed out, the D-pad skips it, and
+#     the slot walk below runs on the New Game slot page instead)
 #   • D-pad walks the slots (incl. Slot 6) and Back; B closes the slot page
 #   • A on "New Game" opens the Fast / Medium / Detailed chooser; Detailed opens the slot page
 # Doesn't load or modify any save.
@@ -69,10 +69,6 @@ func _init() -> void:
 			if "Load" in bt.text:
 				load_btn = bt
 	var guard := 0
-	while root.gui_get_focus_owner() != load_btn and guard < 6:
-		await _pad(JOY_BUTTON_DPAD_RIGHT)
-		guard += 1
-	_ok(root.gui_get_focus_owner() == load_btn, "D-pad reaches Load Game")
 	var walked := false
 	if load_btn.disabled:
 		# No save files on this machine (e.g. a fresh CI runner): Load Game is
@@ -84,7 +80,19 @@ func _init() -> void:
 			if saves.slot_exists(i):
 				any_save = true
 		_ok(not any_save, "Load Game is greyed out only when there are no saves")
+		# the D-pad walks the whole row without ever highlighting it
+		var landed := false
+		for i in 6:
+			await _pad(JOY_BUTTON_DPAD_RIGHT)
+			landed = landed or root.gui_get_focus_owner() == load_btn
+		_ok(not landed and root.gui_get_focus_owner() != null,
+			"D-pad skips the greyed-out Load Game: %s" % _focus_name())
 	else:
+		while root.gui_get_focus_owner() != load_btn and guard < 6:
+			await _pad(JOY_BUTTON_DPAD_RIGHT)
+			guard += 1
+		_ok(root.gui_get_focus_owner() == load_btn, "D-pad reaches Load Game")
+	if not load_btn.disabled:
 		await _pad(JOY_BUTTON_A)
 		await _frames(3)
 		_ok(picker.visible, "A on Load Game opens the save slots")

@@ -55,6 +55,8 @@ func _ready() -> void:
 			has_saves = true
 			break
 	load_game_btn.disabled = not has_saves
+	# a greyed-out Load Game can't take the controller highlight: the D-pad skips it
+	load_game_btn.focus_mode = Control.FOCUS_ALL if has_saves else Control.FOCUS_NONE
 
 	# Art test: jump straight into the 3D brewery prototype (gouache look, real 3D brewers).
 	var preview_btn := Button.new()
