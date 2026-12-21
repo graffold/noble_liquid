@@ -23,8 +23,9 @@ mkdir -p "$LOGS"
 rm -f "$LOGS"/*.log
 
 # Keep in step with $Skip in tools/health_check.ps1: screenshot / preview
-# tools that need a real GPU window, not real tests.
-SKIP="gpu3d_capture_test lesson_screenshots _computer_pad_test"
+# tools that need a real GPU window (the _packer_pad_* ones also load a
+# personal save), not real tests.
+SKIP="gpu3d_capture_test lesson_screenshots _computer_pad_test _packer_pad_cursor_test _packer_pad_flow_test"
 ERR_RE='SCRIPT ERROR|Parse Error|Failed to load script|Compile Error|Could not resolve|Invalid call|Nonexistent function|Trying to assign value|Cannot infer the type|ERROR: .*\.gd'
 
 problems=0
