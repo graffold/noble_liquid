@@ -1,6 +1,12 @@
 # Cave Yeast Pipework: the OG's Yeast Vents + Auto-Laid Pipes + Blending Valves (2026-12-21)
 
-Status: **DESIGN, agreed with the user 12-21, not built yet.**
+Status: **BUILT 12-21.** Tests: `scripts/tests/yeast_vents_smoke.gd` (valves, blend math, auto layer, save/load) and `scripts/tests/yeast_vents_ui_smoke.gd` (the lesson, the cavern prompt, the route picker and the valve slider in the real cave scene). Screenshots: `tools/_yeast_vents_shot.gd`.
+
+### Changes from the plan while building
+- **Each cavern's valve sits at the cavern mouth** (the last square of its pipe, inside the cavern), not just past the T. That way every cavern can be balanced on its own, wherever later branches split off.
+- **Brad + Wren come by the brewery** (like Brad + Theo did) rather than meeting you at the cave mouth: lesson visitors can only appear at the brewery today.
+- **The route picker's clickable squares** are every open, empty square a pipe can reach from your network: ones you dug and ones that were already open (the OG's haulage way, the cavern itself).
+- **The manifolds' old "pick one cavern" list is gone.** They're On/Off plus a live readout of the blend. Tests and the brewery bot can still force a single note with `CaveAirline.activate(note, tier)`.
 
 ## What's already in the game (so we build on it, not over it)
 

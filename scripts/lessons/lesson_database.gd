@@ -12,6 +12,7 @@ const LESSONS := {
 	"liz_hiring": preload("res://scripts/lessons/lessons/liz_hiring.gd"),
 	"ron_bright_tank": preload("res://scripts/lessons/lessons/ron_bright_tank.gd"),
 	"brad_theo_cave": preload("res://scripts/lessons/lessons/brad_theo_cave.gd"),
+	"brad_wren_yeast_vents": preload("res://scripts/lessons/lessons/brad_wren_yeast_vents.gd"),
 	"misty_forest": preload("res://scripts/lessons/lessons/misty_forest.gd"),
 	"warwick_release": preload("res://scripts/lessons/lessons/warwick_release.gd"),
 	"theo_mythical_still": preload("res://scripts/lessons/lessons/theo_mythical_still.gd"),

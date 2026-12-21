@@ -15,6 +15,7 @@ header gates `after` / `min_day` / `min_hour` / `friday` / `taproom_open`
 `LessonRunner.notify()`); polls `taproom_open`, `hops_watered`,
 `quick_grow_applied`; graders `pour`, `shift`, `tank_read`; scheduled texts
 can unlock `notebook` entries.
+Yeast vents (12-21) added: header `if` gate (any condition, incl. `cs:<method>`), `guests` (co-teachers who don't count as a first meeting), quiz choices may carry a `delta`, poll `vents_on`, event `yeast_cavern_piped`.
 Week 2 added: gate `days_after` (N days after the `after` lesson finished),
 trigger `tank_ready`, `co_teachers` + a per-step `"npc"` (a second speaker
 with their own standing), polls `scene:<name>`, `gained:<item>` and
@@ -82,7 +83,7 @@ Design notes (in the old project's Claude memory): `npc-teacher-assignments`,
 | 20 | W3 | no NPC | Deeper cave solo: limestone, iron, nickel, clay | TODO |
 | 21 | W3 late | **Ember** (Co-op Gallery, Vista Point) | Glass blowing: heat/shape minigame, hand-blow once → auto-production; trigger = the OG's mismatched glasses keep breaking | TODO |
 | 22 | W4 | **Jax** (Fabrication Yard, Clonewood) | Metal shop: stainless bar → pipe/valves/taps, fire bricks for Ember's furnace, buying equipment / expansion / pipe builder | TODO |
-| 23 | W4 | **Brad** (return) | Wild yeast: cave airline → sour warehouse, keeping wild away from clean beer, floor messes / environmental infection. Unlocks `wild_fermentation` | TODO |
+| 23 | After the first cavern is found (moved up from W4) | **Brad + Wren** (Wren is a guest, not her first meeting) | The OG's yeast vents: Brad was the OG's yeast buddy, Wren drew the vent plans with him. Coolship/foeder/barrel/packaging pickup, blending with percent valves, keeping wild away from clean beer. Tasks: pipe a cavern (cavern prompt), turn the vents on. Unlocks `wild_fermentation` + notebook `cave_yeast_vents` | ✅ BUILT (`brad_wren_yeast_vents.gd`, draft script; design: `Cave_Yeast_Pipework_Design.md`. Floor messes / environmental infection not covered) |
 | 24 | ~D21 if gifted | **Brad** (text → collab) | Mixed-culture collab at Odd Chirping. The invite text is BUILT; the collab lesson isn't | Invite ✅ / lesson TODO |
 
 ## Later (weeks 3–6+, unscheduled)

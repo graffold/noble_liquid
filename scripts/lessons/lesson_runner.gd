@@ -300,6 +300,9 @@ func _quiz(step: Dictionary) -> void:
 	var c: Dictionary = _find(choices, picked)
 	if bool(c.get("correct", false)) and step.has("xp"):
 		_practice(step["xp"])
+	# A choice may carry a standing "delta" for whoever's asking (a guest
+	# co-teacher's quiz is how they warm up to you without a personality ask).
+	_add_delta(float(c.get("delta", 0.0)))
 	await _say(c.get("reply", []))
 
 func _questions(step: Dictionary) -> void:
@@ -528,6 +531,9 @@ func _poll(cond: String) -> bool:
 			for fmt in get_tree().get_nodes_in_group("fermentor_tanks"):
 				if is_instance_valid(fmt) and "biotrans_dry_hop_oz" in fmt and float(fmt.biotrans_dry_hop_oz) > 0.0:
 					return true
+		"vents_on":
+			var al = get_node_or_null("/root/CaveAirline")
+			return al != null and al.is_active()
 		"charring_started":
 			var cp = get_node_or_null("/root/CharringPitState")
 			return cp != null and (cp.is_busy() or cp.is_ready())
@@ -619,7 +625,7 @@ func _cond(c: String) -> bool:
 		# "pick:<lesson>:<ask id>=<choice id>" — what the player chose in an ask.
 		var kv: PackedStringArray = c.substr(5).split("=")
 		return kv.size() == 2 and String(flags.get(kv[0], "")) == kv[1]
-	if c.begins_with("scene:") or c.begins_with("ms:"):
+	if c.begins_with("scene:") or c.begins_with("ms:") or c.begins_with("cs:"):
 		return _poll(c)
 	match c:
 		"already_harvested": return bool(_ctx.get("already_harvested", false))
@@ -722,6 +728,9 @@ func _lesson_ready(id: String) -> bool:
 	if bool(l.get("friday", false)) and not (tm and tm.is_friday()):
 		return false
 	if bool(l.get("taproom_open", false)) and not _taproom_open():
+		return false
+	# Any condition _cond() understands, e.g. "cs:has_discovered_cavern".
+	if l.has("if") and not _cond(String(l["if"])):
 		return false
 	match String(l.get("trigger", "")):
 		"new_game":
@@ -851,10 +860,14 @@ func _finish_lesson(id: String, lesson: Dictionary) -> void:
 	for who in lesson.get("co_teachers", []):
 		if not deltas.has(who):
 			deltas[who] = 0.0
+	# "guests": co-teachers who tag along without it counting as meeting them
+	# (user 12-21: Wren comes with Brad; her real first meeting is at her own
+	# brewery) — their standing still moves.
+	var guests: Array = lesson.get("guests", [])
 	if rel:
 		for who in deltas.keys():
 			var meets: bool = (who == lead and lesson.get("first_meeting", false)) or \
-				(who != lead and not rel.has_met(String(who)))
+				(who != lead and not guests.has(who) and not rel.has_met(String(who)))
 			if meets and rel.has_method("apply_first_meeting"):
 				rel.apply_first_meeting(String(who), float(deltas[who]), false)
 			elif rel.has_method("adjust_standing"):

@@ -2354,6 +2354,13 @@ func piped_notes() -> Array:
 			out.append({ "note_key": String(c["note_key"]), "tier": int(c["tier"]) })
 	return out
 
+## Lesson polls ("cs:…"): has any Wild Yeast Cavern been found / piped yet?
+func has_discovered_cavern() -> bool:
+	return not _cavern_discovered.is_empty()
+
+func any_cavern_on_vents() -> bool:
+	return not piped_cavern_flows().is_empty()
+
 ## How much of the yeast vents' line each piped cell gets, 0.0–1.0: the BEST
 ## path back to the entrance pocket, multiplying every valve's % along it (a
 ## 50% valve on the trunk halves everything behind it). Widest-path search —
@@ -2561,6 +2568,8 @@ func plan_yeast_route(cavern_id: int, waypoints: Array = [], branch_from: Vector
 		if seg.is_empty():
 			if wi < stops.size():
 				return fail.call("The pipe can't reach that square without doubling back.")
+			if not stops.is_empty():
+				return fail.call("From that square the pipe can't get on to the cavern without doubling back.")
 			return fail.call("No dug path reaches this cavern from your pipes yet.")
 		if wi == 0:
 			attach = seg[0]
@@ -2582,6 +2591,29 @@ func plan_yeast_route(cavern_id: int, waypoints: Array = [], branch_from: Vector
 			break
 	return { "ok": true, "reason": "", "cavern_id": cavern_id, "attach": attach, "cells": cells, "cost": cells.size() }
 
+## Every open, empty square a yeast-vent pipe could reach from the network —
+## dug by the player or open already (the OG's haulage way, caverns). These
+## are the route picker's clickable squares.
+func yeast_route_region(limit: int = 4000) -> Array:
+	var seen: Dictionary = {}
+	var queue: Array = []
+	for st in yeast_attach_cells():
+		seen[st] = true
+		queue.append(st)
+	var out: Array = []
+	var qi := 0
+	while qi < queue.size() and out.size() < limit:
+		var cur: Vector3i = queue[qi]
+		qi += 1
+		for off in NEIGHBOR_OFFSETS:
+			var n: Vector3i = cur + off
+			if seen.has(n) or not _route_cell_ok(n):
+				continue
+			seen[n] = true
+			out.append(n)
+			queue.append(n)
+	return out
+
 ## True if there's more than one way to route this cavern's pipe — some
 ## cleared square off the shortest route that a waypoint could send it
 ## through. (When false, the prompt skips the route picker.)
@@ -2593,7 +2625,7 @@ func yeast_route_has_choices(cavern_id: int) -> bool:
 	for e in base["cells"]:
 		on_route[e["cell"]] = true
 	var tried := 0
-	for c in _modified.keys():
+	for c in yeast_route_region():
 		if tried > 400:
 			break
 		if on_route.has(c) or not _route_cell_ok(c):

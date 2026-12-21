@@ -273,6 +273,7 @@ func _ready() -> void:
 	_build_pantry_door()
 	_refresh_spring_features()
 	_resume_theo.call_deferred()
+	_continue_pending_vent_routes.call_deferred()
 
 	# Godot's default CharacterBody2D.safe_margin (0.08px) is far too tight for
 	# sliding along a wall built from many abutting per-tile collision
@@ -1692,6 +1693,7 @@ func _check_cavern_discovery() -> void:
 		sea.note_seen(cs.cavern_id_at(here3.x, here3.y, here3.z))
 	var found: Dictionary = cs.check_discovery(here3.x, here3.y, here3.z)
 	if found.is_empty():
+		_check_yeast_vent_prompt(cs, here3)
 		return
 	# Cavern discovery doesn't fire CaveState.cell_changed (just an internal
 	# flag flip), so the map needs an explicit nudge to show it in green.
@@ -1709,6 +1711,183 @@ func _check_cavern_discovery() -> void:
 		gm.show_toast("RARE FIND — a Wild Yeast Cavern: %s! Worth a fortune, once you can tap it safely." % display, 4.0)
 	else:
 		gm.show_toast("You've broken into a Wild Yeast Cavern: %s!" % display, 3.0)
+
+# ─── Yeast vents (user 12-21, Cave_Yeast_Pipework_Design.md §2) ──────────────
+# Step into a discovered Wild Yeast Cavern that isn't on the vents yet and the
+# game offers to lay the OG's pipe back to your network (CaveState's auto
+# layer). Unlocked by Brad + Wren's lesson. "Not now" stays quiet for that
+# cavern until a later day.
+const VENT_LESSON_ID := "brad_wren_yeast_vents"
+var _vent_prompt: CanvasLayer = null
+var _vent_snoozed: Dictionary = {}   # cavern_id -> game day of "Not now"
+
+func yeast_vents_unlocked() -> bool:
+	var lr = get_node_or_null("/root/LessonRunner")
+	return lr != null and (lr.has_flag("yeast_vents_unlocked") or lr.completed.has(VENT_LESSON_ID))
+
+func _vent_today() -> int:
+	var tm = get_node_or_null("/root/TimeManager")
+	return tm.total_day_count() if tm else 0
+
+func _check_yeast_vent_prompt(cs, here3: Vector3i) -> void:
+	if _vent_prompt != null and is_instance_valid(_vent_prompt):
+		return
+	if _cave_map and is_instance_valid(_cave_map) and _cave_map.builder_mode_active:
+		return
+	if not cs.is_cavern_cell(here3.x, here3.y, here3.z):
+		return
+	var cid: int = cs.cavern_id_at(here3.x, here3.y, here3.z)
+	if cid < 0 or not cs._cavern_discovered.has(cid) or cs.is_cavern_piped(cid) or cs.has_pending_route(cid):
+		return
+	if int(_vent_snoozed.get(cid, -1)) == _vent_today() or not yeast_vents_unlocked():
+		return
+	var ms = get_node_or_null("/root/MenuStack")
+	if ms and ms.is_open():
+		return
+	show_yeast_vent_prompt(cid)
+
+func _cavern_note_display(cs, cid: int) -> String:
+	for c in cs._cavern_defs():
+		if int(c["id"]) == cid:
+			return YeastBlend.note_display(String(c["note_key"]))
+	return "Wild Yeast"
+
+func _pipe_count() -> int:
+	var inv = get_node_or_null("/root/CraftingInventory")
+	return int(inv.get_count("pipe")) if inv else 0
+
+## The "Connect this cavern to the OG's yeast vents?" note.
+func show_yeast_vent_prompt(cid: int) -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	var plan: Dictionary = cs.plan_yeast_route(cid)
+	var layer := CanvasLayer.new()
+	layer.name = "YeastVentPrompt"
+	layer.layer = 92
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_vent_prompt = layer
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 0.35)
+	bg.anchor_right = 1.0
+	bg.anchor_bottom = 1.0
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(bg)
+	var panel := PanelContainer.new()
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -200
+	panel.offset_right = 200
+	panel.offset_top = -110
+	panel.offset_bottom = 110
+	layer.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	panel.add_child(vb)
+	var title := Label.new()
+	title.text = "Wild Yeast Cavern: %s" % _cavern_note_display(cs, cid)
+	title.add_theme_font_size_override("font_size", 18)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(title)
+	var body := Label.new()
+	body.add_theme_font_size_override("font_size", 13)
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(body)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	vb.add_child(row)
+	var pipes := _pipe_count()
+	if bool(plan.get("ok", false)):
+		var cost: int = int(plan["cost"])
+		body.text = "Connect this cavern to the OG's yeast vents?\nRoute: %d squares · You have %d pipe" % [cost, pipes]
+		if pipes < cost:
+			body.text += "\n(It'll lay what it can and finish the rest when you bring more pipe.)"
+		if cs.yeast_route_has_choices(cid):
+			_vent_btn(row, "Choose route", func():
+				_close_vent_prompt()
+				if _cave_map and is_instance_valid(_cave_map):
+					_cave_map.start_route_picker(cid))
+		else:
+			_vent_btn(row, "Lay pipe", func():
+				_close_vent_prompt()
+				lay_yeast_plan(plan))
+	else:
+		body.text = String(plan.get("reason", "This cavern can't be piped yet."))
+	_vent_btn(row, "Not now", func():
+		_vent_snoozed[cid] = _vent_today()
+		_close_vent_prompt())
+	add_child(layer)
+	var ms = get_node_or_null("/root/MenuStack")
+	if ms:
+		ms.push()
+		ms.focus_first_control(layer)
+
+func _vent_btn(row: HBoxContainer, text: String, cb: Callable) -> void:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(120, 36)
+	b.pressed.connect(cb)
+	row.add_child(b)
+
+func _close_vent_prompt() -> void:
+	if _vent_prompt != null and is_instance_valid(_vent_prompt):
+		_vent_prompt.queue_free()
+		var ms = get_node_or_null("/root/MenuStack")
+		if ms:
+			ms.pop()
+	_vent_prompt = null
+
+## Lay a planned route with the pipe in the bag (1 a square); whatever's left
+## waits as a ghost for the next visit.
+func lay_yeast_plan(plan: Dictionary) -> Dictionary:
+	var cs = get_node_or_null("/root/CaveState")
+	var inv = get_node_or_null("/root/CraftingInventory")
+	var gm = get_node_or_null("/root/GameManager")
+	if cs == null or not bool(plan.get("ok", false)):
+		return {"laid": 0, "remaining": 0}
+	var r: Dictionary = cs.lay_or_queue_yeast_route(plan, _pipe_count())
+	if inv and int(r["laid"]) > 0:
+		inv.remove("pipe", int(r["laid"]))
+	var cid: int = int(plan.get("cavern_id", -1))
+	var nm := _cavern_note_display(cs, cid)
+	if gm:
+		if int(r["remaining"]) == 0:
+			gm.show_toast("Laid %d pipe — %s is on the yeast vents! Turn them on at a manifold." % [int(r["laid"]), nm], 4.0)
+		else:
+			gm.show_toast("Laid %d pipe toward %s — %d squares to go. Bring more pipe and it'll finish next visit." % [int(r["laid"]), nm, int(r["remaining"])], 4.5)
+	var lr = get_node_or_null("/root/LessonRunner")
+	if lr and int(r["remaining"]) == 0:
+		lr.notify("yeast_cavern_piped", {"cavern_id": cid})
+	_update_status_label()
+	return r
+
+## Coming back into the cave with pipe finishes any half-laid route.
+func _continue_pending_vent_routes() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	var inv = get_node_or_null("/root/CraftingInventory")
+	var gm = get_node_or_null("/root/GameManager")
+	if cs == null or cs.pending_yeast_routes().is_empty():
+		return
+	var report: Array = cs.continue_pending_routes(_pipe_count())
+	var lines: Array = []
+	for e in report:
+		if inv and int(e["laid"]) > 0:
+			inv.remove("pipe", int(e["laid"]))
+		var nm := _cavern_note_display(cs, int(e["cavern_id"]))
+		if bool(e["blocked"]):
+			lines.append("The pipe route to %s is blocked — walk into the cavern to pick a new one." % nm)
+		else:
+			lines.append("Laid %d more pipe toward %s: %d squares left." % [int(e["laid"]), nm, int(e["remaining"])])
+			if int(e["remaining"]) == 0:
+				var lr = get_node_or_null("/root/LessonRunner")
+				if lr:
+					lr.notify("yeast_cavern_piped", {"cavern_id": int(e["cavern_id"])})
+	if gm and not lines.is_empty():
+		gm.show_toast("\n".join(lines), 4.0)
 
 # ─── Push your luck (user 12-02): headlamp, camps, finds that come back ──────
 var _last_push_cell: Vector3i = Vector3i(-99999, -99999, -99999)

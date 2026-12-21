@@ -35,6 +35,7 @@ func _run() -> void:
 	var ci = root.get_node("/root/CraftingInventory")
 	ci.add("cave_battery", 10)
 	_set_day(100)
+	cs.load_save_data({"seed": 1000, "layout": cs.LAYOUT_VERSION})   # a fixed cave: same run every time
 	_pick_seed_with_two_floor1_caverns()
 
 	_section_a_airline_math()
@@ -328,14 +329,13 @@ func _section_b_auto_layer() -> void:
 	if a_note != b_note:
 		bl = cs.current_blend()
 		_check(_near(float(bl.mix[b_note]), fb / (fa + fb)), "blend share = flow / total flow (%s)" % YeastBlend.blend_text(bl.mix))
-		# The design's example: dial A down so B is ~75%.
-		cs.set_valve_percent(bv.x, bv.y, bv.z, 100)
-		var av := _first_valve()
-		cs.set_valve_percent(av.x, av.y, av.z, 35)
+		# Each cavern's own valve (at its mouth) balances it against the rest,
+		# wherever its branch splits off: B at 35% makes A the bigger share.
+		cs.set_valve_percent(bv.x, bv.y, bv.z, 35)
 		bl = cs.current_blend()
-		print("[VENTS]      A valve 35%%, B valve 100%%: %s (strength %.2f)" % [YeastBlend.blend_text(bl.mix), float(bl.strength)])
-		_check(float(bl.mix[b_note]) > float(bl.mix[a_note]), "turning A down makes B the bigger share")
-		cs.set_valve_percent(av.x, av.y, av.z, 100)
+		print("[VENTS]      B's own valve at 35%%: %s (strength %.2f)" % [YeastBlend.blend_text(bl.mix), float(bl.strength)])
+		_check(float(bl.mix[a_note]) > float(bl.mix[b_note]), "turning B's own valve down makes A the bigger share")
+		cs.set_valve_percent(bv.x, bv.y, bv.z, 100)
 	_check(flows_before.size() == 2, "two piped caverns listed for the manifolds")
 	_branch_t_check()
 
