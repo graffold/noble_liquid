@@ -58,9 +58,24 @@ def test_hop_slots_beds_bench_room_and_exterior_are_rendered() -> None:
     outside = _sprites("exterior")
     _check("exterior", "greenhouse_ext", outside)
     _check("exterior", "greenhouse_ext_ground", outside)
-    # both exterior passes share one frame, so they line up
-    a, b = outside["greenhouse_ext"], outside["greenhouse_ext_ground"]
-    assert (a["w"], a["h"], a["anchor"]) == (b["w"], b["h"], b["anchor"])
+    _check("exterior", "greenhouse_ext_back", outside)
+    # every exterior pass shares one frame, so they line up
+    a = outside["greenhouse_ext"]
+    for k in ("greenhouse_ext_ground", "greenhouse_ext_back"):
+        b = outside[k]
+        assert (a["w"], a["h"], a["anchor"]) == (b["w"], b["h"], b["anchor"])
+
+
+def test_exterior_glass_shows_whats_growing_inside() -> None:
+    ext = read("scripts/farming/nursery_exterior.gd")
+    # the live contents sit between the back and front layers of the glasshouse
+    assert ext.index('"greenhouse_ext_back"') < ext.index('"Inside"') < ext.index('add_child(house)')
+    assert "NurseryArt.bed_key(" in ext            # each bed's plant at its real stage
+    assert "NurseryArt.hop_slot_stage(" in ext     # each breeding slot's bine
+    assert "GreenhouseState" in ext and "NurseryState" in ext and "day_changed" in ext
+    # the same stage helpers drive the room inside
+    assert "NurseryArt.bed_key(" in read("scripts/farming/greenhouse_bed.gd")
+    assert "NurseryArt.hop_slot_stage(" in read("scripts/farming/hop_breeding_art.gd")
 
 
 def test_art_is_wired_into_the_scenes() -> None:
@@ -68,9 +83,9 @@ def test_art_is_wired_into_the_scenes() -> None:
     for st in FRUIT_STAGES + HOP_STAGES:
         assert f'"{st}"' in art
     bed = read("scripts/farming/greenhouse_bed.gd")
-    assert "NurseryArt.fruit_stage" in bed and "bed_greenhouse" in bed
+    assert "NurseryArt.bed_key" in bed and "bed_greenhouse" in bed
     breeding = read("scripts/farming/hop_breeding_art.gd")
-    assert "NurseryArt.hop_stage" in breeding and "greenhouse_int" in breeding and "breeding_bench" in breeding
+    assert "NurseryArt.hop_slot_stage" in breeding and "greenhouse_int" in breeding and "breeding_bench" in breeding
     nursery = read("scenes/hop_nursery.tscn")
     assert "y_sort_enabled = true" in nursery
     outside = read("scenes/outside.tscn")

@@ -1,5 +1,6 @@
 # tools/_hop_nursery_art_shot.gd — screenshots of the hop nursery art: the
-# greenhouse from outside, then the inside with greenhouse beds and breeding
+# greenhouse from outside (empty, then again once beds and slots are growing:
+# the glass shows them), then the inside with greenhouse beds and breeding
 # slots at a spread of growth stages. Never saves.
 #
 #   xvfb-run godot --path . res://tools/_hop_nursery_art_shot.tscn -- <out_dir> [day_offset]
@@ -29,8 +30,8 @@ func _ready() -> void:
 	for i in 60:
 		await tree.process_frame
 	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(out_dir.path_join("outside.png"))
-	print("saved outside")
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join("outside_empty.png"))
+	print("saved outside_empty")
 
 	# ── plant the greenhouse beds at staggered days ──
 	var today: int = int(tm.total_day_count()) if tm else 0
@@ -54,6 +55,14 @@ func _ready() -> void:
 				ns.slots[s].day_planted = today - i - offset
 		ns.changed.emit()
 	print("slots ", ns.occupied_count(), " mature_days ", ns.mature_days())
+
+	# ── outside again: the glass shows what's growing now ──
+	pm.go_to("res://scenes/outside.tscn", Vector2(2500, 1230), true)
+	for i in 60:
+		await tree.process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join("outside.png"))
+	print("saved outside")
 
 	pm.go_to("res://scenes/hop_nursery.tscn", Vector2(390, 420), true)
 	for i in 60:

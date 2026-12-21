@@ -104,6 +104,29 @@ static func fruit_key(fruit: String, stage: String) -> String:
 	return "%s_%s" % [fruit, stage]
 
 
+## The stage greenhouse bed i of GreenhouseState `gs` is at ("" = empty bed).
+## The bed sprites, the greenhouse seen from outside, and the fruit flavor
+## boost (FruitCoculture) all read this one answer.
+static func bed_stage(gs, i: int) -> String:
+	if gs == null or gs.is_empty(i):
+		return ""
+	var regrowing: bool = int(gs.bed(i).get("last", -1)) >= 0
+	return fruit_stage(gs.growth(i), gs.is_ripe(i), regrowing)
+
+
+## Sprite key for bed i ("" = empty bed).
+static func bed_key(gs, i: int) -> String:
+	var st := bed_stage(gs, i)
+	return "" if st == "" else fruit_key(gs.fruit_of(i), st)
+
+
+## Stage of NurseryState breeding slot i ("" = empty / not unlocked).
+static func hop_slot_stage(ns, i: int) -> String:
+	if ns == null or i >= ns.slot_count() or i >= ns.slots.size() or ns.slots[i] == null:
+		return ""
+	return hop_stage(ns.slot_days_growing(i), ns.mature_days())
+
+
 ## Hop seedlings in the breeding slots: the bine climbs the twine as it matures.
 static func hop_stage(days_growing: int, mature_days: int) -> String:
 	var p := clampf(float(days_growing) / float(maxi(mature_days, 1)), 0.0, 1.0)

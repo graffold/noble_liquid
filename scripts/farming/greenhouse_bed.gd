@@ -155,11 +155,7 @@ func _pull() -> void:
 
 ## The sprite key for what's growing now ("" = empty bed).
 func art_key() -> String:
-	var gs = _gs()
-	if gs == null or gs.is_empty(bed_i):
-		return ""
-	var regrowing: bool = int(gs.bed(bed_i).get("last", -1)) >= 0
-	return NurseryArt.fruit_key(gs.fruit_of(bed_i), NurseryArt.fruit_stage(gs.growth(bed_i), gs.is_ripe(bed_i), regrowing))
+	return NurseryArt.bed_key(_gs(), bed_i)
 
 func _update_art() -> void:
 	if _plant_spr == null:

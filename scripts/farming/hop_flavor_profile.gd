@@ -54,6 +54,7 @@ static func from_cultivar(cv) -> Dictionary:
 	var override: Dictionary = cv.spider_axes if cv.spider_axes is Dictionary else {}
 	var profile: Dictionary = from_genome(genome, override)
 	profile["boost_notes"] = cv.boost_notes.duplicate() if cv.boost_notes is Array else []
+	profile["boost_axes"] = cv.boost_axes.duplicate() if "boost_axes" in cv and cv.boost_axes is Dictionary else {}
 	profile["name"] = cv.display_name()
 	return profile
 

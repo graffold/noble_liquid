@@ -10,6 +10,14 @@
    "h": 706,
    "w": 534
   },
+  "greenhouse_ext_back": {
+   "anchor": [
+    209.28,
+    403.4
+   ],
+   "h": 706,
+   "w": 534
+  },
   "greenhouse_ext_ground": {
    "anchor": [
     209.28,

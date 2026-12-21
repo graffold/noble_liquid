@@ -119,10 +119,7 @@ func _setup_hop_bed(bed: Node2D, b: int) -> void:
 
 ## Stage shown for breeding slot i ("" = empty / not unlocked).
 func slot_stage(i: int) -> String:
-	var ns = _ns()
-	if ns == null or i >= ns.slot_count() or i >= ns.slots.size() or ns.slots[i] == null:
-		return ""
-	return NurseryArt.hop_stage(ns.slot_days_growing(i), ns.mature_days())
+	return NurseryArt.hop_slot_stage(_ns(), i)
 
 
 func _refresh() -> void:

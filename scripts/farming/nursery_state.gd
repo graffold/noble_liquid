@@ -199,10 +199,13 @@ func _apply_fruit_boosts(cv: Cultivar) -> void:
 	if cv == null:
 		return
 	cv.ensure_genome()
-	var fruits: Array = FruitCoculture.growing_fruits()
-	var result: Dictionary = FruitCoculture.apply_boosts(cv.spider_axes, fruits)
+	# each fruit gives according to its growth stage right now (trees peak in
+	# full bloom, bushes before any fruit shows) — the cross locks it in
+	var plants: Array = FruitCoculture.growing_plants()
+	var result: Dictionary = FruitCoculture.apply_boosts(cv.spider_axes, plants)
 	cv.spider_axes = result.get("axes", cv.spider_axes)
 	cv.boost_notes = result.get("notes", [])
+	cv.boost_axes = result.get("boosts", {})
 
 ## Bank pollen from an XY male (live plant). Returns the bank id or "".
 func bank_pollen(male_id: String) -> String:

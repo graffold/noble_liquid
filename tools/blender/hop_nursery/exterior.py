@@ -1,8 +1,13 @@
 """The hop nursery from outside: a Victorian glasshouse on the outside.tscn
 footprint (200 x 160 game px), front gable + double doors facing south.
 
-Two sprites share one frame and anchor (the footprint centre):
-  greenhouse_ext        the building, drawn over the player (z like the brewery)
+Three sprites share one frame and anchor (the footprint centre):
+  greenhouse_ext_back   what's behind the plants: the floor, the north wall and
+                        its staging shelf (seen through the glass)
+  greenhouse_ext        the front of the building: south gable + doors, side
+                        walls, the glazed roof, cresting, props. Its glass is
+                        see-through, so the game draws the REAL beds and plants
+                        (nursery_exterior.gd) between _back and this.
   greenhouse_ext_ground the flagstone path + every ground shadow, under the player
 """
 from __future__ import annotations
@@ -75,6 +80,10 @@ def mats():
                              bump=0.3, bump_scale=30),
         "mat": C.mat_basic("Doormat", "#6b5a3c", rough=0.95, noise=0.2, noise_scale=80),
         "leaf": C.mat_leaf("PotLeaf", "#3f7a2c"),
+        "path": C.mat_basic("GHPath", "#9a5a40", rough=0.85, noise=0.3, noise_scale=30),
+        "tray": C.mat_basic("SeedTray", "#2c2c2a", rough=0.6),
+        "can": C.mat_basic("Can", "#5f7d6a", rough=0.35, metal=0.7),
+        "sack": C.mat_basic("Sack", "#b49a6c", rough=0.95, vcol=True, noise=0.2, noise_scale=30),
     }
 
 
@@ -105,10 +114,13 @@ def build_house(M):
     rng = C.rng_for("greenhouse")
     mb = C.MB("Greenhouse")
     glass = C.MB("GreenhouseGlass")
+    # behind the plants: the north wall + floor
+    mb_b = C.MB("GreenhouseBack")
+    glass_b = C.MB("GreenhouseBackGlass")
     # brick knee wall (a hollow ring, the door opening in the south)
     t = 0.2
     door_w = 1.05
-    mb.box((0, NORTH - t / 2, KNEE / 2), (W, t, KNEE), M["brick"])
+    mb_b.box((0, NORTH - t / 2, KNEE / 2), (W, t, KNEE), M["brick"])
     for sx in (-1, 1):
         mb.box((sx * (W / 2 - t / 2), 0, KNEE / 2), (t, D - 2 * t, KNEE), M["brick"])
         seg = (W - door_w) / 2
@@ -118,9 +130,10 @@ def build_house(M):
         mb.box((sx * (W / 2 - t / 2), 0, KNEE + 0.02), (t + 0.05, D + 0.05, 0.04), M["sill"], (1, 1, 1))
         seg = (W - door_w) / 2
         mb.box((sx * (door_w / 2 + seg / 2), SOUTH + t / 2, KNEE + 0.02), (seg + 0.05, t + 0.05, 0.04), M["sill"])
-    mb.box((0, NORTH - t / 2, KNEE + 0.02), (W + 0.05, t + 0.05, 0.04), M["sill"])
-    # floor inside (seen through the glass)
-    mb.box((0, 0, 0.01), (W - 2 * t, D - 2 * t, 0.02), M["floor"])
+    mb_b.box((0, NORTH - t / 2, KNEE + 0.02), (W + 0.05, t + 0.05, 0.04), M["sill"])
+    # floor inside (seen through the glass): gravel with a brick path up the middle
+    mb_b.box((0, 0, 0.01), (W - 2 * t, D - 2 * t, 0.02), M["floor"])
+    mb_b.box((0, -0.05, 0.022), (0.62, D - 2 * t - 0.1, 0.006), M["path"])
 
     wx = W / 2 - t / 2
     wy_s = SOUTH + t / 2
@@ -138,19 +151,20 @@ def build_house(M):
         quad(glass, (sx * wx, wy_s, z0), (sx * wx, wy_n, z0), (sx * wx, wy_n, EAVE), (sx * wx, wy_s, EAVE), M["glass"])
     # north + south walls with gables
     for wy, south in ((wy_n, False), (wy_s, True)):
+        fm, gm = (mb, glass) if south else (mb_b, glass_b)
         xs = [-wx + 2 * wx * i / 6 for i in range(7)]
         for x in xs:
             if south and abs(x) < door_w / 2 + 0.01:
                 continue
-            beam(mb, (x, wy, z0), (x, wy, roof_z(x)), POST, M["paint"])
-        beam(mb, (-wx, wy, EAVE), (wx, wy, EAVE), POST * 1.1, M["paint"])
+            beam(fm, (x, wy, z0), (x, wy, roof_z(x)), POST, M["paint"])
+        beam(fm, (-wx, wy, EAVE), (wx, wy, EAVE), POST * 1.1, M["paint"])
         # gable rafters
-        beam(mb, (-wx - 0.05, wy, EAVE - 0.02), (0, wy, RIDGE + 0.03), POST * 1.4, M["paint"])
-        beam(mb, (wx + 0.05, wy, EAVE - 0.02), (0, wy, RIDGE + 0.03), POST * 1.4, M["paint"])
+        beam(fm, (-wx - 0.05, wy, EAVE - 0.02), (0, wy, RIDGE + 0.03), POST * 1.4, M["paint"])
+        beam(fm, (wx + 0.05, wy, EAVE - 0.02), (0, wy, RIDGE + 0.03), POST * 1.4, M["paint"])
         # gable glass
-        glass.add([V((-wx, wy, EAVE)), V((wx, wy, EAVE)), V((0, wy, RIDGE))], [(0, 1, 2)], M["glass"])
+        gm.add([V((-wx, wy, EAVE)), V((wx, wy, EAVE)), V((0, wy, RIDGE))], [(0, 1, 2)], M["glass"])
         if not south:
-            quad(glass, (-wx, wy, z0), (wx, wy, z0), (wx, wy, EAVE), (-wx, wy, EAVE), M["glass"])
+            quad(gm, (-wx, wy, z0), (wx, wy, z0), (wx, wy, EAVE), (-wx, wy, EAVE), M["glass"])
         else:
             for sx in (-1, 1):
                 x0, x1 = sx * door_w / 2, sx * wx
@@ -217,40 +231,57 @@ def build_house(M):
         mb.tube([V((0, y, RIDGE + 0.36)), V((0, y, RIDGE + 0.5))], [0.012, 0.002], M["paint"], sides=6)
     house = mb.build()
     gl = glass.build()
-    return [house, gl]
+    return [house, gl], [mb_b.build(), glass_b.build()]
 
 
 def build_inside(M):
-    """What you see through the glass: staging benches with pots, a citrus tree,
-    hop bines on strings."""
+    """Behind the beds: a slatted staging shelf along the north glass with pots,
+    seed trays and a watering can (the beds, plants and hops themselves are the
+    game's live sprites, drawn in front of this)."""
     rng = C.rng_for("inside")
     mb = C.MB("Inside")
     t = 0.2
-    for sx in (-1, 1):
-        x = sx * (W / 2 - t - 0.3)
-        mb.box((x, 0.1, 0.72), (0.55, D - 1.2, 0.04), M["bench"], (1, 1, 1))
-        for yy in (-0.8, 0.95):
-            for dx in (-0.22, 0.22):
-                mb.box((x + dx, yy, 0.36), (0.04, 0.04, 0.72), M["bench"], (0.8, 0.8, 0.8))
-        for k in range(8):
-            y = -0.85 + k * 0.25
-            px = x + (rng.random() - 0.5) * 0.25
-            mb.tube([V((px, y, 0.74)), V((px, y, 0.86))], [0.05, 0.065], M["terracotta"], C.jitter_col(rng, 1, 0.1, 0.03),
-                    sides=10)
-            mb.ellipsoid((px, y, 0.86), (0.06, 0.06, 0.01), M["soil"], segs=8, rings=3)
-            for j in range(7):
-                d = V((math.cos(j * 0.9 + k), math.sin(j * 0.9 + k), 0.8))
-                C.add_leaf(mb, V((px, y, 0.86)), d, 0.08 + rng.random() * 0.05, 0.03, M["leaf"], C.jitter_col(rng),
-                           "ovate", droop=0.3, nu=2, nv=4)
-    # hop bines up strings along the north glass
-    for i, x in enumerate((-0.9, -0.3, 0.3, 0.9)):
-        P.gen_hop(mb, P._m(), "mature" if i % 2 == 0 else "flowering", V((x, NORTH - 0.45, 0.0)),
-                  V((x, NORTH - 0.45, EAVE + 0.4)), C.rng_for("exthop", i), M["leaf"],
-                  C.mat_basic("HopCone", "#b8d46a", rough=0.6, vcol=True, sheen=0.3))
-    # a potted citrus in the middle
-    mb.tube([V((0.0, 0.1, 0.0)), V((0.0, 0.1, 0.42))], [0.2, 0.25], M["terracotta"], (1, 1, 1), sides=14)
-    spec = dict(P.SPECIES["orange"], h=1.55, crown=0.48)
-    P.gen_tree(mb, P._m(), spec, "ripe", V((0.0, 0.1, 0.42)), C.rng_for("ext_orange"))
+    y = NORTH - t - 0.17
+    sw = W - 2 * t - 0.12
+    for z in (0.32, 0.72):
+        for k in range(4):
+            mb.box((0, y - 0.11 + k * 0.075, z), (sw, 0.06, 0.025), M["bench"], C.jitter_col(rng, 1, 0.08, 0.02))
+    for x in (-sw / 2 + 0.03, -0.55, 0.55, sw / 2 - 0.03):
+        for dy in (-0.12, 0.12):
+            mb.box((x, y + dy, 0.37), (0.04, 0.04, 0.74), M["bench"], (0.8, 0.8, 0.8))
+    x = -sw / 2 + 0.12
+    while x < sw / 2 - 0.1:
+        r = rng.random()
+        if r < 0.62:
+            px = x + (rng.random() - 0.5) * 0.04
+            mb.tube([V((px, y, 0.735)), V((px, y, 0.85))], [0.045, 0.06], M["terracotta"],
+                    C.jitter_col(rng, 1, 0.1, 0.03), sides=10)
+            mb.ellipsoid((px, y, 0.85), (0.055, 0.055, 0.01), M["soil"], segs=8, rings=3)
+            for j in range(6):
+                d = V((math.cos(j * 1.05 + x * 7), math.sin(j * 1.05 + x * 7), 0.85))
+                C.add_leaf(mb, V((px, y, 0.85)), d, 0.06 + rng.random() * 0.04, 0.025, M["leaf"],
+                           C.jitter_col(rng), "ovate", droop=0.3, nu=2, nv=4)
+            x += 0.16
+        elif r < 0.85:
+            mb.box((x + 0.08, y, 0.76), (0.24, 0.17, 0.05), M["tray"], (1, 1, 1))
+            for a in range(4):
+                for b in range(3):
+                    mb.ellipsoid((x + 0.0 + a * 0.055, y - 0.05 + b * 0.05, 0.795), (0.014, 0.014, 0.016),
+                                 M["leaf"], C.jitter_col(rng), segs=5, rings=3)
+            x += 0.3
+        else:
+            mb.tube([V((x + 0.05, y, 0.735)), V((x + 0.05, y, 0.88))], [0.07, 0.065], M["can"], (1, 1, 1), sides=12)
+            mb.tube([V((x + 0.1, y, 0.76)), V((x + 0.24, y, 0.9))], [0.012, 0.016], M["can"], sides=6)
+            x += 0.28
+    # sacks + stacked pots on the lower shelf
+    for k, xx in enumerate((-1.1, -0.35, 0.4, 1.05)):
+        if k % 2 == 0:
+            mb.ellipsoid((xx, y, 0.45), (0.17, 0.11, 0.13), M["sack"], C.jitter_col(rng, 1, 0.08, 0.02),
+                         segs=10, rings=6)
+        else:
+            for j in range(3):
+                mb.tube([V((xx, y, 0.345 + 0.05 * j)), V((xx, y, 0.345 + 0.05 * j + 0.13))], [0.07, 0.09],
+                        M["terracotta"], C.jitter_col(rng, 1, 0.08, 0.02), sides=10)
     return [mb.build()]
 
 
@@ -293,30 +324,39 @@ def build_ground(M):
     return [mb.build()]
 
 
+def _show(objs, cam):
+    for ob in objs:
+        ob.visible_camera = cam
+        ob.visible_glossy = cam
+        ob.visible_diffuse = cam
+        ob.visible_transmission = cam
+
+
 def build(meta, out_dir):
     C.reset()
     C.set_samples(96)
     M = mats()
-    house = build_house(M) + build_inside(M) + build_outside_props(M)
+    front, back = build_house(M)
+    front += build_outside_props(M)
+    back += build_inside(M)
     ground = build_ground(M)
     catcher = C.shadow_plane(-W - 2, -D - 2, W + 4, D + 4)
-    # one frame for both passes, big enough for the long shadows
-    fr = None
+    # one frame for every pass, big enough for the long shadows
     w, h, a = C.frame(margin_px=6, shadow_rect=(-W - 2, -D - 2, W + 4, D + 4))
-    sc = bpy.context.scene
-    fixed_cam = (sc.camera.location.copy(), sc.camera.data.ortho_scale, sc.render.resolution_x, sc.render.resolution_y)
-    # pass 1: the building (no ground, no catcher)
+    # pass 1: the front of the building (glass is see-through: nothing behind it)
     for ob in ground + [catcher]:
         ob.hide_render = True
+    _show(back, False)
     C.render(os.path.join(out_dir, "exterior", "greenhouse_ext.png"))
     meta.put("greenhouse_ext", w, h, a)
-    # pass 2: ground + shadows; the building only casts
+    # pass 2: behind the plants; the front only casts its shadows (roof bars on the floor)
+    _show(back, True)
+    _show(front, False)
+    C.render(os.path.join(out_dir, "exterior", "greenhouse_ext_back.png"))
+    meta.put("greenhouse_ext_back", w, h, a)
+    # pass 3: ground + shadows; the building only casts
     for ob in ground + [catcher]:
         ob.hide_render = False
-    for ob in house:
-        ob.visible_camera = False
-        ob.visible_glossy = False
-        ob.visible_diffuse = False
-        ob.visible_transmission = False
+    _show(back, False)
     C.render(os.path.join(out_dir, "exterior", "greenhouse_ext_ground.png"))
     meta.put("greenhouse_ext_ground", w, h, a)
