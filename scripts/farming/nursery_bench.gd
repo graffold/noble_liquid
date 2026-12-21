@@ -308,7 +308,7 @@ func _build_cross() -> void:
 	var mothers: Array = ns.available_mothers()
 	var fathers: Array = ns.available_fathers()
 	for lot in ns.pollen_bank:
-		var dummy := ns.get_cultivar_by_id(String(lot.get("id", "")))
+		var dummy: Cultivar = ns.get_cultivar_by_id(String(lot.get("id", "")))
 		if dummy != null:
 			fathers.append(dummy)
 	var opt_a := _parent_dropdown(mothers)

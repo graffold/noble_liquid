@@ -1,0 +1,22 @@
+{
+ "game_px_per_m": 54.7,
+ "render_scale": 2.0,
+ "sprites": {
+  "greenhouse_ext": {
+   "anchor": [
+    209.28,
+    403.4
+   ],
+   "h": 706,
+   "w": 534
+  },
+  "greenhouse_ext_ground": {
+   "anchor": [
+    209.28,
+    403.4
+   ],
+   "h": 706,
+   "w": 534
+  }
+ }
+}

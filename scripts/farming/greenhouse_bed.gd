@@ -2,11 +2,20 @@
 # GreenhouseState holds the beds; this is the walk-up spot + its art.
 # Empty: pick a start to plant (any tropical, any season). Growing: days to the
 # crop. Ripe: harvest into your carrier (ripe, or green if the fruit allows).
+# Art: a Blender-rendered cedar bed + the crop at its growth stage (NurseryArt);
+# the plant sprite swaps sprout → young → growing → fruiting → ripe as the days
+# pass. Without the art it falls back to the old drawn shapes.
 extends ForestMenuNode
+
+## Bed footprint (game px) — solid, so you walk round it, not through it.
+const BED_SIZE := Vector2(112, 52)
 
 var bed_i: int = 0
 var _lbl_node: Label = null
 var _pull_armed: bool = false   # pulling a crop up takes a second press
+var _bed_spr: Sprite2D = null
+var _plant_spr: Sprite2D = null
+var _shown_key: String = ""
 
 func _gs():
 	return get_node_or_null("/root/GreenhouseState")
@@ -18,6 +27,23 @@ func _ready() -> void:
 	var gs = _gs()
 	if gs:
 		gs.changed.connect(_on_changed)
+	var tm = get_node_or_null("/root/TimeManager")
+	if tm and tm.has_signal("day_changed"):
+		tm.day_changed.connect(func(_a = 0, _b = 0, _c = 0): _on_changed())
+	_bed_spr = NurseryArt.make("bed_greenhouse", "BedArt")
+	if _bed_spr:
+		add_child(_bed_spr)
+		_plant_spr = Sprite2D.new()
+		_plant_spr.name = "PlantArt"
+		add_child(_plant_spr)
+	var body := StaticBody2D.new()
+	body.name = "BedBody"
+	var cs := CollisionShape2D.new()
+	var rs := RectangleShape2D.new()
+	rs.size = BED_SIZE
+	cs.shape = rs
+	body.add_child(cs)
+	add_child(body)
 	_lbl_node = Label.new()
 	_lbl_node.add_theme_font_size_override("font_size", 10)
 	_lbl_node.add_theme_color_override("font_color", Color(0.85, 0.95, 0.75))
@@ -25,12 +51,14 @@ func _ready() -> void:
 	_lbl_node.add_theme_constant_override("outline_size", 3)
 	_lbl_node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl_node.size = Vector2(160, 16)
-	_lbl_node.position = Vector2(-80, -52)
+	_lbl_node.position = Vector2(-80, -52) if _bed_spr == null else Vector2(-80, 31)
 	add_child(_lbl_node)
+	_lbl_node.z_index = 1      # over the plants of the bed below
 	_on_changed()
 
 func _on_changed() -> void:
 	queue_redraw()
+	_update_art()
 	var gs = _gs()
 	if gs == null or _lbl_node == null:
 		return
@@ -125,7 +153,27 @@ func _pull() -> void:
 	_gs().clear_bed(bed_i)
 	_do("", "Bed cleared.")
 
+## The sprite key for what's growing now ("" = empty bed).
+func art_key() -> String:
+	var gs = _gs()
+	if gs == null or gs.is_empty(bed_i):
+		return ""
+	var regrowing: bool = int(gs.bed(bed_i).get("last", -1)) >= 0
+	return NurseryArt.fruit_key(gs.fruit_of(bed_i), NurseryArt.fruit_stage(gs.growth(bed_i), gs.is_ripe(bed_i), regrowing))
+
+func _update_art() -> void:
+	if _plant_spr == null:
+		return
+	var key := art_key()
+	if key == _shown_key:
+		return
+	_shown_key = key
+	if key == "" or not NurseryArt.apply(_plant_spr, key):
+		_plant_spr.visible = false
+
 func _draw() -> void:
+	if _bed_spr != null:
+		return       # rendered art is showing
 	# raised wooden bed with dark soil
 	draw_rect(Rect2(-58, -30, 116, 60), Color(0.4, 0.27, 0.15))
 	draw_rect(Rect2(-53, -25, 106, 50), Color(0.22, 0.15, 0.1))
