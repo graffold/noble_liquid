@@ -739,6 +739,12 @@ func _keg_id_taken(kid: int) -> bool:
 			return true
 	return false
 
+## The player climbed out on purpose (PlayerMover._exit_forklift): stop the
+## arrival re-mount below, or it pulls them straight back into the seat when
+## anything new joins the scene in the first moments after arriving.
+func player_climbed_out() -> void:
+	_arrival_fl = null
+
 ## PlayerMover calls this when it has (re)found the player in a new scene. Its
 ## setup can run AFTER we've put the player in the forklift that just drove in
 ## (and more than once) — it resets them to walking with a fresh camera. So for

@@ -108,13 +108,18 @@ func _run() -> void:
 	_check(tls.cleaning_kegs == 1, "cleaning keg count saved")
 
 	# ── line cleaner is bought with the cleaning chemicals ────────────────────
+	# (chemical orders are a cart of jugs / pails / drums / totes now)
 	cs.line_oz = 20.0
+	cs.cart_clear()
+	cs.cart_add("line", "jug", 1)
+	var jug_oz: float = float(cs.cart_oz()["line"])
 	var quotes: Array = cs.get_chem_order_quotes()
 	var asap_cost: float = 0.0
 	for q in quotes:
 		if q.key == "asap":
 			asap_cost = float(q.cost)
-	_check(cs.place_chem_order("asap") == "" and is_equal_approx(cs.line_oz, 160.0), "chemical order tops line cleaner up to 160 oz")
+	_check(jug_oz > 0.0 and cs.place_chem_order("asap") == "" and is_equal_approx(cs.line_oz, 20.0 + jug_oz),
+			"ASAP chemical order adds a 1 gal jug of line cleaner (20 → %.0f oz)" % cs.line_oz)
 	_check(asap_cost > 0.0, "the order costs money ($%.0f)" % asap_cost)
 
 	# ── staff: bartenders who can clean lines, overnight ─────────────────────

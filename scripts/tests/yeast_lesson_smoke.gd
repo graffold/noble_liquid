@@ -65,7 +65,7 @@ func _run() -> void:
 	if not u.was_pitched or String(r2["status"]) != "Over": push_error("uncounted must go in whole (Over), got %s" % r2["status"]); fail += 1
 
 	# 5) waste-out: tired yeast leaves a smaller collectable layer
-	var w := WasteOutMinigame.new()
+	var w = load("res://scripts/brewing/waste_out_minigame.gd").new()   # run-time load (autoloads)
 	w.tank_volume_bbl = 5.0
 	w._total_cone_pints = 5.0 * 31.0 * 0.04 * 8.0
 	w.generation = 2

@@ -403,6 +403,9 @@ func _exit_forklift() -> void:
 	if active_forklift:
 		active_forklift.dismount()
 		active_forklift = null
+		var cf = get_node_or_null("/root/CaveFreight")
+		if cf and cf.has_method("player_climbed_out"):
+			cf.player_climbed_out()
 	mode = Mode.WALKING
 	print("PlayerMover: exited forklift → WALKING")
 
