@@ -11,6 +11,7 @@ REQUIRED = (
     "rooms/hall.png",
     "rooms/cellar.png",
     "rooms/taproom.png",
+    "rooms/garden.png",
     "player/idle_down_0.png",
     "player/walk_left_3.png",
     "player/walk_right_0.png",
@@ -20,6 +21,9 @@ REQUIRED = (
     "props/bar.png",
     "props/door_hall.png",
     "props/door_cellar.png",
+    "props/door_garden.png",
+    "props/trellis_0.png",
+    "props/npc_aris.png",
     "props/lantern_0.png",
     "props/badge_e.png",
     "manifest.json",
@@ -56,4 +60,4 @@ def test_teaser_uses_generated_pixel_sprites() -> None:
 
 def test_generated_sprite_pack_stays_tiny() -> None:
     total = sum(path.stat().st_size for path in SPRITE_ROOT.rglob("*") if path.is_file())
-    assert total < 1_200_000
+    assert total < 1_500_000

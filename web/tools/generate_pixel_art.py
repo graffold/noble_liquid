@@ -168,6 +168,45 @@ def stone_tile(variant: int) -> Pix:
     return t
 
 
+def grass_tile(variant: int) -> Pix:
+    t = Pix(TILE, TILE, (74, 132, 62, 255))
+    base = (86, 148, 68, 255) if variant % 2 == 0 else (70, 124, 58, 255)
+    t.rect(0, 0, TILE, TILE, base)
+    t.p(3 + variant, 4, shade(base, 22))
+    t.p(11, 9 + variant % 3, shade(base, -18))
+    t.p(6, 12, (196, 168, 72, 255) if variant == 1 else shade(base, 14))
+    t.p(13, 3, shade(MOSS, 20))
+    t.vline(2 + variant % 4, 6, 4, shade(base, -12))
+    t.p(8, 2 + variant, shade(base, 28))
+    return t
+
+
+def path_tile(variant: int) -> Pix:
+    t = Pix(TILE, TILE, (168, 148, 112, 255))
+    t.rect(1, 1, 6, 6, (186, 166, 126, 255))
+    t.rect(8, 2, 7, 5, (154, 136, 102, 255))
+    t.rect(2, 8, 5, 6, (176, 156, 118, 255))
+    t.rect(8, 9, 6, 5, (148, 128, 96, 255))
+    t.hline(0, 0, TILE, (120, 100, 74, 255))
+    t.vline(0, 0, TILE, (120, 100, 74, 255))
+    if variant % 2 == 0:
+        t.p(5, 5, MOSS)
+    else:
+        t.p(11, 11, shade(OAK, -10))
+    return t
+
+
+def fence_face() -> Pix:
+    t = Pix(TILE, TILE, (0, 0, 0, 0))
+    t.rect(0, 4, TILE, 3, OAK)
+    t.rect(0, 10, TILE, 3, OAK_LT)
+    t.rect(2, 2, 3, 13, OAK_DK)
+    t.rect(11, 2, 3, 13, OAK_DK)
+    t.p(3, 3, HONEY)
+    t.p(12, 3, HONEY)
+    return t
+
+
 def wall_face(kind: str) -> Pix:
     t = Pix(TILE, TILE)
     if kind == "hall":
@@ -226,38 +265,57 @@ def bake_room(kind: str) -> Image.Image:
     elif kind == "cellar":
         floors = [stone_tile(i) for i in range(4)]
         wall = "cellar"
+    elif kind == "garden":
+        floors = [grass_tile(i) for i in range(4)]
+        wall = "garden"
     else:
         floors = [wood_tile(CHERRY, i, 8) for i in range(4)]
         wall = "tap"
-    face = wall_face(wall)
-    cap = wall_cap(wall)
+    face = fence_face() if kind == "garden" else wall_face(wall)
+    cap = wall_cap("tap" if kind == "garden" else wall)
     cols = ROOM[0] // TILE
     rows = ROOM[1] // TILE
     for ty in range(rows):
         for tx in range(cols):
             tile = floors[(tx * 3 + ty * 5 + (tx * ty) % 3) % 4]
             canvas.paste(tile, tx * TILE, ty * TILE)
+    if kind == "garden":
+        path = [path_tile(i) for i in range(4)]
+        for ty in range(8, rows - 2):
+            for tx in range(27, 33):
+                canvas.paste(path[(tx + ty) % 4], tx * TILE, ty * TILE)
+        for tx in range(18, 42):
+            canvas.paste(path[tx % 4], tx * TILE, 22 * TILE)
     # 2.5D walls: cap, face, baseboard, cast shadow
-    for tx in range(cols):
-        canvas.paste(cap, tx * TILE, 0)
-        canvas.paste(face, tx * TILE, 8)
-        canvas.paste(face, tx * TILE, 24)
-        canvas.rect(tx * TILE, 40, TILE, 3, UMBER if kind != "cellar" else INDIGO)
-        for i in range(10):
-            canvas.hline(tx * TILE, 43 + i, TILE, (42, 24, 18, 70 - i * 6))
-    for ty in range(rows):
-        canvas.paste(face, 0, ty * TILE)
-        canvas.paste(face, ROOM[0] - TILE, ty * TILE)
-        canvas.rect(TILE, ty * TILE, 4, TILE, (42, 24, 18, 50))
-        canvas.rect(ROOM[0] - TILE - 4, ty * TILE, 4, TILE, (42, 24, 18, 50))
-    for tx in range(cols):
-        canvas.paste(face, tx * TILE, ROOM[1] - TILE)
-        canvas.rect(tx * TILE, ROOM[1] - TILE - 3, TILE, 3, UMBER)
+    if kind == "garden":
+        for tx in range(cols):
+            canvas.paste(face, tx * TILE, 0)
+            canvas.paste(face, tx * TILE, ROOM[1] - TILE)
+        for ty in range(rows):
+            canvas.paste(face, 0, ty * TILE)
+            canvas.paste(face, ROOM[0] - TILE, ty * TILE)
+    else:
+        for tx in range(cols):
+            canvas.paste(cap, tx * TILE, 0)
+            canvas.paste(face, tx * TILE, 8)
+            canvas.paste(face, tx * TILE, 24)
+            canvas.rect(tx * TILE, 40, TILE, 3, UMBER if kind != "cellar" else INDIGO)
+            for i in range(10):
+                canvas.hline(tx * TILE, 43 + i, TILE, (42, 24, 18, 70 - i * 6))
+        for ty in range(rows):
+            canvas.paste(face, 0, ty * TILE)
+            canvas.paste(face, ROOM[0] - TILE, ty * TILE)
+            canvas.rect(TILE, ty * TILE, 4, TILE, (42, 24, 18, 50))
+            canvas.rect(ROOM[0] - TILE - 4, ty * TILE, 4, TILE, (42, 24, 18, 50))
+        for tx in range(cols):
+            canvas.paste(face, tx * TILE, ROOM[1] - TILE)
+            canvas.rect(tx * TILE, ROOM[1] - TILE - 3, TILE, 3, UMBER)
     # warm floor pools
     pools = {
         "hall": [(180, 220, AMBER), (520, 260, GOLD), (760, 200, COPPER_HI)],
         "cellar": [(160, 180, AMBER), (780, 200, AMBER), (480, 360, (120, 90, 160, 255))],
         "taproom": [(200, 180, AMBER), (540, 220, GOLD), (700, 420, COPPER_HI)],
+        "garden": [(220, 180, GOLD), (500, 280, (168, 196, 92, 255)), (740, 420, AMBER)],
     }[kind]
     overlay = Image.new("RGBA", ROOM, (0, 0, 0, 0))
     opx = overlay.load()
@@ -444,6 +502,57 @@ def crate() -> Pix:
     p.rect(4, 8, 24, 3, OAK_LT)
     p.hline(4, 16, 24, OAK_DK)
     p.vline(16, 8, 16, OAK_DK)
+    p.outline_opaque(INK)
+    return p
+
+
+def trellis(frame: int) -> Pix:
+    p = Pix(48, 72)
+    p.shadow(24, 68, 16, 3)
+    sway = (frame % 4) - 1
+    p.rect(6, 8, 4, 56, OAK_DK)
+    p.rect(38, 8, 4, 56, OAK_DK)
+    p.hline(6, 10, 36, OAK)
+    p.hline(6, 28, 36, OAK_LT)
+    p.hline(6, 46, 36, OAK)
+    for i, x in enumerate((12, 22, 32)):
+        p.rect(x + sway, 14, 3, 40, MOSS)
+        p.rect(x - 4 + sway, 18 + i, 10, 8, shade(MOSS, 18))
+        p.p(x + 2 + sway, 22 + i, GOLD)
+        p.rect(x - 2 + sway, 34, 8, 7, shade(MOSS, -8))
+        p.p(x + 1 + sway, 37, BRASS)
+    p.outline_opaque(INK)
+    return p
+
+
+def npc_sprite(kind: str) -> Pix:
+    p = Pix(32, 48)
+    p.shadow(16, 45, 10, 3)
+    shirt = EMERALD if kind == "aris" else (VELVET if kind == "mara" else (64, 92, 128, 255))
+    hair = (48, 36, 28, 255) if kind != "mara" else (92, 48, 36, 255)
+    p.rect(11, 33, 4, 8, shade(OAK_DK, 8))
+    p.rect(17, 33, 4, 8, shade(OAK_DK, 8))
+    p.rect(10, 40, 5, 4, BOOT)
+    p.rect(17, 40, 5, 4, BOOT)
+    p.rect(9, 19, 14, 15, shirt)
+    p.rect(10, 20, 12, 3, shade(shirt, 22))
+    p.rect(6, 20, 3, 9, SKIN)
+    p.rect(23, 20, 3, 9, SKIN)
+    p.rect(10, 8, 12, 11, SKIN)
+    p.rect(11, 9, 10, 3, shade(SKIN, 18))
+    p.rect(9, 5, 14, 5, hair)
+    p.rect(8, 9, 16, 2, shade(hair, -8))
+    p.rect(13, 12, 2, 2, INK)
+    p.rect(18, 12, 2, 2, INK)
+    p.p(13, 12, CREAM)
+    p.p(18, 12, CREAM)
+    p.hline(14, 16, 4, SKIN_DK)
+    if kind == "aris":
+        p.rect(8, 7, 16, 3, OAK)
+        p.rect(12, 4, 8, 4, shade(OAK, 16))
+        p.rect(14, 24, 4, 8, GOLD)
+    elif kind == "owen":
+        p.rect(9, 19, 14, 4, BRASS)
     p.outline_opaque(INK)
     return p
 
@@ -653,12 +762,17 @@ def main() -> None:
         save(im, rel)
         manifest["files"].append(rel)
 
-    for kind in ("hall", "cellar", "taproom"):
+    for kind in ("hall", "cellar", "taproom", "garden"):
         keep(f"rooms/{kind}.png", bake_room(kind))
         for i in range(4):
-            tile = wood_tile(HONEY if kind == "hall" else CHERRY, i) if kind != "cellar" else stone_tile(i)
+            if kind == "cellar":
+                tile = stone_tile(i)
+            elif kind == "garden":
+                tile = grass_tile(i)
+            else:
+                tile = wood_tile(HONEY if kind == "hall" else CHERRY, i)
             keep(f"tiles/{kind}_floor_{i}.png", tile.im)
-        keep(f"tiles/{kind}_wall.png", wall_face("tap" if kind == "taproom" else kind).im)
+        keep(f"tiles/{kind}_wall.png", (fence_face() if kind == "garden" else wall_face("tap" if kind == "taproom" else kind)).im)
 
     for facing in ("down", "up", "left", "right"):
         for i in range(2):
@@ -670,6 +784,7 @@ def main() -> None:
         keep(f"props/mash_{i}.png", mash_tun(i).im)
         keep(f"props/lantern_{i}.png", lantern(i).im)
         keep(f"props/candle_{i}.png", candle(i).im)
+        keep(f"props/trellis_{i}.png", trellis(i).im)
 
     props = {
         "barrel": barrel(False),
@@ -689,10 +804,15 @@ def main() -> None:
         "door_hall": door("hall"),
         "door_cellar": door("cellar"),
         "door_tap": door("tap"),
+        "door_garden": door("garden"),
         "mat": mat(),
         "fermenter": fermenter(),
         "badge_bang": badge_bang(),
         "badge_e": badge_e(),
+        "npc_aris": npc_sprite("aris"),
+        "npc_mara": npc_sprite("mara"),
+        "npc_owen": npc_sprite("owen"),
+        "fence": fence_face(),
     }
     for name, pix in props.items():
         keep(f"props/{name}.png", pix.im)

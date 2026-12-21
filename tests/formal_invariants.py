@@ -27,11 +27,12 @@ BOIL_FINISH_EXTRA = 1
 FERMENT_TICKS = 2
 POUR_TICKS = 2
 
-ROOMS = ("hall", "cellar", "taproom")
+ROOMS = ("hall", "cellar", "taproom", "garden")
 ROOM_STATIONS = {
     "hall": ("grain", "mash", "board"),
-    "cellar": ("ferment", "bright"),
-    "taproom": ("tap", "door"),
+    "cellar": ("ferment", "bright", "barrels"),
+    "taproom": ("tap", "npc_mara", "npc_owen"),
+    "garden": ("hops", "npc_aris"),
 }
 DOORS = {
     "hall_cellar": ("hall", "cellar", "cellar_hall"),
@@ -40,6 +41,8 @@ DOORS = {
     "cellar_tap": ("cellar", "taproom", "tap_cellar"),
     "tap_hall": ("taproom", "hall", "hall_tap"),
     "tap_cellar": ("taproom", "cellar", "cellar_tap"),
+    "tap_garden": ("taproom", "garden", "garden_tap"),
+    "garden_tap": ("garden", "taproom", "tap_garden"),
 }
 STATIONS = tuple(
     station for room in ROOMS for station in ROOM_STATIONS[room]
@@ -77,7 +80,7 @@ def extract_script_facts() -> dict[str, object]:
             token in BREWERY
             for token in ("Grain Scale", "Mash & Boil", "Fermentor", "Taproom")
         ),
-        "rooms_named": all(label in BREWERY for label in ("Brew Hall", "Cellar", "Taproom")),
+        "rooms_named": all(label in BREWERY for label in ("Brew Hall", "Cellar", "Taproom", "Hop Garden")),
         "doors_named": all(door in BREWERY for door in DOORS),
         "dialog_collapse_bridge": "collapse" in BREWERY and "dialog-toggle" in HTML,
         "player_accel": "move_toward" in PLAYER or "ACCEL" in PLAYER,
@@ -213,7 +216,7 @@ def target_station(step: str) -> str:
         "boil": "mash",
         "ferment": "ferment",
         "pour": "tap",
-        "done": "door",
+        "done": "board",
     }[step]
 
 
@@ -310,8 +313,10 @@ def interact(state: State) -> State:
         if nxt.step in {"pour", "done"}:
             fill = 0 if nxt.step == "done" else nxt.fill
             nxt = replace(nxt, step="pour", pouring=True, fill=fill, teaser=False)
-    elif near in {"board", "door"}:
+    elif near == "board":
         nxt = replace(nxt, teaser=True, locked=True, intro=False)
+    elif near in {"hops", "npc_mara", "npc_owen", "npc_aris", "barrels"}:
+        pass
     return replace(nxt, hint=False)
 
 
@@ -601,7 +606,7 @@ def main() -> int:
     locked = replace(s, mash_open=True, locked=True, near="mash", step="mash")
     if walk(locked, "tap").near != "mash":
         errors.append("walk during mash modal changed station")
-    teaser = State(step="done", teaser=True, locked=True, intro=False, near="door", room="taproom")
+    teaser = State(step="done", teaser=True, locked=True, intro=False, near="board", room="hall")
     if interact(teaser) != teaser:
         errors.append("interact during teaser was not a no-op")
     collapsed = collapse(State(intro=False))
@@ -616,6 +621,12 @@ def main() -> int:
     back = tick(interact(replace(moved, near="cellar_hall")))
     if back.room != "hall" or back.near != "hall_cellar":
         errors.append(f"cellar return door did not restore Brew Hall: {back}")
+    garden = tick(interact(State(intro=False, near="tap_garden", room="taproom")))
+    if garden.room != "garden" or garden.near != "garden_tap":
+        errors.append(f"taproom->garden door did not land on the return mat: {garden}")
+    porch = tick(interact(replace(garden, near="garden_tap")))
+    if porch.room != "taproom" or porch.near != "tap_garden":
+        errors.append(f"garden return door did not restore Taproom: {porch}")
     stuck_transition = State(intro=False, transitioning=True, locked=True, arrive_room="cellar", arrive_near="cellar_hall")
     if tick(stuck_transition).locked:
         errors.append("transition tick left input locked")
