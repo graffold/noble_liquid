@@ -9,9 +9,14 @@
 #   BUSHES (and low plants: strawberries, pineapple, canes) give the MOST while
 #     they're leafy and flowering, BEFORE ANY FRUIT SHOWS, and the LEAST once
 #     the fruit is ripe (the plant has put everything into the berries).
-# The +15% BOOST is the peak; STRENGTH scales it per stage.
+# BOOST is how many points (on the 0–10 spider) a plant adds at its peak;
+# STRENGTH scales it per stage. A spoke never gets more than MAX_PER_SPOKE from
+# fruit in total, however many plants match it.
 
-const BOOST: float = 0.15
+class_name FruitCoculture
+
+const BOOST: float = 2.5
+const MAX_PER_SPOKE: float = 2.5
 const HOUSE_NAME: String = "Breeding House"
 
 ## FruitDB "plant" type → which flavor curve it follows.
@@ -120,17 +125,19 @@ static func habit_tip(fruit: String) -> String:
 	return String(HABIT_TIP[habit_of(fruit)])
 
 
-static func pct_for(strength: float) -> int:
-	return int(round(BOOST * strength * 100.0))
+## Spider points a plant adds at this strength (BOOST at its peak).
+static func points_for(strength: float) -> float:
+	return BOOST * strength
 
 
-## "+15% Citrus (Orange Tree in Breeding House)" — with a stage it also says how
-## far along the plant was: "+15% Citrus (Orange Tree, full bloom, in Breeding House)".
-static func boost_note(fruit: String, axis: String, strength: float = 1.0, stage: String = "") -> String:
+## "+2.5 Citrus (Orange Tree in Breeding House)" — with a stage it also says how
+## far along the plant was: "+2.5 Citrus (Orange Tree, full bloom, in Breeding House)".
+static func boost_note(fruit: String, axis: String, strength: float = 1.0, stage: String = "", points: float = -1.0) -> String:
 	var where: String = fruit_label(fruit)
 	if stage != "":
 		where += ", " + stage_word(fruit, stage) + ","
-	return "+%d%% %s (%s in %s)" % [pct_for(strength), HopFlavorProfile.axis_label(axis), where, HOUSE_NAME]
+	var pts: float = points_for(strength) if points < 0.0 else points
+	return "+%.1f %s (%s in %s)" % [pts, HopFlavorProfile.axis_label(axis), where, HOUSE_NAME]
 
 
 ## GreenhouseState autoload (or the one passed in).
@@ -207,8 +214,13 @@ static func apply_boosts(axes: Dictionary, fruits: Array) -> Dictionary:
 		var axis: String = axis_for(key)
 		if axis == "" or strength <= 0.0:
 			continue
-		boosted[axis] = HopGenome.clamp_axis(float(boosted.get(axis, 0.0)) * (1.0 + BOOST * strength))
-		notes.append(boost_note(key, axis, strength, stage))
+		# add points (not a percentage), capped per spoke and at the top of the scale
+		var room: float = MAX_PER_SPOKE - (float(boosted[axis]) - float(base[axis]))
+		var add: float = minf(points_for(strength), room)
+		if add <= 0.0:
+			continue
+		boosted[axis] = HopGenome.clamp_axis(float(boosted.get(axis, 0.0)) + add)
+		notes.append(boost_note(key, axis, strength, stage, add))
 	var boosts: Dictionary = {}
 	for axis in boosted:
 		var d: float = float(boosted[axis]) - float(base[axis])

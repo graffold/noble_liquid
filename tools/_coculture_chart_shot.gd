@@ -180,8 +180,8 @@ func _compare_shot() -> void:
 		box.add_theme_constant_override("separation", 0)
 		var head := Label.new()
 		var most := stage == FruitCoculture.peak_stage(fruit)
-		head.text = "%s — %s:  +%d%%  %s" % [FruitCoculture.fruit_label(fruit), FruitCoculture.stage_word(fruit, stage),
-				FruitCoculture.pct_for(strength), "★ MOST" if most else "▼ LEAST"]
+		head.text = "%s — %s:  +%.1f  %s" % [FruitCoculture.fruit_label(fruit), FruitCoculture.stage_word(fruit, stage),
+				FruitCoculture.points_for(strength), "★ MOST" if most else "▼ LEAST"]
 		head.add_theme_font_size_override("font_size", 15)
 		head.add_theme_color_override("font_color", Color(1.0, 0.82, 0.35) if most else Color(0.7, 0.75, 0.7))
 		box.add_child(head)

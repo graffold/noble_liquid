@@ -71,8 +71,16 @@ func _init() -> void:
 
 	print("\n— The boost lands on the spider —")
 	var bloom := FruitCoculture.apply_boosts(AXES, [{"fruit": "orange", "stage": "growing", "strength": 1.0}])
-	_check_near("orange in full bloom: citrus ×1.15", float(bloom["axes"]["citrus"]), 6.9)
-	_check_near("boost band = +0.9 citrus", float(bloom["boosts"].get("citrus", 0.0)), 0.9)
+	_check_near("orange in full bloom: citrus 6.0 → 8.5", float(bloom["axes"]["citrus"]), 8.5)
+	_check_near("boost band = +2.5 citrus (the highest boost)", float(bloom["boosts"].get("citrus", 0.0)), 2.5)
+	_check_near("a sapling orange adds a tenth of that", float(FruitCoculture.apply_boosts(AXES,
+			[{"fruit": "orange", "stage": "sprout", "strength": FruitCoculture.strength_for("orange", "sprout")}])
+			["boosts"]["citrus"]), 0.25)
+	var two := FruitCoculture.apply_boosts(AXES, [{"fruit": "orange", "stage": "growing", "strength": 1.0},
+			{"fruit": "lemon", "stage": "growing", "strength": 1.0}])
+	_check_near("two citrus trees in bloom still top out at +2.5", float(two["boosts"]["citrus"]), 2.5)
+	var high := FruitCoculture.apply_boosts({"citrus": 9.0}, ["orange"])
+	_check_near("never past 10 on the spider", float(high["axes"]["citrus"]), 10.0)
 	_check_true("note says full bloom", String(bloom["notes"][0]).contains("full bloom"))
 	var s_sap := FruitCoculture.strength_for("orange", "sprout")
 	var sapling := FruitCoculture.apply_boosts(AXES, [{"fruit": "orange", "stage": "sprout", "strength": s_sap}])
@@ -85,8 +93,8 @@ func _init() -> void:
 	_check_gt("leafy blueberry adds more than ripe blueberry", float(leafy_bush["boosts"]["berry_stonefruit"]),
 			float(ripe_bush["boosts"].get("berry_stonefruit", 0.0)))
 	var legacy := FruitCoculture.apply_boosts(AXES, ["orange"])
-	_check_eq("a bare fruit key still gives the full +15%", String(legacy["notes"][0]),
-			"+15% Citrus (Orange Tree in Breeding House)")
+	_check_eq("a bare fruit key gives the full +2.5", String(legacy["notes"][0]),
+			"+2.5 Citrus (Orange Tree in Breeding House)")
 	var none := FruitCoculture.apply_boosts(AXES, ["apple"])
 	_check_true("a fruit with no hop spoke adds nothing", (none["boosts"] as Dictionary).is_empty())
 
@@ -105,10 +113,10 @@ func _init() -> void:
 
 	print("\n— Saved with the seedling —")
 	var cv := Cultivar.new()
-	cv.boost_axes = {"citrus": 0.9}
-	cv.boost_notes = ["+15% Citrus (Orange Tree, full bloom, in Breeding House)"]
+	cv.boost_axes = {"citrus": 2.5}
+	cv.boost_notes = ["+2.5 Citrus (Orange Tree, full bloom, in Breeding House)"]
 	var back := Cultivar.from_dict(cv.to_dict())
-	_check_near("boost_axes survives save/load", float(back.boost_axes.get("citrus", 0.0)), 0.9)
+	_check_near("boost_axes survives save/load", float(back.boost_axes.get("citrus", 0.0)), 2.5)
 
 	print("\n%s  (%d passed, %d failed)" % ["ALL PASS" if _failed == 0 else "SOME FAILED", _passed, _failed])
 	quit(1 if _failed > 0 else 0)

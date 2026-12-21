@@ -396,8 +396,8 @@ func _fruit_boost_line() -> String:
 			tag = "  ▼ at its lowest — " + FruitCoculture.habit_tip(fruit)
 		else:
 			tag = "  (" + FruitCoculture.habit_tip(fruit) + ")"
-		lines.append("  • %s — %s: +%d%% %s%s" % [FruitCoculture.fruit_label(fruit),
-				FruitCoculture.stage_word(fruit, stage), FruitCoculture.pct_for(strength),
+		lines.append("  • %s — %s: +%.1f %s%s" % [FruitCoculture.fruit_label(fruit),
+				FruitCoculture.stage_word(fruit, stage), FruitCoculture.points_for(strength),
 				HopFlavorProfile.axis_label(axis), tag])
 	if lines.is_empty():
 		return "Co-cultivation: fruit is growing, but none of it maps to a hop spoke."

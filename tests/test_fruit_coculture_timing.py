@@ -28,8 +28,14 @@ def test_each_curve_covers_every_stage() -> None:
     assert set(curves) == {"tree", "bush"}
     for c in curves.values():
         assert list(c) == STAGES
-        assert max(c.values()) == 1.0          # the peak is the full +15%
+        assert max(c.values()) == 1.0          # the peak is the full +2.5
         assert all(0.0 <= v <= 1.0 for v in c.values())
+
+
+def test_highest_boost_is_two_and_a_half_points() -> None:
+    src = read("scripts/farming/fruit_coculture.gd")
+    assert "const BOOST: float = 2.5" in src
+    assert "const MAX_PER_SPOKE: float = 2.5" in src
 
 
 def test_trees_peak_in_full_bloom_and_are_weakest_as_saplings() -> None:
@@ -85,3 +91,14 @@ def test_spider_chart_draws_the_boost() -> None:
     bench = read("scripts/farming/nursery_bench.gd")
     assert "_attach_boost_preview" in bench         # preview before you cross
     assert "FruitCoculture.growing_plants()" in bench
+
+
+def test_breeding_scripts_keep_their_global_class_names() -> None:
+    # other scripts call these by name (FruitCoculture.apply_boosts, ...)
+    for path, name in (
+        ("scripts/farming/fruit_coculture.gd", "FruitCoculture"),
+        ("scripts/farming/nursery_art.gd", "NurseryArt"),
+        ("scripts/farming/hop_flavor_profile.gd", "HopFlavorProfile"),
+        ("scripts/ui/hop_spider_chart.gd", "HopSpiderChart"),
+    ):
+        assert re.search(rf"^class_name {name}\b", read(path), re.MULTILINE), path
