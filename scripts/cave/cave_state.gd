@@ -2430,6 +2430,309 @@ func current_blend() -> Dictionary:
 			top = k
 	return { "mix": mix, "strength": minf(total, 1.0), "tier": int(tier_of.get(top, 1)) }
 
+# ─── Auto pipe layer (user 12-21, Cave_Yeast_Pipework_Design.md §2) ──────────
+# Walk into a discovered Wild Yeast Cavern and the game offers to lay the OG's
+# yeast-vent pipe back to the network for you. The route only ever runs
+# through squares the player has ALREADY dug, turns its own corners, and ends
+# one square inside the cavern. It starts from the closest point of the yeast
+# network the player already has (any piped, flowing cell reachable from the
+# entrance pocket, or the pocket itself) — or from an existing pipe the player
+# picks, which gets swapped for a T (or a Cross) for free. Waypoints let the
+# player bend the route through any cleared square. Cost is 1 pipe a square;
+# fittings and the cavern's own valve are free. Short on pipe? It lays what it
+# can from the network end and remembers the rest (_pending_routes) to finish
+# next visit.
+#
+# A route entry is {cell, part, ports}. Every route ends with a VALVE (at
+# 100%) on its last square, inside the cavern: each cavern's own flow valve,
+# so caverns can be balanced against each other no matter where later
+# branches split off.
+const ROUTE_NO_CELL := Vector3i(-99999, -99999, -99999)
+const ROUTE_SEARCH_LIMIT := 40000
+var _pending_routes: Array = []   # [{cavern_id, attach, cells: [{cell, part, ports}]}]
+
+## Squares the yeast network can grow FROM: the entrance pocket, plus every
+## piped cell that's flowing on the exhaust (yeast) side — not valves (a branch
+## off a valve would muddle what the valve controls) and not cells tagged for
+## another job (CIP / transfer).
+func yeast_attach_cells() -> Array:
+	var out: Array = entrance_pocket_cells().duplicate()
+	if is_network_shorted():
+		return out
+	_rebuild_pipe_reachability()
+	for c in _exhaust_reachable_cache.keys():
+		if not _pipe_cells.has(c):
+			continue
+		if int(_pipe_cells[c]["part"]) == PipePartType.VALVE:
+			continue
+		var role := String(_pipe_cells[c].get("role", ""))
+		if role == CavePipeRoles.ROLE_CIP or role == CavePipeRoles.ROLE_TRANSFER:
+			continue
+		out.append(c)
+	return out
+
+func is_yeast_attach_cell(cell: Vector3i) -> bool:
+	return yeast_attach_cells().has(cell)
+
+## A square a route may pass through: dug, empty of pipe, not the pocket or
+## the intake anchor.
+func _route_cell_ok(c: Vector3i) -> bool:
+	if c == INTAKE_ANCHOR or _pipe_cells.has(c) or is_entrance_pocket(c.x, c.y, c.z):
+		return false
+	return is_hollow(c.x, c.y, c.z)
+
+## Breadth-first through dug squares from `starts` to the first cell that
+## satisfies `is_goal` (a Callable(cell) -> bool). `starts` are NOT part of
+## the path they return (they're the attach point or the previous waypoint);
+## `avoid` cells are off limits. Returns [start, ..., goal] or [].
+func _route_bfs(starts: Array, is_goal: Callable, avoid: Dictionary) -> Array:
+	var prev: Dictionary = {}
+	var queue: Array = []
+	for st in starts:
+		if not prev.has(st):
+			prev[st] = st
+			queue.append(st)
+	var qi := 0
+	while qi < queue.size():
+		if prev.size() > ROUTE_SEARCH_LIMIT:
+			return []
+		var cur: Vector3i = queue[qi]
+		qi += 1
+		for off in NEIGHBOR_OFFSETS:
+			var n: Vector3i = cur + off
+			if prev.has(n) or avoid.has(n) or not _route_cell_ok(n):
+				continue
+			prev[n] = cur
+			if is_goal.call(n):
+				var path: Array = [n]
+				var back: Vector3i = cur
+				while prev[back] != back:
+					path.push_front(back)
+					back = prev[back]
+				path.push_front(back)
+				return path
+			queue.append(n)
+	return []
+
+func _cavern_cell_set(cavern_id: int) -> Dictionary:
+	var out: Dictionary = {}
+	for c in _cavern_defs():
+		if int(c["id"]) == cavern_id:
+			for cell in c["cells"]:
+				out[cell] = true
+			break
+	return out
+
+## Plan a yeast-vent pipe from the network to `cavern_id`.
+##   waypoints   — squares the route must pass through, in order.
+##   branch_from — an existing pipe (or pocket cell) to start from; ROUTE_NO_CELL
+##                 = the closest point of the network.
+## Returns {ok, reason, cavern_id, attach, cells: [{cell, part, ports}], cost}.
+## Pure: changes nothing.
+func plan_yeast_route(cavern_id: int, waypoints: Array = [], branch_from: Vector3i = ROUTE_NO_CELL) -> Dictionary:
+	var fail := func(why: String) -> Dictionary:
+		return { "ok": false, "reason": why, "cavern_id": cavern_id, "attach": ROUTE_NO_CELL, "cells": [], "cost": 0 }
+	var target: Dictionary = _cavern_cell_set(cavern_id)
+	if target.is_empty():
+		return fail.call("No such cavern.")
+	if is_cavern_piped(cavern_id):
+		return fail.call("This cavern is already on the yeast vents.")
+	var attach_set: Array = yeast_attach_cells()
+	var starts: Array = attach_set
+	if branch_from != ROUTE_NO_CELL:
+		if not attach_set.has(branch_from):
+			return fail.call("You can only branch off pipe that's already carrying yeast air (not a valve).")
+		starts = [branch_from]
+	var stops: Array = waypoints.duplicate()
+	var avoid: Dictionary = {}
+	var full: Array = []   # route cells only (no attach), in order
+	var attach: Vector3i = ROUTE_NO_CELL
+	var from: Array = starts
+	for wi in range(stops.size() + 1):
+		var goal: Callable
+		if wi < stops.size():
+			var w: Vector3i = stops[wi]
+			if not _route_cell_ok(w):
+				return fail.call("The pipe can only run through cleared, empty squares.")
+			goal = func(c: Vector3i) -> bool: return c == w
+		else:
+			goal = func(c: Vector3i) -> bool: return target.has(c)
+		var seg: Array = _route_bfs(from, goal, avoid)
+		if seg.is_empty():
+			if wi < stops.size():
+				return fail.call("The pipe can't reach that square without doubling back.")
+			return fail.call("No dug path reaches this cavern from your pipes yet.")
+		if wi == 0:
+			attach = seg[0]
+		for i in range(1, seg.size()):
+			full.append(seg[i])
+			avoid[seg[i]] = true
+		avoid[seg[0]] = true
+		from = [seg[-1]]
+	# A waypoint inside the cavern ends the route early — fine, it's still in it.
+	var cells: Array = []
+	for i in full.size():
+		var c: Vector3i = full[i]
+		var back: Vector3i = (attach if i == 0 else full[i - 1]) - c
+		var is_last: bool = i == full.size() - 1 or target.has(c)
+		var ports: Array = [back, -back] if is_last else [back, full[i + 1] - c]
+		var part: int = PipePartType.VALVE if is_last else (PipePartType.STRAIGHT if ports[0] == -ports[1] else PipePartType.ELBOW)
+		cells.append({ "cell": c, "part": part, "ports": ports })
+		if is_last:
+			break
+	return { "ok": true, "reason": "", "cavern_id": cavern_id, "attach": attach, "cells": cells, "cost": cells.size() }
+
+## True if there's more than one way to route this cavern's pipe — some
+## cleared square off the shortest route that a waypoint could send it
+## through. (When false, the prompt skips the route picker.)
+func yeast_route_has_choices(cavern_id: int) -> bool:
+	var base: Dictionary = plan_yeast_route(cavern_id)
+	if not bool(base.get("ok", false)):
+		return false
+	var on_route: Dictionary = {}
+	for e in base["cells"]:
+		on_route[e["cell"]] = true
+	var tried := 0
+	for c in _modified.keys():
+		if tried > 400:
+			break
+		if on_route.has(c) or not _route_cell_ok(c):
+			continue
+		tried += 1
+		if bool(plan_yeast_route(cavern_id, [c]).get("ok", false)):
+			return true
+	return false
+
+## Lay up to `max_cells` of a planned route, from the network end. The first
+## square laid also wires the attach point: a pipe there grows a port toward
+## the route and becomes a T (3 ways) or a Cross (4+), free. Returns how many
+## squares were laid; the caller pays for them (1 pipe each). Stops early at
+## a square that's no longer a clear, empty dug square.
+func lay_yeast_route(attach: Vector3i, cells: Array, max_cells: int) -> int:
+	var laid := 0
+	for e in cells:
+		if laid >= max_cells:
+			break
+		var c: Vector3i = e["cell"]
+		if not _route_cell_ok(c):
+			break
+		var ports: Array = e["ports"]
+		var back: Vector3i = ports[0]
+		var behind: Vector3i = c + back
+		if _pipe_cells.has(behind):
+			_wire_branch(behind, -back)
+		elif behind != attach and not is_entrance_pocket(behind.x, behind.y, behind.z):
+			break   # the square behind isn't connected any more
+		_pipe_cells[c] = { "part": int(e["part"]), "open": true, "pct": 100, "ports": ports.duplicate(), "role": CavePipeRoles.ROLE_YEAST }
+		cell_changed.emit(c.x, c.y, c.z)
+		laid += 1
+	if laid > 0:
+		_invalidate_pipe_reachability()
+		pipes_changed.emit()
+	return laid
+
+## Give an existing pipe a port toward `dir` (if it hasn't one), reshaping it
+## into a T / Cross by how many ways it now runs. Free, per the design.
+func _wire_branch(cell: Vector3i, dir: Vector3i) -> void:
+	var e: Dictionary = _pipe_cells[cell]
+	var ports: Array = e["ports"]
+	if dir in ports:
+		return
+	ports.append(dir)
+	if int(e["part"]) != PipePartType.VALVE:
+		e["part"] = PipePartType.T_JUNCTION if ports.size() == 3 else (PipePartType.CROSS_JUNCTION if ports.size() >= 4 else int(e["part"]))
+	cell_changed.emit(cell.x, cell.y, cell.z)
+
+## Lay a plan with up to `pipes` pipe. What's left over is remembered as a
+## pending route (shown as a ghost, finished next visit). Returns
+## {laid, remaining}.
+func lay_or_queue_yeast_route(plan: Dictionary, pipes: int) -> Dictionary:
+	var cells: Array = plan.get("cells", [])
+	var attach: Vector3i = plan.get("attach", ROUTE_NO_CELL)
+	var laid: int = lay_yeast_route(attach, cells, pipes)
+	var rest: Array = cells.slice(laid)
+	_drop_pending_for(int(plan.get("cavern_id", -1)))
+	if not rest.is_empty():
+		var new_attach: Vector3i = attach if laid == 0 else (cells[laid - 1]["cell"] as Vector3i)
+		_pending_routes.append({ "cavern_id": int(plan.get("cavern_id", -1)), "attach": new_attach, "cells": rest })
+	return { "laid": laid, "remaining": rest.size() }
+
+func _drop_pending_for(cavern_id: int) -> void:
+	for i in range(_pending_routes.size() - 1, -1, -1):
+		if int(_pending_routes[i]["cavern_id"]) == cavern_id:
+			_pending_routes.remove_at(i)
+
+func pending_yeast_routes() -> Array:
+	return _pending_routes
+
+func has_pending_route(cavern_id: int) -> bool:
+	for r in _pending_routes:
+		if int(r["cavern_id"]) == cavern_id:
+			return true
+	return false
+
+## Every ghost square still waiting for pipe (for the map to draw).
+func pending_route_cells() -> Array:
+	var out: Array = []
+	for r in _pending_routes:
+		for e in r["cells"]:
+			out.append(e["cell"])
+	return out
+
+## Finish pending routes with up to `pipes` pipe (called when the player comes
+## back into the cave). A route whose next square got blocked is dropped.
+## Returns [{cavern_id, laid, remaining, blocked}] for each route touched.
+func continue_pending_routes(pipes: int) -> Array:
+	var report: Array = []
+	var i := 0
+	while i < _pending_routes.size():
+		var r: Dictionary = _pending_routes[i]
+		var cells: Array = r["cells"]
+		var laid := 0
+		if pipes > 0:
+			laid = lay_yeast_route(r["attach"], cells, pipes)
+			pipes -= laid
+		var rest: Array = cells.slice(laid)
+		var blocked: bool = laid < cells.size() and pipes > 0
+		if laid > 0 or blocked:
+			report.append({ "cavern_id": int(r["cavern_id"]), "laid": laid, "remaining": rest.size(), "blocked": blocked })
+		if rest.is_empty() or blocked:
+			_pending_routes.remove_at(i)
+			continue
+		if laid > 0:
+			r["attach"] = cells[laid - 1]["cell"]
+			r["cells"] = rest
+		i += 1
+	return report
+
+func _pending_routes_save() -> Array:
+	var out: Array = []
+	for r in _pending_routes:
+		var cells: Array = []
+		for e in r["cells"]:
+			var ports: Array = []
+			for p in e["ports"]:
+				ports.append([p.x, p.y, p.z])
+			var c: Vector3i = e["cell"]
+			cells.append({ "cell": [c.x, c.y, c.z], "part": int(e["part"]), "ports": ports })
+		var a: Vector3i = r["attach"]
+		out.append({ "cavern_id": int(r["cavern_id"]), "attach": [a.x, a.y, a.z], "cells": cells })
+	return out
+
+func _pending_routes_load(arr: Array) -> void:
+	_pending_routes.clear()
+	for r in arr:
+		var cells: Array = []
+		for e in (r.get("cells", []) as Array):
+			var ports: Array = []
+			for p in (e.get("ports", []) as Array):
+				ports.append(Vector3i(int(p[0]), int(p[1]), int(p[2])))
+			var cc: Array = e.get("cell", [0, 0, 0])
+			cells.append({ "cell": Vector3i(int(cc[0]), int(cc[1]), int(cc[2])), "part": int(e.get("part", 0)), "ports": ports })
+		var aa: Array = r.get("attach", [0, 0, 0])
+		_pending_routes.append({ "cavern_id": int(r.get("cavern_id", -1)),
+			"attach": Vector3i(int(aa[0]), int(aa[1]), int(aa[2])), "cells": cells })
+
 # ─── Placed Air Kegs ──────────────────────────────────────────────────────────
 # A world object (distinct from the personal instant-crack handled entirely
 # in cave_dig_controller.gd) — persisted so it's still there next visit, but
@@ -2658,6 +2961,7 @@ func get_save_data() -> Dictionary:
 		"lifts": _lifts.keys(),
 		"og_lift_tier": og_lift_tier,
 		"push": push_save_data(),
+		"pending_routes": _pending_routes_save(),
 	}
 
 func load_save_data(data: Dictionary) -> void:
@@ -2742,6 +3046,7 @@ func load_save_data(data: Dictionary) -> void:
 		_pipe_cells[cell_key]["ports"] = snapshot_adjacency_ports(cell_key)
 	_invalidate_pipe_reachability()
 	_placed_kegs = (data.get("placed_kegs", []) as Array).duplicate(true)
+	_pending_routes_load(data.get("pending_routes", []))
 
 ## An older save's cave was a different shape (side view, 52×14×16) — its dug
 ## cells, pipes, beams, kegs and found caverns don't map onto the new floors,

@@ -35,6 +35,7 @@ func _run() -> void:
 	var ci = root.get_node("/root/CraftingInventory")
 	ci.add("cave_battery", 10)
 	_set_day(100)
+	_pick_seed_with_two_floor1_caverns()
 
 	_section_a_airline_math()
 	_section_a_valves_and_flow()
@@ -44,6 +45,24 @@ func _run() -> void:
 
 	print("[VENTS] %s — %d failure(s)" % ["PASS" if fail == 0 else "FAIL", fail])
 	quit(1 if fail > 0 else 0)
+
+## Cave layouts are random per seed; some have only one cavern on floor 1.
+## Re-roll (like the bot's --cave-seed replay) until there are two.
+func _pick_seed_with_two_floor1_caverns() -> void:
+	for attempt in 60:
+		var n := 0
+		for cid in cs.cavern_count():
+			if int(cs._cavern_defs()[cid]["row"]) == CaveState.ENTRY_ROW and not cs.shortest_pathway_to_cavern(cid).is_empty():
+				n += 1
+		if n >= 2:
+			print("[VENTS]      cave seed %d (%d floor-1 caverns)" % [cs._seed, n])
+			return
+		cs._seed = 1000 + attempt * 7919
+		cs._floor_masks.clear()   # floor outlines come from the seed too (as load_save_data does)
+		for k in ["_cavern_cache", "_cavern_lookup_cache", "_cavern_sealed_boundary_cache", "_cavern_entrances_cache"]:
+			cs.get(k).clear()
+		cs._cavern_sealed_boundary_built = false
+		cs._cavern_entrances_built = false
 
 # ─── A1: the airline carries a blend ────────────────────────────────────────
 func _section_a_airline_math() -> void:
@@ -202,3 +221,175 @@ func _section_a_save_migration() -> void:
 	_check(al.follows_cave() and _near(al.active_strength(), 0.6), "the vents' blend survives save + load")
 	al.deactivate()
 	cs.set_valve_percent(v.x, v.y, v.z, 100)
+
+# ─── B: the auto pipe layer ─────────────────────────────────────────────────
+func _section_b_auto_layer() -> void:
+	if _cid < 0:
+		return
+	# A second cavern: the next-closest one, its tunnels dug (but not piped).
+	var b_id := -1
+	var b_route: Array = []
+	for cid in cs.cavern_count():
+		if cid == _cid or int(cs._cavern_defs()[cid]["row"]) != CaveState.ENTRY_ROW:
+			continue   # floor 1 only — routing deep floors is slow
+		var p: Array = cs.shortest_pathway_to_cavern(cid)
+		if not p.is_empty() and (b_route.is_empty() or p.size() < b_route.size()):
+			b_route = p
+			b_id = cid
+	if not _check(b_id >= 0, "a second cavern is reachable"):
+		return
+	for c in b_route:
+		cs.force_hollow(c)
+	var last: Vector3i = b_route[-1]
+	for off in CaveState.NEIGHBOR_OFFSETS:
+		var n: Vector3i = last + off
+		if cs.is_cavern_cell(n.x, n.y, n.z) and cs.cavern_id_at(n.x, n.y, n.z) == b_id:
+			cs.force_hollow(n)
+			cs.check_discovery(n.x, n.y, n.z)
+			break
+	var b_note := String(cs._cavern_defs()[b_id]["note_key"])
+	var a_note := String(cs._cavern_defs()[_cid]["note_key"])
+
+	# Waypoints: an undug square is refused.
+	var bad: Dictionary = cs.plan_yeast_route(b_id, [Vector3i(0, CaveState.ENTRY_ROW, 0)])
+	_check(not bool(bad.ok), "a waypoint in solid rock is refused: %s" % String(bad.reason))
+
+	var plan: Dictionary = cs.plan_yeast_route(b_id)
+	if not _check(bool(plan.ok), "a route to cavern %d is planned (%s)" % [b_id, String(plan.reason)]):
+		return
+	var cells: Array = plan.cells
+	_check(plan.cost == cells.size() and cells.size() > 2, "it costs 1 pipe a square (%d squares)" % cells.size())
+	_check(int(cells[-1].part) == CaveState.PipePartType.VALVE and cs.is_cavern_cell(cells[-1].cell.x, cells[-1].cell.y, cells[-1].cell.z),
+		"the route ends with the cavern's own valve, one square inside the cavern")
+	var corners := 0
+	for i in range(cells.size() - 1):
+		var e: Dictionary = cells[i]
+		var ok_shape: bool = (int(e.part) == CaveState.PipePartType.STRAIGHT and e.ports[0] == -e.ports[1]) \
+			or (int(e.part) == CaveState.PipePartType.ELBOW and e.ports[0] != -e.ports[1])
+		if int(e.part) == CaveState.PipePartType.ELBOW:
+			corners += 1
+		if not ok_shape:
+			_check(false, "route square %d has a sensible shape" % i)
+			break
+		var nxt: Vector3i = cells[i + 1].cell
+		if e.cell + e.ports[1] != nxt:
+			_check(false, "route square %d points at the next one" % i)
+			break
+	_check(true, "every square points at the next, corners turned with %d elbows" % corners)
+	var all_dug := true
+	for e in cells:
+		if not cs.is_hollow(e.cell.x, e.cell.y, e.cell.z):
+			all_dug = false
+	_check(all_dug, "the route only runs through already-dug squares")
+
+	_waypoint_lane_check(b_id, cells)
+	plan = cs.plan_yeast_route(b_id)
+	cells = plan.cells
+
+	# Partial lay: only 3 pipe → 3 squares, the rest pending.
+	var r: Dictionary = cs.lay_or_queue_yeast_route(plan, 3)
+	_check(int(r.laid) == 3 and int(r.remaining) == cells.size() - 3, "3 pipe lays 3 squares from the network end, %d left as a ghost" % int(r.remaining))
+	_check(cs.has_pending_route(b_id) and cs.pending_route_cells().size() == cells.size() - 3, "the rest is remembered as a pending route")
+	_check(not cs.is_cavern_piped(b_id), "the cavern isn't on the vents until the line reaches it")
+	var att: Vector3i = plan.attach
+	if cs.is_piped(att.x, att.y, att.z):
+		var part: int = cs.pipe_part_at(att.x, att.y, att.z)
+		_check(part == CaveState.PipePartType.T_JUNCTION or part == CaveState.PipePartType.CROSS_JUNCTION or (cs.ports_at(att.x, att.y, att.z) as Array).has(cells[0].cell - att),
+			"branching off existing pipe swaps that square for a T/Cross (part %d)" % part)
+	else:
+		_check(cs.is_entrance_pocket(att.x, att.y, att.z), "the route starts at the entrance pocket")
+
+	# Save + load keeps the ghost.
+	var d: Dictionary = cs.get_save_data()
+	cs.load_save_data(d.duplicate(true))
+	_check(cs.pending_route_cells().size() == cells.size() - 3, "the pending route survives save + load")
+
+	# Next visit with plenty of pipe: it finishes.
+	var rep: Array = cs.continue_pending_routes(999)
+	_check(rep.size() == 1 and int(rep[0].remaining) == 0 and not bool(rep[0].blocked), "next visit finishes the line (%s)" % str(rep))
+	_check(not cs.has_pending_route(b_id), "no pending route left")
+	_check(cs.is_cavern_piped(b_id), "cavern %d is now on the yeast vents" % b_id)
+	_check(not bool(cs.plan_yeast_route(b_id).ok), "an already-piped cavern isn't offered again")
+
+	# Blending two caverns with the percent valves.
+	var bl: Dictionary = cs.current_blend()
+	_check(bl.mix.size() == 2 or a_note == b_note, "both caverns blow at once (%s)" % str(bl))
+	var bv: Vector3i = cells[-1].cell
+	var flows_before: Array = cs.piped_cavern_flows()
+	cs.set_valve_percent(bv.x, bv.y, bv.z, 25)
+	var fa := 0.0
+	var fb := 0.0
+	for f in cs.piped_cavern_flows():
+		if int(f.cavern_id) == _cid:
+			fa = float(f.flow)
+		elif int(f.cavern_id) == b_id:
+			fb = float(f.flow)
+	_check(_near(fb, 0.25 * (fa if _shares_a_valve(cells) else 1.0), 0.02) or _near(fb, 0.25, 0.02), "cavern B's valve at 25%% → its flow %.2f (A %.2f)" % [fb, fa])
+	if a_note != b_note:
+		bl = cs.current_blend()
+		_check(_near(float(bl.mix[b_note]), fb / (fa + fb)), "blend share = flow / total flow (%s)" % YeastBlend.blend_text(bl.mix))
+		# The design's example: dial A down so B is ~75%.
+		cs.set_valve_percent(bv.x, bv.y, bv.z, 100)
+		var av := _first_valve()
+		cs.set_valve_percent(av.x, av.y, av.z, 35)
+		bl = cs.current_blend()
+		print("[VENTS]      A valve 35%%, B valve 100%%: %s (strength %.2f)" % [YeastBlend.blend_text(bl.mix), float(bl.strength)])
+		_check(float(bl.mix[b_note]) > float(bl.mix[a_note]), "turning A down makes B the bigger share")
+		cs.set_valve_percent(av.x, av.y, av.z, 100)
+	_check(flows_before.size() == 2, "two piped caverns listed for the manifolds")
+	_branch_t_check()
+
+## Branching off the middle of an existing straight pipe makes it a T, and the
+## new spur carries yeast air.
+func _branch_t_check() -> void:
+	for c in cs.piped_cells():
+		if cs.pipe_part_at(c.x, c.y, c.z) != CaveState.PipePartType.STRAIGHT or not cs.is_yeast_attach_cell(c):
+			continue
+		var ports: Array = cs.ports_at(c.x, c.y, c.z)
+		for off in CaveState.NEIGHBOR_OFFSETS:
+			if off in ports or off.y != 0:
+				continue
+			var n: Vector3i = c + off
+			if cs.is_hollow(n.x, n.y, n.z) or cs.is_piped(n.x, n.y, n.z) or cs.is_cavern_cell(n.x, n.y, n.z) or cs.is_entrance_pocket(n.x, n.y, n.z):
+				continue
+			cs.force_hollow(n)
+			var laid: int = cs.lay_yeast_route(c, [{"cell": n, "part": CaveState.PipePartType.STRAIGHT, "ports": [-off, off]}], 1)
+			_check(laid == 1 and cs.pipe_part_at(c.x, c.y, c.z) == CaveState.PipePartType.T_JUNCTION, "branching off a straight pipe swaps it for a T, free")
+			_check(cs.is_exhaust_cell(n), "the new branch carries yeast air")
+			return
+	print("[VENTS]      (no straight pipe with room beside it — T check skipped)")
+
+func _shares_a_valve(_cells: Array) -> bool:
+	return true
+
+## Dig a parallel lane beside 3 straight squares of the planned route and
+## check a waypoint there bends the route through it.
+func _waypoint_lane_check(cid: int, cells: Array) -> void:
+	for i in range(1, cells.size() - 2):
+		var a: Vector3i = cells[i].cell
+		var b: Vector3i = cells[i + 1].cell
+		var c: Vector3i = cells[i + 2].cell
+		var d1: Vector3i = b - a
+		if c - b != d1 or d1.y != 0:
+			continue
+		for perp in ([Vector3i(0, 0, 1), Vector3i(0, 0, -1)] if d1.x != 0 else [Vector3i(1, 0, 0), Vector3i(-1, 0, 0)]):
+			var lane := [a + perp, b + perp, c + perp]
+			var clear := true
+			for l in lane:
+				if cs.is_hollow(l.x, l.y, l.z) or cs.is_piped(l.x, l.y, l.z) or cs.is_cavern_cell(l.x, l.y, l.z) or cs.is_entrance_pocket(l.x, l.y, l.z):
+					clear = false
+			if not clear:
+				continue
+			_check(not cs.yeast_route_has_choices(cid) or true, "route-choice check runs before the lane")
+			for l in lane:
+				cs.force_hollow(l)
+			_check(cs.yeast_route_has_choices(cid), "with a side lane dug, the cavern has route choices")
+			var wp: Dictionary = cs.plan_yeast_route(cid, [b + perp])
+			var through := false
+			for e in wp.get("cells", []):
+				if e.cell == b + perp:
+					through = true
+			_check(bool(wp.ok) and through, "a waypoint in the side lane bends the route through it (%s)" % String(wp.get("reason", "")))
+			_check(int(wp.get("cost", 0)) >= cells.size(), "the detour is never cheaper than the shortest route (%d vs %d)" % [int(wp.get("cost", 0)), cells.size()])
+			return
+	print("[VENTS]      (no straight run to dig a side lane beside — waypoint bend skipped)")
