@@ -1520,7 +1520,7 @@ func _try_toggle_pipe_valve(target: Vector3i = Vector3i(-99999, -99999, -99999))
 	var now_open: bool = not cs.is_valve_open(here3.x, here3.y, here3.z)
 	cs.set_valve_open(here3.x, here3.y, here3.z, now_open)
 	if gm:
-		gm.show_toast("Valve %s." % ("opened" if now_open else "closed"), 1.5)
+		gm.show_toast("Valve %s. (Set an exact %% in the pipe builder.)" % ("opened to 100%" if now_open else "closed"), 1.8)
 	_update_status_label()
 
 ## Places a whole bulk straight run (3 or 5 cells) in one action, extending

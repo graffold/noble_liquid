@@ -19,6 +19,10 @@
 extends Node
 
 signal cell_changed(col: int, row: int, depth: int)
+## Any player edit to the pipe network (place / remove / swap / valve %) —
+## CaveAirline listens so the yeast vents' blend follows the valves live.
+## Not emitted by load_save_data().
+signal pipes_changed
 
 enum CellState { ROCK, HOLLOW, RUBBLE }
 
@@ -1822,9 +1826,10 @@ func place_pipe_part(col: int, row: int, depth: int, part: int, ports: Array) ->
 		return false
 	if PIPES_REQUIRE_BEAM and not has_beam(col, row, depth):
 		return false
-	_pipe_cells[Vector3i(col, row, depth)] = { "part": part, "open": true, "ports": ports.duplicate(), "role": "" }
+	_pipe_cells[Vector3i(col, row, depth)] = { "part": part, "open": true, "pct": 100, "ports": ports.duplicate(), "role": "" }
 	_invalidate_pipe_reachability()
 	cell_changed.emit(col, row, depth)
+	pipes_changed.emit()
 	return true
 
 ## Every valid full port-set for `part` given a mandatory `src` direction —
@@ -1956,6 +1961,7 @@ func snapshot_adjacency_ports(cell: Vector3i) -> Array:
 func remove_pipe_part(col: int, row: int, depth: int) -> void:
 	_pipe_cells.erase(Vector3i(col, row, depth))
 	_invalidate_pipe_reachability()
+	pipes_changed.emit()
 
 func pipe_part_at(col: int, row: int, depth: int) -> int:
 	var key := Vector3i(col, row, depth)
@@ -2183,22 +2189,41 @@ func hinted_cavern_entrances() -> Array:
 			out.append(c["entrance"])
 	return out
 
+## Open = 100%, closed = 0%. Reopening a valve that was at 0% puts it back to
+## 100% (the slider remembers nothing below "closed").
 func set_valve_open(col: int, row: int, depth: int, open: bool) -> bool:
+	return set_valve_percent(col, row, depth, 100 if open else 0)
+
+# ─── Percent valves (user 12-21: the yeast vents' blending valves) ─────────
+# Every cave valve is a flow valve, 0–100% in VALVE_STEP steps; 0% is closed.
+# "open" is kept in step (open = pct > 0) so everything that only cares about
+# open/closed (reachability, the builder's art) works unchanged.
+const VALVE_STEP := 5
+
+func set_valve_percent(col: int, row: int, depth: int, pct: int) -> bool:
 	var key := Vector3i(col, row, depth)
 	if not _pipe_cells.has(key) or int(_pipe_cells[key]["part"]) != PipePartType.VALVE:
 		return false
-	_pipe_cells[key]["open"] = open
+	pct = clampi(int(round(float(pct) / VALVE_STEP)) * VALVE_STEP, 0, 100)
+	_pipe_cells[key]["pct"] = pct
+	_pipe_cells[key]["open"] = pct > 0
 	_invalidate_pipe_reachability()
 	cell_changed.emit(col, row, depth)
+	pipes_changed.emit()
 	return true
 
-## Non-valve piped cells never block flow; a VALVE cell blocks only while
-## closed.
-func is_valve_open(col: int, row: int, depth: int) -> bool:
+## 0–100. Non-valve cells (and empty cells) always pass 100%.
+func valve_percent(col: int, row: int, depth: int) -> int:
 	var key := Vector3i(col, row, depth)
 	if not _pipe_cells.has(key) or int(_pipe_cells[key]["part"]) != PipePartType.VALVE:
-		return true
-	return bool(_pipe_cells[key]["open"])
+		return 100
+	var e: Dictionary = _pipe_cells[key]
+	return int(e.get("pct", 100 if bool(e.get("open", true)) else 0))
+
+## Non-valve piped cells never block flow; a VALVE cell blocks only while
+## closed (0%).
+func is_valve_open(col: int, row: int, depth: int) -> bool:
+	return valve_percent(col, row, depth) > 0
 
 # ─── Reachability (valve-gated flood fill from a header's origin cells) ────
 # Cached and invalidated on any pipe/valve change rather than recomputed from
@@ -2328,6 +2353,82 @@ func piped_notes() -> Array:
 		if _cavern_discovered.has(cid) and is_cavern_piped(cid):
 			out.append({ "note_key": String(c["note_key"]), "tier": int(c["tier"]) })
 	return out
+
+## How much of the yeast vents' line each piped cell gets, 0.0–1.0: the BEST
+## path back to the entrance pocket, multiplying every valve's % along it (a
+## 50% valve on the trunk halves everything behind it). Widest-path search —
+## fractions only ever shrink along a path, so taking cells in best-first
+## order settles each one the first time it's taken.
+func _exhaust_flow_map() -> Dictionary:
+	var best: Dictionary = {}
+	var frontier: Array = []   # [flow, cell]
+	for e in entrance_pocket_cells():
+		best[e] = 1.0
+		frontier.append([1.0, e])
+	var done: Dictionary = {}
+	while not frontier.is_empty():
+		var bi := 0
+		for i in range(1, frontier.size()):
+			if float(frontier[i][0]) > float(frontier[bi][0]):
+				bi = i
+		var item: Array = frontier[bi]
+		frontier.remove_at(bi)
+		var pos: Vector3i = item[1]
+		if done.has(pos):
+			continue
+		done[pos] = true
+		var f: float = float(item[0])
+		for off in NEIGHBOR_OFFSETS:
+			var n: Vector3i = pos + off
+			if done.has(n) or not _pipe_cells.has(n) or not _ports_connect(pos, n):
+				continue
+			var nf: float = f * float(valve_percent(n.x, n.y, n.z)) / 100.0
+			if nf <= 0.0:
+				continue
+			if nf > float(best.get(n, 0.0)):
+				best[n] = nf
+				frontier.append([nf, n])
+	return best
+
+## Every discovered, piped cavern with flow > 0 on the yeast vents:
+## [{cavern_id, note_key, tier, flow}] — flow 0.0–1.0 (see _exhaust_flow_map).
+func piped_cavern_flows() -> Array:
+	var out: Array = []
+	if is_network_shorted():
+		return out
+	var fm: Dictionary = _exhaust_flow_map()
+	for c in _cavern_defs():
+		var cid: int = int(c["id"])
+		if not _cavern_discovered.has(cid):
+			continue
+		var f := 0.0
+		for cell in c["cells"]:
+			f = maxf(f, float(fm.get(cell, 0.0)))
+		if f > 0.0:
+			out.append({ "cavern_id": cid, "note_key": String(c["note_key"]), "tier": int(c["tier"]), "flow": f })
+	return out
+
+## What the yeast vents blow into the Sour Warehouse right now, from the
+## valves: {mix: {note_key: share (sums to 1)}, strength: 0–1 (total flow,
+## capped), tier: the main note's tier}. Empty mix = no cavern air reaches
+## the entrance.
+func current_blend() -> Dictionary:
+	var flows: Array = piped_cavern_flows()
+	var total := 0.0
+	var by_note: Dictionary = {}
+	var tier_of: Dictionary = {}
+	for e in flows:
+		var k := String(e["note_key"])
+		by_note[k] = float(by_note.get(k, 0.0)) + float(e["flow"])
+		tier_of[k] = maxi(int(tier_of.get(k, 0)), int(e["tier"]))
+		total += float(e["flow"])
+	var mix: Dictionary = {}
+	var top := ""
+	for k in by_note.keys():
+		mix[k] = float(by_note[k]) / total
+		if top == "" or float(mix[k]) > float(mix[top]):
+			top = k
+	return { "mix": mix, "strength": minf(total, 1.0), "tier": int(tier_of.get(top, 1)) }
 
 # ─── Placed Air Kegs ──────────────────────────────────────────────────────────
 # A world object (distinct from the personal instant-crack handled entirely
@@ -2543,6 +2644,7 @@ func get_save_data() -> Dictionary:
 		pipes_out["%d,%d,%d" % [k.x, k.y, k.z]] = {
 			"part": int(entry.get("part", PipePartType.STRAIGHT)), "open": bool(entry.get("open", true)), "ports": ports_out,
 			"role": String(entry.get("role", "")),
+			"pct": int(entry.get("pct", 100 if bool(entry.get("open", true)) else 0)),
 		}
 	return {
 		"seed": _seed, "modified": mod_out, "beams": beams_out,
@@ -2614,9 +2716,12 @@ func load_save_data(data: Dictionary) -> void:
 					ports.append(Vector3i(int(pparts[0]), int(pparts[1]), int(pparts[2])))
 			else:
 				needs_port_backfill.append(cell_key)
+			# Saves from before percent valves: open → 100%, closed → 0%.
+			var was_open := bool(entry.get("open", true))
+			var pct := int(entry.get("pct", 100 if was_open else 0))
 			_pipe_cells[cell_key] = {
-				"part": int(entry.get("part", PipePartType.STRAIGHT)), "open": bool(entry.get("open", true)), "ports": ports,
-				"role": String(entry.get("role", "")),
+				"part": int(entry.get("part", PipePartType.STRAIGHT)), "open": pct > 0, "ports": ports,
+				"role": String(entry.get("role", "")), "pct": pct,
 			}
 	else:
 		# Legacy saves (pre-valve/junction pass) only had a flat "piped" bool

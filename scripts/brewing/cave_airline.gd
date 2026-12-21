@@ -21,7 +21,12 @@ signal changed
 
 const BATTERY_CAPACITY_DAYS := 3.0
 
-var _log: Array = []   # { note_key, tier, day_started, day_ended }
+# Yeast vents (user 12-21): a segment now carries a BLEND — mix = {note_key:
+# share} summing to 1, strength = 0–1 (how much air the valves let through),
+# source = "cave" (follows the cave's valves live) or "forced" (one note picked
+# directly — tests / old saves). Old segments ({note_key, tier}) still read as
+# {note_key: 1.0} at full strength — see _seg_mix().
+var _log: Array = []   # { note_key, tier, mix, strength, source, day_started, day_ended }
 var charge_days_remaining: float = 0.0
 
 # ─── Fresh-air Intake role (cave_state.gd's pipe network v2) ──────────────
@@ -54,29 +59,139 @@ func _today() -> int:
 	var tm = get_node_or_null("/root/TimeManager")
 	return tm.total_day_count() if tm else 0
 
+func _ready() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs and cs.has_signal("pipes_changed") and not cs.pipes_changed.is_connected(refresh_blend):
+		cs.pipes_changed.connect(refresh_blend)
+
 func is_active() -> bool:
 	return not _log.is_empty() and int(_log[-1]["day_ended"]) == -1
 
+## The blend's biggest note (the whole note for a single-note line).
 func active_note_key() -> String:
 	return String(_log[-1]["note_key"]) if is_active() else ""
 
 func active_tier() -> int:
 	return int(_log[-1]["tier"]) if is_active() else 0
 
+## {note_key: share} of what's blowing now ({} when off).
+func active_mix() -> Dictionary:
+	return _seg_mix(_log[-1]) if is_active() else {}
+
+## 0–1: how much air the valves let through (1 when off/forced).
+func active_strength() -> float:
+	return _seg_strength(_log[-1]) if is_active() else 0.0
+
+## True while the line follows the cave's valves (vs. one forced note).
+func follows_cave() -> bool:
+	return is_active() and String(_log[-1].get("source", "forced")) == "cave"
+
+static func _seg_mix(seg: Dictionary) -> Dictionary:
+	if seg.has("mix") and not (seg["mix"] as Dictionary).is_empty():
+		return seg["mix"]
+	return { String(seg.get("note_key", "")): 1.0 }
+
+static func _seg_strength(seg: Dictionary) -> float:
+	return float(seg.get("strength", 1.0))
+
+static func _top_note(mix: Dictionary) -> String:
+	var top := ""
+	for k in mix.keys():
+		if top == "" or float(mix[k]) > float(mix[top]):
+			top = String(k)
+	return top
+
+## The text both manifolds show, e.g. "25% White Grape · 75% Citrus (valves at 80%)".
+func active_blend_text() -> String:
+	if not is_active():
+		return "OFF"
+	var t := YeastBlend.blend_text(active_mix())
+	var st := active_strength()
+	if st < 0.995:
+		t += " (valves at %d%%)" % int(round(st * 100.0))
+	return t
+
+static func _mix_same(a: Dictionary, b: Dictionary) -> bool:
+	if a.size() != b.size():
+		return false
+	for k in a.keys():
+		if not b.has(k) or absf(float(a[k]) - float(b[k])) > 0.004:
+			return false
+	return true
+
+func _cave_blend() -> Dictionary:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null or not cs.has_method("current_blend"):
+		return { "mix": {}, "strength": 0.0, "tier": 1 }
+	return cs.current_blend()
+
+## Turn the yeast vents on with whatever the cave's valves are blending right
+## now. Costs 1 cave_battery for a fresh charge unless one's already running.
+## False if no cavern air reaches the entrance or there's no battery.
+func turn_on() -> bool:
+	var b: Dictionary = _cave_blend()
+	var mix: Dictionary = b.get("mix", {})
+	if mix.is_empty():
+		return false
+	if not _charge():
+		return false
+	_open_segment(mix, float(b.get("strength", 1.0)), int(b.get("tier", 1)), "cave")
+	return true
+
+## Called whenever the cave's pipes/valves change (CaveState.pipes_changed):
+## a running cave-fed line takes on the new blend at once. A change on the
+## same day the segment opened just rewrites it (no zero-day segments piling
+## up while the player fiddles with a slider).
+func refresh_blend() -> void:
+	if not follows_cave():
+		return
+	var b: Dictionary = _cave_blend()
+	var mix: Dictionary = b.get("mix", {})
+	if mix.is_empty():
+		deactivate()
+		var gm = get_node_or_null("/root/GameManager")
+		if gm:
+			gm.show_toast("No cavern air reaches the yeast vents any more — they've gone quiet.", 3.0)
+		return
+	var seg: Dictionary = _log[-1]
+	var st := float(b.get("strength", 1.0))
+	if _mix_same(_seg_mix(seg), mix) and absf(_seg_strength(seg) - st) < 0.004:
+		return
+	if int(seg["day_started"]) == _today():
+		seg["mix"] = mix.duplicate()
+		seg["strength"] = st
+		seg["note_key"] = _top_note(mix)
+		seg["tier"] = int(b.get("tier", 1))
+		changed.emit()
+		return
+	_open_segment(mix, st, int(b.get("tier", 1)), "cave")
+
+func _charge() -> bool:
+	if charge_days_remaining > 0.0:
+		return true
+	var inv = get_node_or_null("/root/CraftingInventory")
+	if inv == null or not inv.remove("cave_battery", 1):
+		return false
+	charge_days_remaining = BATTERY_CAPACITY_DAYS
+	return true
+
+func _open_segment(mix: Dictionary, strength: float, tier: int, source: String) -> void:
+	_close_open_segment()
+	_log.append({ "note_key": _top_note(mix), "tier": tier, "mix": mix.duplicate(), "strength": strength,
+		"source": source, "day_started": _today(), "day_ended": -1 })
+	changed.emit()
+
 func days_left() -> float:
 	return maxf(0.0, charge_days_remaining)
 
 ## Costs 1 cave_battery for a fresh charge unless one's already running —
 ## switching notes mid-charge is free (same battery, just a new log segment).
+## Blow ONE note, ignoring the cave's valves ("forced" — tests and the bot use
+## this; the manifolds use turn_on()).
 func activate(note_key: String, tier: int) -> bool:
-	if charge_days_remaining <= 0.0:
-		var inv = get_node_or_null("/root/CraftingInventory")
-		if inv == null or not inv.remove("cave_battery", 1):
-			return false
-		charge_days_remaining = BATTERY_CAPACITY_DAYS
-	_close_open_segment()
-	_log.append({ "note_key": note_key, "tier": tier, "day_started": _today(), "day_ended": -1 })
-	changed.emit()
+	if not _charge():
+		return false
+	_open_segment({ note_key: 1.0 }, 1.0, tier, "forced")
 	return true
 
 func deactivate() -> void:
@@ -104,8 +219,10 @@ func exposure_between(day_start: int, day_end: int) -> Dictionary:
 		var days: int = overlap_end - overlap_start
 		if days <= 0:
 			continue
-		var key := String(seg["note_key"])
-		out[key] = float(out.get(key, 0.0)) + float(days)
+		var mix: Dictionary = _seg_mix(seg)
+		var st: float = _seg_strength(seg)
+		for key in mix.keys():
+			out[key] = float(out.get(key, 0.0)) + float(days) * float(mix[key]) * st
 	return out
 
 ## Merges a vessel's baked-in `prior` notes (absorbed in EARLIER vessels, see
@@ -151,10 +268,12 @@ const PACKAGING_PICKUP := 0.05
 func packaging_notes(prior: Dictionary) -> Dictionary:
 	var out: Dictionary = prior.duplicate(true)
 	if is_active():
-		var key := active_note_key()
 		var sea = get_node_or_null("/root/CaveSeasons")
-		var act: float = float(sea.note_activity(key, _today())[0]) if sea else 1.0
-		out[key] = float(out.get(key, 0.0)) + PACKAGING_PICKUP * act
+		var mix: Dictionary = active_mix()
+		var st: float = active_strength()
+		for key in mix.keys():
+			var act: float = float(sea.note_activity(String(key), _today())[0]) if sea else 1.0
+			out[key] = float(out.get(key, 0.0)) + PACKAGING_PICKUP * act * float(mix[key]) * st
 	return out
 
 # ─── Day roll (driven by end_day_hud's sleep path, like ForestState/CharringPitState) ─
@@ -206,16 +325,19 @@ func weighted_exposure_between(day_start: int, day_end: int) -> Dictionary:
 		var b: int = mini(day_end, seg_end)
 		if b <= a:
 			continue
-		var key := String(seg["note_key"])
-		var e: Dictionary = out.get(key, {"weighted": 0.0, "peak": 0.0, "bonus": ""})
-		for d in range(a, b):
-			var w: float = 1.0
-			if sea:
-				var na: Array = sea.note_activity(key, d)
-				w = float(na[0])
-				if int(na[1]) >= 0 and w >= sea.PEAK_LEVEL:
-					e["peak"] = float(e.peak) + 1.0
-					e["bonus"] = sea.bonus_note_for(int(na[1]))
-			e["weighted"] = float(e.weighted) + w
-		out[key] = e
+		var mix: Dictionary = _seg_mix(seg)
+		var st: float = _seg_strength(seg)
+		for key in mix.keys():
+			var share: float = float(mix[key]) * st
+			var e: Dictionary = out.get(key, {"weighted": 0.0, "peak": 0.0, "bonus": ""})
+			for d in range(a, b):
+				var w: float = 1.0
+				if sea:
+					var na: Array = sea.note_activity(String(key), d)
+					w = float(na[0])
+					if int(na[1]) >= 0 and w >= sea.PEAK_LEVEL:
+						e["peak"] = float(e.peak) + share
+						e["bonus"] = sea.bonus_note_for(int(na[1]))
+				e["weighted"] = float(e.weighted) + w * share
+			out[key] = e
 	return out
