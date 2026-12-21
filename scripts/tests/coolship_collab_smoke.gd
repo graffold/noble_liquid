@@ -115,7 +115,7 @@ func _run() -> void:
 	al._open_segment({"green_apple": 1.0}, 0.5, 1, "cave", deep)
 	_check(al.warehouse_night_f(80.0, d0) > dp80, "a line turned down to 50%% cools less (%.1f°F)" % al.warehouse_night_f(80.0, d0))
 	var frozen: float = al.warehouse_night_f(20.0, d0)
-	_check(frozen > 20.0 and frozen <= SourTimeline.COOLSHIP_WARM_F, "a freezing night is warmed toward the cave air, but stays a cold night (%.1f°F)" % frozen)
+	_check(frozen >= 34.0 and frozen <= SourTimeline.COOLSHIP_WARM_F, "a freezing night is warmed toward the cave air, but stays a cold night (%.1f°F)" % frozen)
 	_check(al.strength_on_day(d0 - 5) == 0.0, "before the vents went on, no cooling")
 	al.deactivate()
 

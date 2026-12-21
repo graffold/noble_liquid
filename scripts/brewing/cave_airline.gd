@@ -252,8 +252,8 @@ func active_air_f() -> float:
 func warehouse_night_f(outside_night_f: float, day: int) -> float:
 	var seg := _segment_on_day(day)
 	if seg.is_empty():
-		return outside_night_f
-	return _pulled(outside_night_f, seg)
+		return maxf(outside_night_f, MIN_ROOM_F)
+	return maxf(_pulled(outside_night_f, seg), MIN_ROOM_F)
 
 ## `outside_f` pulled toward a segment's air temperature by the line's strength.
 ## Cave air cools a hot room and warms a freezing one.
@@ -272,17 +272,23 @@ static func _pulled(outside_f: float, seg: Dictionary) -> float:
 # in, the more wood: no two runs of the same beer age quite alike.
 const SWING_EVENT_F := 2.0     # a vent change that moves the room at least this much counts as a swing
 
-## The weather outside on a given day (°F) = the room with the vents off.
+## The building never freezes (user 12-21): even on the coldest night the
+## Sour Warehouse stays just above freezing, so the beer never freezes.
+const MIN_ROOM_F := 34.0
+
+## The room with the vents off: the weather outside (°F), but never below
+## freezing.
 func room_temp_on_day(day: int) -> float:
 	var wm = get_node_or_null("/root/WeatherManager")
-	return float(wm.air_temp_on_day(day)) if wm and wm.has_method("air_temp_on_day") else 60.0
+	var t: float = float(wm.air_temp_on_day(day)) if wm and wm.has_method("air_temp_on_day") else 60.0
+	return maxf(t, MIN_ROOM_F)
 
 ## The warehouse's air on a given day (°F): the weather, pulled toward the
 ## cave air while the vents blow.
 func warehouse_temp_f(day: int) -> float:
 	var out := room_temp_on_day(day)
 	var seg := _segment_on_day(day)
-	return out if seg.is_empty() else _pulled(out, seg)
+	return out if seg.is_empty() else maxf(_pulled(out, seg), MIN_ROOM_F)
 
 ## How far the vents moved the room on `day` (°F; negative = cooled it, 0
 ## when off). A same-day on-and-off doesn't count.

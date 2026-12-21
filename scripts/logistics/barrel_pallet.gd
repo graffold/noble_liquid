@@ -274,7 +274,10 @@ const SWING_DOOR_REACH := 500.0
 const SWING_WALL := 0.25         # + against an outer wall, fading out by…
 const SWING_WALL_REACH := 250.0
 const SWING_SUN := 0.15          # + extra on the sunny south / west walls
-## Even a perfectly still room cycles a little every day (°F of swing / day).
+## The day-to-night cycle: the weather replay is one temperature a day, so
+## this is the part it misses — °F of swing a day for a mid-floor barrel
+## (spot swing = SWING_INDOOR). Other spots feel more or less of it, just like
+## the weather: the top of a tall stack by a sunny wall cycles hardest.
 const STILL_ROOM_SWING_F := 1.0
 ## Oak notes a fresh barrel gives at full extraction, and the °F of felt swing
 ## that pulls ~63% of it (1 − 1/e). Saturating, so it levels off.
@@ -417,7 +420,7 @@ func _climate(idx: int) -> Dictionary:
 	var val := {
 		"vent_swing_f": vent_f,
 		"vent_events": int(rc.events),
-		"swing_f": float(rc.weather_swing_f) * float(s.swing) + STILL_ROOM_SWING_F * float(days) + vent_f,
+		"swing_f": float(rc.weather_swing_f) * float(s.swing) + STILL_ROOM_SWING_F * float(days) * float(s.swing) / SWING_INDOOR + vent_f,
 		"mean_f": float(rc.mean_f) + float(s.warm_f) + intake_cool,
 		"days": days,
 	}

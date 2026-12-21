@@ -255,7 +255,8 @@ func _register_entries() -> void:
 		"The coolship menu tells you tonight's temperature over the pan.\n\n" +
 		"THE ROOM: inside the Sour Warehouse it's as hot or cold as outside, " +
 		"unless the vents are blowing: then it's pulled toward the cave " +
-		"air. That sets how fast barrels sour and bottles condition.\n\n" +
+		"air. It never freezes in there, though. That sets how fast " +
+		"barrels sour and bottles condition.\n\n" +
 		"COLD AIR PULLS OAK: wood breathes. Each time the room warms, beer " +
 		"soaks into the staves; each time it cools, it's pushed back out. " +
 		"Every day you switch the vents on or off (or blend in warmer or " +

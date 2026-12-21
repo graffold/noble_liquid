@@ -4,7 +4,8 @@
 # the blend's temperature changes) is a swing, so:
 #   · a foeder whose room had cave air pumped in again and again pulls more
 #     wood than one under a steady line (same beer, same room)
-#   · inside the warehouse = the weather outside, unless cave air is pumped in
+#   · inside the warehouse = the weather outside, unless cave air is pumped in,
+#     and it never drops below freezing
 #   · colder (deeper) air swings the room harder
 #   · the foeder's oak goes along into the barrel, and to packaging
 # Run:  Godot --headless --path . -s res://scripts/tests/cave_air_oak_smoke.gd
@@ -92,6 +93,15 @@ func _run() -> void:
 	_check(al.room_shift_f(summer + 3) == 0.0, "vents off: no shift")
 	_check(al.warehouse_temp_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)) and SourTimeline.warehouse_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)),
 		"vents off: inside the warehouse is the weather outside (%.0f°F)" % al.warehouse_temp_f(summer + 3))
+
+	# ── the building never freezes ───────────────────────────────────────────
+	var coldest_out := 999.0
+	var coldest_in := 999.0
+	for d in range(1, 365):
+		coldest_out = minf(coldest_out, float(wm.air_temp_on_day(d)))
+		coldest_in = minf(coldest_in, al.warehouse_temp_f(d))
+	_check(coldest_in >= al.MIN_ROOM_F, "the warehouse never drops below freezing (coldest %.0f°F inside, %.0f°F outside)" % [coldest_in, coldest_out])
+	_check(al.warehouse_night_f(5.0, summer + 3) >= al.MIN_ROOM_F, "…not even on a 5°F night")
 
 	change_scene_to_file(SCENE)
 	for i in 8:
