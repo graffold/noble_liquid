@@ -1,9 +1,10 @@
 extends SceneTree
 # Controller on the title screen + save-slot page (real joypad events):
-#   • a title button has the highlight on open; D-pad moves between them
+#   • a title button has the highlight on open; D-pad left/right moves along the
+#     row of tap handles (the title menu is a row since 12-08)
 #   • A on "Load Game" opens the slot page with a slot highlighted
 #   • D-pad walks the slots (incl. Slot 6) and Back; B closes the slot page
-#   • A on "New Game" opens the slot page too
+#   • A on "New Game" opens the Fast / Medium / Detailed chooser; Detailed opens the slot page
 # Doesn't load or modify any save.
 # Run: godot --headless --path <project> --script scripts/tests/title_pad_test.gd
 
@@ -40,10 +41,10 @@ func _init() -> void:
 	var picker = ts.find_child("SlotPicker", true, false)
 	_ok(root.gui_get_focus_owner() != null, "title has a highlighted button on open: %s" % _focus_name())
 	var start = root.gui_get_focus_owner()
-	await _pad(JOY_BUTTON_DPAD_DOWN)
-	_ok(root.gui_get_focus_owner() != start and root.gui_get_focus_owner() != null, "D-pad down moves the highlight: %s" % _focus_name())
-	await _pad(JOY_BUTTON_DPAD_UP)
-	_ok(root.gui_get_focus_owner() == start, "D-pad up moves it back: %s" % _focus_name())
+	await _pad(JOY_BUTTON_DPAD_RIGHT)
+	_ok(root.gui_get_focus_owner() != start and root.gui_get_focus_owner() != null, "D-pad right moves the highlight: %s" % _focus_name())
+	await _pad(JOY_BUTTON_DPAD_LEFT)
+	_ok(root.gui_get_focus_owner() == start, "D-pad left moves it back: %s" % _focus_name())
 
 	# Go to Load Game and press A
 	var load_btn: Button = ts.find_child("LoadGameButton", true, false)
@@ -53,7 +54,7 @@ func _init() -> void:
 				load_btn = bt
 	var guard := 0
 	while root.gui_get_focus_owner() != load_btn and guard < 6:
-		await _pad(JOY_BUTTON_DPAD_DOWN)
+		await _pad(JOY_BUTTON_DPAD_RIGHT)
 		guard += 1
 	_ok(root.gui_get_focus_owner() == load_btn, "D-pad reaches Load Game")
 	await _pad(JOY_BUTTON_A)
@@ -88,12 +89,21 @@ func _init() -> void:
 			new_btn = bt
 	guard = 0
 	while root.gui_get_focus_owner() != new_btn and guard < 6:
-		await _pad(JOY_BUTTON_DPAD_UP)
+		await _pad(JOY_BUTTON_DPAD_LEFT)
 		guard += 1
 	await _pad(JOY_BUTTON_A)
 	await _frames(3)
+	# New Game opens the Fast / Medium / Detailed chooser first (Quick Start update),
+	# Fast highlighted. Detailed goes on to the slot page; Fast would start a real
+	# game and write a save, so the test takes Detailed.
+	var tiers = ts.setup_tier_picker
+	_ok(tiers.visible and root.gui_get_focus_owner() == tiers._fast_btn,
+		"A on New Game opens the setup chooser with Fast highlighted: %s" % _focus_name())
+	tiers._detailed_btn.grab_focus()
+	await _pad(JOY_BUTTON_A)
+	await _frames(3)
 	_ok(picker.visible and root.gui_get_focus_owner() != null and picker.is_ancestor_of(root.gui_get_focus_owner()),
-		"A on New Game opens the slots with one highlighted: %s" % _focus_name())
+		"Detailed opens the slots with one highlighted: %s" % _focus_name())
 	# An occupied slot asks to overwrite — the safe answer is highlighted
 	var occupied: Button = null
 	for bt in picker.slot_buttons:

@@ -195,6 +195,9 @@ func _run() -> void:
 	inv.add("pipe", Moonshine.CAVE_WATER_PIPE)
 	_check(ms.pipe_cave_water() == "", "cave pipe hooked up")
 	_check(ms.can_mash({"corn": 10.0}).find("pump") >= 0, "still no water: nothing pushes it up")
+	# Starter battery-pump kits (12-11) make the first pump free; use them up
+	# so this checks the bought-pump price.
+	inv.remove(Trails.PUMP_KIT_ITEM, inv.get_count(Trails.PUMP_KIT_ITEM))
 	var m0: float = float(em.money)
 	_check(ms.install_cave_pump() == "" and ms.cave_pump and is_equal_approx(ms.cave_pump_charge, 100.0)
 			and is_equal_approx(float(em.money), m0 - ms.cave_pump_price()), "battery pump at the spring ($%d)" % int(ms.cave_pump_price()))

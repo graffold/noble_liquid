@@ -136,6 +136,9 @@ func _run() -> void:
 	var tm = root.get_node("/root/TimeManager")
 	_check(ws.select_inlet("round") == "", "pick Haze Hollow on the manifold")
 	_check(ws.fill("hlt").find("no pump") >= 0, "no pump at the spring → can't fill from it")
+	# New games start with free battery-pump kits that go in already running
+	# (starter kits, 12-11). Use them up so this checks the bought-pump path.
+	inv.remove(Trails.PUMP_KIT_ITEM, inv.get_count(Trails.PUMP_KIT_ITEM))
 	var m4: float = float(econ.money)
 	_check(ts.install_pump("round", "battery") == "" and is_equal_approx(float(econ.money), m4 - 300.0), "battery pump installed ($300)")
 	_check(ws.fill("hlt").find("switched off") >= 0, "pump off → can't fill")

@@ -31,7 +31,7 @@ func _run() -> void:
 	var names: Array = want.map(func(s): return str(s["name"]))
 	var minute: float = tm.minute_of_day
 
-	var ro := RouteOrderOverlay.new()
+	var ro = load("res://scripts/ui/route_order_overlay.gd").new()   # load at run time (autoloads)
 	root.add_child(ro)
 	ro.open(open)
 	await process_frame

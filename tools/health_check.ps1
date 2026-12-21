@@ -42,7 +42,10 @@ New-Item -ItemType Directory -Force $Logs | Out-Null
 Get-ChildItem $Logs -Filter *.log -ErrorAction SilentlyContinue | Remove-Item -Force
 
 # Not real tests: screenshot/preview tools that need a GPU window.
-$Skip = @("gpu3d_capture_test", "lesson_screenshots", "_computer_pad_test")
+# The _packer_pad_* tools also load the "Test: driving" save (slot 2) and crash
+# headless; run them by hand in a window: --path . --script <test> (no --headless).
+$Skip = @("gpu3d_capture_test", "lesson_screenshots", "_computer_pad_test",
+	"_packer_pad_cursor_test", "_packer_pad_flow_test")
 # Lines in a log that mean something actually broke.
 $ErrorPattern = "SCRIPT ERROR|Parse Error|Failed to load script|Compile Error|Could not resolve|Invalid call|Nonexistent function|Trying to assign value|Cannot infer the type|ERROR: .*\.gd"
 
