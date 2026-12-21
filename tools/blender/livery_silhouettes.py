@@ -76,9 +76,9 @@ def _link(obj, layer):
 
 # ─── pieces ──────────────────────────────────────────────────────────────────
 
-def poly(pts, layer=INK):
-    """A flat filled polygon from [(x, z), ...]."""
-    y = _LAYER_Y[layer]
+def poly(pts, layer=INK, y=None):
+    """A flat filled polygon from [(x, z), ...]. `y` overrides the layer depth."""
+    y = _LAYER_Y[layer] if y is None else y
     me = bpy.data.meshes.new("p")
     me.from_pydata([(x, y, z) for x, z in pts], [], [list(range(len(pts)))])
     return _link(bpy.data.objects.new("p", me), layer)
@@ -106,8 +106,8 @@ def circle(cx, cz, r, layer=INK, seg=72):
     return ellipse(cx, cz, r, r, layer, seg=seg)
 
 
-def ellipse(cx, cz, rx, rz, layer=INK, rot=0.0, seg=72):
-    return poly(ellipse_pts(cx, cz, rx, rz, rot, seg), layer)
+def ellipse(cx, cz, rx, rz, layer=INK, rot=0.0, seg=72, y=None):
+    return poly(ellipse_pts(cx, cz, rx, rz, rot, seg), layer, y)
 
 
 def ellipse_pts(cx, cz, rx, rz, rot=0.0, seg=72, a0=0.0, a1=360.0):
@@ -128,9 +128,9 @@ def ring(cx, cz, r_out, r_in, layer=INK, seg=96):
     circle(cx, cz, r_in, CUT if layer != CUT else INK2, seg)
 
 
-def stroke(pts, w, layer=INK, smooth=False, cap=True):
+def stroke(pts, w, layer=INK, smooth=False, cap=True, y=None):
     """A thick line through [(x, z), ...] — round-capped, width w."""
-    y = _LAYER_Y[layer]
+    y = _LAYER_Y[layer] if y is None else y
     cu = bpy.data.curves.new("s", "CURVE")
     cu.dimensions = "3D"
     cu.bevel_depth = w / 2.0
@@ -151,7 +151,7 @@ def stroke(pts, w, layer=INK, smooth=False, cap=True):
     obj = _link(bpy.data.objects.new("s", cu), layer)
     if cap:   # round ends: bevel tubes end flat, so add discs at both ends
         for x, z in (pts[0], pts[-1]):
-            circle(x, z, w / 2.0, layer, seg=24)
+            ellipse(x, z, w / 2.0, w / 2.0, layer, seg=24, y=y)
     return obj
 
 
@@ -194,6 +194,13 @@ def arc(cx, cz, r, a0, a1, seg=24):
 
 
 SHAPES = {}
+_front_y = [-5.0]
+
+
+def front():
+    """A depth in front of everything drawn so far (each call nearer the camera)."""
+    _front_y[0] -= 0.004
+    return _front_y[0]
 
 
 def shape(fn):
@@ -248,11 +255,11 @@ def fermentor_horizontal():
     for s in (-1, 1):
         x = s * 0.2
         rect(x - 0.10, cz - rz - 0.035, x + 0.10, cz - rz + 0.005)              # saddle
-        poly([(x - 0.085, cz - rz - 0.03), (x - 0.055, cz - rz - 0.03), (x - 0.075, -0.42), (x - 0.105, -0.42)])
-        poly([(x + 0.055, cz - rz - 0.03), (x + 0.085, cz - rz - 0.03), (x + 0.105, -0.42), (x + 0.075, -0.42)])
-        rect(x - 0.13, -0.445, x - 0.055, -0.415, r=0.006)
-        rect(x + 0.055, -0.445, x + 0.13, -0.415, r=0.006)
-        line(x - 0.075, -0.25, x + 0.075, -0.25, 0.022, INK)                    # brace
+        foot = -0.20                                                           # short saddle legs
+        poly([(x - 0.09, cz - rz - 0.03), (x - 0.055, cz - rz - 0.03), (x - 0.07, foot), (x - 0.105, foot)])
+        poly([(x + 0.055, cz - rz - 0.03), (x + 0.09, cz - rz - 0.03), (x + 0.105, foot), (x + 0.07, foot)])
+        rect(x - 0.13, foot - 0.03, x - 0.05, foot + 0.004, r=0.006)
+        rect(x + 0.05, foot - 0.03, x + 0.13, foot + 0.004, r=0.006)
         rect(x - 0.07, cz + rz - 0.005, x + 0.07, cz + rz + 0.03)               # stack pad (feet sit here)
     # manway on top, PRV, racking valve off the front head, drain under it
     rect(-0.05, cz + rz - 0.01, 0.05, cz + rz + 0.05, r=0.01)
@@ -646,15 +653,50 @@ def wheat_stalks():
         _wheat(d)
 
 
-def _hop_cone(cx, cz, s=1.0, rot=0.0, layer=INK, cut=CUT):
+def _bract_pts(cx, cz, w, h, seg=10):
+    """One hop bract: a rounded top tapering to a point at the bottom."""
+    r = w / 2.0
+    top = cz + h / 2.0 - r
+    pts = arc(cx, top, r, 0, 180, seg)
+    tip = (cx, cz - h / 2.0)
+    for side in (-1, 1):
+        x0 = cx + side * r
+        c = (x0, cz - h * 0.18)
+        seq = [((1 - t) ** 2 * x0 + 2 * (1 - t) * t * c[0] + t * t * tip[0],
+                (1 - t) ** 2 * top + 2 * (1 - t) * t * c[1] + t * t * tip[1]) for t in (i / seg for i in range(1, seg + 1))]
+        pts += seq if side == -1 else list(reversed(seq))[:-1]
+    return pts
+
+
+def _hop_cone(cx, cz, s=1.0, rot=0.0, rows=6, stretch=1.0, strig=True):
+    """A hop cone `s` tall: staggered rows of overlapping bracts, each upper row
+    lapping over the one below like shingles, white gaps between every bract."""
     m = len(_objs)
-    pts = [(cx + math.sin(math.radians(a)) * 0.065 * s, cz - math.cos(math.radians(a)) * 0.11 * s
-            + (0.025 * s if 100 < a < 260 else 0)) for a in range(0, 360, 10)]
-    poly(pts, layer)
-    for k in range(3):
-        z = cz - 0.05 * s + k * 0.045 * s
-        stroke([(cx - 0.09 * s, z + 0.03 * s), (cx, z - 0.01 * s), (cx + 0.09 * s, z + 0.03 * s)], 0.011 * s, cut, cap=False)
-    stroke([(cx, cz + 0.12 * s), (cx, cz + 0.17 * s)], 0.014 * s, layer)
+    H, W = s * stretch, s * 0.64
+    gap = s * 0.035
+    z_top, z_bot = cz + H * 0.36, cz - H * 0.36
+    zt, zb = z_top + H * 0.12, z_bot - H * 0.10          # the teardrop's ends
+    def half_w(z):                                       # widest a little above the middle
+        u = min(1.0, max(0.0, (z - zb) / (zt - zb)))
+        return W / 2.0 * math.sin(math.pi * u ** 1.25) ** 0.8
+    poly([(cx + half_w(z) * sx, z) for sx, z in
+          [(1, zt - (zt - zb) * i / 30) for i in range(31)] +
+          [(-1, zb + (zt - zb) * i / 30) for i in range(31)]], CUT, y=front())
+    for r in reversed(range(rows)):                     # bottom row first, so upper rows lap over it
+        z = z_top - (z_top - z_bot) * r / (rows - 1)
+        w = max(half_w(z), W * 0.16)
+        bh = (z_top - z_bot) / (rows - 1) * 1.9
+        if r == rows - 1 or r == 0:
+            row = [(0.0, w * 1.5)]
+        elif r % 2 == 0:
+            row = [(-0.48 * w, w * 1.0), (0.48 * w, w * 1.0)]
+        else:
+            row = [(-0.62 * w, w * 0.62), (0.62 * w, w * 0.62), (0.0, w * 1.0)]
+        for dx, bw in row:
+            poly(_bract_pts(cx + dx, z, bw + gap * 2, bh + gap * 2), CUT, y=front())
+            poly(_bract_pts(cx + dx, z, bw, bh), INK, y=front())
+    if strig:
+        stroke([(cx, z_top + H * 0.08), (cx + W * 0.06, z_top + H * 0.22)], s * 0.05, y=front())
     rotate_all(rot, cx, cz, start=m)
 
 
@@ -678,11 +720,27 @@ def _hop_leaf(cx, cz, s, rot, layer=INK, cut=CUT):
 
 
 @shape
+def hop():
+    # A hop cone with its two leaves: rows of overlapping bracts, leaves fanned on top.
+    _hop_leaf(-0.17, 0.27, 1.55, 28)
+    _hop_leaf(0.17, 0.29, 1.45, -30)
+    _hop_cone(0.0, -0.13, 0.80, rows=7)
+
+
+@shape
+def hop_long():
+    # A long, slender hop cone (an elongated variety) under a single leaf.
+    _hop_leaf(0.10, 0.36, 1.25, -22)
+    _hop_cone(0.0, -0.08, 0.66, rows=9, stretch=1.45)
+
+
+@shape
 def hop_vines():
     # A climbing bine with hanging cones and hop leaves.
     stroke([(-0.46, -0.44), (-0.30, -0.18), (-0.10, -0.12), (0.05, 0.08), (0.25, 0.12), (0.40, 0.40)], 0.022, smooth=True)
     for x, z, sc in ((-0.26, -0.36, 1.1), (0.08, -0.12, 1.25), (0.32, 0.03, 1.0)):
-        _hop_cone(x, z, sc)
+        stroke([(x, z + 0.10 * sc), (x, z + 0.17 * sc)], 0.014)
+        _hop_cone(x, z - 0.02 * sc, 0.26 * sc, rows=5)
     _hop_leaf(-0.17, 0.07, 1.0, 15)
     _hop_leaf(0.18, 0.34, 0.85, -20)
 
@@ -825,8 +883,8 @@ def hop_head_skull():
     # A skull crowned with hop cones and a leaf.
     _skull(0, -0.12, 0.95)
     for x, z, rot in ((-0.20, 0.30, 25), (0.0, 0.36, 0), (0.20, 0.30, -25)):
-        ellipse(x, z, 0.10, 0.14, CUT, rot=rot)
-        _hop_cone(x, z, 1.0, rot, INK2, CUT2)
+        ellipse(x, z, 0.10, 0.15, CUT, rot=rot)
+        _hop_cone(x, z - 0.01, 0.27, rot, rows=5)
 
 
 @shape
@@ -889,6 +947,7 @@ def main():
         if ONLY and name not in ONLY:
             continue
         _clear()
+        _front_y[0] = -5.0
         fn()
         bpy.context.scene.render.filepath = os.path.join(OUT, name + ".png")
         bpy.ops.render.render(write_still=True)
