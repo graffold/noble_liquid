@@ -231,7 +231,7 @@ body {
 	position: absolute;
 	left: calc(10px + env(safe-area-inset-left, 0px));
 	right: calc(10px + env(safe-area-inset-right, 0px));
-	bottom: calc(156px + env(safe-area-inset-bottom, 0px));
+	bottom: calc(188px + env(safe-area-inset-bottom, 0px));
 	display: block;
 	pointer-events: none;
 	z-index: 12;
@@ -257,7 +257,9 @@ body {
 }
 
 #nameplate {
-	display: inline-block;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
 	background: var(--gold);
 	color: var(--ink);
 	font-family: "Zilla Slab", Georgia, serif;
@@ -268,6 +270,20 @@ body {
 	border-bottom: 0;
 	border-radius: 10px 10px 0 0;
 	margin-left: 14px;
+}
+
+#dialog-portrait {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 8px;
+	background: var(--navy);
+	color: var(--gold);
+	font-family: "Zilla Slab", Georgia, serif;
+	font-size: 18px;
+	border: 2px solid var(--wood);
 }
 
 #dialog-toggle {
@@ -311,6 +327,7 @@ body {
 	background: var(--navy);
 	border: 4px solid var(--gold);
 	outline: 4px solid var(--wood);
+	box-shadow: inset 0 0 0 3px #8B5A3C, 0 0 0 2px #F2CF7E;
 	border-radius: 8px;
 	padding: 18px 18px 16px;
 	min-height: 168px;
@@ -393,15 +410,20 @@ body {
 
 #stick {
 	position: absolute;
-	left: calc(18px + env(safe-area-inset-left, 0px));
-	bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-	width: 118px;
-	height: 118px;
-	border-radius: 50%;
+	left: calc(14px + env(safe-area-inset-left, 0px));
+	bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+	width: 156px;
+	height: 156px;
+	border-radius: 18px;
 	background: rgba(47, 95, 120, 0.55);
 	border: 3px solid var(--gold);
 	pointer-events: auto;
 	touch-action: none;
+	display: grid;
+	grid-template-columns: 1fr 1fr 1fr;
+	grid-template-rows: 1fr 1fr 1fr;
+	padding: 6px;
+	gap: 4px;
 	transition: transform var(--press) var(--ease-out), background-color var(--press) var(--ease-out), box-shadow var(--press) var(--ease-out);
 }
 #stick.active {
@@ -409,18 +431,24 @@ body {
 	background: rgba(47, 95, 120, 0.72);
 	box-shadow: inset 0 2px 6px rgba(16, 28, 36, 0.35);
 }
-#knob {
-	position: absolute;
-	left: 50%;
-	top: 50%;
-	width: 46px;
-	height: 46px;
-	margin: -23px 0 0 -23px;
-	border-radius: 50%;
+#knob { display: none; }
+.dpad-btn {
+	pointer-events: auto;
+	border: 0;
+	border-radius: 10px;
 	background: rgba(242, 207, 126, 0.92);
-	box-shadow: 0 1px 0 rgba(139, 90, 60, 0.35);
-	transition: transform 80ms var(--ease-out);
+	color: var(--ink);
+	font-size: 20px;
+	font-weight: 700;
+	min-width: 44px;
+	min-height: 44px;
+	touch-action: none;
 }
+.dpad-btn[data-dir="up"] { grid-column: 2; grid-row: 1; }
+.dpad-btn[data-dir="left"] { grid-column: 1; grid-row: 2; }
+.dpad-btn[data-dir="right"] { grid-column: 3; grid-row: 2; }
+.dpad-btn[data-dir="down"] { grid-column: 2; grid-row: 3; }
+.dpad-btn:active { transform: scale(0.97); }
 
 #touch-e {
 	position: absolute;
@@ -613,7 +641,7 @@ body {
 }
 
 @media (max-width: 819px) {
-	#dialog { bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }
+	#dialog { bottom: calc(188px + env(safe-area-inset-bottom, 0px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -685,7 +713,7 @@ body {
 
 			<div id="dialog">
 				<div id="dialog-head">
-					<div id="nameplate">BREWERY</div>
+					<div id="nameplate"><span id="dialog-portrait" aria-hidden="true">B</span><span id="nameplate-text">BREWERY</span></div>
 					<button class="pressable" id="dialog-toggle" type="button" aria-label="Collapse dialog">Hide</button>
 				</div>
 				<button class="pressable" id="dialog-pill" type="button" aria-label="Expand dialog">
@@ -707,7 +735,13 @@ body {
 			</div>
 
 			<div id="touch-layer">
-				<div id="stick"><div id="knob"></div></div>
+				<div id="stick" class="dpad" aria-label="Walk">
+					<div id="knob"></div>
+					<button class="dpad-btn pressable" data-dir="up" type="button" aria-label="Walk up">▲</button>
+					<button class="dpad-btn pressable" data-dir="left" type="button" aria-label="Walk left">◀</button>
+					<button class="dpad-btn pressable" data-dir="right" type="button" aria-label="Walk right">▶</button>
+					<button class="dpad-btn pressable" data-dir="down" type="button" aria-label="Walk down">▼</button>
+				</div>
 				<button class="pressable" id="touch-e" type="button" aria-label="Interact">E</button>
 			</div>
 
@@ -757,6 +791,8 @@ function isTouchUi() {
 	const roomBanner = document.getElementById("room-banner");
 	const dialog = document.getElementById("dialog");
 	const nameplate = document.getElementById("nameplate");
+	const nameplateText = document.getElementById("nameplate-text");
+	const portrait = document.getElementById("dialog-portrait");
 	const dialogToggle = document.getElementById("dialog-toggle");
 	const dialogPill = document.getElementById("dialog-pill");
 	const dialogPillName = document.getElementById("dialog-pill-name");
@@ -775,6 +811,45 @@ function isTouchUi() {
 	let stickId = null;
 	let toastTimer = 0;
 	let copyTimer = 0;
+	let typedSource = "";
+	let typedCount = 0;
+	let typeTimer = 0;
+	let typingDone = true;
+
+	function finishTypewriter() {
+		typedCount = typedSource.length;
+		typingDone = true;
+		text.textContent = typedSource;
+		if (typeTimer) {
+			clearTimeout(typeTimer);
+			typeTimer = 0;
+		}
+	}
+
+	function tickTypewriter() {
+		if (typedCount >= typedSource.length) {
+			typingDone = true;
+			text.textContent = typedSource;
+			typeTimer = 0;
+			return;
+		}
+		typedCount += 1;
+		text.textContent = typedSource.slice(0, typedCount);
+		typeTimer = setTimeout(tickTypewriter, 28);
+	}
+
+	function paintTypewriter(full) {
+		if (full === typedSource) return;
+		typedSource = full;
+		typedCount = 0;
+		typingDone = full.length === 0;
+		if (typeTimer) clearTimeout(typeTimer);
+		if (typingDone) {
+			text.textContent = "";
+			return;
+		}
+		tickTypewriter();
+	}
 
 	function showTouch() {
 		const showTouchUi = isTouchUi() && !(window.NobleLiquid && window.NobleLiquid.teaser);
@@ -803,11 +878,13 @@ function isTouchUi() {
 		dialog.classList.toggle("collapsed", open && collapsed);
 		dialogToggle.style.display = state.mash_open ? "none" : "inline-flex";
 		if (open) {
-			nameplate.textContent = state.speaker || "BREWERY";
-			dialogPillName.textContent = state.speaker || "BREWERY";
+			const speaker = state.speaker || "BREWERY";
+			nameplateText.textContent = speaker;
+			dialogPillName.textContent = speaker;
+			portrait.textContent = (state.portrait || speaker).slice(0, 1);
 			dialogToggle.textContent = collapsed ? "Show" : "Hide";
 			dialogToggle.setAttribute("aria-label", collapsed ? "Expand dialog" : "Collapse dialog");
-			text.textContent = state.text || "";
+			paintTypewriter(state.text || "");
 			const mash = !!state.mash_open;
 			mashRow.classList.toggle("show", mash);
 			if (mash) {
@@ -831,6 +908,10 @@ function isTouchUi() {
 		if (ev) {
 			ev.preventDefault();
 			ev.stopPropagation();
+		}
+		if (!typingDone) {
+			finishTypewriter();
+			return;
 		}
 		sendCmd({ confirm: true });
 	}
@@ -900,10 +981,11 @@ function isTouchUi() {
 	touchE.addEventListener("pointerup", (ev) => {
 		ev.preventDefault();
 		ev.stopPropagation();
-		sendCmd({ interact: true });
+		if (!typingDone) finishTypewriter();
+		else sendCmd({ interact: true });
 		focusCanvas();
 	});
-	document.getElementById("btn-releases").onclick = () => window.open("https://github.com/graffold/noble_liquid/releases", "_blank");
+	document.getElementById("btn-releases").onclick = () => window.open("https://github.com/graffold/noble_liquid/releases/latest", "_blank");
 	document.getElementById("btn-github").onclick = () => window.open("https://github.com/graffold/noble_liquid", "_blank");
 	installBtn.onclick = () => copyCommand(installBtn, INSTALL, "Copy install command");
 	brewBtn.onclick = () => copyCommand(brewBtn, BREW, "Copy Homebrew cask");
@@ -912,6 +994,8 @@ function isTouchUi() {
 		focusCanvas();
 	};
 
+	const dpadVec = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
+
 	function stickVec(clientX, clientY) {
 		const rect = stick.getBoundingClientRect();
 		const cx = rect.left + rect.width / 2;
@@ -919,12 +1003,6 @@ function isTouchUi() {
 		let dx = clientX - cx;
 		let dy = clientY - cy;
 		const radius = rect.width * 0.42;
-		const len = Math.hypot(dx, dy) || 1;
-		if (len > radius) {
-			dx = dx / len * radius;
-			dy = dy / len * radius;
-		}
-		knob.style.transform = "translate(" + dx + "px," + dy + "px)";
 		const deadzone = 0.18;
 		let nx = dx / radius;
 		let ny = dy / radius;
@@ -932,10 +1010,12 @@ function isTouchUi() {
 		if (mag < deadzone) {
 			nx = 0;
 			ny = 0;
+		} else if (Math.abs(nx) > Math.abs(ny)) {
+			nx = nx > 0 ? 1 : -1;
+			ny = 0;
 		} else {
-			const scaled = (mag - deadzone) / (1 - deadzone);
-			nx = nx / mag * scaled;
-			ny = ny / mag * scaled;
+			ny = ny > 0 ? 1 : -1;
+			nx = 0;
 		}
 		sendCmd({ stick: { x: nx, y: ny } });
 	}
@@ -943,11 +1023,24 @@ function isTouchUi() {
 	function endStick() {
 		stickId = null;
 		stick.classList.remove("active");
-		knob.style.transform = "translate(0px, 0px)";
 		sendCmd({ stick: { x: 0, y: 0 } });
 	}
 
+	stick.querySelectorAll(".dpad-btn").forEach((btn) => {
+		btn.addEventListener("pointerdown", (ev) => {
+			ev.preventDefault();
+			ev.stopPropagation();
+			stickId = ev.pointerId;
+			stick.classList.add("active");
+			btn.setPointerCapture(ev.pointerId);
+			const dir = dpadVec[btn.dataset.dir];
+			sendCmd({ stick: dir });
+		});
+		btn.addEventListener("pointerup", endStick);
+		btn.addEventListener("pointercancel", endStick);
+	});
 	stick.addEventListener("pointerdown", (ev) => {
+		if (ev.target.closest(".dpad-btn")) return;
 		ev.preventDefault();
 		stickId = ev.pointerId;
 		stick.classList.add("active");
@@ -956,6 +1049,7 @@ function isTouchUi() {
 	});
 	stick.addEventListener("pointermove", (ev) => {
 		if (stickId !== ev.pointerId) return;
+		if (ev.target.closest && ev.target.closest(".dpad-btn")) return;
 		stickVec(ev.clientX, ev.clientY);
 	});
 	stick.addEventListener("pointerup", endStick);

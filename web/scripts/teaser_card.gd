@@ -9,7 +9,7 @@ const PEACH := Color("F5B5A8")
 const INK := Color("22303A")
 
 const REPO := "https://github.com/graffold/noble_liquid"
-const RELEASES := "https://github.com/graffold/noble_liquid/releases"
+const RELEASES := "https://github.com/graffold/noble_liquid/releases/latest"
 const INSTALL := "curl -fsSL https://raw.githubusercontent.com/graffold/noble_liquid/main/install.sh | bash"
 const BREW_TAP := "brew tap graffold/noble-liquid https://github.com/graffold/noble_liquid"
 const BREW_INSTALL := "brew install --cask noble-liquid"

@@ -45,6 +45,24 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func ts_safe(font: Font, label: String) -> float:
+	if label == "":
+		return 0.0
+	return font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+
+
+func _draw_sign_arrow(arrow: String, at: Vector2) -> void:
+	var ink := Color("22303A")
+	if arrow == "↓":
+		draw_colored_polygon(PackedVector2Array([at + Vector2(-6, -6), at + Vector2(6, -6), at + Vector2(0, 6)]), ink)
+	elif arrow == "↑":
+		draw_colored_polygon(PackedVector2Array([at + Vector2(-6, 6), at + Vector2(6, 6), at + Vector2(0, -6)]), ink)
+	elif arrow == "→":
+		draw_colored_polygon(PackedVector2Array([at + Vector2(-6, -6), at + Vector2(-6, 6), at + Vector2(6, 0)]), ink)
+	elif arrow == "←":
+		draw_colored_polygon(PackedVector2Array([at + Vector2(6, -6), at + Vector2(6, 6), at + Vector2(-6, 0)]), ink)
+
+
 func _draw() -> void:
 	match kind:
 		"steam":
@@ -76,16 +94,32 @@ func _draw() -> void:
 			draw_circle(Vector2.ZERO, 7.0, Color(GOLD, 0.55 + flicker * 0.3))
 			draw_rect(Rect2(-3, -12, 6, 8), WOOD, true)
 		"sign":
-			var plate := Rect2(-78, -20, 156, 40)
+			var plate := Rect2(-100, -20, 200, 40)
 			draw_rect(plate, GOLD, true)
 			draw_rect(plate, Color("8B5A3C"), false, 3.0)
 			var font := _font if _font else ThemeDB.fallback_font
-			if caption != "":
-				var fs := 26
-				var ts := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-				var origin := Vector2(-ts.x * 0.5, 10.0)
-				draw_string(font, origin + Vector2(1, 1), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("8B5A3C"))
-				draw_string(font, origin, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("22303A"))
+			var label := caption
+			var arrow := ""
+			if caption.begins_with("↓") or caption.begins_with("↑") or caption.begins_with("→") or caption.begins_with("←"):
+				arrow = caption.substr(0, 1)
+				label = caption.substr(1).strip_edges()
+			if label != "":
+				var fs := 22
+				var ts := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+				var origin := Vector2(-ts.x * 0.5 + (10.0 if arrow != "" else 0.0), 8.0)
+				draw_string(font, origin + Vector2(1, 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("8B5A3C"))
+				draw_string(font, origin, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color("22303A"))
+			if arrow != "":
+				_draw_sign_arrow(arrow, Vector2(-ts_safe(font, label) * 0.5 - 4.0, 1.0))
+		"chevron":
+			var bob := sin(_t * 4.2) * 6.0
+			var glow := 0.7 + 0.25 * sin(_t * 3.4)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(-12, -8 + bob), Vector2(12, -8 + bob), Vector2(0, 10 + bob),
+			]), Color(GOLD, glow))
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(-7, -5 + bob), Vector2(7, -5 + bob), Vector2(0, 6 + bob),
+			]), Color(CHALK, glow))
 		"mat":
 			var pulse := 0.55 + 0.25 * sin(_t * 3.4)
 			draw_rect(Rect2(-28, -10, 56, 20), Color(WOOD, 0.85), true)
@@ -109,6 +143,7 @@ func _draw() -> void:
 			var fade := clampf(_life / 0.38, 0.0, 1.0)
 			for bit in _bits:
 				var p := Vector2(float(bit[0]) * (1.2 - fade), float(bit[1]) - (1.0 - fade) * 10.0)
-				draw_rect(Rect2(p, Vector2(3, 2)), Color(CHALK, 0.45 * fade), true)
+				draw_rect(Rect2(p, Vector2(3, 2)), Color(CHALK, 0.5 * fade), true)
+				draw_rect(Rect2(p + Vector2(2, 1), Vector2(2, 2)), Color(GOLD, 0.22 * fade), true)
 		_:
 			pass

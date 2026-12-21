@@ -1,6 +1,6 @@
 extends Node2D
 ## Compact walkable brewery + taproom teaser for noble.graffold.com.
-## Three Game Boy rooms: Brew Hall hub, Cellar, and Taproom.
+## Four cozy rooms: Brew Hall hub, Cellar, Taproom, and Hop Garden.
 
 const ROOM := Vector2(960, 720)
 const BOARD := Color("2F5F78")
@@ -19,8 +19,10 @@ const BOIL_WAIT := 2.2
 const FERMENT_WAIT := 3.6
 const POUR_SECONDS := 2.4
 const REACH := 118.0
-const DOOR_REACH := 62.0
-const FADE_TIME := 0.16
+const DOOR_REACH := 108.0
+const DOOR_WALK := 64.0
+const FADE_TIME := 0.11
+const SPAWN_CLEAR := 132.0
 
 const PlayerScript := preload("res://scripts/player.gd")
 const TouchScript := preload("res://scripts/touch_pad.gd")
@@ -36,14 +38,17 @@ const ROOM_LABEL := {
 	"hall": "Brew Hall",
 	"cellar": "Cellar",
 	"taproom": "Taproom",
+	"garden": "Hop Garden",
 }
 const DOORS := {
-	"hall_cellar": {"room": "hall", "to": "cellar", "back": "cellar_hall", "pos": Vector2(300, 590), "face": Vector2.DOWN, "caption": "Cellar"},
-	"hall_tap": {"room": "hall", "to": "taproom", "back": "tap_hall", "pos": Vector2(868, 360), "face": Vector2.RIGHT, "caption": "Taproom"},
-	"cellar_hall": {"room": "cellar", "to": "hall", "back": "hall_cellar", "pos": Vector2(300, 156), "face": Vector2.UP, "caption": "Brew Hall"},
-	"cellar_tap": {"room": "cellar", "to": "taproom", "back": "tap_cellar", "pos": Vector2(868, 360), "face": Vector2.RIGHT, "caption": "Taproom"},
-	"tap_hall": {"room": "taproom", "to": "hall", "back": "hall_tap", "pos": Vector2(92, 360), "face": Vector2.LEFT, "caption": "Brew Hall"},
-	"tap_cellar": {"room": "taproom", "to": "cellar", "back": "cellar_tap", "pos": Vector2(92, 560), "face": Vector2.LEFT, "caption": "Cellar"},
+	"hall_cellar": {"room": "hall", "to": "cellar", "back": "cellar_hall", "pos": Vector2(300, 590), "face": Vector2.DOWN, "caption": "↓ CELLAR"},
+	"hall_tap": {"room": "hall", "to": "taproom", "back": "tap_hall", "pos": Vector2(868, 360), "face": Vector2.RIGHT, "caption": "→ TAPROOM"},
+	"cellar_hall": {"room": "cellar", "to": "hall", "back": "hall_cellar", "pos": Vector2(300, 156), "face": Vector2.UP, "caption": "↑ BREW HALL"},
+	"cellar_tap": {"room": "cellar", "to": "taproom", "back": "tap_cellar", "pos": Vector2(868, 360), "face": Vector2.RIGHT, "caption": "→ TAPROOM"},
+	"tap_hall": {"room": "taproom", "to": "hall", "back": "hall_tap", "pos": Vector2(92, 360), "face": Vector2.LEFT, "caption": "← BREW HALL"},
+	"tap_cellar": {"room": "taproom", "to": "cellar", "back": "cellar_tap", "pos": Vector2(92, 560), "face": Vector2.LEFT, "caption": "← CELLAR"},
+	"tap_garden": {"room": "taproom", "to": "garden", "back": "garden_tap", "pos": Vector2(500, 640), "face": Vector2.DOWN, "caption": "↓ HOP GARDEN"},
+	"garden_tap": {"room": "garden", "to": "taproom", "back": "tap_garden", "pos": Vector2(480, 150), "face": Vector2.UP, "caption": "↑ TAPROOM"},
 }
 
 var _title_font: Font
@@ -109,9 +114,15 @@ var _fade_t := 0.0
 var _fade_phase := 0
 var _pending_door := ""
 var _door_grace := 0.0
+var _must_leave_door := ""
 var _banner_t := 0.0
 var _banner_text := ""
 var _door_dialog_armed := false
+var _hops_picked := false
+var _dialog_full := ""
+var _typed := 0
+var _type_t := 0.0
+var _chevron_bits: Array = []
 
 
 func _ready() -> void:
@@ -159,6 +170,7 @@ func _clear_room() -> void:
 			bit.free()
 	_room_bits.clear()
 	_anim_sprites.clear()
+	_chevron_bits.clear()
 	if _world:
 		for child in _world.get_children():
 			if child != _player:
@@ -178,6 +190,8 @@ func _load_room(room_id: String, spawn: Vector2, face: Vector2) -> void:
 			_build_cellar()
 		"taproom":
 			_build_taproom()
+		"garden":
+			_build_garden()
 		_:
 			_build_hall()
 	_player.position = spawn
@@ -187,9 +201,10 @@ func _load_room(room_id: String, spawn: Vector2, face: Vector2) -> void:
 	_camera.limit_top = 0
 	_camera.limit_right = int(ROOM.x)
 	_camera.limit_bottom = int(ROOM.y)
-	_door_grace = 0.42
+	_door_grace = 0.28
 	_fit_camera()
 	_refresh_copy()
+	_sync_openings()
 
 
 func _build_hall() -> void:
@@ -208,8 +223,14 @@ func _build_hall() -> void:
 	_add_lantern(Vector2(120, 78))
 	_add_lantern(Vector2(840, 78))
 	_add_fx("motes", Vector2(480, 360), GOLD)
+	_solid(Vector2(150, 150), Vector2(48, 22))
+	_solid(Vector2(210, 210), Vector2(28, 22))
+	_solid(Vector2(320, 250), Vector2(62, 58))
+	_solid(Vector2(624, 228), Vector2(56, 28))
+	_solid(Vector2(730, 268), Vector2(28, 24))
+	_solid(Vector2(820, 150), Vector2(48, 28))
 	_add_room_doors()
-	_block_room_walls(true, false)
+	_block_room_walls("hall")
 
 
 func _build_cellar() -> void:
@@ -228,8 +249,16 @@ func _build_cellar() -> void:
 	_add_lantern(Vector2(820, 78))
 	_add_fx("motes", Vector2(480, 360), Color("C9B6FF"))
 	_add_fx("glow", Vector2(240, 300), AMBER_GLOW)
+	_solid(Vector2(240, 300), Vector2(32, 52))
+	_solid(Vector2(360, 320), Vector2(24, 28))
+	_solid(Vector2(500, 318), Vector2(32, 52))
+	_solid(Vector2(680, 250), Vector2(28, 32))
+	_solid(Vector2(750, 286), Vector2(32, 22))
+	_solid(Vector2(690, 340), Vector2(28, 32))
+	_solid(Vector2(780, 360), Vector2(28, 22))
+	_solid(Vector2(730, 430), Vector2(28, 32))
 	_add_room_doors()
-	_block_room_walls(false, true)
+	_block_room_walls("cellar")
 
 
 func _build_taproom() -> void:
@@ -248,12 +277,39 @@ func _build_taproom() -> void:
 	_add_sprite("res://assets/sprites/props/stool.png", Vector2(610, 360), 2.0)
 	_add_candle(Vector2(470, 228))
 	_add_candle(Vector2(570, 228))
-	_add_station("door", "res://assets/sprites/props/door_tap.png", Vector2(500, 620), Vector2(36, 40), "Exit", 2.0, Vector2(0, -78))
+	_add_npc("npc_mara", "res://assets/sprites/props/npc_mara.png", Vector2(300, 400), "Mara")
+	_add_npc("npc_owen", "res://assets/sprites/props/npc_owen.png", Vector2(640, 430), "Owen")
 	_add_lantern(Vector2(150, 78))
 	_add_lantern(Vector2(810, 78))
 	_add_fx("motes", Vector2(480, 360), Color("F5B5A8"))
+	_solid(Vector2(520, 250), Vector2(130, 36))
+	_solid(Vector2(400, 210), Vector2(24, 28))
+	_solid(Vector2(640, 210), Vector2(24, 28))
+	_solid(Vector2(300, 430), Vector2(42, 22))
 	_add_room_doors()
-	_block_room_walls(false, false)
+	_block_room_walls("taproom")
+
+
+func _build_garden() -> void:
+	_paint_room("garden")
+	var trellis_a := _add_sprite("res://assets/sprites/props/trellis_0.png", Vector2(220, 280), 2.0)
+	_anim_sprites.append({"sprite": trellis_a, "kind": "trellis"})
+	var trellis_b := _add_sprite("res://assets/sprites/props/trellis_0.png", Vector2(740, 300), 2.0)
+	_anim_sprites.append({"sprite": trellis_b, "kind": "trellis"})
+	var trellis_c := _add_sprite("res://assets/sprites/props/trellis_0.png", Vector2(250, 500), 2.0)
+	_anim_sprites.append({"sprite": trellis_c, "kind": "trellis"})
+	_add_sprite("res://assets/sprites/props/hops.png", Vector2(700, 500), 2.0)
+	_add_station("hops", "res://assets/sprites/props/hops.png", Vector2(620, 430), Vector2(28, 36), "Hop Bines", 2.0, Vector2(0, -64))
+	_add_npc("npc_aris", "res://assets/sprites/props/npc_aris.png", Vector2(560, 300), "Dr. Aris Thorne")
+	_add_lantern(Vector2(160, 120))
+	_add_lantern(Vector2(800, 120))
+	_add_fx("motes", Vector2(480, 360), Color("C6E08A"))
+	_solid(Vector2(220, 280), Vector2(36, 48))
+	_solid(Vector2(740, 300), Vector2(36, 48))
+	_solid(Vector2(250, 500), Vector2(36, 48))
+	_solid(Vector2(620, 430), Vector2(24, 28))
+	_add_room_doors()
+	_block_room_walls("garden")
 
 
 func _paint_room(kind: String) -> void:
@@ -266,26 +322,34 @@ func _paint_room(kind: String) -> void:
 	_keep(sprite)
 
 
-func _block_room_walls(hall: bool, cellar: bool) -> void:
+func _block_room_walls(kind: String) -> void:
+	if kind == "garden":
+		_block(Rect2(0, 0, 400, 78))
+		_block(Rect2(560, 0, ROOM.x - 560, 78))
+		_block(Rect2(0, 0, 36, ROOM.y))
+		_block(Rect2(ROOM.x - 36, 0, 36, ROOM.y))
+		_block(Rect2(0, ROOM.y - 36, ROOM.x, 36))
+		return
 	_block(Rect2(0, 0, ROOM.x, 78))
 	_block(Rect2(0, 0, 36, ROOM.y))
 	_block(Rect2(ROOM.x - 36, 0, 36, ROOM.y))
-	if hall:
-		_block(Rect2(0, ROOM.y - 36, 250, 36))
-		_block(Rect2(350, ROOM.y - 36, ROOM.x - 350, 36))
-		_block(Rect2(ROOM.x - 36, 0, 36, 300))
-		_block(Rect2(ROOM.x - 36, 420, 36, ROOM.y - 420))
-	elif cellar:
+	if kind == "hall":
+		_block(Rect2(0, ROOM.y - 36, 220, 36))
+		_block(Rect2(380, ROOM.y - 36, ROOM.x - 380, 36))
+		_block(Rect2(ROOM.x - 36, 0, 36, 280))
+		_block(Rect2(ROOM.x - 36, 440, 36, ROOM.y - 440))
+	elif kind == "cellar":
 		_block(Rect2(0, ROOM.y - 36, ROOM.x, 36))
-		_block(Rect2(0, 0, 250, 78))
-		_block(Rect2(350, 0, ROOM.x - 350, 78))
-		_block(Rect2(ROOM.x - 36, 0, 36, 300))
-		_block(Rect2(ROOM.x - 36, 420, 36, ROOM.y - 420))
+		_block(Rect2(0, 0, 220, 78))
+		_block(Rect2(380, 0, ROOM.x - 380, 78))
+		_block(Rect2(ROOM.x - 36, 0, 36, 280))
+		_block(Rect2(ROOM.x - 36, 440, 36, ROOM.y - 440))
 	else:
-		_block(Rect2(0, ROOM.y - 36, ROOM.x, 36))
-		_block(Rect2(0, 0, 36, 300))
-		_block(Rect2(0, 420, 36, 90))
-		_block(Rect2(0, 610, 36, ROOM.y - 610))
+		_block(Rect2(0, ROOM.y - 36, 420, 36))
+		_block(Rect2(580, ROOM.y - 36, ROOM.x - 580, 36))
+		_block(Rect2(0, 0, 36, 280))
+		_block(Rect2(0, 440, 36, 80))
+		_block(Rect2(0, 620, 36, ROOM.y - 620))
 
 
 func _add_room_doors() -> void:
@@ -294,12 +358,24 @@ func _add_room_doors() -> void:
 		if str(info["room"]) != _room:
 			continue
 		var pos: Vector2 = info["pos"]
-		var door_tex := "res://assets/sprites/props/door_cellar.png" if _room == "cellar" else "res://assets/sprites/props/door_hall.png"
-		if _room == "taproom":
+		var door_tex := "res://assets/sprites/props/door_hall.png"
+		if _room == "cellar":
+			door_tex = "res://assets/sprites/props/door_cellar.png"
+		elif _room == "taproom":
 			door_tex = "res://assets/sprites/props/door_tap.png"
+		elif _room == "garden":
+			door_tex = "res://assets/sprites/props/door_garden.png"
 		_add_sprite(door_tex, pos + Vector2(0, -28), 2.0)
 		_add_sprite("res://assets/sprites/props/mat.png", pos + Vector2(0, 28), 2.0)
 		_add_fx("glow", pos, GOLD)
+		var chevron := Node2D.new()
+		chevron.set_script(FxScript)
+		chevron.position = pos + Vector2(0, 8)
+		chevron.z_index = 14
+		add_child(chevron)
+		_keep(chevron)
+		chevron.call("setup", "chevron", GOLD)
+		_chevron_bits.append({"node": chevron, "pos": pos})
 		var sign := Node2D.new()
 		sign.set_script(FxScript)
 		var inward := Vector2.ZERO
@@ -307,7 +383,7 @@ func _add_room_doors() -> void:
 			inward.x = -70.0
 		elif pos.x < 120.0:
 			inward.x = 70.0
-		sign.position = pos + Vector2(0, -128) + inward
+		sign.position = pos + Vector2(0, -92) + inward
 		sign.z_index = 16
 		add_child(sign)
 		_keep(sign)
@@ -371,6 +447,33 @@ func _add_station(id: String, path: String, pos: Vector2, body: Vector2, caption
 	_badges[id] = badge
 	sprite.z_index = 0
 	return sprite
+
+
+func _solid(pos: Vector2, size: Vector2) -> void:
+	_block(Rect2(pos - size * 0.5, size))
+
+
+func _add_npc(id: String, path: String, pos: Vector2, caption: String) -> void:
+	_add_sprite(path, pos, 2.0)
+	_stations[id] = pos + Vector2(0, 36)
+	var badge := Node2D.new()
+	badge.set_script(BadgeScript)
+	badge.position = pos + Vector2(0, -58)
+	add_child(badge)
+	badge.call("setup", caption, _ui_bold)
+	_badges[id] = badge
+	_solid(pos, Vector2(22, 18))
+
+
+func _sync_openings() -> void:
+	if _player == null:
+		return
+	var points: Array = []
+	for door_id in DOORS.keys():
+		var info: Dictionary = DOORS[door_id]
+		if str(info["room"]) == _room:
+			points.append(info["pos"])
+	_player.call("set_openings", points)
 
 
 func _block(rect: Rect2) -> void:
@@ -619,10 +722,13 @@ func _hud_button(text: String, fill: Color) -> Button:
 
 func _process(delta: float) -> void:
 	_door_grace = maxf(0.0, _door_grace - delta)
+	_tick_leave_door()
 	_fx_t += delta
 	_tick_room_anim()
 	_tick_transition(delta)
 	_near = _nearest_station()
+	_sync_openings()
+	_tick_chevrons()
 	_maybe_collapse_for_door()
 	_try_walk_door()
 	_refresh_station_cues()
@@ -717,6 +823,8 @@ func _tick_room_anim() -> void:
 				sprite.texture = load("res://assets/sprites/props/lantern_%d.png" % frame)
 			"candle":
 				sprite.texture = load("res://assets/sprites/props/candle_%d.png" % frame)
+			"trellis":
+				sprite.texture = load("res://assets/sprites/props/trellis_%d.png" % frame)
 			_:
 				pass
 
@@ -744,13 +852,32 @@ func _maybe_collapse_for_door() -> void:
 		_door_dialog_armed = false
 
 
+func _tick_leave_door() -> void:
+	if _must_leave_door == "" or not DOORS.has(_must_leave_door):
+		return
+	var door: Dictionary = DOORS[_must_leave_door]
+	if _player.global_position.distance_to(door["pos"]) > DOOR_WALK + 28.0:
+		_must_leave_door = ""
+
+
+func _tick_chevrons() -> void:
+	for item in _chevron_bits:
+		var node: Node2D = item["node"]
+		if not is_instance_valid(node):
+			continue
+		var pos: Vector2 = item["pos"]
+		var dist := _player.global_position.distance_to(pos)
+		node.visible = not _transitioning
+		node.modulate = Color(1, 1, 1, 0.45 + 0.55 * clampf(1.0 - dist / 180.0, 0.0, 1.0))
+
+
 func _try_walk_door() -> void:
-	if _transitioning or _door_grace > 0.0 or _mash_open or _teaser_open() or _intro_open:
+	if _transitioning or _door_grace > 0.0 or _must_leave_door != "" or _mash_open or _teaser_open() or _intro_open:
 		return
 	if not DOORS.has(_near):
 		return
 	var door: Dictionary = DOORS[_near]
-	if _player.global_position.distance_to(door["pos"]) <= 36.0:
+	if _player.global_position.distance_to(door["pos"]) <= DOOR_WALK:
 		_begin_transition(_near)
 
 
@@ -776,6 +903,12 @@ func _try_interact() -> void:
 	if DOORS.has(_near):
 		_begin_transition(_near)
 		return
+	if _dialog_full != "" and _typed < _dialog_full.length():
+		_typed = _dialog_full.length()
+		_refresh_dialog()
+		return
+	if _dialog_collapsed and _near != "":
+		_dialog_collapsed = false
 	_player.call("react")
 	match _near:
 		"grain":
@@ -786,10 +919,13 @@ func _try_interact() -> void:
 			_use_ferment()
 		"tap":
 			_use_tap()
-		"board", "door":
+		"board":
 			_open_teaser()
-		"barrels":
+		"barrels", "hops", "npc_mara", "npc_owen", "npc_aris":
 			_dialog_mode = "station"
+			if _near == "hops":
+				_hops_picked = true
+				_burst(_stations.get("hops", _player.global_position), Color("C6E08A"))
 		_:
 			pass
 	_refresh_copy()
@@ -839,7 +975,8 @@ func _finish_transition_swap() -> void:
 	var back := str(door["back"])
 	var arrival: Dictionary = DOORS[back]
 	var face: Vector2 = arrival["face"] * -1.0
-	var spawn: Vector2 = arrival["pos"] + face * 92.0
+	var spawn: Vector2 = arrival["pos"] + face * SPAWN_CLEAR
+	_must_leave_door = back
 	_load_room(dest, spawn, face)
 	_banner_text = str(ROOM_LABEL[dest])
 	_banner_t = 1.35
@@ -1038,7 +1175,7 @@ func _target_station() -> String:
 		Step.POUR:
 			return "tap" if _room == "taproom" else _door_toward("taproom")
 		_:
-			return "door" if _room == "taproom" else _door_toward("taproom")
+			return "board" if _room == "hall" else _door_toward("hall")
 
 
 func _door_toward(dest: String) -> String:
@@ -1071,13 +1208,21 @@ func _speaker_for(id: String) -> String:
 			return "FERMENTOR"
 		"tap":
 			return "TAPROOM"
-		"board", "door":
+		"board":
 			return "BREWERY"
 		"barrels":
 			return "CELLAR"
+		"hops":
+			return "HOP BINE"
+		"npc_mara":
+			return "MARA"
+		"npc_owen":
+			return "OWEN"
+		"npc_aris":
+			return "DR. ARIS THORNE"
 		_:
 			if DOORS.has(id):
-				return str(DOORS[id]["caption"]).to_upper()
+				return str(DOORS[id]["caption"])
 			return "BREWERY"
 
 
@@ -1103,7 +1248,7 @@ func _refresh_dialog() -> void:
 		_dialog_open = true
 		_dialog_mode = "intro"
 		_dialog_speaker = "BREWERY"
-		_dialog_text = "Walk the Brew Hall, take a door to the Cellar or Taproom, and brew a pint."
+		_dialog_text = "Walk the Brew Hall, visit the Cellar, Taproom, and Hop Garden, and brew a pint."
 		_dialog_action_label = "Let's brew"
 	elif _near != "":
 		_dialog_open = true
@@ -1122,11 +1267,20 @@ func _refresh_dialog() -> void:
 		_dialog_text = ""
 		_dialog_action_label = ""
 
+	if _dialog_text != _dialog_full:
+		_dialog_full = _dialog_text
+		_typed = 0
+		_type_t = 0.0
+	if _typed < _dialog_full.length():
+		_type_t += get_process_delta_time()
+		while _type_t >= 0.028 and _typed < _dialog_full.length():
+			_type_t -= 0.028
+			_typed += 1
 	if _overlay_owns_ui:
 		return
 	_dialog_root.visible = _dialog_open
 	_dialog_name.text = _dialog_speaker
-	_dialog_body.text = _dialog_text
+	_dialog_body.text = _dialog_full.substr(0, _typed)
 	_dialog_action.text = _dialog_action_label if _dialog_action_label != "" else "Continue"
 	_dialog_action.visible = (not _dialog_collapsed) and (_dialog_action_label != "" or _dialog_mode == "hint" or _dialog_mode == "intro")
 	_dialog_body.visible = not _dialog_collapsed
@@ -1164,7 +1318,10 @@ func _fill_station_dialog(id: String) -> void:
 				_dialog_text = "The kettle is climbing toward a rolling boil."
 				_dialog_action_label = ""
 			elif _step == Step.BOIL and not _hopped:
-				_dialog_text = "The wort is rolling. Add the hops and let the boil finish."
+				if _hops_picked:
+					_dialog_text = "The wort is rolling. Tip in the garden hops and let the boil finish."
+				else:
+					_dialog_text = "The wort is rolling. Add the hops and let the boil finish."
 				_dialog_action_label = "Add Hops"
 			elif _step == Step.BOIL:
 				_dialog_text = "Hops are in. Stay close while the boil finishes."
@@ -1195,9 +1352,25 @@ func _fill_station_dialog(id: String) -> void:
 		"barrels":
 			_dialog_text = "Oak barrels rest in the cool dark. The full cellar lives in the desktop brewery."
 			_dialog_action_label = ""
-		"board", "door":
+		"board":
 			_dialog_text = "The full brewery is on Mac, Windows, and Linux."
 			_dialog_action_label = "Get Full Game"
+		"hops":
+			if _hops_picked:
+				_dialog_text = "Fresh cones, still sticky with lupulin. The kettle will smell like the garden."
+				_dialog_action_label = ""
+			else:
+				_dialog_text = "Cascade bines climb the trellis. Pick a handful of ripe cones."
+				_dialog_action_label = "Pick Hops"
+		"npc_mara":
+			_dialog_text = "Save me a stool by the window. I came for the house pale, not the weather."
+			_dialog_action_label = ""
+		"npc_owen":
+			_dialog_text = "If the mash sings, the pint will too. Take your time at the tun."
+			_dialog_action_label = ""
+		"npc_aris":
+			_dialog_text = "These bines like a warm afternoon. Pick what you need, and leave the rest to climb."
+			_dialog_action_label = ""
 		_:
 			_dialog_text = "The floor is quiet."
 			_dialog_action_label = ""
@@ -1226,6 +1399,7 @@ func _publish_state() -> void:
 		"dialog_collapsed": _dialog_collapsed,
 		"speaker": _dialog_speaker,
 		"text": _dialog_text,
+		"portrait": _dialog_speaker.substr(0, 1),
 		"action": _dialog_action_label,
 		"dialog_mode": _dialog_mode,
 		"intro": _intro_open,
@@ -1269,7 +1443,10 @@ func _poll_one_web_command() -> bool:
 	if cmd.has("interact") and bool(cmd["interact"]):
 		_try_interact()
 	if cmd.has("confirm") and bool(cmd["confirm"]):
-		if _near != "":
+		if _dialog_full != "" and _typed < _dialog_full.length():
+			_typed = _dialog_full.length()
+			_refresh_dialog()
+		elif _near != "":
 			_try_interact()
 		elif _dialog_collapsed:
 			_dialog_collapsed = false
