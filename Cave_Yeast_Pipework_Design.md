@@ -1,4 +1,4 @@
-# Cave Yeast Pipework: the OG's Vents + Auto-Laid Pipes + Blending Valves (2026-12-21)
+# Cave Yeast Pipework: the OG's Yeast Vents + Auto-Laid Pipes + Blending Valves (2026-12-21)
 
 Status: **DESIGN, agreed with the user 12-21, not built yet.**
 
@@ -14,7 +14,7 @@ Status: **DESIGN, agreed with the user 12-21, not built yet.**
 
 ## 1. The tutorial: Brad + Wren tell the story of the OG's vents
 
-**Who:** Brad leads, Wren co-teaches (`co_teachers: ["Wren"]`; she already has an appearance in `npc_appearances.gd`). This is **Wren's first meeting** with the player.
+**Who:** Brad leads, Wren co-teaches (`co_teachers: ["Wren"]`; she already has an appearance in `npc_appearances.gd`). **Not a first meeting** (user 12-21): Wren is here as Brad's guest, so no `first_meeting` flag and no personality "ask" from her. Her proper first meeting stays at her own brewery later (lesson #28). Her quiz step can still give the small standing a co-teacher normally earns.
 
 **New backstory:**
 - **Brad** was the OG's wild-yeast buddy. They traded cultures, and Brad was the one who got the OG obsessed with the cave air. He tells the story, warmly and a bit sad.
@@ -23,7 +23,7 @@ Status: **DESIGN, agreed with the user 12-21, not built yet.**
 **When:** the first time the player discovers a Wild Yeast Cavern (poll `more:caverns`, gate `after: brad_theo_cave`). Brad texts right away ("You found one?! Don't touch anything. I'm bringing someone."). The two meet you at the cave mouth, or the next morning at 7 if it's past taproom time.
 
 **What it teaches (draft beats, the script gets written for your review):**
-1. Brad: the OG's dream was to take the cave's yeasty air and fill the Sour Warehouse with it. The cave entrance manifold and the warehouse's Air Intake Manifold are his. The pipes between are what's missing.
+1. Brad: the OG's dream was his **yeast vents**: take the cave's yeasty air and fill the Sour Warehouse with it. The cave entrance manifold and the warehouse's Air Intake Manifold are his. The pipes between are what's missing.
 2. Wren: what the air does in each vessel. The **coolship** drinks the most (one night does most of it), **foeders** slowly over a season, **barrels** a little, and **packaging day** gives a last light touch.
 3. Wren (quiz): which vessel picks up the most cave air? (Coolship.)
 4. Brad (ask, taste): "If you could only pipe one cavern, which flavor would you chase?" Reveals a trait, no wrong answer.
@@ -31,6 +31,8 @@ Status: **DESIGN, agreed with the user 12-21, not built yet.**
 6. Brad: keep wild away from clean beer (already part of the #23 plan).
 7. **Task:** lay the OG's line to your cavern (uses the new prompt in section 2). Then turn the line on at a manifold.
 8. Reward + `notebook` entry `cave_yeast_vents`. Unlocks `wild_fermentation` (as #23 planned).
+
+**Name:** the whole system is called the **yeast vents** in dialogue and player-facing text (prompt, toasts, manifold labels, e.g. "Yeast Vents: 25% White Grape · 75% Citrus"). Code names (`CaveAirline`, manifolds) stay the same.
 
 This **replaces lesson #23's slot** (moves it earlier, triggered by the first cavern instead of week 4).
 
@@ -40,7 +42,7 @@ This **replaces lesson #23's slot** (moves it earlier, triggered by the first ca
 When the player **steps into a discovered Wild Yeast Cavern that isn't piped yet** (and the tutorial has been seen), a note pops up:
 
 > **Wild Yeast Cavern: Citrus**
-> Connect this cavern to the OG's air line?
+> Connect this cavern to the OG's yeast vents?
 > Route: 23 squares · You have 18 pipe
 > [Choose route] [Not now]
 
@@ -101,7 +103,7 @@ If there's only one possible route, the waypoint step is skipped and it shows ju
 3. The cavern-entry prompt.
 4. Brad + Wren lesson (script drafted for your review first, like the other lessons).
 
-## Still to decide (small)
+## Decided 12-21
 
-- **Name in dialogue:** keep "air line" and the two "manifolds", or have Brad/Wren call it something cozier, like "the OG's yeast vents"? (Code names stay the same either way.)
-- **Wren's first-meeting vibe:** she's written as "nerdy-warm, shares everything with the genuinely curious, indifferent to hype". Should the curious-vs-hype choice in her ask affect her standing like Theo's first question does?
+- Player-facing name: **yeast vents**.
+- Wren co-teaches as Brad's guest; it is **not** her first meeting.
