@@ -128,11 +128,22 @@ That sets up `wren_coolship_collab.gd`: brew → knock out to the warehouse → 
 - The airline remembers each segment's air temperature (`air_f`), like its mix and strength.
 
 ### How the vents cool the warehouse at night
-- Night over the pan = outside night air, pulled **65% of the way toward the vents' air temperature** at full strength (less when the line is turned down). Vents off = just the outside night. A night already colder than the cave air isn't warmed up.
+- **Inside the Sour Warehouse it's the weather outside, unless cave air is being pumped in** (user 12-21). Then the room is pulled **65% of the way toward the vents' air temperature** at full strength (less when the line is turned down), day and night (`CaveAirline.warehouse_temp_f` / `warehouse_night_f`, `SourTimeline.warehouse_f`). That works both ways: cave air cools a hot room and warms a freezing one (a 20°F winter night becomes about 37°F under deep air, still a cold night).
 - The old rule still applies on top: **62°F or below over the pan = a cold night** (1 night in the pan). Warmer = 2 nights and a little vinegar.
 - So **shallow air** turns a 70°F summer night cold (≈61°F) but only takes the edge off an 80°F heat wave (≈64°F, a small hit). **Deep air** (Floor 20) beats even the heat wave (≈58°F).
 - The coolship menu shows **"Tonight over the pan: 61°F (69°F outside, the cave air is cooling it). A cold night, good for the coolship."** The manifolds show the vents' air temperature.
-- Only the coolship's nights use this for now. Foeder and barrel souring speeds still follow the warehouse's own temperature, as before.
+- Everything in the warehouse uses this one room temperature: the coolship's nights, how fast barrels sour (plus each spot's own warmth: heat rises, sun walls; the cold patch by the intake only while the cave air blows), a foeder's warm-weather "sick" spell, and how fast bottles condition. (Before, the room only followed a third of the outside weather around 60–62°F.)
+
+## 5. Pumping cold air in pulls oak (user 12-21)
+
+Wood breathes: when the room warms, beer soaks into the staves; when it cools, it's pushed back out. That's already how barrels pull oak from the weather (`BarrelPallet`, felt swing → oak). Now the vents swing the room too:
+- The room's climate is replayed day by day (`CaveAirline.room_climate_between`): its average temperature, the weather's day-to-day swings (a steady vent line damps them, since the room sits nearer the cave air), and the pump-ins.
+- **A "pump-in"** is a day the vents change what they're doing: switched on or off, or a blend with a different air temperature or strength. Each one shifts the room by `(vent air − room) × 65% × strength` (`CaveAirline.room_shift_f`). Deeper, colder air shifts it harder (summer: shallow ≈ −10°F, Floor 30 ≈ −20°F). One per day at most, and a same-day on-and-off doesn't count. **A steady line doesn't swing the room.**
+- **Foeders now pull oak too** (they're wood, just big and thick): a little from the weather, plus 80% of the vents' swings. Less wood than a barrel (`wood 0.35, toffee 0.1, coconut 0.05` at full extraction). The foeder's oak goes into the barrel (`oak_notes_prior`) and to packaging (`barrel_notes`).
+- **Barrels** add the vents' swings (× how close they sit to the intake) to their weather swings.
+- Shown on the foeder ("Oak 60% · cave air swung it 20×") and in a barrel's sample panel.
+- Example (test `cave_air_oak_smoke.gd`): same beer, 60 summer days. A steady line pulls 12% of the foeder's oak; pumping deep air in and out every 3 days pulls 60%.
+- So the same beer is hard to repeat: the blend, the pump-ins, and every new coolship brew (a swing for everything already aging, plus that day's wild yeast) all leave a mark.
 
 ## Build order
 

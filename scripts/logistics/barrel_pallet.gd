@@ -115,6 +115,8 @@ func fill_barrel_from(foeder) -> bool:
 		src["cave_notes_prior"] = foeder.cave_notes()
 	# The souring clock keeps running: carry the foeder's sour age (and how little
 	# air it had) into the barrel, which adds its own days on top.
+	if foeder.has_method("oak_notes"):
+		src["oak_notes_prior"] = foeder.oak_notes()   # the foeder's own oak comes along
 	if foeder.has_method("sour_age"):
 		src["sour_age_prior"] = foeder.sour_age()
 		src["sour_o2_days_prior"] = foeder.sour_age() * SourTimeline.FOEDER_O2
@@ -278,13 +280,16 @@ const STILL_ROOM_SWING_F := 1.0
 ## that pulls ~63% of it (1 − 1/e). Saturating, so it levels off.
 const OAK_NOTES := {"wood": 0.6, "toffee": 0.25, "coconut": 0.15}
 const OAK_SWING_SCALE_F := 400.0
+## Share of the vents' room swing a barrel feels (× its intake multiplier):
+## small barrels follow the room closely.
+const VENT_SWING_SHARE := 1.0
 ## Wild-note pickup right at the intake… and at INTAKE_FAR_DIST or further.
 const INTAKE_NEAR_MULT := 1.3
 const INTAKE_FAR_MULT := 0.75
 const INTAKE_FAR_DIST := 900.0
-## Warmth: the room follows the weather a little; the spot adds its own.
-const ROOM_BASE_F := 62.0
-const ROOM_FOLLOW := 0.35        # share of the outdoor mean's deviation the room follows
+## Warmth: the room is the weather outside (or cave air while it's pumped in);
+## the spot adds its own.
+const ROOM_BASE_F := 62.0        # fallback only: the room is the weather outside (+ cave air), user 12-21
 const WARM_PER_LEVEL_F := 2.0    # heat rises
 const WARM_SUN_F := 5.0          # south / west walls
 const COOL_INTAKE_F := 5.0       # the cave air comes in cold
@@ -390,31 +395,30 @@ var _clim_cache: Dictionary = {}
 func _climate(idx: int) -> Dictionary:
 	var start: int = int(barrels[idx].get("souring_start_day", 0)) if barrel_has_beer(idx) else 0
 	if start <= 0:
-		return {"swing_f": 0.0, "mean_f": ROOM_BASE_F, "days": 0}
+		return {"swing_f": 0.0, "mean_f": ROOM_BASE_F, "days": 0, "vent_swing_f": 0.0, "vent_events": 0}
 	var tm = get_node_or_null("/root/TimeManager")
 	var today: int = tm.total_day_count() if tm else start
 	var s := spot()
-	var key := "%d|%d|%d|%d|%d|%d" % [today, start, int(global_position.x), int(global_position.y), stack_count, int(s.neighbors)]
+	var al = get_node_or_null("/root/CaveAirline")
+	var key := "%d|%d|%d|%d|%d|%d|%d" % [today, start, int(global_position.x), int(global_position.y), stack_count, int(s.neighbors), int(al.revision) if al else 0]
 	var c: Dictionary = _clim_cache.get(idx, {})
 	if String(c.get("key", "")) == key:
 		return c.val
-	var wm = get_node_or_null("/root/WeatherManager")
-	var outdoor_swing := 0.0
-	var outdoor_sum := 0.0
-	var n := 0
-	if wm and wm.has_method("air_temp_on_day"):
-		var prev: float = wm.air_temp_on_day(start)
-		for d in range(start + 1, today + 1):
-			var t: float = wm.air_temp_on_day(d)
-			outdoor_swing += absf(t - prev)
-			outdoor_sum += t
-			prev = t
-			n += 1
+	# The room = the weather outside, unless cave air is pumped in (user
+	# 12-21). Replayed day by day: the weather's swings (a steady vent line
+	# damps them), the pump-ins (vents on / off, warmer / colder air: felt
+	# most near the intake), and the room's average temperature.
 	var days: int = max(0, today - start)
-	var out_mean: float = outdoor_sum / float(n) if n > 0 else ROOM_BASE_F
+	var rc: Dictionary = al.room_climate_between(start, today) if al and al.has_method("room_climate_between") \
+		else {"weather_swing_f": 0.0, "vent_swing_f": 0.0, "events": 0, "mean_f": ROOM_BASE_F, "vent_share": 0.0}
+	var vent_f: float = float(rc.vent_swing_f) * VENT_SWING_SHARE * intake_multiplier()
+	# The cold patch by the intake is only there while the cave air blows.
+	var intake_cool: float = COOL_INTAKE_F * float(s.intake) * (1.0 - float(rc.vent_share))
 	var val := {
-		"swing_f": outdoor_swing * float(s.swing) + STILL_ROOM_SWING_F * float(days),
-		"mean_f": ROOM_BASE_F + (out_mean - ROOM_BASE_F) * ROOM_FOLLOW + float(s.warm_f),
+		"vent_swing_f": vent_f,
+		"vent_events": int(rc.events),
+		"swing_f": float(rc.weather_swing_f) * float(s.swing) + STILL_ROOM_SWING_F * float(days) + vent_f,
+		"mean_f": float(rc.mean_f) + float(s.warm_f) + intake_cool,
 		"days": days,
 	}
 	_clim_cache[idx] = {"key": key, "val": val}
@@ -510,7 +514,13 @@ func _oak_notes_for(idx: int) -> Dictionary:
 	var extract := oak_extraction(idx)
 	for k in OAK_NOTES.keys():
 		out[k] = float(OAK_NOTES[k]) * extract
-	return out
+	# + whatever oak the beer already pulled in its foeder
+	var bd: Dictionary = barrels[idx].get("batch_data", {}) if idx >= 0 and idx < barrels.size() else {}
+	return SourTimeline.add_notes(bd.get("oak_notes_prior", {}), out)
+
+## Days the vents swung this barrel's room since it was filled ("pump-ins").
+func vent_events(idx: int) -> int:
+	return int(_climate(idx).get("vent_events", 0)) if barrel_has_beer(idx) else 0
 
 ## Everything else about one barrel's aging (for the sample panel / bot journal).
 func barrel_aging_info(idx: int) -> Dictionary:
@@ -521,6 +531,8 @@ func barrel_aging_info(idx: int) -> Dictionary:
 		"ready_pct": clampf(float(barrel_days_souring(idx)) / BARREL_READY_DAYS, 0.0, 1.0),
 		"swing_exposure": float(s.swing),
 		"felt_swing_f": felt_swing_f(idx) if has else 0.0,
+		"vent_swing_f": float(_climate(idx).get("vent_swing_f", 0.0)) if has else 0.0,
+		"vent_events": vent_events(idx),
 		"oak_extraction": oak_extraction(idx) if has else 0.0,
 		"intake_mult": intake_multiplier(),
 		"stack_level": max(1, stack_count),
@@ -861,7 +873,7 @@ func _show_sample(idx: int) -> void:
 		["Sour", "%s — %d days old (clock ×%.2f)%s" % [st.name, int(round(age)), sour_rate(idx), " · pellicle" if SourTimeline.has_pellicle(age) else ""]],
 		["Sugar", "%.0f%% left → %s in the bottle" % [SourTimeline.sugar(age) * 100.0, carb[0]]],
 		["Spot", "%s  (%s)" % [describe_spot(s), spot_feel(s)]],
-		["Climate", "%.0f°F average · %.0f°F of swing felt" % [mean_temp_f(idx), felt_swing_f(idx)]],
+		["Climate", "%.0f°F average · %.0f°F of swing felt · cave air swung it %d×" % [mean_temp_f(idx), felt_swing_f(idx), vent_events(idx)]],
 		["Oak", "%.0f%% pulled (swing ×%.2f)" % [oak_extraction(idx) * 100.0, float(s.swing)]],
 		["Air", "oxygen %.0f%% · cave air ×%.2f" % [sour_o2(idx) * 100.0, intake_multiplier()]],
 		["Volume", "%.0f gal (angels took %.1f%%)" % [available_gal(idx), angels_share(idx) * 100.0]],

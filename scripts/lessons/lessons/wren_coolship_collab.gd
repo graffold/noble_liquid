@@ -2,7 +2,9 @@
 # Set up at the end of brad_wren_yeast_vents.gd, where Wren asks WHEN to brew
 # it: "soon" (the next day), "week" (once the vents have filled the room) or
 # "cold" (wait for a cold night outside, the old way: could be months in
-# summer). The "coolship_collab_due" condition (LessonRunner) holds it until
+# summer). Wren also explains that pumping cold cave air in swings the room,
+# which pulls oak in every foeder and barrel (CaveAirline.room_climate_between).
+# The "coolship_collab_due" condition (LessonRunner) holds it until
 # then.
 #
 # Brew day: brew a batch, knock it out to the Sour Warehouse, take it into the
@@ -69,6 +71,10 @@ static func data() -> Dictionary:
 				"Smell that? That's your cavern in there.",
 				"It'll taste sweet for a while. Then the wild yeast and bacteria take over.",
 				"A few months and it's tart and funky. A year and it's something special. Taste it as it goes. The foeder will tell you when."]},
+			{"type": "say", "lines": [
+				"One more thing. Wood breathes. Every time the room warms up, beer soaks into the staves. Every time it cools, it gets pushed back out.",
+				"So every time you pump cold cave air in, every foeder and barrel in here pulls a little more oak. Next coolship brew? That's a swing for everything already aging. Plus whatever wild yeast you're blowing that day.",
+				"Which means you'll never make the exact same beer twice. I love that. Some people hate it. Those people should brew lager."]},
 			{"type": "ask", "id": "next_time",
 				"lines": ["Your cave, my nagging. That's a real collab.", "Same time next year?"],
 				"choices": [

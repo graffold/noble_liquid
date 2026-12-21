@@ -24,8 +24,8 @@ class_name BottleConditioning
 const DAYS := 182                  # ~6 months in the bottle
 const GUSH_LOSS := 0.08            # share of a gusher's bottles that blow in the racks
 const BRETT_NOTES := {"barnyard": 0.08, "leather": 0.05}   # what Brett adds in the bottle
-const ROOM_BASE_F := 60.0          # the warehouse with no weather (BarrelPallet.ROOM_BASE_F)
-const ROOM_FOLLOW := 0.35          # how far the room follows the outdoor air
+const ROOM_BASE_F := 60.0          # fallback with no weather at all
+# The room = the weather outside, unless cave air is pumped in (SourTimeline.warehouse_f, user 12-21).
 
 ## Does this packaged data still need to condition before it can leave?
 static func needs(data: Dictionary) -> bool:
@@ -39,16 +39,12 @@ static func start(data: Dictionary, today: int, base_score: float) -> void:
 	data["conditioned"] = false
 
 static func _air(day: int) -> float:
-	var ml := Engine.get_main_loop() as SceneTree
-	var wm = ml.root.get_node_or_null("/root/WeatherManager") if ml else null
-	if wm and wm.has_method("air_temp_on_day"):
-		return float(wm.air_temp_on_day(day))
-	return ROOM_BASE_F
+	return SourTimeline.warehouse_f(day)
 
 ## The warehouse's average temperature between two days (sampled weekly).
 static func room_mean_f(from_day: int, to_day: int) -> float:
 	if to_day <= from_day:
-		return ROOM_BASE_F + (_air(from_day) - ROOM_BASE_F) * ROOM_FOLLOW
+		return _air(from_day)
 	var s := 0.0
 	var n := 0
 	var d := from_day
@@ -56,11 +52,11 @@ static func room_mean_f(from_day: int, to_day: int) -> float:
 		s += _air(d)
 		n += 1
 		d += 7
-	return ROOM_BASE_F + (s / float(n) - ROOM_BASE_F) * ROOM_FOLLOW
+	return s / float(n)
 
 ## The room on one day.
 static func room_f(day: int) -> float:
-	return ROOM_BASE_F + (_air(day) - ROOM_BASE_F) * ROOM_FOLLOW
+	return _air(day)
 
 ## Effective conditioning days between two days: each week runs at the speed of
 ## that week's room temperature (SourTimeline.rate_for_temp).

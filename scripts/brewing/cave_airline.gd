@@ -59,7 +59,11 @@ func _today() -> int:
 	var tm = get_node_or_null("/root/TimeManager")
 	return tm.total_day_count() if tm else 0
 
+## Bumped on every change to the log, so vessels can cache their swing math.
+var revision: int = 0
+
 func _ready() -> void:
+	changed.connect(func(): revision += 1)
 	var cs = get_node_or_null("/root/CaveState")
 	if cs and cs.has_signal("pipes_changed") and not cs.pipes_changed.is_connected(refresh_blend):
 		cs.pipes_changed.connect(refresh_blend)
@@ -216,7 +220,7 @@ func _close_open_segment() -> void:
 # the room's night air most of the way down to that, so a coolship can run in
 # summer. Shallow air takes the edge off a heat wave; deep air beats it.
 const DEFAULT_AIR_F := 56.0   # = CaveState.ENTRY_AIR_F (forced single-note lines, old saves)
-const COOLING_SHARE := 0.65   # how far toward the air's temp a full-strength line pulls the room
+const COOLING_SHARE := 0.65   # how far toward the air's temp a full-strength line pulls the room (either way)
 
 static func seg_air_f(seg: Dictionary) -> float:
 	return float(seg.get("air_f", DEFAULT_AIR_F))
@@ -249,11 +253,86 @@ func warehouse_night_f(outside_night_f: float, day: int) -> float:
 	var seg := _segment_on_day(day)
 	if seg.is_empty():
 		return outside_night_f
+	return _pulled(outside_night_f, seg)
+
+## `outside_f` pulled toward a segment's air temperature by the line's strength.
+## Cave air cools a hot room and warms a freezing one.
+static func _pulled(outside_f: float, seg: Dictionary) -> float:
 	var s: float = clampf(_seg_strength(seg), 0.0, 1.0)
-	var air: float = seg_air_f(seg)
-	if s <= 0.0 or outside_night_f <= air:
-		return outside_night_f
-	return outside_night_f + (air - outside_night_f) * COOLING_SHARE * s
+	return outside_f + (seg_air_f(seg) - outside_f) * COOLING_SHARE * s
+
+# ─── The warehouse's temperature, and cool-air swings that pull oak (12-21) ───
+# Inside the Sour Warehouse it's the weather outside, unless cave air is being
+# pumped in: then the room is pulled toward the vents' air temperature
+# (warehouse_temp_f). Wood breathes: every time the room warms, beer soaks
+# into the staves, and every time it cools it's pushed back out. So every
+# swing pulls oak in foeders and barrels: the weather's day to day (a steady
+# line damps those), and above all each "pump-in", a day the vents switch on
+# or off or change to warmer / colder air. The more often you pump cold air
+# in, the more wood: no two runs of the same beer age quite alike.
+const SWING_EVENT_F := 2.0     # a vent change that moves the room at least this much counts as a swing
+
+## The weather outside on a given day (°F) = the room with the vents off.
+func room_temp_on_day(day: int) -> float:
+	var wm = get_node_or_null("/root/WeatherManager")
+	return float(wm.air_temp_on_day(day)) if wm and wm.has_method("air_temp_on_day") else 60.0
+
+## The warehouse's air on a given day (°F): the weather, pulled toward the
+## cave air while the vents blow.
+func warehouse_temp_f(day: int) -> float:
+	var out := room_temp_on_day(day)
+	var seg := _segment_on_day(day)
+	return out if seg.is_empty() else _pulled(out, seg)
+
+## How far the vents moved the room on `day` (°F; negative = cooled it, 0
+## when off). A same-day on-and-off doesn't count.
+func room_shift_f(day: int) -> float:
+	return warehouse_temp_f(day) - room_temp_on_day(day)
+
+## What the vents were doing on a day, for spotting a change: "" when off,
+## else the air's temperature and the line's strength. (A new blend at the
+## same temperature doesn't swing the room.)
+func _vent_state_on_day(day: int) -> String:
+	var seg := _segment_on_day(day)
+	if seg.is_empty():
+		return ""
+	return "%.1f|%.2f" % [seg_air_f(seg), clampf(_seg_strength(seg), 0.0, 1.0)]
+
+## The warehouse's climate from day_start to day_end, replayed day by day:
+##   weather_swing_f — °F the room swung on ordinary days (the weather; a
+##                     steady vent line damps it)
+##   vent_swing_f    — °F it swung on pump-in days
+##   events          — how many pump-ins
+##   mean_f          — the room's average temperature
+##   vent_share      — share of the days the vents were blowing
+func room_climate_between(day_start: int, day_end: int) -> Dictionary:
+	var out := { "weather_swing_f": 0.0, "vent_swing_f": 0.0, "events": 0, "mean_f": warehouse_temp_f(day_start), "vent_share": 0.0 }
+	if day_start <= 0 or day_end <= day_start:
+		return out
+	var prev_state := _vent_state_on_day(day_start)
+	var prev := warehouse_temp_f(day_start)
+	var weather := 0.0
+	var vent := 0.0
+	var events := 0
+	var sum := 0.0
+	var on_days := 0
+	for d in range(day_start + 1, day_end + 1):
+		var state := _vent_state_on_day(d)
+		var cur := warehouse_temp_f(d)
+		var dlt: float = absf(cur - prev)
+		if state != prev_state and dlt >= SWING_EVENT_F:
+			vent += dlt
+			events += 1
+		else:
+			weather += dlt
+		if state != "":
+			on_days += 1
+		sum += cur
+		prev_state = state
+		prev = cur
+	var n: int = day_end - day_start
+	return { "weather_swing_f": weather, "vent_swing_f": vent, "events": events,
+		"mean_f": sum / float(n), "vent_share": float(on_days) / float(n) }
 
 func exposure_between(day_start: int, day_end: int) -> Dictionary:
 	var out: Dictionary = {}
@@ -351,6 +430,7 @@ func get_save_data() -> Dictionary:
 
 func load_save_data(data: Dictionary) -> void:
 	_log = (data.get("log", []) as Array).duplicate(true)
+	revision += 1
 	charge_days_remaining = float(data.get("charge_days_remaining", 0.0))
 	intake_charge_days_remaining = float(data.get("intake_charge_days_remaining", 0.0))
 

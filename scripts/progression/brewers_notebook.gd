@@ -253,6 +253,17 @@ func _register_entries() -> void:
 		"in summer. Shallow air takes the edge off a heat wave; deep air " +
 		"beats it. " +
 		"The coolship menu tells you tonight's temperature over the pan.\n\n" +
+		"THE ROOM: inside the Sour Warehouse it's as hot or cold as outside, " +
+		"unless the vents are blowing: then it's pulled toward the cave " +
+		"air. That sets how fast barrels sour and bottles condition.\n\n" +
+		"COLD AIR PULLS OAK: wood breathes. Each time the room warms, beer " +
+		"soaks into the staves; each time it cools, it's pushed back out. " +
+		"Every day you switch the vents on or off (or blend in warmer or " +
+		"colder air) swings the room, and every foeder and barrel pulls more " +
+		"wood. Deeper, colder air swings it harder. A steady line doesn't " +
+		"swing it at all. Brewing a new coolship beer is a swing for " +
+		"everything already aging, plus that day's wild yeast. No two beers " +
+		"age quite alike.\n\n" +
 		"Switch the vents on at either manifold (1 battery = 3 days).")
 	_add_entry("forest_basics", "The Forest", "Forest",
 		"OAK: time your swing; a clean hit beats wild ones. Trees regrow " +

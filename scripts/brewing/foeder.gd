@@ -147,10 +147,59 @@ func cave_notes() -> Dictionary:
 		return {}
 	return al.compute_notes(batch_data.get("cave_notes_prior", {}), souring_start_day, CAVE_SENSITIVITY, CAVE_FILL_DAYS)
 
+# ─── Oak (user 12-21) ─────────────────────────────────────────────────────────
+# A foeder is oak too, just big and thick: it swings far less than a barrel
+# and gives less wood. Like a barrel, every temperature swing pushes beer into
+# the staves and back out: the weather's (a little; the room is the weather
+# outside unless cave air is pumped in), and above all the yeast vents' —
+# each day cold cave air is pumped in or let back out
+# (CaveAirline.room_climate_between). Its oak goes along into a barrel.
+const OAK_NOTES := {"wood": 0.35, "toffee": 0.1, "coconut": 0.05}
+const OAK_SWING_SCALE_F := 400.0
+const OUTDOOR_SWING_SHARE := 0.1   # thick staves, lots of beer: the room's day-to-day swing barely reaches it
+const STILL_ROOM_SWING_F := 0.5    # °F a day even a still room cycles
+const VENT_SWING_SHARE := 0.8      # the vents swing the whole room, foeders included
+
+var _oak_cache: Dictionary = {}
+
+## {swing_f, vent_swing_f, vent_events} since the beer went in.
+func oak_climate() -> Dictionary:
+	if not has_beer() or souring_start_day <= 0:
+		return {"swing_f": 0.0, "vent_swing_f": 0.0, "vent_events": 0}
+	var tm = get_node_or_null("/root/TimeManager")
+	var today: int = tm.total_day_count() if tm else souring_start_day
+	var al = get_node_or_null("/root/CaveAirline")
+	var key := "%d|%d|%d" % [today, souring_start_day, int(al.revision) if al else 0]
+	if String(_oak_cache.get("key", "")) == key:
+		return _oak_cache.val
+	var rc: Dictionary = al.room_climate_between(souring_start_day, today) if al and al.has_method("room_climate_between") \
+		else {"weather_swing_f": 0.0, "vent_swing_f": 0.0, "events": 0}
+	var vent_f: float = float(rc.vent_swing_f) * VENT_SWING_SHARE
+	var val := {
+		"swing_f": float(rc.weather_swing_f) * OUTDOOR_SWING_SHARE + STILL_ROOM_SWING_F * float(max(0, today - souring_start_day)) + vent_f,
+		"vent_swing_f": vent_f, "vent_events": int(rc.events),
+	}
+	_oak_cache = {"key": key, "val": val}
+	return val
+
+## 0–1: how much of the foeder's oak this beer has pulled so far.
+func oak_extraction() -> float:
+	return 1.0 - exp(-float(oak_climate().swing_f) / OAK_SWING_SCALE_F)
+
+## The oak this beer has picked up in here ({wood, toffee, coconut}).
+func oak_notes() -> Dictionary:
+	if not has_beer():
+		return {}
+	var out := {}
+	var ex := oak_extraction()
+	for k in OAK_NOTES.keys():
+		out[k] = float(OAK_NOTES[k]) * ex
+	return SourTimeline.add_notes(batch_data.get("oak_notes_prior", {}), out)
+
 ## The beer's flavor right now: the recipe's flavor plus every cave note it's
-## picked up (coolship + this foeder so far).
+## picked up (coolship + this foeder so far), its oak and its souring.
 func current_flavor() -> Dictionary:
-	return FlavorProfile.merged(batch_data.get("flavor_profile", {}), [cave_notes(), sour_notes()]) if has_beer() else {}
+	return FlavorProfile.merged(batch_data.get("flavor_profile", {}), [cave_notes(), oak_notes(), sour_notes()]) if has_beer() else {}
 
 # ─── Packaging source interface (used by CanningRun/PackagingLine) ────────────
 # Lets the bottler pull directly from a foeder. 1 BBL = 31 gal = 248 US pints.
@@ -168,6 +217,7 @@ func pkg_batch() -> Dictionary:
 	b["sour_age"] = sour_age()
 	b["sour_stage"] = String(sour_stage().get("key", ""))
 	b["sour_notes"] = sour_notes()
+	b["barrel_notes"] = oak_notes()   # the foeder's oak (packaging reads it like a barrel's)
 	b["residual_sugar"] = SourTimeline.sugar(sour_age())
 	return b
 func pkg_display() -> String:
@@ -178,9 +228,10 @@ func _status_text() -> String:
 		var name_str: String = str(batch_data.get("recipe_name", batch_data.get("name", "sour beer")))
 		var d: int = days_souring()
 		var st: Dictionary = sour_stage()
+		var oak := "Oak %d%% · cave air swung it %d×" % [roundi(oak_extraction() * 100.0), int(oak_climate().vent_events)]
 		if is_sour_ready():
-			return "Sour & ready: %s (%d days)\n%s — %s" % [name_str, d, st.name, st.tip]
-		return "%s: %s (%d/%d days)\n%s" % [st.name, name_str, d, SOUR_READY_DAYS, st.tip]
+			return "Sour & ready: %s (%d days)\n%s — %s\n%s" % [name_str, d, st.name, st.tip, oak]
+		return "%s: %s (%d/%d days)\n%s\n%s" % [st.name, name_str, d, SOUR_READY_DAYS, st.tip, oak]
 	return "Clean — empty" if is_clean else "Dirty"
 
 func _update_label() -> void:
