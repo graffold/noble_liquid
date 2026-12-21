@@ -78,7 +78,7 @@ static func data() -> Dictionary:
 			# 7 — the line
 			{"type": "say", "lines": [
 				"Okay! Go lay his pipe. Walk into your cavern and it'll offer to run the pipe back for you, through the tunnels you've already dug. One pipe a square. Corners are free.",
-				"If there's more than one way back, you can click squares to steer it."]},
+				"Take the shortest way, or walk it yourself and the pipe follows your footsteps. Click any pipe after to swap in a T, a cross or a valve."]},
 			{"type": "reward", "flags": ["yeast_vents_unlocked"]},
 			{"type": "task",
 				"objective": "Walk into your Wild Yeast Cavern and lay the yeast-vent pipe back to the cave entrance.",

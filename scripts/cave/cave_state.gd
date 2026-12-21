@@ -2488,6 +2488,49 @@ func _route_cell_ok(c: Vector3i) -> bool:
 		return false
 	return is_hollow(c.x, c.y, c.z)
 
+## Public: may a walked yeast-vent trail pass through this square?
+func is_route_cell_ok(c: Vector3i) -> bool:
+	return _route_cell_ok(c)
+
+## The ports a pipe square's neighbours actually join to (its own ports minus
+## its open ends).
+func linked_ports(cell: Vector3i) -> Array:
+	if not _pipe_cells.has(cell):
+		return []
+	var ends: Array = open_ends_for(cell.x, cell.y, cell.z)
+	var out: Array = []
+	for off in _pipe_cells[cell]["ports"]:
+		if not ends.has(off):
+			out.append(off)
+	return out
+
+## Swapping the part on a pipe square (user 12-21, "click a pipe to change
+## it"): every way `part` could sit there, keeping as many of the square's
+## current links as it can. More than one answer = the player picks which
+## way the new opening faces.
+func swap_port_options(cell: Vector3i, part: int) -> Array:
+	if not _pipe_cells.has(cell):
+		return []
+	var linked: Array = linked_ports(cell)
+	var srcs: Array = linked if not linked.is_empty() else (_pipe_cells[cell]["ports"] as Array)
+	var options: Array = []
+	var seen: Dictionary = {}
+	for src in srcs:
+		for opt in port_options_for(part, src):
+			var names: Array = []
+			for o in opt:
+				names.append(str(o))
+			names.sort()
+			var key := ",".join(names)
+			if seen.has(key):
+				continue
+			seen[key] = true
+			options.append(opt)
+	var best := -1
+	for opt in options:
+		best = max(best, linked.filter(func(l): return opt.has(l)).size())
+	return options.filter(func(opt): return linked.filter(func(l): return opt.has(l)).size() == best)
+
 ## Breadth-first through dug squares from `starts` to the first cell that
 ## satisfies `is_goal` (a Callable(cell) -> bool). `starts` are NOT part of
 ## the path they return (they're the attach point or the previous waypoint);
@@ -2578,7 +2621,13 @@ func plan_yeast_route(cavern_id: int, waypoints: Array = [], branch_from: Vector
 			avoid[seg[i]] = true
 		avoid[seg[0]] = true
 		from = [seg[-1]]
-	# A waypoint inside the cavern ends the route early — fine, it's still in it.
+	var cells: Array = _route_entries(attach, full, target)
+	return { "ok": true, "reason": "", "cavern_id": cavern_id, "attach": attach, "cells": cells, "cost": cells.size() }
+
+## Shape a chain of route squares (attach side first) into pipe parts: a
+## straight or elbow per square, and the cavern's own valve on the first
+## square inside the cavern, where the route stops.
+func _route_entries(attach: Vector3i, full: Array, target: Dictionary) -> Array:
 	var cells: Array = []
 	for i in full.size():
 		var c: Vector3i = full[i]
@@ -2589,6 +2638,46 @@ func plan_yeast_route(cavern_id: int, waypoints: Array = [], branch_from: Vector
 		cells.append({ "cell": c, "part": part, "ports": ports })
 		if is_last:
 			break
+	return cells
+
+## "Walk it" (user 12-21): the player walked `trail` from inside the cavern
+## (trail[0]) to a square of the yeast network (trail[-1] — a flowing yeast
+## pipe or the entrance pocket). Turn that walk into a plan like
+## plan_yeast_route()'s, joining the network at trail[-1] (a pipe there gets
+## its T / Cross). Steps must be one square apart; doubled-back squares
+## should already be trimmed by the walker.
+func plan_from_walk(cavern_id: int, trail: Array) -> Dictionary:
+	var fail := func(why: String) -> Dictionary:
+		return { "ok": false, "reason": why, "cavern_id": cavern_id, "attach": ROUTE_NO_CELL, "cells": [], "cost": 0 }
+	var target: Dictionary = _cavern_cell_set(cavern_id)
+	if target.is_empty():
+		return fail.call("No such cavern.")
+	if is_cavern_piped(cavern_id):
+		return fail.call("This cavern is already on the yeast vents.")
+	if trail.size() < 2:
+		return fail.call("Walk from the cavern to a yeast pipe or the cave entrance.")
+	var attach: Vector3i = trail[-1]
+	if not yeast_attach_cells().has(attach):
+		return fail.call("End the walk on a yeast pipe (not a valve) or at the cave entrance.")
+	# Walk back from the network end; stop at the first cavern square.
+	var full: Array = []
+	var seen: Dictionary = { attach: true }
+	for i in range(trail.size() - 2, -1, -1):
+		var c: Vector3i = trail[i]
+		var prev: Vector3i = attach if full.is_empty() else full[-1]
+		if (c - prev).length_squared() != 1:
+			return fail.call("The walk skipped a square — walk it again.")
+		if seen.has(c):
+			return fail.call("The walk crosses itself — walk it again.")
+		if not _route_cell_ok(c):
+			return fail.call("The pipe can't go through an occupied square on your walk.")
+		seen[c] = true
+		full.append(c)
+		if target.has(c):
+			break
+	if full.is_empty() or not target.has(full[-1]):
+		return fail.call("Start the walk inside the cavern.")
+	var cells: Array = _route_entries(attach, full, target)
 	return { "ok": true, "reason": "", "cavern_id": cavern_id, "attach": attach, "cells": cells, "cost": cells.size() }
 
 ## Every open, empty square a yeast-vent pipe could reach from the network —

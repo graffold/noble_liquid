@@ -3,10 +3,12 @@
 #   · the lesson's gates (after the cave trip, once a cavern is found)
 #   · the lesson plays through: Wren is a guest (not met), her quiz still warms
 #     her up; the cavern prompt unlocks; tasks = pipe a cavern + vents on
-#   · in the cave: walking into an unpiped cavern opens the prompt; the route
-#     picker plans, refuses a bad waypoint, lays what the pipe covers and
-#     leaves the rest pending; coming back with pipe finishes it
-#   · the valve panel's slider sets a valve's percent
+#   · in the cave: walking into an unpiped cavern opens the prompt (Shortest
+#     path / Walk it / Not now); "Walk it" lays a gold trail that follows your
+#     steps (back over it erases), asks "Lay pipe here?" at the network, lays
+#     what the pipe covers and leaves the rest pending; more pipe finishes it
+#   · clicking a pipe opens its menu: valve % slider; swap a straight for a T,
+#     picking which way the opening faces
 # Run:  Godot --headless --path . -s res://scripts/tests/yeast_vents_ui_smoke.gd
 extends SceneTree
 
@@ -62,6 +64,24 @@ func _dig_floor1_caverns() -> Array:
 				out.append({"cid": cid, "inside": n})
 				break
 	return out
+
+func _labels(n: Node) -> String:
+	var t: Array = []
+	for l in n.find_children("*", "Label", true, false):
+		t.append(String(l.text))
+	return " | ".join(t)
+
+func _buttons(n: Node) -> Array:
+	var t: Array = []
+	for bt in n.find_children("*", "Button", true, false):
+		t.append(String(bt.text))
+	return t
+
+func _press(n: Node, text: String) -> void:
+	for bt in n.find_children("*", "Button", true, false):
+		if bt.text == text:
+			bt.pressed.emit()
+			return
 
 func _run() -> void:
 	cs = root.get_node("/root/CaveState")
@@ -133,58 +153,65 @@ func _run() -> void:
 	ctrl._check_yeast_vent_prompt(cs, b.inside)
 	var prompt = ctrl.get("_vent_prompt")
 	_check(prompt != null and is_instance_valid(prompt), "stepping into the cavern opens the prompt")
-	var texts: Array = []
-	for l in prompt.find_children("*", "Label", true, false):
-		texts.append(String(l.text))
-	var joined := " | ".join(texts)
-	_check(joined.find("Connect this cavern to the OG's yeast vents?") >= 0 and joined.find("Route:") >= 0, "prompt asks to connect and shows the route: %s" % joined)
-	var buttons: Array = []
-	for bt in prompt.find_children("*", "Button", true, false):
-		buttons.append(String(bt.text))
-	_check(buttons.has("Not now"), "prompt has Not now (%s)" % str(buttons))
+	var joined := _labels(prompt)
+	_check(joined.find("Connect this cavern to the OG's yeast vents?") >= 0 and joined.find("Shortest path:") >= 0, "prompt asks to connect and shows the shortest path: %s" % joined)
+	var buttons: Array = _buttons(prompt)
+	_check(buttons.has("Shortest path") and buttons.has("Walk it") and buttons.has("Not now"), "prompt offers Shortest path / Walk it / Not now (%s)" % str(buttons))
 	# Not now: quiet for today.
-	for bt in prompt.find_children("*", "Button", true, false):
-		if bt.text == "Not now":
-			bt.pressed.emit()
+	_press(prompt, "Not now")
 	await process_frame
 	ctrl._check_yeast_vent_prompt(cs, b.inside)
 	_check(ctrl.get("_vent_prompt") == null, "after Not now it stays quiet for today")
 	_check(not root.get_node("/root/MenuStack").is_open(), "closing the prompt un-pauses the game")
 
-	# Route picker.
-	cmap.start_route_picker(int(b.cid))
-	await process_frame
-	_check(cmap.is_route_picker_open() and cmap.builder_mode_active, "Choose route opens the builder in route mode")
-	var plan_b: Dictionary = cmap.get("_route_plan")
-	_check(bool(plan_b.get("ok", false)), "it shows a planned route (%d squares)" % int(plan_b.get("cost", 0)))
-	var markers: Dictionary = cmap.get("_cell_indicators")
-	var green := 0
-	for k in markers.keys():
-		if String(k).begins_with("route|"):
-			green += 1
-	_check(green >= plan_b.get("cells", []).size(), "every cleared square is a clickable marker (%d)" % green)
-	_check((cmap.get("_path_visuals") as Array).size() > 0, "the route is drawn")
-	# A waypoint that can't be reached without doubling back is refused, route unchanged.
-	var dead_end: Vector3i = Vector3i(-99999, -99999, -99999)
-	var on_route: Dictionary = {}
-	for e in plan_b.cells:
-		on_route[e.cell] = true
-	for c in cs.yeast_route_region():
-		if not on_route.has(c) and not bool(cs.plan_yeast_route(int(b.cid), [c]).get("ok", false)):
-			dead_end = c
-			break
-	if dead_end.x > -99999:
-		cmap._on_route_cell_clicked(dead_end)
-		_check((cmap.get("_route_waypoints") as Array).is_empty(), "an unreachable waypoint is refused")
-		var info: Label = cmap.get("_route_info")
-		_check(info.text.find("doubling back") >= 0 or info.text.find("can't") >= 0 or info.text.find("No dug") >= 0, "…with a reason: %s" % info.text.split("\n")[0])
+	# Walk it: start in the cavern, walk the shortest way, with a wobble.
+	var plan_b: Dictionary = cs.plan_yeast_route(int(b.cid))
+	_check(bool(plan_b.get("ok", false)), "cavern B has a route (%d squares)" % int(plan_b.get("cost", 0)))
+	var player: Node2D = ctrl._player_node()
+	var lift_floor: int = ctrl.current_floor()
+	if lift_floor != b.inside.y:
+		ctrl._set_floor(b.inside.y)
+	player.global_position = ctrl.uv_to_world_center(ctrl._uv_of(b.inside))
+	_check(ctrl.start_route_walk(int(b.cid)), "Walk it starts a trail in the cavern")
+	_check(ctrl.is_walking_route() and ctrl.get("_walk_layer") != null and ctrl.get("_walk_hud") != null, "the gold trail and the walk HUD are up")
+	_check(not root.get_node("/root/MenuStack").is_open(), "walking doesn't pause the game")
+	var walk: Array = []   # cavern end → attach end
+	for i in range(plan_b.cells.size() - 1, -1, -1):
+		walk.append(plan_b.cells[i].cell)
+	walk.append(plan_b.attach)
+	# The first walk square is the cavern square the trail starts at.
+	ctrl.walk_step(walk[0])
+	for i in range(1, mini(4, walk.size() - 1)):
+		ctrl.walk_step(walk[i])
+	var before: int = (ctrl.walk_trail() as Array).size()
+	ctrl.walk_step(walk[1])
+	_check((ctrl.walk_trail() as Array).size() == 2, "walking back over the trail erases it (%d → %d)" % [before, (ctrl.walk_trail() as Array).size()])
+	# Real movement: the player stepping onto the next square extends the trail.
+	player.global_position = ctrl.uv_to_world_center(ctrl._uv_of(walk[2]))
+	ctrl._update_route_walk()
+	_check((ctrl.walk_trail() as Array).size() == 3 and ctrl.walk_trail()[-1] == walk[2], "stepping onto a square adds it to the trail")
+	# Jumping off the trail is noticed, and stepping back picks it up again.
+	var far: Vector3i = walk[2] + Vector3i(5, 0, 5)
+	ctrl.walk_step(far)
+	_check(ctrl.get("_walk_off"), "leaving the trail is noticed")
+	ctrl.walk_step(walk[2])
+	_check(not ctrl.get("_walk_off"), "stepping back onto it picks the trail up again")
+	for i in range(3, walk.size() - 1):
+		ctrl.walk_step(walk[i])
+	var trail_n: int = (ctrl.walk_trail() as Array).size()
+	ctrl.walk_step(walk[-1])   # onto the yeast pipe / entrance
+	var confirm = ctrl.get("_walk_confirm")
+	_check(confirm != null and is_instance_valid(confirm), "reaching the network asks to lay pipe (trail %d squares)" % trail_n)
+	_check(_labels(confirm).find("Lay pipe here?") >= 0 and root.get_node("/root/MenuStack").is_open(), "\"Lay pipe here?\" — and the game pauses: %s" % _labels(confirm))
+	_check(_buttons(confirm) == ["Lay pipe", "Keep walking", "Cancel"], "Lay pipe / Keep walking / Cancel")
+	var walk_plan: Dictionary = cs.plan_from_walk(int(b.cid), ctrl.walk_trail() + [walk[-1]])
+	_check(bool(walk_plan.ok) and int(walk_plan.cost) == int(plan_b.cost), "the walked route matches the squares walked (%d)" % int(walk_plan.get("cost", 0)))
 	# Lay with only 4 pipe: partial + ghost.
 	ci.remove("pipe", ci.get_count("pipe"))
 	ci.add("pipe", 4)
-	cmap._update_route_info("")
-	cmap._on_route_lay()
+	_press(confirm, "Lay pipe")
 	await process_frame
-	_check(not cmap.builder_mode_active and not cmap.is_route_picker_open(), "Lay pipe closes the builder")
+	_check(not ctrl.is_walking_route() and not root.get_node("/root/MenuStack").is_open(), "Lay pipe ends the walk and un-pauses")
 	_check(ci.get_count("pipe") == 0, "it used the 4 pipe in the bag")
 	_check(cs.has_pending_route(int(b.cid)), "the rest waits as a pending route")
 	ctrl._check_yeast_vent_prompt(cs, b.inside)
@@ -198,17 +225,67 @@ func _run() -> void:
 	print("[VENTSUI]      blend now: %s" % YeastBlend.blend_text(mix))
 	_check(mix.size() >= 1, "both caverns feed the vents")
 
-	# Valve panel: B's own valve, slider to 25%.
+	# Click a pipe: B's own valve. The menu has the parts and a % slider.
 	var bv: Vector3i = plan_b.cells[-1].cell
-	cmap.enter_builder_mode()
-	cmap.open_valve_panel(bv)
-	var slider: HSlider = cmap.get("_valve_slider")
-	slider.value = 25
-	_check(cs.valve_percent(bv.x, bv.y, bv.z) == 25, "the valve slider sets the valve to 25%")
-	var readout: Label = cmap.get("_valve_readout")
-	_check(readout.text.begins_with("Yeast vents get:"), "the panel shows the live blend: %s" % readout.text)
-	cmap.exit_builder_mode()
-	_check(not (cmap.get("_valve_panel") as Control).visible, "leaving the builder closes the valve panel")
+	_check(ctrl.open_pipe_menu(bv) and ctrl.is_pipe_menu_open(), "a pipe square opens the pipe menu")
+	var menu = ctrl.get("_pipe_menu")
+	_check(root.get_node("/root/MenuStack").is_open(), "the pipe menu pauses the game")
+	var mb: Array = _buttons(menu)
+	_check(mb.size() >= 6 and String(mb[0]).begins_with("Straight") and String(mb[4]).begins_with("Valve"), "menu lists Straight / Elbow / T / Cross / Valve (%s)" % str(mb))
+	var sliders: Array = menu.find_children("*", "HSlider", true, false)
+	_check(sliders.size() == 1, "a valve gets the % slider")
+	if sliders.size() == 1:
+		sliders[0].value = 25
+	_check(cs.valve_percent(bv.x, bv.y, bv.z) == 25, "the slider sets the valve to 25%")
+	_check(_labels(menu).find("Yeast vents get:") >= 0, "the menu shows the live blend: %s" % _labels(menu))
+	await process_frame
+	var mk = (ctrl.get("_pipe_visuals") as Dictionary).get(ctrl._uv_of(bv))
+	_check(mk != null and _labels(mk).find("25%") >= 0, "the valve on the cave floor shows 25%")
+	ctrl.close_pipe_menu()
+	_check(not root.get_node("/root/MenuStack").is_open(), "Done un-pauses")
+
+	# Swap a straight on B's line for a T: the player picks the opening.
+	var straight: Vector3i = Vector3i(-99999, -99999, -99999)
+	for e in plan_b.cells:
+		var c: Vector3i = e.cell
+		if cs.pipe_part_at(c.x, c.y, c.z) == 0 and (cs.linked_ports(c) as Array).size() == 2 and c.y == ctrl.current_floor():
+			straight = c
+			break
+	if _check(straight.x > -99999, "found a straight on the new yeast line"):
+		var linked: Array = cs.linked_ports(straight)
+		ci.add("cave_t_fitting", 1)
+		var t_before: int = ci.get_count("cave_t_fitting")
+		var pipe_before: int = ci.get_count("pipe")
+		ctrl.open_pipe_menu(straight)
+		ctrl._on_pipe_menu_part(1)
+		menu = ctrl.get("_pipe_menu")
+		_check(_labels(menu).find("new opening face") >= 0, "choosing T asks which way the opening faces")
+		var dirs: Array = _buttons(menu)
+		_check(dirs.size() == 5 and dirs[-1] == "Back" and String(dirs[0]).find("floor") < 0, "four directions + Back (%s)" % str(dirs))
+		_press(menu, String(dirs[0]))
+		var ports: Array = cs.ports_at(straight.x, straight.y, straight.z)
+		_check(cs.pipe_part_at(straight.x, straight.y, straight.z) == 1 and ports.has(linked[0]) and ports.has(linked[1]), "it's a T now, still joined both ways (%s)" % str(ports))
+		_check(ci.get_count("cave_t_fitting") == t_before - 1 and ci.get_count("pipe") == pipe_before + 1, "it used the T fitting and gave the pipe back")
+		_check(cs.pipe_role_at(straight.x, straight.y, straight.z) == "yeast", "it's still a yeast line")
+		_check(cs.is_cavern_piped(int(b.cid)), "cavern B still reaches the vents")
+		ctrl.close_pipe_menu()
+
+	# A real click on a pipe square opens it too.
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	var ok_click := false
+	if straight.x > -99999:
+		var vp = ctrl.get_viewport()
+		var screen_pos: Vector2 = ctrl.get_global_transform_with_canvas() * ctrl.uv_to_world_center(ctrl._uv_of(straight))
+		vp.warp_mouse(screen_pos)
+		click.position = screen_pos
+		click.global_position = screen_pos
+		ctrl._unhandled_input(click)
+		ok_click = ctrl.is_pipe_menu_open() and ctrl.get("_pipe_menu_cell") == straight
+		print("[VENTSUI]      (headless mouse: %s → %s)" % [str(screen_pos), str(ctrl._pipe_cell_under_mouse())])
+		ctrl.close_pipe_menu()
+	_check(ok_click or DisplayServer.get_name() == "headless", "clicking a pipe square opens its menu")
 
 	print("[VENTSUI] %s — %d failure(s)" % ["PASS" if fail == 0 else "FAIL", fail])
 	quit(1 if fail > 0 else 0)

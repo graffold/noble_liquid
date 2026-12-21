@@ -286,6 +286,7 @@ func _section_b_auto_layer() -> void:
 	_waypoint_lane_check(b_id, cells)
 	plan = cs.plan_yeast_route(b_id)
 	cells = plan.cells
+	_walk_check(b_id, plan)
 
 	# Partial lay: only 3 pipe → 3 squares, the rest pending.
 	var r: Dictionary = cs.lay_or_queue_yeast_route(plan, 3)
@@ -338,6 +339,62 @@ func _section_b_auto_layer() -> void:
 		cs.set_valve_percent(bv.x, bv.y, bv.z, 100)
 	_check(flows_before.size() == 2, "two piped caverns listed for the manifolds")
 	_branch_t_check()
+	_swap_options_check()
+
+## "Walk it": a trail walked from the cavern to the network becomes the same
+## kind of plan; bad walks are refused with a reason.
+func _walk_check(cid: int, plan: Dictionary) -> void:
+	var trail: Array = []
+	for i in range(plan.cells.size() - 1, -1, -1):
+		trail.append(plan.cells[i].cell)
+	trail.append(plan.attach)
+	var w: Dictionary = cs.plan_from_walk(cid, trail)
+	_check(bool(w.ok) and int(w.cost) == int(plan.cost) and w.attach == plan.attach, "walking the shortest way gives the same route (%s)" % String(w.reason))
+	var same := bool(w.ok)
+	for i in mini(w.cells.size(), plan.cells.size()):
+		if w.cells[i].cell != plan.cells[i].cell or int(w.cells[i].part) != int(plan.cells[i].part):
+			same = false
+	_check(same, "…square for square, elbows and the cavern valve included")
+	# Extra steps wandering about inside the cavern first don't cost pipe.
+	var inside: Vector3i = trail[0]
+	var wander: Vector3i = Vector3i(-99999, -99999, -99999)
+	for off in CaveState.NEIGHBOR_OFFSETS:
+		var n: Vector3i = inside + off
+		if cs.is_cavern_cell(n.x, n.y, n.z) and cs.cavern_id_at(n.x, n.y, n.z) == cid and cs.is_hollow(n.x, n.y, n.z) and not trail.has(n):
+			wander = n
+			break
+	if wander.x > -99999:
+		var w2: Dictionary = cs.plan_from_walk(cid, [wander] + trail)
+		_check(bool(w2.ok) and int(w2.cost) == int(plan.cost), "steps inside the cavern before leaving it cost nothing")
+	var short_trail: Array = trail.slice(0, trail.size() - 1)
+	_check(not bool(cs.plan_from_walk(cid, short_trail).ok), "a walk that stops short of the network is refused: %s" % String(cs.plan_from_walk(cid, short_trail).reason))
+	var gap: Array = trail.duplicate()
+	if gap.size() > 4:
+		gap.remove_at(2)
+		_check(not bool(cs.plan_from_walk(cid, gap).ok), "a walk that skips a square is refused: %s" % String(cs.plan_from_walk(cid, gap).reason))
+	var outside: Dictionary = cs.plan_from_walk(cid, trail.slice(1))
+	_check(not bool(outside.ok), "a walk that doesn't start in the cavern is refused: %s" % String(outside.reason))
+
+## Clicking a pipe to swap its part: a straight in a line can become a T
+## facing any of 4 ways, a Cross 2 ways, a valve 1 — all keeping the line.
+func _swap_options_check() -> void:
+	for c in cs.piped_cells():
+		if cs.pipe_part_at(c.x, c.y, c.z) != CaveState.PipePartType.STRAIGHT or (cs.linked_ports(c) as Array).size() != 2:
+			continue
+		var linked: Array = cs.linked_ports(c)
+		var t: Array = cs.swap_port_options(c, CaveState.PipePartType.T_JUNCTION)
+		var x: Array = cs.swap_port_options(c, CaveState.PipePartType.CROSS_JUNCTION)
+		var v: Array = cs.swap_port_options(c, CaveState.PipePartType.VALVE)
+		var keeps := func(opts: Array) -> bool:
+			for o in opts:
+				if not (o.has(linked[0]) and o.has(linked[1])):
+					return false
+			return true
+		_check(t.size() == 4 and keeps.call(t), "a T in a straight line can face 4 ways, keeping the line (%d)" % t.size())
+		_check(x.size() == 2 and keeps.call(x), "a Cross: 2 ways (%d)" % x.size())
+		_check(v.size() == 1 and keeps.call(v), "a valve: 1 way, in line")
+		return
+	print("[VENTS]      (no linked straight — swap check skipped)")
 
 ## Branching off the middle of an existing straight pipe makes it a T, and the
 ## new spur carries yeast air.

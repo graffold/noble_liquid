@@ -156,15 +156,8 @@ var _valve_cell: Vector3i = Vector3i(-99999, -99999, -99999)
 var _valve_slider: HSlider
 var _valve_title: Label
 var _valve_readout: Label
-# Yeast-vent route picker (user 12-21): a planned auto-pipe route to one cavern.
+# Yeast-vent pending routes (user 12-21): ghosts of half-laid pipe routes.
 const _ROUTE_NONE := Vector3i(-99999, -99999, -99999)
-var _route_cid: int = -1
-var _route_waypoints: Array = []
-var _route_branch: Vector3i = _ROUTE_NONE
-var _route_plan: Dictionary = {}
-var _route_panel: PanelContainer
-var _route_title: Label
-var _route_info: Label
 var _route_mat_ok: StandardMaterial3D
 var _route_mat_short: StandardMaterial3D
 var _grey_visuals: Array = []    # cleared-rock cubes (player-dug, non-cavern)
@@ -685,7 +678,6 @@ func exit_builder_mode() -> void:
 	_selected_source = {}
 	_editing_cell = {}
 	close_valve_panel()
-	_end_route_picker()
 	_clear_ghost()
 	_clear_cell_indicators()
 	_set_builder_visual_mode(false)
@@ -1195,9 +1187,6 @@ func _rebuild_path_highlight() -> void:
 	if cs == null or _scene_root == null:
 		return
 	_draw_pending_vent_routes(cs)
-	if _route_cid >= 0:
-		_draw_route_plan(cs)
-		return
 	var cid := _active_cavern_id_for_path()
 	if cid < 0 or cs.is_cavern_piped(cid):
 		return
@@ -1282,9 +1271,6 @@ func _rebuild_cell_indicators() -> void:
 	var cs = get_node_or_null("/root/CaveState")
 	if cs == null or _scene_root == null:
 		return
-	if _route_cid >= 0:
-		_rebuild_route_indicators(cs)
-		return
 
 	var end_list: Array = []
 	end_list.append_array(cs.pocket_open_ends())
@@ -1340,98 +1326,10 @@ func _edge_position(cell: Vector3i, dir: Vector3i, cs) -> Vector3:
 	var offset := Vector3(float(dir.x), -float(dir.y), float(dir.z)) * cell_size * 0.35
 	return base + offset
 
-# ─── Yeast-vent route picker (user 12-21, Cave_Yeast_Pipework_Design.md §2) ──
-# Opened from the cavern prompt's "Choose route". Shows the planned pipe as a
-# gold line (grey past what your pipe covers). Every cleared square is a green
-# marker: click one to make the pipe pass through it (a waypoint), click again
-# to drop it. Existing yeast pipe shows orange: click one to branch from there
-# (it becomes a T). The route redraws after every click.
-func start_route_picker(cavern_id: int) -> void:
-	if not builder_mode_active:
-		enter_builder_mode()
-	_route_cid = cavern_id
-	_route_waypoints = []
-	_route_branch = _ROUTE_NONE
-	_palette_panel.visible = false
-	close_valve_panel()
-	_replan_route()
-	_show_route_panel()
-	_rebuild_cell_indicators()
-	_rebuild_path_highlight()
-
-func is_route_picker_open() -> bool:
-	return _route_cid >= 0
-
-func _end_route_picker() -> void:
-	_route_cid = -1
-	_route_waypoints = []
-	_route_branch = _ROUTE_NONE
-	_route_plan = {}
-	if _route_panel and is_instance_valid(_route_panel):
-		_route_panel.visible = false
-
-func _replan_route() -> bool:
-	var cs = get_node_or_null("/root/CaveState")
-	if cs == null:
-		return false
-	var plan: Dictionary = cs.plan_yeast_route(_route_cid, _route_waypoints, _route_branch)
-	if bool(plan.get("ok", false)):
-		_route_plan = plan
-		_update_route_info("")
-		return true
-	_update_route_info(String(plan.get("reason", "")))
-	return false
-
-func _on_route_cell_clicked(cell: Vector3i) -> void:
-	var cs = get_node_or_null("/root/CaveState")
-	if cs == null:
-		return
-	var old_wp: Array = _route_waypoints.duplicate()
-	var old_branch: Vector3i = _route_branch
-	if cs.is_piped(cell.x, cell.y, cell.z):
-		_route_branch = _ROUTE_NONE if _route_branch == cell else cell
-	elif _route_waypoints.has(cell):
-		_route_waypoints.erase(cell)
-	else:
-		_route_waypoints.append(cell)
-	if not _replan_route():
-		var why: String = _route_info.text if _route_info else ""
-		_route_waypoints = old_wp
-		_route_branch = old_branch
-		_replan_route()
-		_update_route_info(why)
-	_rebuild_cell_indicators()
-	_rebuild_path_highlight()
-
-func _rebuild_route_indicators(cs) -> void:
-	var on_route: Dictionary = {}
-	for e in _route_plan.get("cells", []):
-		on_route[e["cell"]] = true
-	for c in cs.yeast_route_region():
-		var ind := CaveCellIndicator3D.new()
-		ind.cell = c
-		ind.dir = Vector3i.ZERO
-		ind.position = _normalized(c, cs)
-		ind.set_state(CaveCellIndicator3D.CellMarkerState.SELECTED if _route_waypoints.has(c) else CaveCellIndicator3D.CellMarkerState.OPEN_END)
-		# Small dots so the gold route reads through them; squares already on
-		# the route smaller still. (Clicks use the marker's wider sphere.)
-		ind.scale = Vector3.ONE * (0.25 if on_route.has(c) and not _route_waypoints.has(c) else 0.4)
-		ind.cell_clicked.connect(_on_cell_indicator_clicked)
-		_scene_root.add_child(ind)
-		_cell_indicators["route|%s" % [c]] = ind
-	for c in cs.yeast_attach_cells():
-		if not cs.is_piped(c.x, c.y, c.z):
-			continue
-		var bi := CaveCellIndicator3D.new()
-		bi.cell = c
-		bi.dir = Vector3i.ZERO
-		bi.position = _normalized(c, cs)
-		var chosen: bool = _route_branch == c or (_route_branch == _ROUTE_NONE and _route_plan.get("attach", _ROUTE_NONE) == c)
-		bi.set_state(CaveCellIndicator3D.CellMarkerState.SELECTED if chosen else CaveCellIndicator3D.CellMarkerState.PLACED_EDITABLE)
-		bi.cell_clicked.connect(_on_cell_indicator_clicked)
-		_scene_root.add_child(bi)
-		_cell_indicators["branch|%s" % [c]] = bi
-
+# ─── Yeast-vent route ghosts (user 12-21, Cave_Yeast_Pipework_Design.md §2) ──
+# A half-laid route (not enough pipe yet) shows as a grey ghost in the pipe
+# builder. Routes themselves are chosen in the walk-around cave: "Shortest
+# path" or "Walk it" (cave_dig_controller.gd).
 func _ensure_route_mats() -> void:
 	if _route_mat_ok != null:
 		return
@@ -1461,15 +1359,6 @@ func _draw_cell_chain(cs, start: Vector3i, cells: Array, mat_for: Callable) -> v
 			_path_visuals.append(_make_path_segment(_normalized(prev, cs), _normalized(c, cs), mat))
 		prev = c
 
-func _draw_route_plan(cs) -> void:
-	_ensure_route_mats()
-	var cells: Array = []
-	for e in _route_plan.get("cells", []):
-		cells.append(e["cell"])
-	var pipes: int = controller._pipe_count() if controller and controller.has_method("_pipe_count") else 0
-	_draw_cell_chain(cs, _route_plan.get("attach", _ROUTE_NONE), cells, func(i: int) -> StandardMaterial3D:
-		return _route_mat_ok if i < pipes else _route_mat_short)
-
 ## Half-laid routes waiting for more pipe show as a faint ghost.
 func _draw_pending_vent_routes(cs) -> void:
 	if not cs.has_method("pending_yeast_routes"):
@@ -1480,91 +1369,6 @@ func _draw_pending_vent_routes(cs) -> void:
 		for e in r["cells"]:
 			cells.append(e["cell"])
 		_draw_cell_chain(cs, r["attach"], cells, func(_i: int) -> StandardMaterial3D: return _route_mat_short)
-
-func _show_route_panel() -> void:
-	if _route_panel == null or not is_instance_valid(_route_panel):
-		_route_panel = PanelContainer.new()
-		_route_panel.name = "RoutePanel"
-		_route_panel.anchor_left = 0.5
-		_route_panel.anchor_right = 0.5
-		_route_panel.anchor_top = 1.0
-		_route_panel.anchor_bottom = 1.0
-		_route_panel.offset_left = -220
-		_route_panel.offset_right = 220
-		_route_panel.offset_bottom = -20
-		_route_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		add_child(_route_panel)
-		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 6)
-		_route_panel.add_child(vb)
-		_route_title = Label.new()
-		_route_title.add_theme_font_size_override("font_size", 16)
-		_route_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vb.add_child(_route_title)
-		_route_info = Label.new()
-		_route_info.add_theme_font_size_override("font_size", 11)
-		_route_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_route_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_route_info.custom_minimum_size = Vector2(400, 0)
-		vb.add_child(_route_info)
-		var help := Label.new()
-		help.text = "Click a green square to run the pipe through it (click again to remove). Click an orange pipe to branch off there."
-		help.add_theme_font_size_override("font_size", 10)
-		help.add_theme_color_override("font_color", Color(0.65, 0.7, 0.75))
-		help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		help.custom_minimum_size = Vector2(400, 0)
-		vb.add_child(help)
-		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 8)
-		vb.add_child(row)
-		for spec in [["Lay pipe", _on_route_lay], ["Reset", _on_route_reset], ["Cancel", _on_route_cancel]]:
-			var b := Button.new()
-			b.text = String(spec[0])
-			b.custom_minimum_size = Vector2(100, 32)
-			b.pressed.connect(spec[1])
-			row.add_child(b)
-	var cs = get_node_or_null("/root/CaveState")
-	var nm := "Wild Yeast"
-	if cs:
-		for c in cs._cavern_defs():
-			if int(c["id"]) == _route_cid:
-				nm = YeastBlend.note_display(String(c["note_key"]))
-	_route_title.text = "Yeast vents: pipe route to %s" % nm
-	_route_panel.visible = true
-	_update_route_info("")
-
-func _update_route_info(problem: String) -> void:
-	if _route_info == null:
-		return
-	var pipes: int = controller._pipe_count() if controller and controller.has_method("_pipe_count") else 0
-	var cost: int = int(_route_plan.get("cost", 0))
-	var t := "%d squares · you have %d pipe" % [cost, pipes]
-	if cost > pipes:
-		t += " (the grey part waits for more pipe)"
-	if not _route_waypoints.is_empty():
-		t += " · %d waypoint%s" % [_route_waypoints.size(), "" if _route_waypoints.size() == 1 else "s"]
-	if problem != "":
-		t = problem + "\n" + t
-	_route_info.text = t
-	_route_info.add_theme_color_override("font_color", Color(0.95, 0.6, 0.45) if problem != "" else Color(0.85, 0.9, 0.75))
-
-func _on_route_lay() -> void:
-	if _route_plan.is_empty() or controller == null or not is_instance_valid(controller):
-		return
-	controller.lay_yeast_plan(_route_plan)
-	exit_builder_mode()
-
-func _on_route_reset() -> void:
-	_route_waypoints = []
-	_route_branch = _ROUTE_NONE
-	_replan_route()
-	_rebuild_cell_indicators()
-	_rebuild_path_highlight()
-
-func _on_route_cancel() -> void:
-	exit_builder_mode()
 
 # ─── Percent valve panel (user 12-21) ─────────────────────────────────────
 # Every cave valve is a 0–100% flow valve (CaveState.set_valve_percent). The
@@ -1684,9 +1488,6 @@ func _on_cell_indicator_clicked(indicator: CaveCellIndicator3D) -> void:
 	if cs == null or controller == null or not is_instance_valid(controller):
 		return
 	var cell: Vector3i = indicator.cell
-	if _route_cid >= 0:
-		_on_route_cell_clicked(cell)
-		return
 
 	if indicator.dir == Vector3i.ZERO:
 		# A whole-cell VALVE marker opens its percent slider (user 12-21) —

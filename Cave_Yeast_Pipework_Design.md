@@ -1,11 +1,12 @@
 # Cave Yeast Pipework: the OG's Yeast Vents + Auto-Laid Pipes + Blending Valves (2026-12-21)
 
-Status: **BUILT 12-21.** Tests: `scripts/tests/yeast_vents_smoke.gd` (valves, blend math, auto layer, save/load) and `scripts/tests/yeast_vents_ui_smoke.gd` (the lesson, the cavern prompt, the route picker and the valve slider in the real cave scene). Screenshots: `tools/_yeast_vents_shot.gd`.
+Status: **BUILT 12-21.** Tests: `scripts/tests/yeast_vents_smoke.gd` (valves, blend math, auto layer, save/load) and `scripts/tests/yeast_vents_ui_smoke.gd` (the lesson, the cavern prompt, Walk it, and the click-a-pipe menu in the real cave scene). Screenshots: `tools/_yeast_vents_shot.gd`.
 
 ### Changes from the plan while building
 - **Each cavern's valve sits at the cavern mouth** (the last square of its pipe, inside the cavern), not just past the T. That way every cavern can be balanced on its own, wherever later branches split off.
 - **Brad + Wren come by the brewery** (like Brad + Theo did) rather than meeting you at the cave mouth: lesson visitors can only appear at the brewery today.
-- **The route picker's clickable squares** are every open, empty square a pipe can reach from your network: ones you dug and ones that were already open (the OG's haulage way, the cavern itself).
+- **Route picking redone 12-21 (the click-waypoints picker felt messy).** The prompt now offers **Shortest path** or **Walk it**, and pipes are edited by clicking them in the walk-around cave. See "Choosing the route" and "Changing a pipe" below.
+- **The piped floor tile is a worn tan now, not bright gold**, so the (thicker) pipe drawn on it stands out.
 - **The manifolds' old "pick one cavern" list is gone.** They're On/Off plus a live readout of the blend. Tests and the brewery bot can still force a single note with `CaveAirline.activate(note, tier)`.
 
 ## What's already in the game (so we build on it, not over it)
@@ -49,23 +50,32 @@ When the player **steps into a discovered Wild Yeast Cavern that isn't piped yet
 
 > **Wild Yeast Cavern: Citrus**
 > Connect this cavern to the OG's yeast vents?
-> Route: 23 squares · You have 18 pipe
-> [Choose route] [Not now]
+> Shortest path: 23 squares, joining your nearest yeast pipe (the T goes in free).
+> Or walk the route yourself and the pipe follows you.
+> You have 18 pipe.
+> [Shortest path] [Walk it] [Not now]
 
 "Not now" stays quiet for this cavern until the player re-enters it on a later day (or uses the pipe builder by hand).
 
 ### Where the pipe starts
 - **No yeast pipework yet:** the route runs to the **cave entrance pocket** (the existing exhaust anchor).
-- **Pipework already exists:** the game suggests the **closest existing yeast pipe** as the branch point (highlighted). The player can **click any other existing pipe square** to branch from there instead. The game swaps that square for a **T** (or a **Cross** if it's already a T) automatically.
+- **Pipework already exists:** **Shortest path** joins the **closest existing yeast pipe** (or the entrance, if that's closer). **Walk it** joins wherever the player's walk reaches the network. Either way the game swaps that square for a **T** (or a **Cross** if it's already a T) automatically.
 - The route must never touch the **Intake** network (that would short it). Those squares aren't offered.
 
-### Choosing the route (click waypoints)
-1. The game finds the **shortest route through already-dug squares** (pipe only goes in dug tunnels) and draws it as a ghost line.
-2. **Every cleared square is clickable.** Clicking one adds it as a **waypoint**, and the route redraws to pass through it, still shortest between waypoints. Click a waypoint again to remove it.
-3. Corners turn automatically (elbows). Where the route meets existing pipe, the T is placed automatically.
-4. **[Lay pipe]** to confirm, **[Reset]** to clear waypoints, **[Cancel]**.
+### Choosing the route (Shortest path or Walk it, redone 12-21)
+- **Shortest path** lays the shortest route through already-dug squares right away. Corners turn automatically (elbows).
+- **Walk it**: start in the cavern. A **gold dotted trail** follows each square you step on (up and down floors too). **Walking back over the trail erases it.** Wandering inside the cavern restarts it from where you leave. Faint gold boxes mark every square you can join (yeast pipe or the cave entrance).
+- Step off the trail (or onto a valve or a non-yeast pipe) and it waits: "step back onto the gold dots."
+- Reaching a yeast pipe or the entrance pauses the game and asks:
+  > **Lay pipe here?** 23 squares · You have 18 pipe. A T goes in here, on your yeast pipe (free).
+  > [Lay pipe] [Keep walking] [Cancel]
+- A HUD at the top shows the squares so far and a Cancel button. Code: `CaveState.plan_from_walk(cavern_id, trail)`, `cave_dig_controller.start_route_walk()` / `walk_step()`.
 
-If there's only one possible route, the waypoint step is skipped and it shows just [Lay pipe] / [Cancel].
+### Changing a pipe (click it, redone 12-21)
+- Pipes are drawn **thicker with a dark outline**, joining square to square. T and Cross have a bigger hub. A valve is a wheel (green open, amber part-way, red shut) with its **%** above it.
+- **Click any pipe square** (or stand on it and press **V**) for a menu: **Straight / Elbow / T / Cross / Valve** (with how many you have), plus the **% slider** on a valve.
+- Choosing a **T, Cross or Elbow** that could face more than one way asks **which way the new opening faces** (→ East, ← West, ↑ North, ↓ South, Up a floor, Down a floor). It always keeps as many of the pipe's current joins as it can (`CaveState.swap_port_options`).
+- Swaps use the normal fitting costs, and the old part goes back in the bag. A yeast line stays a yeast line.
 
 ### Cost
 - **1 pipe per square.** Corners (elbows) and the branch T/Cross are **free**.
@@ -105,7 +115,7 @@ If there's only one possible route, the waypoint step is skipped and it shows ju
 ## Build order
 
 1. Percent valves + blended airline (the core math, with save migration and tests).
-2. Auto-layer: route finding, waypoints, branch T, cost, partial/pending routes.
+2. Auto-layer: route finding, branch T, cost, partial/pending routes. (Walk it + click-a-pipe menu added 12-21.)
 3. The cavern-entry prompt.
 4. Brad + Wren lesson (script drafted for your review first, like the other lessons).
 
