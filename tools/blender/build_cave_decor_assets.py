@@ -2,15 +2,14 @@
 
 Builds every piece the Cave Stone Decor catalog sells (scripts/taproom/cave_taproom_decor.gd):
 
-  * three BAR TOPS that replace the counter's top surface:
+  * BAR TOPS that replace the counter's top surface:
       hammered_copper_bar_top          hammered copper with a riveted brass front band
       slate_copper_inlay_bar_top       cleft slate slabs joined by kintsugi copper seams
       veined_cave_marble_flight_rail   polished veined marble with a recessed copper drip rail
     each rendered twice: "front" (the open taproom view, seen from the customer side at the
     same squashed angle as assets/taproom/bar/bar_<style>.png) and "side" (the closed view,
     straight down like bar_<style>_side.png).
-  * cave_rock_mosaic                 a slate / marble / quartz / copper floor runner that runs
-                                     under the bar stools (top-down, like the floor tiles)
+  * cave_rock_mosaic                 a fourth bar top: slate / marble / quartz / copper diamonds
   * raw_quartz_copper_accents        a hammered-copper draft tower for the bar top and backlit
                                      raw-quartz sconces for the bar front
 
@@ -42,7 +41,6 @@ TEX_PX = 4               # texture px per game px
 TILT = 60.0              # front-view camera tilt from straight down (depth x cos, height x sin)
 TOP_DEPTH = 31.0         # bar top depth (room px): front edge -> back edge
 TOP_THICK = 4.0          # slab thickness (its front lip shows under the top in the front view)
-MOSAIC_DEPTH = 40.0      # floor runner depth (room px)
 SAMPLES = 96
 
 
@@ -499,6 +497,7 @@ BAR_TOPS = {
     "hammered_copper_bar_top": (maps_hammered_copper, (0.90, 0.70, 0.32), 0.25, 1.0, 0.0),
     "slate_copper_inlay_bar_top": (maps_slate_copper, (0.13, 0.15, 0.17), 0.6, 0.0, 0.0),
     "veined_cave_marble_flight_rail": (maps_marble_rail, (0.88, 0.86, 0.82), 0.12, 0.0, 0.6),
+    "cave_rock_mosaic": (lambda: maps_mosaic_top(), (0.07, 0.08, 0.09), 0.4, 0.0, 0.4),
 }
 
 
@@ -549,14 +548,13 @@ def build_bar_top(item_id: str) -> None:
         META[f"top_{item_id}_{view}"] = info
 
 
-# ── cave rock mosaic floor runner (top-down, under the bar stools) ───────────
-def build_mosaic() -> None:
-    reset_scene()
-    h, w = int(MOSAIC_DEPTH * TEX_PX), int(PERIOD * TEX_PX)
+# ── cave rock mosaic bar top: slate / marble / quartz / copper diamonds ──────
+def maps_mosaic_top():
+    h, w = tex_size()
     v = (np.arange(h)[:, None] + 0.5) / h * np.ones((1, w))
     u = (np.arange(w)[None, :] + 0.5) / w * np.ones((h, 1))
     X = u * PERIOD
-    Y = v * MOSAIC_DEPTH
+    Y = v * TOP_DEPTH
     s = PERIOD / 6.0                                   # diamond size: 6 per period (periodic)
     a = (X + Y) / s
     b = (X - Y) / s
@@ -571,40 +569,25 @@ def build_mosaic() -> None:
     noise = fbm(h, w, 12, 8, 3, RNG)
     pal = np.array([[0.08, 0.09, 0.11], [0.90, 0.88, 0.84], [0.80, 0.88, 0.95], [0.86, 0.48, 0.24]])
     col = pal[kind] * (0.88 + 0.22 * noise[..., None])
-    rough = np.array([0.55, 0.18, 0.06, 0.25])[kind] + 0.1 * noise
-    metal = np.array([0.0, 0.0, 0.0, 1.0])[kind]
+    rough = np.array([0.45, 0.14, 0.05, 0.22])[kind] + 0.08 * noise
+    metal = np.array([0.0, 0.0, 0.0, 1.0])[kind].astype(float)
     height = smooth(0.0, 0.9, edge) * (0.85 + 0.15 * noise)
     grout = edge < 0.35
     col[grout] = np.array([0.30, 0.27, 0.24])
     rough[grout] = 0.9
     metal[grout] = 0.0
-    # slate border band along both long edges
-    border = (Y < 4.0) | (Y > MOSAIC_DEPTH - 4.0)
-    col[border] = np.array([0.07, 0.08, 0.09]) * (0.9 + 0.2 * noise[border][:, None])
-    rough[border] = 0.6
-    metal[border] = 0.0
-    height[border] = 0.9
-    mat = textured_material("Mosaic", col, rough, metal, height, bump_dist=0.5, coat=0.3)
-    length = PERIOD * REPEATS
-    tiles = box("Mosaic", 0, length, 0, MOSAIC_DEPTH, -0.6, 0, mat, bevel=0.2)
-    strip_uv(tiles, PERIOD, MOSAIC_DEPTH)
-    copper = plain_material("Rail", (0.90, 0.52, 0.26), 0.22, 1.0)
-    rails = [
-        box("RailF", -1.2, length + 1.2, -1.2, 0.0, -0.6, 0.35, copper, bevel=0.3),
-        box("RailB", -1.2, length + 1.2, MOSAIC_DEPTH, MOSAIC_DEPTH + 1.2, -0.6, 0.35, copper, bevel=0.3),
-        box("RailL", -1.2, 0.0, 0, MOSAIC_DEPTH, -0.6, 0.35, copper, bevel=0.3),
-        box("RailR", length, length + 1.2, 0, MOSAIC_DEPTH, -0.6, 0.35, copper, bevel=0.3),
-    ]
-    shot = OrthoShot(0.0, [tiles] + rails, margin=1.0)
-    info = shot.render("mosaic_floor.png")
-    # top-down: image up = world +Y = room north (the bar side)
-    left = shot.px((-1.2, 0, 0))
-    right = shot.px((length + 1.2, 0, 0))
-    north = shot.px((0, MOSAIC_DEPTH + 1.2, 0))
-    south = shot.px((0, -1.2, 0))
-    info.update({"period": PERIOD * PX, "x0": left[0], "x1": right[0], "north_y": north[1],
-                 "south_y": south[1], "depth": MOSAIC_DEPTH + 2.4})
-    META["mosaic_floor"] = info
+    # polished slate band along the bartender's edge, copper strip along the customer edge
+    back = Y > TOP_DEPTH - 3.5
+    col[back] = np.array([0.07, 0.08, 0.09]) * (0.9 + 0.2 * noise[back][:, None])
+    rough[back] = 0.4
+    metal[back] = 0.0
+    height[back] = 0.9
+    front = Y < 2.2
+    col[front] = np.array([0.88, 0.50, 0.25])
+    rough[front] = 0.2
+    metal[front] = 1.0
+    height[front] = 0.95
+    return col, rough, metal, height
 
 
 # ── raw quartz & copper accents ──────────────────────────────────────────────
@@ -692,7 +675,6 @@ def build_sconce() -> None:
 def main() -> None:
     for item_id in BAR_TOPS:
         build_bar_top(item_id)
-    build_mosaic()
     build_tower()
     build_sconce()
     META["_notes"] = ("2 image px per game px. Strips repeat every 'period' image px from x0 "

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qyqhs306lhkf"
-path="res://.godot/imported/mosaic_floor.png-786e11f478ea16797df6a03654a541ef.ctex"
+uid="uid://cslb8dgw7csub"
+path="res://.godot/imported/top_cave_rock_mosaic_side.png-69d45514b4b8716d331fbc0a062771e4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/taproom/cave_decor/mosaic_floor.png"
-dest_files=["res://.godot/imported/mosaic_floor.png-786e11f478ea16797df6a03654a541ef.ctex"]
+source_file="res://assets/taproom/cave_decor/top_cave_rock_mosaic_side.png"
+dest_files=["res://.godot/imported/top_cave_rock_mosaic_side.png-69d45514b4b8716d331fbc0a062771e4.ctex"]
 
 [params]
 

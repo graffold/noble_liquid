@@ -1,13 +1,13 @@
 # tools/_cave_decor_shot.gd — screenshots of the cave stone & copper taproom decor (Blender
-# art from tools/blender/build_cave_decor_assets.py): each bar top on the counter with the
-# mosaic runner + quartz/copper accents, a wider serving station, a longer counter, the
+# art from tools/blender/build_cave_decor_assets.py): each bar top (copper, slate, marble,
+# cave rock mosaic) on the counter with the quartz/copper accents, a wider serving station, a longer counter, the
 # closed (side) view and the catalog screen. Loads the "Taproom test" save (slot index 4)
 # READ-ONLY (make it first with tools/make_taproom_save.gd).
 #   godot --path . --resolution 1600x900 res://tools/_cave_decor_shot.tscn -- <out_dir>
 extends Node
 
 const SLOT := 4
-const TOPS := ["hammered_copper_bar_top", "slate_copper_inlay_bar_top", "veined_cave_marble_flight_rail"]
+const TOPS := ["hammered_copper_bar_top", "slate_copper_inlay_bar_top", "veined_cave_marble_flight_rail", "cave_rock_mosaic"]
 var _out := "user://"
 var _fails := 0
 
@@ -64,6 +64,8 @@ func _ready() -> void:
 	var why := CaveTaproomDecor.craft_and_place("slate_copper_inlay_bar_top")
 	_check("a second bar top is refused", why.begins_with("The bar has one top"), why)
 	_check("slot lookup", CaveTaproomDecor.placed_in_slot("bar_top") == "hammered_copper_bar_top")
+	why = CaveTaproomDecor.craft_and_place("cave_rock_mosaic")
+	_check("the mosaic is a bar top too (one at a time)", why.begins_with("The bar has one top"), why)
 
 	player.global_position = Vector2(1650, 330)
 	gm.enter_taproom()
@@ -80,7 +82,7 @@ func _ready() -> void:
 	await _frames(25)
 	await _shot("open_00_plain_bar.png")
 	for id in TOPS:
-		gm.taproom_cave_decor = [id, "cave_rock_mosaic", "raw_quartz_copper_accents"]
+		gm.taproom_cave_decor = [id, "raw_quartz_copper_accents"]
 		gm.cave_decor_changed.emit()
 		await _frames(20)
 		await _shot("open_%s.png" % id)
@@ -105,20 +107,20 @@ func _ready() -> void:
 	view.refresh()
 
 	# closed view: the room turns back, the counter runs down the screen
-	gm.taproom_cave_decor = ["veined_cave_marble_flight_rail", "cave_rock_mosaic", "raw_quartz_copper_accents"]
+	gm.taproom_cave_decor = ["cave_rock_mosaic", "raw_quartz_copper_accents"]
 	gm.cave_decor_changed.emit()
 	gm.leave_taproom()
 	await _wait(TaproomView.DIM_IN_SEC + TaproomView.SWING_SEC + TaproomView.LIGHTS_UP_SEC + 0.6)
 	player.global_position = counter.global_position + Vector2(80, 0)
 	pm.camera.reset_smoothing()
 	await _frames(30)
-	await _shot("closed_marble.png")
-	gm.taproom_cave_decor = ["hammered_copper_bar_top", "cave_rock_mosaic", "raw_quartz_copper_accents"]
+	await _shot("closed_mosaic.png")
+	gm.taproom_cave_decor = ["hammered_copper_bar_top", "raw_quartz_copper_accents"]
 	gm.cave_decor_changed.emit()
 	await _frames(20)
 	await _shot("closed_copper.png")
 
-	gm.taproom_cave_decor = ["slate_copper_inlay_bar_top", "cave_rock_mosaic"]
+	gm.taproom_cave_decor = ["cave_rock_mosaic"]
 	CaveDecorCatalog.open(main)
 	await _frames(30)
 	await _shot("catalog.png")

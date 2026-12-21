@@ -130,7 +130,6 @@ func _card(spec: Dictionary) -> Control:
 ## A look at the piece itself: a crop of its Blender render (assets/taproom/cave_decor/),
 ## or its colour swatch if the art is missing.
 const PREVIEW := {
-	"cave_rock_mosaic": ["mosaic_floor", Rect2(2, 0, 240, 89)],
 	"raw_quartz_copper_accents": ["tower_copper", Rect2()],
 }
 

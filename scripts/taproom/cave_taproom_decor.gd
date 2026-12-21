@@ -38,8 +38,8 @@ const CATALOG := [
 	{
 		"id": "cave_rock_mosaic",
 		"name": "Cave Rock Mosaic",
-		"blurb": "Geometric slate / marble / quartz / copper floor and wall mosaic.",
-		"slot": "mosaic",
+		"blurb": "Bar top of geometric slate / marble / quartz diamonds with copper accents.",
+		"slot": "bar_top",
 		"beauty": 10.0,
 		"prestige": 7.0,
 		"cost": {"slate": 4, "marble": 3, "quartz": 2, "copper": 2},
@@ -96,7 +96,7 @@ static func is_placed(item_id: String) -> bool:
 	return item_id in placed_ids()
 
 
-## The placed piece filling a slot ("bar_top", "mosaic", "accent"), or "" — the bar has
+## The placed piece filling a slot ("bar_top", "accent"), or "" — the bar has
 ## room for ONE top at a time.
 static func placed_in_slot(slot: String) -> String:
 	for item_id in placed_ids():

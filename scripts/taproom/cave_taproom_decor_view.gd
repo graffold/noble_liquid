@@ -1,10 +1,10 @@
 # cave_taproom_decor_view.gd — draws the placed cave-stone / copper taproom pieces with
 # their Blender art (tools/blender/build_cave_decor_assets.py → assets/taproom/cave_decor/):
-#   * a BAR TOP (hammered_copper_bar_top, slate inlay or the veined marble flight rail) that
+#   * a BAR TOP (hammered_copper_bar_top, slate inlay, the veined marble flight rail or the
+#     cave rock mosaic of slate / marble / quartz / copper diamonds) that
 #     replaces the counter's top surface: laid exactly over the bar art's top, from one end
 #     of the counter to the other, so it grows with the bar. The serving station's mat and
 #     brace rails still draw on top of it.
-#   * the cave rock mosaic — a floor runner under the bar stools
 #   * raw quartz & copper accents — a copper draft tower on the bar top + backlit quartz
 #     sconces on the bar front between the stools
 #
@@ -24,13 +24,11 @@ const SIDE_LIFT := -37.5               # closed view: the top sits this far up-s
 const SIDE_FRONT_X := -6.9             # closed view: front (customer) edge of the top
 const SIDE_BACK_X := 28.6              # closed view: back (bartender) edge
 const OVERHANG := 1.5                  # the top runs a hair past both ends of the counter
-const MOSAIC_GAP := 2.0                # floor runner starts this far in front of the counter
 const SCONCE_Y := -15.0                # open view: sconce plate on the bar's front face
 const TOWER_GAP := 22.0                # draft tower: this far left of the serving station
 const BAR_HALF_FALLBACK := 250.0
 
 var _meta: Dictionary = {}
-var _floor: Node2D        # room space: the mosaic runner turns with the floor
 var _upr: Node2D          # upright on screen at the counter's front point: top, tower, sconces
 var _glow: Node2D         # additive halo behind each quartz sconce
 var _glow_tex: Texture2D
@@ -63,10 +61,6 @@ func _ready() -> void:
 		var m = JSON.parse_string(f.get_as_text())
 		if m is Dictionary:
 			_meta = m
-	_floor = Node2D.new()
-	_floor.name = "CaveMosaic"
-	add_child(_floor)
-	_floor.draw.connect(_draw_floor)
 	_upr = Node2D.new()
 	_upr.name = "CaveBarPieces"
 	_upr.z_index = 1
@@ -113,7 +107,6 @@ func refresh() -> void:
 	var tv := get_node_or_null("/root/TaproomView")
 	if tv:
 		_upr.rotation = tv.room_upright_rot()
-	_floor.queue_redraw()
 	_upr.queue_redraw()
 	_glow.queue_redraw()
 
@@ -164,7 +157,7 @@ func _tex(key: String) -> Texture2D:
 
 
 func _load_art() -> void:
-	var keys: Array = ["mosaic_floor", "tower_copper", "sconce_quartz"]
+	var keys: Array = ["tower_copper", "sconce_quartz"]
 	for item_id in CaveTaproomDecor.catalog_ids():
 		keys.append("top_%s_front" % item_id)
 		keys.append("top_%s_side" % item_id)
@@ -201,20 +194,6 @@ func _draw_glow() -> void:
 	for p in _sconce_spots(_bar_span()):
 		var c: Vector2 = p + Vector2(0, -6)
 		_glow.draw_texture_rect(_glow_tex, Rect2(c - Vector2(16, 16), Vector2(32, 32)), false)
-
-
-## The cave rock mosaic: a floor runner along the counter, under the stools.
-func _draw_floor() -> void:
-	if not CaveTaproomDecor.is_placed("cave_rock_mosaic"):
-		return
-	var tex := _tex("mosaic_floor")
-	var m: Dictionary = _meta.get("mosaic_floor", {})
-	if tex == null or m.is_empty():
-		return
-	var span := _bar_span()
-	var y0 := _front().y + MOSAIC_GAP
-	var top := y0 - float(m["north_y"]) * ART_SCALE
-	_strip_x(_floor, tex, m, span.x + 2.0, span.y - 2.0, top, tex.get_height() * ART_SCALE)
 
 
 ## Open view: the top drawn over the bar sprite's top band, end to end.
