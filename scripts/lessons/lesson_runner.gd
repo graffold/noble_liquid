@@ -416,6 +416,18 @@ func _action(action_name: String, _step: Dictionary) -> void:
 			for ksm in get_tree().get_nodes_in_group("keg_storage_manager"):
 				if ksm.has_method("restyle_starter_kegs"):
 					ksm.restyle_starter_kegs(style)
+		"plan_coolship_collab":
+			# (user 12-21) Wren's coolship collab: "soon" (tomorrow), "week"
+			# (once the vents have filled the room) or "cold" (the old way:
+			# wait for a cold night outside, however long that takes).
+			var when: String = String(_step.get("when", "soon"))
+			flags["coolship_collab_when"] = when
+			flags["coolship_collab_due"] = _today() + (7 if when == "week" else 1)
+		"tag_coolship_collab":
+			# The wort in the coolship is the collab beer (brewed with Wren).
+			for c in get_tree().get_nodes_in_group("coolships"):
+				if is_instance_valid(c) and not (c.current_batch as Dictionary).is_empty():
+					c.current_batch["collab_with"] = String(_step.get("with", "Wren"))
 		"theo_still_kit":
 			# Theo's starter kit for the first run (once): the hookup pipe (set aside for
 			# the still — MoonshineState.theo_pipe_ready, not the inventory, user 11-27),
@@ -534,6 +546,14 @@ func _poll(cond: String) -> bool:
 		"vents_on":
 			var al = get_node_or_null("/root/CaveAirline")
 			return al != null and al.is_active()
+		"sour_wort_waiting":
+			# Wort knocked out to the Sour Warehouse, waiting at the coolship (or already in it).
+			var st = get_node_or_null("/root/SourTransfer")
+			if st and st.has_pending():
+				return true
+			for c in get_tree().get_nodes_in_group("coolships"):
+				if is_instance_valid(c) and not (c.current_batch as Dictionary).is_empty():
+					return true
 		"charring_started":
 			var cp = get_node_or_null("/root/CharringPitState")
 			return cp != null and (cp.is_busy() or cp.is_ready())
@@ -643,6 +663,12 @@ func _cond(c: String) -> bool:
 		"tank_ready": return _ready_tank() != null
 		"has_staff": return _counter("more:staff") > 0.0
 		"bbt_has_beer": return _poll("bbt_has_beer")
+		"coolship_collab_due":
+			if not flags.has("coolship_collab_when") or _today() < int(flags.get("coolship_collab_due", 0)):
+				return false
+			if String(flags["coolship_collab_when"]) == "cold":
+				return _outside_night_f(_today()) <= SourTimeline.COOLSHIP_WARM_F
+			return true
 	push_warning("[LessonRunner] unknown condition: %s" % c)
 	return true
 
@@ -882,6 +908,12 @@ func _finish_lesson(id: String, lesson: Dictionary) -> void:
 func _today() -> int:
 	var tm = get_node_or_null("/root/TimeManager")
 	return tm.total_day_count() if tm and tm.has_method("total_day_count") else 0
+
+## Tonight's air outside (°F), the same way the coolship reckons it.
+func _outside_night_f(day: int) -> float:
+	var wm = get_node_or_null("/root/WeatherManager")
+	var air: float = float(wm.air_temp_on_day(day)) if wm and wm.has_method("air_temp_on_day") else 50.0
+	return air - 15.0
 
 ## Texts arrive on their day, as a bark + an optional background task.
 func _deliver_due_texts() -> void:

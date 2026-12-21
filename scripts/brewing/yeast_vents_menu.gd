@@ -26,7 +26,9 @@ static func add_section(vbox: VBoxContainer, on_done: Callable) -> void:
 		if float(blend.get("strength", 1.0)) < 0.995:
 			vbox.add_child(_label("Line strength: %d%% (a valve on the main line is turned down)" % int(round(float(blend.get("strength", 1.0)) * 100.0)),
 				11, Color(0.7, 0.75, 0.8)))
-		vbox.add_child(_label("Change the mix with the valves in the cave (pipe builder → click a valve).", 10, Color(0.6, 0.65, 0.7)))
+		if not mix.is_empty():
+			vbox.add_child(_label("Air temperature: %d°F (deeper caverns blow colder)" % roundi(float(blend.get("air_f", 56.0))), 11, Color(0.7, 0.85, 1.0)))
+		vbox.add_child(_label("Change the mix with the valves in the cave (click a pipe in the cave).", 10, Color(0.6, 0.65, 0.7)))
 
 	if al == null:
 		return

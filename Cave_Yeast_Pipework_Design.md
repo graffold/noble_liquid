@@ -112,6 +112,28 @@ When the player **steps into a discovered Wild Yeast Cavern that isn't piped yet
 - `CaveAirFlow` motes get tinted by the blend (a mix of note colors).
 - Update `sour_warehouse_smoke`, `cave_seasons_smoke` and the brewery bot's airline checks.
 
+## 4. The coolship, and coolshipping in summer (user 12-21)
+
+### In the lesson
+After the vents go on, Brad + Wren go with you to the Sour Warehouse. Wren shows the coolship: a wide, shallow pan; hot wort in at the end of brew day; open all night; it cools by itself while wild yeast and bacteria fall in from the air; rack to a foeder the next day. Brad explains the flavor: whatever's in the air is in the beer, and here that's your caverns. Wren covers the two ways to ruin it (3+ nights in the pan, or a warm night), the old cold-nights-only rule, and the OG's trick: the cave air keeps the warehouse cool enough to coolship in summer. A quiz checks why. Then she asks **when to brew a coolship collab**:
+- **Tomorrow** (prove the cave air works, whatever the weather)
+- **In a week** (let the vents fill the room first)
+- **Wait for a properly cold night** (the old way; can be months in summer)
+
+That sets up `wren_coolship_collab.gd`: brew → knock out to the warehouse → Receive Batch → one night → rack to a foeder. The batch is tagged `collab_with: "Wren"`.
+
+### Cave air temperature by depth
+- **Each floor has its own air temperature, colder the deeper you go** (`CaveState.floor_air_f`): 56°F on the Main Entrance Floor, half a degree colder each floor down (Floor 20 ≈ 46.5°F), never below 33°F. The upper floors are 2°F warmer each.
+- **Several caverns blowing at once:** the air's temperature is each cavern's floor temperature **weighted by its share of the flow** (`CaveState.blend_air_f`). E.g. 25% from a 56°F cavern + 75% from a 46°F cavern = 48.5°F.
+- The airline remembers each segment's air temperature (`air_f`), like its mix and strength.
+
+### How the vents cool the warehouse at night
+- Night over the pan = outside night air, pulled **65% of the way toward the vents' air temperature** at full strength (less when the line is turned down). Vents off = just the outside night. A night already colder than the cave air isn't warmed up.
+- The old rule still applies on top: **62°F or below over the pan = a cold night** (1 night in the pan). Warmer = 2 nights and a little vinegar.
+- So **shallow air** turns a 70°F summer night cold (≈61°F) but only takes the edge off an 80°F heat wave (≈64°F, a small hit). **Deep air** (Floor 20) beats even the heat wave (≈58°F).
+- The coolship menu shows **"Tonight over the pan: 61°F (69°F outside, the cave air is cooling it). A cold night, good for the coolship."** The manifolds show the vents' air temperature.
+- Only the coolship's nights use this for now. Foeder and barrel souring speeds still follow the warehouse's own temperature, as before.
+
 ## Build order
 
 1. Percent valves + blended airline (the core math, with save migration and tests).

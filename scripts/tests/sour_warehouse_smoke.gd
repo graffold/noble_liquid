@@ -16,6 +16,7 @@ var tm
 var al
 var note := ""
 var tier := 1
+var vents_off := false   # the warm-night checks run with the vents off (they'd cool it)
 
 func _init() -> void:
 	_run.call_deferred()
@@ -39,7 +40,7 @@ func _advance(nights: int) -> void:
 	for i in nights:
 		_set_day(tm.total_day_count() + 1)
 		al._on_day_changed()
-		if not al.is_active():
+		if not al.is_active() and not vents_off:
 			al.activate(note, tier)
 
 func _frames(n: int) -> void:
@@ -159,10 +160,11 @@ func _run() -> void:
 	_check(mart == null or mart.current_state() == "run", "blower art spinning when on")
 
 	# ── coolship: warm night first (two nights, then vinegar if it stays) ───────
+	# With the vents OFF: the cave air would cool the room (user 12-21).
 	var sea = root.get_node("/root/CaveSeasons")
 	var warm_day := -1
 	for d in range(1, 364):
-		if cool.night_temp_f(d) > SourTimeline.COOLSHIP_WARM_F + 2.0:
+		if cool.outside_night_f(d) > SourTimeline.COOLSHIP_WARM_F + 2.0:
 			warm_day = d
 			break
 	var cool_day := -1
@@ -173,6 +175,9 @@ func _run() -> void:
 	_check(warm_day > 0 and cool_day > 0, "calendar has a warm night (day %d) and a cool night with '%s' awake (day %d)" % [warm_day, note, cool_day])
 
 	_set_day(warm_day)
+	al._on_day_changed()
+	al.deactivate()
+	vents_off = true
 	st.receive_batch(_wort(2.0))
 	cool._pull()
 	_check(cool.visual_state() == "hot" and cool.nights_needed() == 2, "warm night (%.0f °F): the pan needs two nights" % cool.night_temp_f(warm_day))
@@ -191,6 +196,7 @@ func _run() -> void:
 	cool._transfer_to(fb)
 	_check(fb != null and float(fb.batch_data.get("sour_notes_prior", {}).get("vinegar", 0.0)) > 0.0 and int(fb.batch_data.get("coolship_nights", 0)) == 4,
 		"the overstayed batch carries its vinegar into %s" % (fb.get_display_name() if fb else "?"))
+	vents_off = false
 
 	# ── coolship: a cool night → bubbling the next morning ─────────────────────
 	_set_day(cool_day)

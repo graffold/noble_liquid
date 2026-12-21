@@ -1,8 +1,9 @@
 # yeast_vents_ui_smoke.gd — the yeast vents in the real cave scene + the
 # Brad + Wren lesson (user 12-21, Cave_Yeast_Pipework_Design.md):
 #   · the lesson's gates (after the cave trip, once a cavern is found)
-#   · the lesson plays through: Wren is a guest (not met), her quiz still warms
-#     her up; the cavern prompt unlocks; tasks = pipe a cavern + vents on
+#   · the lesson plays through: Wren is a guest (not met), her quizzes still
+#     warm her up; the cavern prompt unlocks; tasks = pipe a cavern + vents on
+#     + go see the coolship, where she asks when to brew a coolship collab
 #   · in the cave: walking into an unpiped cavern opens the prompt (Shortest
 #     path / Walk it / Not now); "Walk it" lays a gold trail that follows your
 #     steps (back over it erases), asks "Lay pipe here?" at the network, lays
@@ -124,7 +125,15 @@ func _run() -> void:
 	_check(await _wait(func(): return cs.any_cavern_on_vents(), 400), "piping the cavern finishes the first task")
 	_check(await _wait(func(): return not lr._tasks.is_empty(), 400), "then the vents-on task opens")
 	_check(al.turn_on(), "vents switched on at a manifold")
-	_check(await _wait(func(): return lr.completed.has(LESSON), 3000), "the lesson finishes")
+	_check(await _wait(func(): return not lr._tasks.is_empty() and String(lr._tasks.values()[0].get("poll", "")) == "scene:sour_warehouse", 2000), "then: take Brad and Wren to the coolship")
+	var dummy0 := Node.new()
+	root.add_child(dummy0)
+	current_scene = dummy0
+	change_scene_to_file("res://scenes/sour_warehouse.tscn")
+	_check(await _wait(func(): return lr.completed.has(LESSON), 4000), "at the coolship: Wren explains it, the summer trick, and the lesson finishes")
+	_check(String(lr.flags.get("coolship_collab_when", "")) == "soon" and int(lr.flags.get("coolship_collab_due", 0)) == tm.total_day_count() + 1,
+		"picking \"Tomorrow\" plans Wren's coolship collab for the next day")
+	_check(not lr._lesson_ready("wren_coolship_collab"), "…so it isn't ready today")
 	_check(not rel.has_met("Wren"), "Wren tagged along — it doesn't count as meeting her")
 	_check(rel.get_rapport("Wren") > wren_before, "her quiz still warmed her up (%.1f → %.1f)" % [wren_before, rel.get_rapport("Wren")])
 	_check(rel.get_rapport("Brad") > brad_before, "Brad's standing moved (%.1f → %.1f)" % [brad_before, rel.get_rapport("Brad")])

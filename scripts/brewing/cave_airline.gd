@@ -122,7 +122,7 @@ static func _mix_same(a: Dictionary, b: Dictionary) -> bool:
 func _cave_blend() -> Dictionary:
 	var cs = get_node_or_null("/root/CaveState")
 	if cs == null or not cs.has_method("current_blend"):
-		return { "mix": {}, "strength": 0.0, "tier": 1 }
+		return { "mix": {}, "strength": 0.0, "tier": 1, "air_f": DEFAULT_AIR_F }
 	return cs.current_blend()
 
 ## Turn the yeast vents on with whatever the cave's valves are blending right
@@ -135,7 +135,7 @@ func turn_on() -> bool:
 		return false
 	if not _charge():
 		return false
-	_open_segment(mix, float(b.get("strength", 1.0)), int(b.get("tier", 1)), "cave")
+	_open_segment(mix, float(b.get("strength", 1.0)), int(b.get("tier", 1)), "cave", float(b.get("air_f", DEFAULT_AIR_F)))
 	return true
 
 ## Called whenever the cave's pipes/valves change (CaveState.pipes_changed):
@@ -155,16 +155,18 @@ func refresh_blend() -> void:
 		return
 	var seg: Dictionary = _log[-1]
 	var st := float(b.get("strength", 1.0))
-	if _mix_same(_seg_mix(seg), mix) and absf(_seg_strength(seg) - st) < 0.004:
+	var air := float(b.get("air_f", DEFAULT_AIR_F))
+	if _mix_same(_seg_mix(seg), mix) and absf(_seg_strength(seg) - st) < 0.004 and absf(seg_air_f(seg) - air) < 0.05:
 		return
 	if int(seg["day_started"]) == _today():
 		seg["mix"] = mix.duplicate()
 		seg["strength"] = st
+		seg["air_f"] = air
 		seg["note_key"] = _top_note(mix)
 		seg["tier"] = int(b.get("tier", 1))
 		changed.emit()
 		return
-	_open_segment(mix, st, int(b.get("tier", 1)), "cave")
+	_open_segment(mix, st, int(b.get("tier", 1)), "cave", air)
 
 func _charge() -> bool:
 	if charge_days_remaining > 0.0:
@@ -175,10 +177,10 @@ func _charge() -> bool:
 	charge_days_remaining = BATTERY_CAPACITY_DAYS
 	return true
 
-func _open_segment(mix: Dictionary, strength: float, tier: int, source: String) -> void:
+func _open_segment(mix: Dictionary, strength: float, tier: int, source: String, air_f: float = DEFAULT_AIR_F) -> void:
 	_close_open_segment()
 	_log.append({ "note_key": _top_note(mix), "tier": tier, "mix": mix.duplicate(), "strength": strength,
-		"source": source, "day_started": _today(), "day_ended": -1 })
+		"air_f": air_f, "source": source, "day_started": _today(), "day_ended": -1 })
 	changed.emit()
 
 func days_left() -> float:
@@ -205,6 +207,54 @@ func _close_open_segment() -> void:
 ## note_key -> total days overlapped with [day_start, day_end] across every
 ## logged segment. A pure function over the log, so any vessel can ask this
 ## at any time without having "listened" continuously.
+# ─── Cave air cools the warehouse (user 12-21) ───────────────────────────────
+# Cave air is cold all year, and colder the deeper it comes from
+# (CaveState.floor_air_f: 56°F on the Main Entrance Floor, half a degree
+# colder each floor down). With two or more caverns blowing, the air's
+# temperature is each cavern's floor temperature weighted by its share of the
+# flow (CaveState.current_blend). Blown into the sealed Sour Warehouse it pulls
+# the room's night air most of the way down to that, so a coolship can run in
+# summer. Shallow air takes the edge off a heat wave; deep air beats it.
+const DEFAULT_AIR_F := 56.0   # = CaveState.ENTRY_AIR_F (forced single-note lines, old saves)
+const COOLING_SHARE := 0.65   # how far toward the air's temp a full-strength line pulls the room
+
+static func seg_air_f(seg: Dictionary) -> float:
+	return float(seg.get("air_f", DEFAULT_AIR_F))
+
+## The segment blowing on a given day ({} when off).
+func _segment_on_day(day: int) -> Dictionary:
+	for i in range(_log.size() - 1, -1, -1):
+		var seg: Dictionary = _log[i]
+		var ended: int = int(seg.get("day_ended", -1))
+		if int(seg.get("day_started", 0)) <= day and (ended == -1 or ended > day):
+			return seg
+	return {}
+
+## Line strength blowing on a given day (0 when off).
+func strength_on_day(day: int) -> float:
+	var seg := _segment_on_day(day)
+	return _seg_strength(seg) if not seg.is_empty() else 0.0
+
+## Temperature of the air the vents blew on a given day (°F; DEFAULT when off).
+func air_f_on_day(day: int) -> float:
+	var seg := _segment_on_day(day)
+	return seg_air_f(seg) if not seg.is_empty() else DEFAULT_AIR_F
+
+## Temperature of the air blowing right now (°F).
+func active_air_f() -> float:
+	return seg_air_f(_log[-1]) if is_active() else DEFAULT_AIR_F
+
+## The warehouse's night air, given the outside night air, on `day`.
+func warehouse_night_f(outside_night_f: float, day: int) -> float:
+	var seg := _segment_on_day(day)
+	if seg.is_empty():
+		return outside_night_f
+	var s: float = clampf(_seg_strength(seg), 0.0, 1.0)
+	var air: float = seg_air_f(seg)
+	if s <= 0.0 or outside_night_f <= air:
+		return outside_night_f
+	return outside_night_f + (air - outside_night_f) * COOLING_SHARE * s
+
 func exposure_between(day_start: int, day_end: int) -> Dictionary:
 	var out: Dictionary = {}
 	if day_end < day_start:

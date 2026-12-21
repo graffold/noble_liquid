@@ -2465,7 +2465,7 @@ func _update_pipe_menu_readout() -> void:
 	if mix.is_empty():
 		txt += " · No yeast air reaching the vents."
 	else:
-		txt += " · Yeast vents get: %s (strength %d%%)" % [YeastBlend.blend_text(mix), int(round(float(blend.get("strength", 0.0)) * 100.0))]
+		txt += " · Yeast vents get: %s (strength %d%%, %d°F)" % [YeastBlend.blend_text(mix), int(round(float(blend.get("strength", 0.0)) * 100.0)), roundi(float(blend.get("air_f", 56.0)))]
 	_pipe_menu_readout.text = txt
 
 ## V while standing on a pipe (or a click on one) opens its menu.

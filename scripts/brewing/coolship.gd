@@ -144,7 +144,7 @@ func _open_menu() -> void:
 	panel.anchor_left = 0.5; panel.anchor_right = 0.5
 	panel.anchor_top = 0.5;  panel.anchor_bottom = 0.5
 	panel.offset_left = -180; panel.offset_right = 180
-	panel.offset_top = -140;  panel.offset_bottom = 140
+	panel.offset_top = -160;  panel.offset_bottom = 160
 	layer.add_child(panel)
 
 	var vbox := VBoxContainer.new()
@@ -163,6 +163,16 @@ func _open_menu() -> void:
 	status.add_theme_color_override("font_color", Color(0.7, 0.7, 0.8))
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(status)
+
+	var tonight := Label.new()
+	tonight.name = "Tonight"
+	tonight.text = tonight_text()
+	tonight.add_theme_font_size_override("font_size", 11)
+	tonight.add_theme_color_override("font_color", Color(0.7, 0.85, 1.0))
+	tonight.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tonight.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tonight.custom_minimum_size = Vector2(330, 0)
+	vbox.add_child(tonight)
 
 	var st = get_node_or_null("/root/SourTransfer")
 
@@ -241,10 +251,29 @@ func nights_cooling() -> int:
 	var tm = get_node_or_null("/root/TimeManager")
 	return max(0, (tm.total_day_count() if tm else 0) - cool_start_day)
 
-## Night air temperature (°F) on a given calendar night.
-func night_temp_f(day: int) -> float:
+## Night air OUTSIDE (°F) on a given calendar night.
+func outside_night_f(day: int) -> float:
 	var wm = get_node_or_null("/root/WeatherManager")
 	return (float(wm.air_temp_on_day(day)) if wm and wm.has_method("air_temp_on_day") else 50.0) - NIGHT_DROP_F
+
+## Night air over the pan (°F): the outside night, cooled by the yeast vents'
+## cave air when they're blowing (CaveAirline.warehouse_night_f, user 12-21) —
+## what lets the coolship run in summer.
+func night_temp_f(day: int) -> float:
+	var outside := outside_night_f(day)
+	var al = get_node_or_null("/root/CaveAirline")
+	return al.warehouse_night_f(outside, day) if al and al.has_method("warehouse_night_f") else outside
+
+## "Tonight over the pan: 58°F (71°F outside — the cave air is cooling it)."
+func tonight_text() -> String:
+	var tm = get_node_or_null("/root/TimeManager")
+	var day: int = tm.total_day_count() if tm else 1
+	var inside := night_temp_f(day)
+	var outside := outside_night_f(day)
+	var verdict := "A cold night, good for the coolship" if inside <= SourTimeline.COOLSHIP_WARM_F else "A warm night: slower to cool, a little vinegar risk"
+	if outside - inside >= 1.0:
+		return "Tonight over the pan: %d°F (%d°F outside, the cave air is cooling it). %s." % [roundi(inside), roundi(outside), verdict]
+	return "Tonight over the pan: %d°F. %s." % [roundi(inside), verdict]
 
 ## Nights this batch needs in the pan: 1, or 2 when its first night is warm.
 func nights_needed() -> int:
@@ -300,6 +329,9 @@ func _pull() -> void:
 		var tm = get_node_or_null("/root/TimeManager")
 		cool_start_day = tm.total_day_count() if tm else 0
 		_refresh()
+		var lr = get_node_or_null("/root/LessonRunner")
+		if lr:
+			lr.notify("coolship_filled", {"coolship": self})
 
 func _start_hose() -> void:
 	if _valve == null or _valve.port_connected:
@@ -340,6 +372,9 @@ func _transfer_to(foeder) -> void:
 	current_batch = {}
 	cool_start_day = 0
 	_refresh()
+	var lr = get_node_or_null("/root/LessonRunner")
+	if lr:
+		lr.notify("coolship_racked", {"vinegar": vin})
 
 # ─── Save / Load ─────────────────────────────────────────────────────────────
 # The script lives on the interaction Area2D; the movable body is its parent, so

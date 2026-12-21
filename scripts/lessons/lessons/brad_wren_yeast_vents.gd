@@ -10,7 +10,12 @@
 # so she asks no personality question here; her quiz still moves her standing.
 # The player lays the first line with the cavern prompt (CaveDigController
 # show_yeast_vent_prompt, unlocked by the "yeast_vents_unlocked" flag) and
-# switches the vents on at a manifold.
+# switches the vents on at a manifold. Then they go to the Sour Warehouse
+# (user 12-21): Wren explains the coolship and its flavor, why coolships are
+# normally a cold-night job, and how the cave air keeps the warehouse cool
+# enough to run one in summer. She asks WHEN to brew a coolship collab
+# (tomorrow / in a week / wait for a cold night), which sets up
+# wren_coolship_collab.gd.
 extends RefCounted
 
 static func data() -> Dictionary:
@@ -23,7 +28,7 @@ static func data() -> Dictionary:
 		"after": "brad_theo_cave",
 		"if": "cs:has_discovered_cavern",
 		"min_hour": 7,
-		"teaches": "The OG's yeast vents: piping cavern air to the Sour Warehouse, blending with percent valves, how coolship/foeder/barrel/packaging pick it up",
+		"teaches": "The OG's yeast vents: piping cavern air to the Sour Warehouse, blending with percent valves, how coolship/foeder/barrel/packaging pick it up, what a coolship is, and how the cave air lets it run in summer",
 		"steps": [
 			# 1 — Brad arrives, with company
 			{"type": "say", "lines": [
@@ -92,8 +97,62 @@ static func data() -> Dictionary:
 				"start_bark": "Last thing: either manifold. One battery runs it three days."},
 			{"type": "say", "npc": "Wren", "lines": [
 				"…It still works. He'd be insufferable about it.",
-				"Come up to Vista Point sometime. I'll show you my coolship. Bring a beer from this air."]},
-			# 8 — rewards
+				"Now show me his coolship. I've only ever seen it on a napkin."]},
+			# 8 — the coolship (user 12-21: show it, explain it, plan a collab)
+			{"type": "task",
+				"objective": "Take Brad and Wren to the coolship in the Sour Warehouse.",
+				"poll": "scene:sour_warehouse",
+				"start_bark": "Lead the way. Sour Warehouse."},
+			{"type": "say", "npc": "Wren", "lines": [
+				"There it is. A coolship. Basically a giant baking pan for beer.",
+				"Shallow and wide on purpose. Hot wort goes in at the end of brew day, and you leave it open all night.",
+				"Two things happen. It cools down by itself, no chiller. And while it cools, wild yeast and bacteria drift down out of the air and land in it.",
+				"Next day you rack it into a foeder and let them get to work. Months. Sometimes years."]},
+			{"type": "say", "lines": [
+				"And that's the flavor. Whatever's floating in the air ends up in your beer.",
+				"Most coolship brewers get whatever lives in their rafters. You get the cave. Your cavern's notes land right in the pan."]},
+			{"type": "say", "npc": "Wren", "lines": [
+				"The first night gives it most of what it'll ever get from the air. Then the foeder slowly turns it tart and funky. Fruity, a bit earthy, a little barnyard if you're lucky.",
+				"Two ways to ruin it. Leave it in the pan three nights or more and it starts turning to vinegar. Or brew it on a warm night."]},
+			# 9 — the summer trick
+			{"type": "say", "npc": "Wren", "lines": [
+				"That's the old rule. Coolships only run when the nights are cold. Fall to spring, basically.",
+				"In summer the pan won't cool overnight, and the vinegar bugs love the heat."]},
+			{"type": "say", "lines": [
+				"So every coolship brewer takes summer off. Very relaxing. Very sad."]},
+			{"type": "say", "npc": "Wren", "lines": [
+				"Except. This is the part he was proudest of. Cave air is cold all year. Mid-fifties up by the entrance, and colder the deeper you go.",
+				"Blow that into a sealed room and the warehouse stays cool at night, even in August. Not January cold. Cold enough.",
+				"Air from your shallow caverns takes the edge off a hot night. Air from deep down beats a heat wave outright.",
+				"Pipe a few at once and the air comes out somewhere in between, depending on how far each valve is open.",
+				"So the hottest nights might still run a little warm. A small hit, not a ruined batch. Check the coolship before you brew. It tells you how cold tonight will be over the pan."]},
+			{"type": "quiz", "npc": "Wren", "xp": {"wild_fermentation": 2.0},
+				"lines": ["So why can THIS coolship run in summer?"],
+				"choices": [
+					{"id": "a", "text": "The cave air keeps the warehouse cool at night.", "correct": true, "delta": 1.0,
+						"reply": ["Exactly. The vents aren't just flavor. They're air conditioning."]},
+					{"id": "b", "text": "Wild yeast works better in the heat.",
+						"reply": ["The vinegar bugs do, that's the problem. It's the cave air. It keeps the room cool at night."]},
+					{"id": "c", "text": "It has a chiller built in.",
+						"reply": ["No chiller. That's the whole point of a coolship. It's the cave air keeping the room cool at night."]},
+				]},
+			# 10 — the collab: when?
+			{"type": "ask", "npc": "Wren", "id": "coolship_collab_when",
+				"lines": ["I want to brew on it. With you. A collab.", "When do we do it?"],
+				"choices": [
+					{"id": "soon", "text": "Tomorrow. Let's prove the cave air works, whatever the weather.",
+						"action": "plan_coolship_collab", "when": "soon", "delta": 3.0,
+						"reply": ["Ha. Good. I'll bring the grain. Have the vents on, and be ready to brew by evening."]},
+					{"id": "week", "text": "Give the vents a week, so the room's full of cave air.",
+						"action": "plan_coolship_collab", "when": "week", "delta": 3.0,
+						"reply": ["Patient. I like it. A week, then. The room will smell like the cave by then."]},
+					{"id": "cold", "text": "Let's wait for a properly cold night. The old way.",
+						"action": "plan_coolship_collab", "when": "cold", "delta": 2.0,
+						"reply": ["Traditional. Could be a long wait if summer's coming.", "I'll watch the weather and come when it turns cold."]},
+				]},
+			{"type": "say", "lines": [
+				"Look at you two. Planning beer. I'm going to go cry in the truck."]},
+			# 11 — rewards
 			{"type": "reward",
 				"xp": {"wild_fermentation": 5.0},
 				"unlock": ["wild_fermentation"],

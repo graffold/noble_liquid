@@ -241,6 +241,18 @@ func _register_entries() -> void:
 		"WHO DRINKS IT: the coolship most (one night does most of it), " +
 		"foeders slowly over a season, barrels a little, and packaging day a " +
 		"last light touch.\n\n" +
+		"THE COOLSHIP: a wide, shallow pan. Hot wort goes in at the end of " +
+		"brew day and sits open overnight. It cools by itself while wild " +
+		"yeast and bacteria fall in from the air. Rack it to a foeder the " +
+		"next day. Three nights or more in the pan turns it to vinegar.\n\n" +
+		"SUMMER COOLSHIPPING: the old rule is cold nights only (62°F or " +
+		"below over the pan). Cave air is cold all year: 56°F on the Main " +
+		"Entrance Floor and half a degree colder each floor down. With " +
+		"several caverns open, the air is a mix, weighted by each valve's " +
+		"flow. While the vents blow, the warehouse stays cool at night even " +
+		"in summer. Shallow air takes the edge off a heat wave; deep air " +
+		"beats it. " +
+		"The coolship menu tells you tonight's temperature over the pan.\n\n" +
 		"Switch the vents on at either manifold (1 battery = 3 days).")
 	_add_entry("forest_basics", "The Forest", "Forest",
 		"OAK: time your swing; a clean hit beats wild ones. Trees regrow " +

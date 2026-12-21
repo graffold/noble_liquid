@@ -334,6 +334,29 @@ static func band_last_row(band: int) -> int:
 static func band_name(band: int) -> String:
 	return String(BANDS[clampi(band, 1, BANDS.size()) - 1]["name"])
 
+## Cave air temperature by floor (user 12-21): the deeper, the colder. The
+## Main Entrance Floor breathes at 56°F; each floor down is half a degree
+## colder, bottoming out at 33°F; the upper floors are 2°F warmer each.
+const ENTRY_AIR_F := 56.0
+const AIR_F_PER_FLOOR := 0.5
+const UPPER_AIR_F_STEP := 2.0
+const MIN_AIR_F := 33.0
+static func floor_air_f(row: int) -> float:
+	if row < ENTRY_ROW:
+		return ENTRY_AIR_F + UPPER_AIR_F_STEP * float(ENTRY_ROW - row)
+	return maxf(MIN_AIR_F, ENTRY_AIR_F - AIR_F_PER_FLOOR * float(row - ENTRY_ROW))
+
+## The temperature of several caverns' air blowing together: each one's floor
+## temperature weighted by its share of the flow (`flows` as
+## piped_cavern_flows() gives them: {flow, air_f}).
+static func blend_air_f(flows: Array) -> float:
+	var total := 0.0
+	var heat := 0.0
+	for e in flows:
+		total += float(e["flow"])
+		heat += float(e["flow"]) * float(e["air_f"])
+	return heat / total if total > 0.0 else ENTRY_AIR_F
+
 ## Names the player sees (user 11-30): Upper Level 2, Upper Level 1, the Main
 ## Entrance Floor, then Lower Level 1, 2, … going down.
 static func floor_name(row: int) -> String:
@@ -2412,13 +2435,15 @@ func piped_cavern_flows() -> Array:
 		for cell in c["cells"]:
 			f = maxf(f, float(fm.get(cell, 0.0)))
 		if f > 0.0:
-			out.append({ "cavern_id": cid, "note_key": String(c["note_key"]), "tier": int(c["tier"]), "flow": f })
+			out.append({ "cavern_id": cid, "note_key": String(c["note_key"]), "tier": int(c["tier"]), "flow": f,
+				"air_f": floor_air_f(int(c["row"])) })
 	return out
 
 ## What the yeast vents blow into the Sour Warehouse right now, from the
 ## valves: {mix: {note_key: share (sums to 1)}, strength: 0–1 (total flow,
-## capped), tier: the main note's tier}. Empty mix = no cavern air reaches
-## the entrance.
+## capped), tier: the main note's tier, air_f: the blended air's temperature,
+## each cavern's floor temperature weighted by its share of the flow}. Empty
+## mix = no cavern air reaches the entrance.
 func current_blend() -> Dictionary:
 	var flows: Array = piped_cavern_flows()
 	var total := 0.0
@@ -2435,7 +2460,8 @@ func current_blend() -> Dictionary:
 		mix[k] = float(by_note[k]) / total
 		if top == "" or float(mix[k]) > float(mix[top]):
 			top = k
-	return { "mix": mix, "strength": minf(total, 1.0), "tier": int(tier_of.get(top, 1)) }
+	var air_f: float = blend_air_f(flows)
+	return { "mix": mix, "strength": minf(total, 1.0), "tier": int(tier_of.get(top, 1)), "air_f": air_f }
 
 # ─── Auto pipe layer (user 12-21, Cave_Yeast_Pipework_Design.md §2) ──────────
 # Walk into a discovered Wild Yeast Cavern and the game offers to lay the OG's
