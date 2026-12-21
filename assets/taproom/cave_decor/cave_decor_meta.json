@@ -1,0 +1,86 @@
+{
+ "_notes": "2 image px per game px. Strips repeat every 'period' image px from x0 (or y0); x0/x1 (y0/y1) are the strip's two ends. Built by tools/blender/build_cave_decor_assets.py",
+ "mosaic_floor": {
+  "depth": 42.4,
+  "h": 89,
+  "north_y": 2.2,
+  "period": 120.0,
+  "south_y": 87.0,
+  "w": 729,
+  "x0": 2.0,
+  "x1": 726.8
+ },
+ "sconce_quartz": {
+  "anchor": [
+   16.57,
+   24.13
+  ],
+  "h": 43,
+  "w": 29
+ },
+ "top_hammered_copper_bar_top_front": {
+  "back_y": 3.58,
+  "front_y": 34.58,
+  "h": 45,
+  "lip_y": 41.51,
+  "period": 120.0,
+  "w": 729,
+  "x0": 4.0,
+  "x1": 724.0
+ },
+ "top_hammered_copper_bar_top_side": {
+  "back_x": 4.0,
+  "front_x": 66.0,
+  "h": 729,
+  "period": 120.0,
+  "w": 71,
+  "y0": 5.0,
+  "y1": 725.0
+ },
+ "top_slate_copper_inlay_bar_top_front": {
+  "back_y": 3.58,
+  "front_y": 34.58,
+  "h": 45,
+  "lip_y": 41.51,
+  "period": 120.0,
+  "w": 729,
+  "x0": 4.0,
+  "x1": 724.0
+ },
+ "top_slate_copper_inlay_bar_top_side": {
+  "back_x": 4.0,
+  "front_x": 66.0,
+  "h": 729,
+  "period": 120.0,
+  "w": 71,
+  "y0": 5.0,
+  "y1": 725.0
+ },
+ "top_veined_cave_marble_flight_rail_front": {
+  "back_y": 3.58,
+  "front_y": 34.58,
+  "h": 45,
+  "lip_y": 41.51,
+  "period": 120.0,
+  "w": 729,
+  "x0": 4.0,
+  "x1": 724.0
+ },
+ "top_veined_cave_marble_flight_rail_side": {
+  "back_x": 4.0,
+  "front_x": 66.0,
+  "h": 729,
+  "period": 120.0,
+  "w": 71,
+  "y0": 5.0,
+  "y1": 725.0
+ },
+ "tower_copper": {
+  "anchor": [
+   26.8,
+   44.04
+  ],
+  "h": 52,
+  "w": 54
+ }
+}

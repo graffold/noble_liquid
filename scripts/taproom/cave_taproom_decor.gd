@@ -96,6 +96,15 @@ static func is_placed(item_id: String) -> bool:
 	return item_id in placed_ids()
 
 
+## The placed piece filling a slot ("bar_top", "mosaic", "accent"), or "" — the bar has
+## room for ONE top at a time.
+static func placed_in_slot(slot: String) -> String:
+	for item_id in placed_ids():
+		if String(item(String(item_id)).get("slot", "")) == slot:
+			return String(item_id)
+	return ""
+
+
 static func taproom_beauty_score() -> float:
 	var total := 0.0
 	for item_id in placed_ids():
@@ -127,6 +136,10 @@ static func craft_and_place(item_id: String) -> String:
 		return "Unknown decoration."
 	if is_placed(item_id):
 		return "Already placed in the taproom."
+	var slot := String(spec.get("slot", ""))
+	var current := placed_in_slot(slot)
+	if slot == "bar_top" and current != "":
+		return "The bar has one top — take down the %s first." % String(item(current).get("name", ""))
 	if not can_craft(item_id):
 		return "Need cave stone and copper for that piece."
 	var inv = _inv()

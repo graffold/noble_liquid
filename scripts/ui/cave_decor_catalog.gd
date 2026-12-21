@@ -88,11 +88,7 @@ func _card(spec: Dictionary) -> Control:
 	row.add_theme_constant_override("separation", 12)
 	panel.add_child(row)
 
-	var swatch := ColorRect.new()
-	var colors: Array = spec.get("colors", [])
-	swatch.color = colors[0] if colors.size() > 0 else Color(0.5, 0.4, 0.3)
-	swatch.custom_minimum_size = Vector2(56, 56)
-	row.add_child(swatch)
+	row.add_child(_preview(spec))
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -129,6 +125,42 @@ func _card(spec: Dictionary) -> Control:
 			_refresh())
 	row.add_child(btn)
 	return panel
+
+
+## A look at the piece itself: a crop of its Blender render (assets/taproom/cave_decor/),
+## or its colour swatch if the art is missing.
+const PREVIEW := {
+	"cave_rock_mosaic": ["mosaic_floor", Rect2(2, 0, 240, 89)],
+	"raw_quartz_copper_accents": ["tower_copper", Rect2()],
+}
+
+func _preview(spec: Dictionary) -> Control:
+	var item_id := String(spec.get("id", ""))
+	var key := "top_%s_front" % item_id
+	var region := Rect2(4, 0, 240, 45)
+	if PREVIEW.has(item_id):
+		key = String(PREVIEW[item_id][0])
+		region = PREVIEW[item_id][1]
+	var path := "res://assets/taproom/cave_decor/%s.png" % key
+	if ResourceLoader.exists(path):
+		var tex := load(path) as Texture2D
+		var shown: Texture2D = tex
+		if region.size != Vector2.ZERO:
+			var at := AtlasTexture.new()
+			at.atlas = tex
+			at.region = region
+			shown = at
+		var tr := TextureRect.new()
+		tr.texture = shown
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(168, 60)
+		return tr
+	var swatch := ColorRect.new()
+	var colors: Array = spec.get("colors", [])
+	swatch.color = colors[0] if colors.size() > 0 else Color(0.5, 0.4, 0.3)
+	swatch.custom_minimum_size = Vector2(56, 56)
+	return swatch
 
 
 func _cost_text(cost: Dictionary) -> String:
