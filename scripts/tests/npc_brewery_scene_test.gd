@@ -53,7 +53,8 @@ func _run() -> void:
 		var pl: Node2D = sc._player()
 		var ok: bool = sc.overflow == 0 and sc.tight_rows == 0 and sc.lines.size() == want_lines and fvs == want_fv and bbts == int(e["bbt"][1]) and bh >= 2 \
 			and sc.brewer_npc != null and t.has_point(sc.bar_spot) and pl != null \
-			and t.grow(2.0).has_point(pl.global_position)
+			and sc.garden != null and pl.global_position.distance_to(sc.player_spawn()) < 40.0 \
+			and Rect2(sc.door_pos.x - 56.0, sc.door_pos.y, 112.0, BreweryGarden.DEPTH).has_point(pl.global_position)   # you arrive at the garden gate, on the path
 		_check(ok, "%-34s %3d BBL  bh %d · FV %d/%d · BBT %d · lines %d/%d · overflow %d · tight %d · brewer %s" % [
 			e["name"], int(e["bh"]), bh, fvs, want_fv, bbts, sc.lines.size(), want_lines, sc.overflow, sc.tight_rows, "yes" if sc.brewer_npc else "NO"])
 		if shots:

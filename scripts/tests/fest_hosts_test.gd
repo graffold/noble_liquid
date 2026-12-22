@@ -142,7 +142,7 @@ func _run() -> void:
 	_check(bool(lres["player_won"]) and fh.player_hosts("Lager FEST"), "player wins Lager FEST and hosts it")
 	_check(is_equal_approx(rel.get_standing("Gus 'Keller' Marlow") - gus0, -8.0), "Gus -8 for losing his fest")
 	var les0: float = rel.get_standing("Leslie")
-	fh.resolve_fest("Kölsh FEST", 99.0, "Kölsch", 1, [])
+	fh.resolve_fest("Kölsch FEST", 99.0, "Kölsch", 1, [])
 	_check(rel.get_standing("Leslie") - les0 <= -44.0, "Leslie swings hard (-45) over her Kölsch FEST")
 	var lose: Dictionary = fh.resolve_fest("Lager FEST", 70.0, "American Light Lager", 2, [])
 	_check(not bool(lose["player_won"]) and not fh.player_hosts("Lager FEST"), "a 70 can't defend — the fest moves back to an NPC")
@@ -170,7 +170,7 @@ func _run() -> void:
 	fh.reset()
 	fh.load_save_data(data)
 	_check(fh.host_of("Irish FEST") == irish_host, "hosts survive a save (%s)" % irish_host)
-	_check(fh.player_hosts("Kölsh FEST"), "player-held fest survives a save")
+	_check(fh.player_hosts("Kölsch FEST"), "player-held fest survives a save")
 	_check(is_equal_approx(float(fh.holding("Some Last Name Brewing")["hop_oz"]), liz_malt) and liz_malt > 0.0, "supply survives a save (Gus holds %.0f oz)" % liz_malt)
 	_check(fh.last_result.has("Pale FEST"), "results survive a save")
 

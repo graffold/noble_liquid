@@ -56,14 +56,17 @@ func _push_data() -> void:
 	var rows: int = _mgr.ROWS
 	if _img == null or _img.get_width() != cols or _img.get_height() != rows:
 		_img = Image.create(cols, rows, false, Image.FORMAT_RGBA8)
+	var wm := get_node_or_null("/root/WeatherManager")
+	var dry: bool = wm != null and wm.fest_today()      # nobody holds a FEST in puddles (the farm keeps its water)
 	var vis_max: float = float(_mgr.WATER_VIS_MAX)
 	var tiers: float = float(_mgr.MAX_TIER)
 	for r in rows:
 		for c in cols:
 			var e := float(_mgr.elevation_at(c, r)) / tiers
-			var wv := clampf(float(_mgr.water_at(c, r)) / vis_max, 0.0, 1.0)
+			var wv := 0.0 if dry else clampf(float(_mgr.water_at(c, r)) / vis_max, 0.0, 1.0)
 			var tr := 1.0 if bool(_mgr.is_trench(c, r)) else 0.0
 			_img.set_pixel(c, r, Color(e, wv, tr, 1.0))
+	_mat.set_shader_parameter("snow", BreweryVenue.snow_today(self))
 	if _tex == null:
 		_tex = ImageTexture.create_from_image(_img)
 		_mat.set_shader_parameter("data_tex", _tex)

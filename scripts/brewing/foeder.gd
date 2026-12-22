@@ -13,7 +13,10 @@ class_name Foeder
 const SOUR_BOUNDS := Rect2(120, 120, 1360, 880)
 
 @export var foeder_id: int = 1
-@export var capacity_bbl: float = 10.0
+## Rated size (BBL): a coolship batch fills one foeder, so they come in the
+## coolship's / brewhouse's sizes (5 to start; bigger built at the computer,
+## SourVesselSpec).
+@export var capacity_bbl: float = SourVesselSpec.STARTER_BBL
 var custom_name: String = ""
 var is_clean: bool = true
 ## The sour batch currently aging in this foeder (empty = no beer). Carries all
@@ -49,6 +52,7 @@ func _ready() -> void:
 		var d: Dictionary = ss.get_pending_foeder_data(foeder_id)
 		if not d.is_empty():
 			load_save_data(d)
+	set_capacity.call_deferred(capacity_bbl)   # after the warehouse adds its art
 
 func get_display_name() -> String:
 	return custom_name if custom_name != "" else "Foeder %d" % foeder_id
@@ -147,10 +151,59 @@ func cave_notes() -> Dictionary:
 		return {}
 	return al.compute_notes(batch_data.get("cave_notes_prior", {}), souring_start_day, CAVE_SENSITIVITY, CAVE_FILL_DAYS)
 
+# ─── Oak (user 12-21) ─────────────────────────────────────────────────────────
+# A foeder is oak too, just big and thick: it swings far less than a barrel
+# and gives less wood. Like a barrel, every temperature swing pushes beer into
+# the staves and back out: the weather's (a little; the room is the weather
+# outside unless cave air is pumped in), and above all the yeast vents' —
+# each day cold cave air is pumped in or let back out
+# (CaveAirline.room_climate_between). Its oak goes along into a barrel.
+const OAK_NOTES := {"wood": 0.35, "toffee": 0.1, "coconut": 0.05}
+const OAK_SWING_SCALE_F := 400.0
+const OUTDOOR_SWING_SHARE := 0.1   # thick staves, lots of beer: the room's day-to-day swing barely reaches it
+const STILL_ROOM_SWING_F := 0.5    # °F a day even a still room cycles
+const VENT_SWING_SHARE := 0.8      # the vents swing the whole room, foeders included
+
+var _oak_cache: Dictionary = {}
+
+## {swing_f, vent_swing_f, vent_events} since the beer went in.
+func oak_climate() -> Dictionary:
+	if not has_beer() or souring_start_day <= 0:
+		return {"swing_f": 0.0, "vent_swing_f": 0.0, "vent_events": 0}
+	var tm = get_node_or_null("/root/TimeManager")
+	var today: int = tm.total_day_count() if tm else souring_start_day
+	var al = get_node_or_null("/root/CaveAirline")
+	var key := "%d|%d|%d" % [today, souring_start_day, int(al.revision) if al else 0]
+	if String(_oak_cache.get("key", "")) == key:
+		return _oak_cache.val
+	var rc: Dictionary = al.room_climate_between(souring_start_day, today) if al and al.has_method("room_climate_between") \
+		else {"weather_swing_f": 0.0, "vent_swing_f": 0.0, "events": 0}
+	var vent_f: float = float(rc.vent_swing_f) * VENT_SWING_SHARE
+	var val := {
+		"swing_f": float(rc.weather_swing_f) * OUTDOOR_SWING_SHARE + STILL_ROOM_SWING_F * float(max(0, today - souring_start_day)) + vent_f,
+		"vent_swing_f": vent_f, "vent_events": int(rc.events),
+	}
+	_oak_cache = {"key": key, "val": val}
+	return val
+
+## 0–1: how much of the foeder's oak this beer has pulled so far.
+func oak_extraction() -> float:
+	return 1.0 - exp(-float(oak_climate().swing_f) / OAK_SWING_SCALE_F)
+
+## The oak this beer has picked up in here ({wood, toffee, coconut}).
+func oak_notes() -> Dictionary:
+	if not has_beer():
+		return {}
+	var out := {}
+	var ex := oak_extraction()
+	for k in OAK_NOTES.keys():
+		out[k] = float(OAK_NOTES[k]) * ex
+	return SourTimeline.add_notes(batch_data.get("oak_notes_prior", {}), out)
+
 ## The beer's flavor right now: the recipe's flavor plus every cave note it's
-## picked up (coolship + this foeder so far).
+## picked up (coolship + this foeder so far), its oak and its souring.
 func current_flavor() -> Dictionary:
-	return FlavorProfile.merged(batch_data.get("flavor_profile", {}), [cave_notes(), sour_notes()]) if has_beer() else {}
+	return FlavorProfile.merged(batch_data.get("flavor_profile", {}), [cave_notes(), oak_notes(), sour_notes()]) if has_beer() else {}
 
 # ─── Packaging source interface (used by CanningRun/PackagingLine) ────────────
 # Lets the bottler pull directly from a foeder. 1 BBL = 31 gal = 248 US pints.
@@ -168,6 +221,7 @@ func pkg_batch() -> Dictionary:
 	b["sour_age"] = sour_age()
 	b["sour_stage"] = String(sour_stage().get("key", ""))
 	b["sour_notes"] = sour_notes()
+	b["barrel_notes"] = oak_notes()   # the foeder's oak (packaging reads it like a barrel's)
 	b["residual_sugar"] = SourTimeline.sugar(sour_age())
 	return b
 func pkg_display() -> String:
@@ -178,10 +232,11 @@ func _status_text() -> String:
 		var name_str: String = str(batch_data.get("recipe_name", batch_data.get("name", "sour beer")))
 		var d: int = days_souring()
 		var st: Dictionary = sour_stage()
+		var oak := "Oak %d%% · cave air swung it %d×" % [roundi(oak_extraction() * 100.0), int(oak_climate().vent_events)]
 		if is_sour_ready():
-			return "Sour & ready: %s (%d days)\n%s — %s" % [name_str, d, st.name, st.tip]
-		return "%s: %s (%d/%d days)\n%s" % [st.name, name_str, d, SOUR_READY_DAYS, st.tip]
-	return "Clean — empty" if is_clean else "Dirty"
+			return "Sour & ready: %s (%d days)\n%s — %s\n%s" % [name_str, d, st.name, st.tip, oak]
+		return "%s: %s (%d/%d days)\n%s\n%s" % [st.name, name_str, d, SOUR_READY_DAYS, st.tip, oak]
+	return ("Clean — empty" if is_clean else "Dirty") + " · %.0f BBL foeder" % capacity_bbl
 
 func _update_label() -> void:
 	var l = get_node_or_null("Label") as Label
@@ -191,7 +246,7 @@ func _update_label() -> void:
 		var tag: String = " ✓" if is_sour_ready() else ""
 		l.text = "%s\n%s%s\n%s" % [get_display_name(), str(batch_data.get("recipe_name", batch_data.get("name", "sour"))), tag, SourTimeline.stage_line(sour_age(), sour_start_day())]
 	else:
-		l.text = get_display_name()
+		l.text = "%s\n%.0f BBL" % [get_display_name(), capacity_bbl]
 
 # ─── Save / Load ─────────────────────────────────────────────────────────────
 func get_save_data() -> Dictionary:
@@ -203,6 +258,7 @@ func get_save_data() -> Dictionary:
 		"batch_data": batch_data.duplicate(true),
 		"souring_start_day": souring_start_day,
 		"fill_bbl": fill_bbl,
+		"placed_for_bbl": placed_for_bbl,
 		"position_x": global_position.x,
 		"position_y": global_position.y,
 	}
@@ -210,13 +266,58 @@ func get_save_data() -> Dictionary:
 func load_save_data(data: Dictionary) -> void:
 	is_clean          = bool(data.get("is_clean", true))
 	custom_name       = str(data.get("custom_name", ""))
-	capacity_bbl      = float(data.get("capacity_bbl", capacity_bbl))
+	capacity_bbl      = saved_capacity(data, capacity_bbl)
+	placed_for_bbl    = float(data.get("placed_for_bbl", capacity_bbl if data.has("position_x") else 0.0))
 	batch_data        = data.get("batch_data", {})
 	souring_start_day = int(data.get("souring_start_day", 0))
 	fill_bbl          = float(data.get("fill_bbl", 0.0))
 	if data.has("position_x") and data.has("position_y"):
 		global_position = Vector2(data["position_x"], data["position_y"])
 	_update_label()
+
+## The size a saved foeder had (old saves stored their 10 BBL already).
+static func saved_capacity(data: Dictionary, fallback: float = SourVesselSpec.STARTER_BBL) -> float:
+	return float(data.get("capacity_bbl", fallback))
+
+## Rebuild at a new size (SourVesselSpec.build): bigger tun, same spot.
+func set_capacity(bbl: float) -> void:
+	capacity_bbl = bbl
+	apply_size_visual()
+	# A bigger foeder has to fit: slide to the nearest clear spot (only when its
+	# size changed since it was placed, so a player's layout isn't shuffled).
+	if is_inside_tree() and not is_equal_approx(placed_for_bbl, bbl):
+		var c := SourVesselSpec.find_spot(self, SourVesselSpec.foot_px("foeder", bbl))
+		if c != Vector2.INF:
+			global_position = c
+			placed_for_bbl = bbl
+	_update_label()
+
+var placed_for_bbl: float = 0.0
+
+## Real size (SourVesselSpec.FOEDER_FT): its own Blender sprite set
+## ("foeder_15"…) and a footprint to match.
+func apply_size_visual() -> void:
+	if not is_inside_tree():
+		return
+	var foot := SourVesselSpec.foot_px("foeder", capacity_bbl)
+	var r := foot.x / 2.0
+	var art := get_node_or_null("SourArt")
+	if art and art.has_method("set_kind"):
+		art.set_kind(SourEquipmentArt.sized_kind("foeder", SourVesselSpec.art_size(capacity_bbl)), Vector2(r, r))
+	var vis := get_node_or_null("Visual") as Control
+	if vis:
+		vis.offset_left = -r; vis.offset_top = -r; vis.offset_right = r; vis.offset_bottom = r
+	var col := get_node_or_null("Col") as CollisionShape2D
+	if col:
+		var sh := CircleShape2D.new()
+		sh.radius = r
+		col.shape = sh
+	if _area and _area.get_child_count() > 0:
+		var ash := RectangleShape2D.new()
+		ash.size = Vector2(foot.x + 100.0, foot.x + 100.0)
+		(_area.get_child(0) as CollisionShape2D).shape = ash
+	if _valve:
+		_valve.valve_offset = Vector2(0, r + 8.0)
 
 # ─── Valve + proximity ───────────────────────────────────────────────────────
 func _spawn_valve() -> void:

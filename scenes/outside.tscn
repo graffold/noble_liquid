@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://scripts/brewing/tank_farm_placer.gd" id="50_tfplace"]
 [ext_resource type="Script" path="res://scripts/exterior/brewery_exterior.gd" id="51_exterior"]
 [ext_resource type="Script" path="res://scripts/farming/nursery_exterior.gd" id="52_nurseryext"]
+[ext_resource type="Script" path="res://scripts/brewtown/fest_gate.gd" id="52_festgate"]
 
 [sub_resource type="RectangleShape2D" id="RS_sourdoor"]
 size = Vector2(140, 30)
@@ -651,6 +652,10 @@ theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
 theme_override_font_sizes/font_size = 9
 text = "counter"
 horizontal_alignment = 1
+
+[node name="FestGate" type="Node2D" parent="World"]
+position = Vector2(1449, 900)
+script = ExtResource("52_festgate")
 
 [node name="OutsideBar" type="Node2D" parent="World"]
 

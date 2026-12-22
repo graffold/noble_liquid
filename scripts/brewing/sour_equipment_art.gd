@@ -18,6 +18,9 @@ class_name SourEquipmentArt
 
 const DIR := "res://assets/sour_equipment/"
 const META := DIR + "sour_equipment_meta.json"
+## Real-size coolships + foeders, one set per brewhouse size ("foeder_15"…),
+## from tools/blender/build_sour_vessels.py (user 12-21).
+const VESSEL_META := DIR + "sour_vessels_meta.json"
 const FPS := 10.0
 
 @export var kind: String = "coolship"
@@ -37,12 +40,32 @@ var _poll := 0.0
 
 static func meta() -> Dictionary:
 	if _meta.is_empty():
-		var f := FileAccess.open(META, FileAccess.READ)
-		if f:
-			var d = JSON.parse_string(f.get_as_text())
-			if d is Dictionary:
-				_meta = d
+		for path in [META, VESSEL_META]:
+			var f := FileAccess.open(path, FileAccess.READ)
+			if f:
+				var d = JSON.parse_string(f.get_as_text())
+				if d is Dictionary:
+					_meta.merge(d, true)
 	return _meta
+
+## The sized set for a vessel ("foeder_15"), or the plain kind if not drawn.
+static func sized_kind(base: String, size_bbl: int) -> String:
+	var k := "%s_%d" % [base, size_bbl]
+	return k if meta().has(k) else base
+
+## Swap to another sprite set (a coolship / foeder rebuilt at a new size).
+func set_kind(k: String, half: Vector2) -> void:
+	foot_half = half
+	if k == kind and _spr != null:
+		_hide_placeholders()
+		return
+	kind = k
+	if _spr:
+		_spr.queue_free()
+		_spr = null
+	_sets.clear()
+	_state = ""
+	_build()
 
 ## The drawn sprite's rectangle in global space (for walk-behind fading).
 func art_rect() -> Rect2:
@@ -61,6 +84,9 @@ func _tex(n: String) -> Texture2D:
 
 func _ready() -> void:
 	name = "SourArt"
+	_build()
+
+func _build() -> void:
 	var m: Dictionary = meta().get(kind, {})
 	if m.is_empty():
 		push_warning("SourEquipmentArt: no sprites for '%s'" % kind)
@@ -99,12 +125,20 @@ func _hide_placeholders() -> void:
 		if ch is ColorRect:
 			(ch as CanvasItem).visible = false
 			ch.set_meta("keep_hidden", true)
-		elif ch is Label and (ch.name == "L" or ch.name == "Label") and (ch as Control).offset_top < 0.0:
+		elif ch is Label and (ch.name == "L" or ch.name == "Label") and ((ch as Control).offset_top < 0.0 or ch.has_meta("sour_tag")):
 			var l := ch as Label
+			l.set_meta("sour_tag", true)
 			var w := maxf(l.offset_right - l.offset_left, 160.0)
 			l.offset_left = -w / 2.0; l.offset_right = w / 2.0
 			l.offset_top = foot_half.y + 6.0
 			l.offset_bottom = foot_half.y + 6.0 + 48.0
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			if kind.begins_with("coolship") and foot_half.x > 200.0:
+				# a big pan's front edge is behind the foeders: name it in its
+				# top-left corner instead (user 12-21)
+				l.offset_left = -foot_half.x + 14.0; l.offset_right = l.offset_left + w
+				l.offset_top = -foot_half.y * 0.739 + 10.0; l.offset_bottom = l.offset_top + 48.0
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			l.add_theme_font_size_override("font_size", 11)
 			l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 			l.add_theme_constant_override("outline_size", 4)

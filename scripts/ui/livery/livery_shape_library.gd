@@ -180,6 +180,8 @@ static func polygons(id: String) -> Array:
 ## Polygons the renderer should stroke in outline mode: overlapping parts are
 ## unioned so only the outer silhouette is drawn (no interior triangle / circle seams).
 static func draw_polygons(id: String, outline: bool) -> Array:
+	if outline and LiveryAwardStamps.has_silhouette(id):
+		return LiveryAwardStamps.outline_rings(id)
 	var polys := polygons(id)
 	if outline:
 		return outline_polygons(polys)

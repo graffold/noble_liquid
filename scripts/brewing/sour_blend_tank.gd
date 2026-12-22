@@ -25,7 +25,9 @@
 extends StaticBody2D
 class_name SourBlendTank
 
-const CAPACITY_GAL := 465.0          # 15 BBL
+## The starter tank is 15 BBL (465 gal); bigger ones come in the brewhouse
+## sizes, built at the computer (SourVesselSpec, user 12-21).
+const CAPACITY_GAL := 465.0          # the starter tank (15 BBL)
 const SETTLE_DAYS := 2
 const TASTE_MINUTES := 15.0
 const TASTE_GAL := 0.125             # a pint from each beer in the trial
@@ -38,6 +40,9 @@ const BONUS_NOTES_MAX := 0.09
 const BONUS_YOUNG_OLD := 0.05
 
 var custom_name: String = ""
+var capacity_bbl: float = SourVesselSpec.BLEND_STARTER_BBL
+## The size the tank was last placed for (it moves to a clear spot when rebuilt bigger).
+var placed_for_bbl: float = SourVesselSpec.BLEND_STARTER_BBL
 ## What's in the tank: [{label, gal, flavor, age, stage, sugar, start_day}] —
 ## each part as it was when it was pumped in.
 var parts: Array = []
@@ -58,6 +63,7 @@ func _ready() -> void:
 		var d: Dictionary = ss.get_pending_sour_blend_tank_data()
 		if not d.is_empty():
 			load_save_data(d)
+	set_capacity.call_deferred(capacity_bbl)
 	_update_label()
 
 func get_display_name() -> String:
@@ -195,8 +201,8 @@ func pump_in(picks: Array) -> String:
 		want += maxf(0.0, float(p.gal))
 	if want <= 0.0:
 		return "Pick some beer to blend first."
-	if fill_gal() + want > CAPACITY_GAL + 0.01:
-		return "That's %.0f gal — the tank only has room for %.0f more." % [want, CAPACITY_GAL - fill_gal()]
+	if fill_gal() + want > capacity_gal() + 0.01:
+		return "That's %.0f gal — the tank only has room for %.0f more." % [want, capacity_gal() - fill_gal()]
 	var biggest := 0.0
 	var n := 0
 	for p in picks:
@@ -231,6 +237,43 @@ func _draw_from(src: Dictionary, gal: float) -> float:
 	return float(node.drain_barrel_gal(gal, int(src.idx)))
 
 # ─── The tank's own blend ─────────────────────────────────────────────────────
+func capacity_gal() -> float:
+	return capacity_bbl * GAL_PER_BBL
+
+## Rebuilt at a new size (SourVesselSpec.build): new art + footprint, and if it
+## no longer fits where it stands, the nearest clear spot on the floor.
+func set_capacity(bbl: float) -> void:
+	capacity_bbl = bbl
+	apply_size_visual()
+	if not is_equal_approx(placed_for_bbl, bbl) and is_inside_tree():
+		var spot := SourVesselSpec.find_spot(self, SourVesselSpec.foot_px("blend_tank", bbl))
+		if spot != Vector2.INF:
+			global_position = spot
+		placed_for_bbl = bbl
+	_update_label()
+
+func apply_size_visual() -> void:
+	var foot := SourVesselSpec.foot_px("blend_tank", capacity_bbl)
+	var half := foot / 2.0
+	var art := get_node_or_null("SourArt")
+	if art and art.has_method("set_kind"):
+		art.set_kind(SourEquipmentArt.sized_kind("blend_tank", SourVesselSpec.blend_art_size(capacity_bbl)), half)
+	var col := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if col:
+		var sh := RectangleShape2D.new()
+		sh.size = foot
+		col.shape = sh
+	if _area and _area.get_child_count() > 0:
+		var ish := RectangleShape2D.new()
+		ish.size = foot + Vector2(90, 90)
+		(_area.get_child(0) as CollisionShape2D).shape = ish
+	if _valve:
+		_valve.valve_offset = Vector2(0, half.y + 8.0)
+
+## The size in a save (older saves: the 15 BBL starter).
+static func saved_capacity(d: Dictionary) -> float:
+	return float(d.get("capacity_bbl", SourVesselSpec.BLEND_STARTER_BBL))
+
 func fill_gal() -> float:
 	var g := 0.0
 	for p in parts:
@@ -323,7 +366,8 @@ func _empty() -> void:
 # ─── Save / load ──────────────────────────────────────────────────────────────
 func get_save_data() -> Dictionary:
 	return {"custom_name": custom_name, "parts": parts.duplicate(true), "base_batch": base_batch.duplicate(true),
-		"blend_day": blend_day, "trials": trials, "position_x": global_position.x, "position_y": global_position.y}
+		"blend_day": blend_day, "trials": trials, "capacity_bbl": capacity_bbl, "placed_for_bbl": placed_for_bbl,
+		"position_x": global_position.x, "position_y": global_position.y}
 
 func load_save_data(d: Dictionary) -> void:
 	custom_name = str(d.get("custom_name", ""))
@@ -331,6 +375,8 @@ func load_save_data(d: Dictionary) -> void:
 	base_batch = (d.get("base_batch", {}) as Dictionary).duplicate(true)
 	blend_day = int(d.get("blend_day", 0))
 	trials = int(d.get("trials", 0))
+	capacity_bbl = saved_capacity(d)
+	placed_for_bbl = float(d.get("placed_for_bbl", capacity_bbl))
 	if d.has("position_x") and d.has("position_y"):
 		global_position = Vector2(float(d.position_x), float(d.position_y))
 	_update_label()
@@ -341,7 +387,7 @@ func _update_label() -> void:
 	if l == null:
 		return
 	if not has_beer():
-		l.text = get_display_name()
+		l.text = "%s\n%d BBL" % [get_display_name(), int(capacity_bbl)]
 		return
 	var m := blend()
 	l.text = "%s\n%.0f gal · %s\n%s" % [get_display_name(), fill_gal(),
@@ -435,7 +481,7 @@ func _status_text() -> String:
 	if not has_beer():
 		return "Empty. Taste and blend beers from the foeders and barrels."
 	var m := blend()
-	var lines: Array = ["%s — %.0f / %.0f gal" % [blend_name(), fill_gal(), CAPACITY_GAL]]
+	var lines: Array = ["%s — %.0f / %.0f gal" % [blend_name(), fill_gal(), capacity_gal()]]
 	for p in parts:
 		lines.append("  • %.0f gal  %s  (%d days old)" % [float(p.gal), String(p.label), int(p.age)])
 	lines.append("%s · youngest beer %d days · %s in the bottle" % [
@@ -547,7 +593,7 @@ func open_blend_panel() -> void:
 	var layer: CanvasLayer = pv[0]
 	var vbox: VBoxContainer = pv[1]
 	vbox.add_theme_constant_override("separation", 5)
-	var room := CAPACITY_GAL - fill_gal()
+	var room := capacity_gal() - fill_gal()
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 16)
 	vbox.add_child(head)
