@@ -1,4 +1,4 @@
-[gd_scene format=3 load_steps=37]
+[gd_scene format=3 load_steps=38]
 
 [ext_resource type="Script" path="res://scripts/farming/farm_grid.gd" id="1_fpn"]
 [ext_resource type="Script" path="res://scripts/forest/carrier_spot.gd" id="99_carrier"]
@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/farming/outside_building_sync.gd" id="6_obsync"]
 [ext_resource type="Script" path="res://scripts/brewing/tank_farm_placer.gd" id="50_tfplace"]
 [ext_resource type="Script" path="res://scripts/exterior/brewery_exterior.gd" id="51_exterior"]
+[ext_resource type="Script" path="res://scripts/farming/nursery_exterior.gd" id="52_nurseryext"]
 [ext_resource type="Script" path="res://scripts/brewtown/fest_gate.gd" id="52_festgate"]
 
 [sub_resource type="RectangleShape2D" id="RS_sourdoor"]
@@ -1521,6 +1522,9 @@ theme_override_colors/font_color = Color(0.65, 0.9, 0.55, 1)
 theme_override_font_sizes/font_size = 12
 text = "ENTER"
 horizontal_alignment = 1
+
+[node name="GreenhouseArt" type="Node2D" parent="World/Nursery"]
+script = ExtResource("52_nurseryext")
 
 [node name="Entrance" type="Area2D" parent="World/Nursery"]
 position = Vector2(0, 100)

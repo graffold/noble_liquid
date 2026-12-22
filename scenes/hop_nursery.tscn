@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 ; hop_nursery.tscn — the hop BREEDING GROUND, sited next to the forest (away from
 ; the production hop farm so stray male pollen can't contaminate controlled
@@ -29,12 +29,16 @@ size = Vector2(90, 40)
 [sub_resource type="RectangleShape2D" id="RS_bench"]
 size = Vector2(160, 110)
 
+[sub_resource type="RectangleShape2D" id="RS_shelf"]
+size = Vector2(612, 26)
+
 [sub_resource type="RectangleShape2D" id="RS_interact"]
 size = Vector2(220, 170)
 
 [node name="HopNursery" type="Node2D"]
 
 [node name="World" type="Node2D" parent="."]
+y_sort_enabled = true
 
 [node name="Floor" type="ColorRect" parent="World"]
 offset_left = 60.0
@@ -75,6 +79,12 @@ color = Color(0.2, 0.3, 0.22, 1)
 
 [node name="C" type="CollisionShape2D" parent="World/WallTop"]
 shape = SubResource("RS_wtop")
+
+[node name="StagingShelf" type="StaticBody2D" parent="World"]
+position = Vector2(390, 81)
+
+[node name="C" type="CollisionShape2D" parent="World/StagingShelf"]
+shape = SubResource("RS_shelf")
 
 [node name="WallLeft" type="StaticBody2D" parent="World"]
 position = Vector2(60, 280)
@@ -172,6 +182,7 @@ script = ExtResource("3_bench")
 shape = SubResource("RS_interact")
 
 [node name="GreenhouseBeds" type="Node2D" parent="World"]
+y_sort_enabled = true
 script = ExtResource("4_beds")
 
 [node name="HopBreedingArt" type="Node2D" parent="World"]

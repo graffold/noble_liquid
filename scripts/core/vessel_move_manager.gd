@@ -92,6 +92,10 @@ const CEILING_FT: float = 20.0
 
 ## Horizontal tanks snap-stack at most 3 high: Bottom / Middle / Top.
 const MAX_HORIZONTAL_STACK: int = 3
+## How close (px) the cursor must come to a stack's snap spot for the tank to click on.
+const STACK_SNAP_CATCH_PX: float = 48.0
+var _snap_target: FermentorTank = null   # the stack top the ghost is snapped onto (null = free)
+var _snap_player: AudioStreamPlayer = null
 
 ## Brewery floor area — TANKS/vessels can be placed anywhere inside this rect.
 ## Must match the SiteGrid default brewery footprint: 11 cols × 12 rows of 100px
@@ -507,8 +511,16 @@ func _create_ghost(vessel: Node2D) -> void:
 	_ghost_root = ghost_container
 
 func _update_ghost_position(world_pos: Vector2) -> void:
+	# Horizontal tank near a matching stack top: the ghost CLICKS onto that tank's
+	# saddle spots (like a pallet snapping into place) instead of trailing the mouse.
+	var snap_onto := _stack_target(world_pos)
+	var place_pos := world_pos if snap_onto == null else _stack_snap_pos(snap_onto)
 	if _ghost_root != null and is_instance_valid(_ghost_root):
-		_ghost_root.global_position = world_pos
+		_ghost_root.global_position = place_pos
+		if snap_onto != _snap_target:
+			_snap_target = snap_onto
+			if snap_onto != null:
+				_play_snap_click()
 
 	# Update color based on validity — tint the full mesh, not a footprint box.
 	var valid := _is_placement_valid(world_pos)
@@ -524,8 +536,9 @@ func _update_ghost_position(world_pos: Vector2) -> void:
 			_hint_label.text = "Click / E / A to place  •  Right-click / Esc / B to cancel"
 			if _moving_vessel != null and _moving_vessel.has_method("rotate_front_cw"):
 				_hint_label.text += "  •  R / Y to rotate front"
-			if _stack_target(world_pos) != null:
-				_hint_label.text = "Snap onto the stack  •  " + _hint_label.text
+			if snap_onto != null:
+				_hint_label.text = "✓ Snapped onto %s — click / E / A to set it down  •  Right-click / Esc / B to cancel" \
+					% snap_onto.get_display_name()
 	else:
 		if _hint_label:
 			_hint_label.text = "Can't place: %s" % _reject_reason
@@ -769,6 +782,8 @@ func _stack_target(world_pos: Vector2) -> FermentorTank:
 		return null
 	if mv.stack_above() != null:
 		return null                        # can't stack a tank that has tanks on it
+	var best: FermentorTank = null
+	var best_d: float = INF
 	for t in get_tree().get_nodes_in_group("fermentor_tanks"):
 		if not (t is FermentorTank):
 			continue
@@ -784,12 +799,17 @@ func _stack_target(world_pos: Vector2) -> FermentorTank:
 			continue
 		if not is_equal_approx(ft.height_ft, mv.height_ft):
 			continue
-		# Drop point must land over this tank's body footprint.
+		# Catch area: over this tank's body, over the spot it would snap to (one tank
+		# up), or near that spot — so the ghost grabs on like a pallet, not pixel-hunting.
 		var vis := ft.get_node_or_null("Visual") as ColorRect
 		if vis == null:
 			continue
+		var snap_pos := _stack_snap_pos(ft)
 		var rect := Rect2(ft.global_position + vis.position, vis.size)
-		if not rect.has_point(world_pos):
+		var above_rect := Rect2(rect.position + (snap_pos - ft.global_position), rect.size)
+		var d := world_pos.distance_to(snap_pos)
+		if not (rect.has_point(world_pos) or above_rect.has_point(world_pos)
+				or d <= STACK_SNAP_CATCH_PX):
 			continue
 		# Stack cap: Bottom / Middle / Top only (and still respect ceiling height).
 		var new_count: int = ft.stack_members().size() + 1
@@ -797,8 +817,55 @@ func _stack_target(world_pos: Vector2) -> FermentorTank:
 			continue
 		if float(new_count) * (mv.height_ft + 1.0) > CEILING_FT:
 			continue
-		return ft
-	return null
+		if d < best_d:                     # several stacks in reach → the nearest wins
+			best_d = d
+			best = ft
+	return best
+
+## Where the moving horizontal tank sits when it snaps onto `top`: straight above
+## it, one tank-height up, so its saddle feet land on top's saddle spots. The same
+## spot restack_from_base() puts it at once it is set down.
+func _stack_snap_pos(top: FermentorTank) -> Vector2:
+	var mv := _moving_vessel as FermentorTank
+	var pitch: float = mv.stack_pitch_px() if mv != null else top.stack_pitch_px()
+	return top.global_position - Vector2(0, pitch)
+
+## The "click" when a tank seats onto a stack: the ghost pops a touch bigger and
+## settles, with a short metal clunk.
+func _play_snap_click() -> void:
+	if _ghost_root != null and is_instance_valid(_ghost_root):
+		var base_scale: Vector2 = _moving_vessel.scale if _moving_vessel != null else Vector2.ONE
+		_ghost_root.scale = base_scale * 1.06
+		var tw := _ghost_root.create_tween()
+		tw.tween_property(_ghost_root, "scale", base_scale, 0.12) \
+			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if _snap_player == null or not is_instance_valid(_snap_player):
+		_snap_player = AudioStreamPlayer.new()
+		_snap_player.stream = _make_clunk()
+		_snap_player.volume_db = -8.0
+		add_child(_snap_player)
+	_snap_player.play()
+
+## A 70 ms stainless "clunk", made in code so it needs no sound file.
+static func _make_clunk() -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(rate * 0.07)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in n:
+		var t := float(i) / float(rate)
+		var env := exp(-t * 60.0)
+		var s := (sin(TAU * 190.0 * t) * 0.7 + sin(TAU * 1250.0 * t) * 0.2
+			+ rng.randf_range(-1.0, 1.0) * 0.25 * exp(-t * 400.0)) * env
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 26000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = rate
+	wav.stereo = false
+	wav.data = data
+	return wav
 
 ## Detach `t` from its stack (it becomes a free floor tank) and close the gap: the
 ## tank that was above it re-seats on t's former neighbour below, and the remaining
@@ -870,6 +937,7 @@ func _cleanup() -> void:
 	_catcher = null
 	_last_event = null
 	_wall_only = false
+	_snap_target = null
 	# Remove ghost
 	if _ghost_root != null and is_instance_valid(_ghost_root):
 		_ghost_root.queue_free()

@@ -1,0 +1,26 @@
+{
+ "game_px_per_m": 54.7,
+ "render_scale": 2.0,
+ "sprites": {
+  "breeding_bench": {
+   "anchor": [
+    151.69,
+    146.33
+   ],
+   "h": 225,
+   "w": 352
+  },
+  "greenhouse_int": {
+   "anchor": [
+    709.23,
+    706.06
+   ],
+   "h": 1250,
+   "origin": [
+    390.0,
+    280.0
+   ],
+   "w": 1419
+  }
+ }
+}

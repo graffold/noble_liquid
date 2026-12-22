@@ -14,10 +14,27 @@ const T_BODY_WIDTH: float = 20.0
 const T_BODY_HEIGHT: float = 7.0
 const T_BRANCH_LENGTH: float = 10.0
 
-## Which way the branch (port C) points. The run (A/B) is horizontal for 0/1,
-## vertical for 2/3. 1 = branch UP is how a header T hangs under a tank.
-##   0 = branch down   1 = branch up   2 = branch left   3 = branch right
+## Which way each end points. 0-3 are the original four (A/B run, C branch):
+##   0 = A left,  B right, C down     1 = A left,  B right, C up
+##   2 = A up,    B down,  C left     3 = A up,    B down,  C right
+## 4-7 are the same with the run reversed, so ANY end can face ANY way
+## (user 12-18: "each one of the 3 ends can go on the tank or part"):
+##   4 = A right, B left,  C down     5 = A right, B left,  C up
+##   6 = A down,  B up,    C left     7 = A down,  B up,    C right
+## 1 = branch UP is how a header T hangs under a tank.
 @export var orientation: int = 0
+
+## Unit direction of each end [A, B, C] for an orientation.
+const ORIENT_DIRS := [
+	[Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN],
+	[Vector2.LEFT, Vector2.RIGHT, Vector2.UP],
+	[Vector2.UP, Vector2.DOWN, Vector2.LEFT],
+	[Vector2.UP, Vector2.DOWN, Vector2.RIGHT],
+	[Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN],
+	[Vector2.RIGHT, Vector2.LEFT, Vector2.UP],
+	[Vector2.DOWN, Vector2.UP, Vector2.LEFT],
+	[Vector2.DOWN, Vector2.UP, Vector2.RIGHT],
+]
 
 func _ready() -> void:
 	part_key = "t_fitting"
@@ -26,18 +43,32 @@ func _ready() -> void:
 func _raw_port_positions() -> Array:
 	var run: float = T_BODY_WIDTH / 2.0 + PORT_RADIUS
 	var br: float = T_BRANCH_LENGTH + PORT_RADIUS
-	match orientation:
-		1:
-			return [Vector2(-run, 0), Vector2(run, 0), Vector2(0, -br)]
-		2:
-			return [Vector2(0, -run), Vector2(0, run), Vector2(-br, 0)]
-		3:
-			return [Vector2(0, -run), Vector2(0, run), Vector2(br, 0)]
+	var dirs: Array = ORIENT_DIRS[clampi(orientation, 0, ORIENT_DIRS.size() - 1)]
 	return [
-		Vector2(-run, 0),     # Port A (left)
-		Vector2(run, 0),      # Port B (right)
-		Vector2(0, br),       # Port C (branch, down)
+		(dirs[0] as Vector2) * run,     # Port A (run end)
+		(dirs[1] as Vector2) * run,     # Port B (run end)
+		(dirs[2] as Vector2) * br,      # Port C (branch)
 	]
+
+## The orientations where end `port` (0 A, 1 B, 2 C) faces `dir` — always two:
+## the other ends can sit either way round. `pick` (0 / 1) chooses between them
+## (the builder's Turn).
+static func orientation_facing(port: int, dir: Vector2, pick: int = 0) -> int:
+	var want: Vector2 = _cardinal(dir)
+	var hits: Array = []
+	for o in ORIENT_DIRS.size():
+		if (ORIENT_DIRS[o][clampi(port, 0, 2)] as Vector2).is_equal_approx(want):
+			hits.append(o)
+	if hits.is_empty():
+		return 0
+	return int(hits[posmod(pick, hits.size())])
+
+static func _cardinal(d: Vector2) -> Vector2:
+	if d.length() < 0.001:
+		return Vector2.DOWN
+	if absf(d.x) >= absf(d.y):
+		return Vector2.RIGHT if d.x > 0.0 else Vector2.LEFT
+	return Vector2.DOWN if d.y > 0.0 else Vector2.UP
 
 func _draw_part() -> void:
 	if orientation != 0:

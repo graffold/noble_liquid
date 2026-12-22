@@ -166,6 +166,10 @@ static func polygons(id: String) -> Array:
 			if LiveryAwardStamps.is_award_id(id):
 				return LiveryAwardStamps.polygons(id)
 			if LiveryShapeExtra.has(id):
+				# Blender silhouettes (tools/blender/livery_silhouettes.py) win over
+				# the hand-coded fallbacks once they've been traced into the data file.
+				if has_baked(id):
+					return _baked(id)
 				return LiveryShapeExtra.polygons(id)
 			if id.begins_with(GLASS_PREFIX):
 				var r = CraftingRecipeDatabase.find_glass_shape(id.substr(GLASS_PREFIX.length()))
@@ -237,6 +241,11 @@ static func _clean_poly(p: PackedVector2Array) -> PackedVector2Array:
 # so filled and outline modes both read as line art. Loaded once, then cached.
 const BAKED_PATH := "res://data/livery_vinyls.json"
 static var _baked_cache: Dictionary = {}
+
+## True when the baked data file has an outline for `id`.
+static func has_baked(id: String) -> bool:
+	_baked("")
+	return _baked_cache.has(id)
 
 static func _baked(id: String) -> Array:
 	if _baked_cache.is_empty():

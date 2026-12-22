@@ -23,6 +23,7 @@ var stabilized: bool      = false
 var genome: Dictionary    = {}       # HopGenome loci + karyotype
 var spider_axes: Dictionary = {}     # boosted 0–10 flavor/aroma spokes
 var boost_notes: Array    = []       # fruit co-cultivation badges
+var boost_axes: Dictionary = {}      # points fruit added per spoke (gold band on the spider)
 
 # ── Heritable traits ─────────────────────────────────────────────────────────
 # genes[name] = { "geno": float, "pheno": float }
@@ -368,6 +369,7 @@ func to_dict() -> Dictionary:
 		"est_bias": est_bias.duplicate(), "matured_announced": matured_announced,
 		"genome": HopGenome.genome_to_dict(genome) if genome is Dictionary else {},
 		"spider_axes": spider_axes.duplicate(), "boost_notes": boost_notes.duplicate(),
+		"boost_axes": boost_axes.duplicate(),
 	}
 
 static func from_dict(d: Dictionary) -> Cultivar:
@@ -395,5 +397,6 @@ static func from_dict(d: Dictionary) -> Cultivar:
 	cv.genome = HopGenome.genome_from_dict(d.get("genome", {})) if d.get("genome", {}) is Dictionary else {}
 	cv.spider_axes = (d.get("spider_axes", {}) as Dictionary).duplicate()
 	cv.boost_notes = (d.get("boost_notes", []) as Array).duplicate()
+	cv.boost_axes = (d.get("boost_axes", {}) as Dictionary).duplicate()
 	cv.ensure_genome()
 	return cv

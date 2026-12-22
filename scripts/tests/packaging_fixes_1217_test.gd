@@ -103,6 +103,10 @@ func _run() -> void:
 	scene.add_child(empty)
 	empty.global_position = Vector2(900, 900)
 	await process_frame
+	# Pallets are physics bodies: a new position only shows after a physics tick,
+	# and a fast machine can finish a frame without one (CI read them at 0,0).
+	await physics_frame
+	await physics_frame
 	_check(player.case_action_distance() < 80.0, "a case pallet in reach is a case action")
 	_check(player.do_case_action() and not player.carried_case.is_empty(), "E grabs a case (brewery, not just taproom)")
 	_check(src.cargo_qty == 2, "source pallet down to 2")
@@ -132,6 +136,10 @@ func _run() -> void:
 		if str(p.name).begins_with("CompEntryPallet"):
 			comp_pal = p
 	_check(comp_pal != null and fk.home_pallet == comp_pal, "the keg already on the square was loaded onto the new fest pallet (not buried)")
+	if comp_pal == null:     # the rest needs it: fail now rather than hang on a script error
+		print("RESULT: FAIL (%d fails) — no Comp Entry pallet was made" % _fails)
+		quit(1)
+		return
 	_check(comp_pal != null and player.get_collision_exceptions().has(comp_pal) and player.get_collision_exceptions().has(fk),
 		"the new pallet (and its keg) aren't solid to the player standing on it — no getting stuck")
 	for _i in 6:

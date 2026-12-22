@@ -21,7 +21,7 @@ AXES = (
 LOCI = AXES + ("aa", "yield_vigor")
 X_FLAVOR_MIN = -10
 X_FLAVOR_MAX = 10
-FRUIT_BOOST = 0.15
+FRUIT_BOOST = 2.5   # spider points at a plant's peak (fruit_coculture.gd BOOST)
 F1_VIGOR = 1.12
 
 ASSET_DIR = ROOT / "assets" / "hop_breeding"
@@ -83,8 +83,12 @@ def apply_fruit_boosts(axes: dict[str, float], fruits: list[str]) -> tuple[dict[
         if axis is None or fruit in seen:
             continue
         seen.add(fruit)
-        boosted[axis] = clamp_axis(boosted.get(axis, 0.0) * (1.0 + FRUIT_BOOST))
-        notes.append(boost_note(fruit, axis))
+        added = boosted[axis] - float(axes[axis])
+        give = min(FRUIT_BOOST, FRUIT_BOOST - added)   # at most +2.5 per spoke in total
+        if give <= 0:
+            continue
+        boosted[axis] = clamp_axis(boosted.get(axis, 0.0) + give)
+        notes.append(boost_note(fruit, axis, give))
     return boosted, notes
 
 
@@ -145,9 +149,8 @@ def axis_label(axis: str) -> str:
     }[axis]
 
 
-def boost_note(fruit: str, axis: str) -> str:
-    pct = int(round(FRUIT_BOOST * 100))
-    return f"+{pct}% {axis_label(axis)} ({fruit_label(fruit)} in Breeding House)"
+def boost_note(fruit: str, axis: str, points: float = FRUIT_BOOST) -> str:
+    return f"+{points:.1f} {axis_label(axis)} ({fruit_label(fruit)} in Breeding House)"
 
 
 def make_genome(karyotype: str, loci: dict[str, list[dict]], landrace: bool = True, name: str = "") -> dict:
@@ -309,14 +312,17 @@ def test_spider_graph_axis_bounds_and_aa_xflavor() -> None:
 def test_fruit_cocultivation_boost_and_ui_notes() -> None:
     axes = {axis: 6.0 for axis in AXES}
     boosted, notes = apply_fruit_boosts(axes, ["orange"])
-    assert math.isclose(boosted["citrus"], 6.0 * 1.15)
+    assert math.isclose(boosted["citrus"], 6.0 + 2.5)
     assert boosted["tropical"] == 6.0
-    assert notes == ["+15% Citrus (Orange Tree in Breeding House)"]
+    assert notes == ["+2.5 Citrus (Orange Tree in Breeding House)"]
 
     boosted2, notes2 = apply_fruit_boosts(axes, ["peach", "mango", "orange"])
-    assert math.isclose(boosted2["berry_stonefruit"], 6.0 * 1.15)
-    assert math.isclose(boosted2["tropical"], 6.0 * 1.15)
-    assert math.isclose(boosted2["citrus"], 6.0 * 1.15)
+    assert math.isclose(boosted2["berry_stonefruit"], 6.0 + 2.5)
+    assert math.isclose(boosted2["tropical"], 6.0 + 2.5)
+    assert math.isclose(boosted2["citrus"], 6.0 + 2.5)
+
+    both, _ = apply_fruit_boosts(axes, ["orange", "lemon"])
+    assert math.isclose(both["citrus"], 6.0 + 2.5)     # +2.5 is the most a spoke gets
     assert any("Peach Tree" in n and "Berry/Stonefruit" in n for n in notes2)
     assert any("Mango Tree" in n and "Tropical" in n for n in notes2)
 
@@ -327,7 +333,7 @@ def test_fruit_cocultivation_boost_and_ui_notes() -> None:
     fruit_src = read("scripts/farming/fruit_coculture.gd")
     assert "orange" in fruit_src
     assert "Breeding House" in fruit_src
-    assert "+15%" in fruit_src or "0.15" in fruit_src
+    assert "const BOOST: float = 2.5" in fruit_src
     assert "GreenhouseState" in fruit_src or "greenhouse" in fruit_src.lower()
 
     bench = read("scripts/farming/nursery_bench.gd")
@@ -343,7 +349,7 @@ def test_fruit_cocultivation_boost_and_ui_notes() -> None:
         random.Random(1),
         fruits=["orange"],
     )
-    assert kid["boost_notes"] == ["+15% Citrus (Orange Tree in Breeding House)"]
+    assert kid["boost_notes"] == ["+2.5 Citrus (Orange Tree in Breeding House)"]
     assert kid["axes"]["citrus"] > 6.0
 
 
