@@ -36,6 +36,8 @@ var last_facing : Vector2 = Vector2.DOWN
 # Scene paths
 const INSIDE_SCENE  = "res://scenes/main.tscn"
 const OUTSIDE_SCENE = "res://scenes/outside.tscn"
+## Each place's own loading screen (the forest shows your map, the cave your headlamp...).
+const PLACE_LOADING = preload("res://scripts/ui/nl_place_loading.gd")
 
 # Where to spawn after transition
 var spawn_position: Vector2 = Vector2.ZERO
@@ -152,7 +154,7 @@ func _on_door_to_outside(_body):
 	if sg and sg.has_method("outside_exit_spawn"):
 		spawn_position = sg.outside_exit_spawn("brewery")
 	has_custom_spawn = true
-	get_tree().change_scene_to_file(OUTSIDE_SCENE)
+	_change_scene(OUTSIDE_SCENE)
 
 
 func _on_door_to_inside(_body):
@@ -167,7 +169,7 @@ func _on_door_to_inside(_body):
 	if sg and sg.has_method("interior_entry_spawn"):
 		spawn_position = sg.interior_entry_spawn("brewery")
 	has_custom_spawn = true
-	get_tree().change_scene_to_file(INSIDE_SCENE)
+	_change_scene(INSIDE_SCENE)
 
 
 ## Generic scene transition used by SceneDoor (door.gd). Loads `scene_path` and
@@ -194,8 +196,20 @@ func go_to(scene_path: String, spawn: Vector2, from_menu: bool = false) -> void:
 	SaveSystem.snapshot_scene_data()
 	spawn_position   = spawn
 	has_custom_spawn = true
-	get_tree().change_scene_to_file(scene_path)
+	_change_scene(scene_path)
 
+
+
+## Changes scene behind the place's own loading screen (nl_place_loading.gd) when
+## it has one, otherwise straight away as before. The screen hangs off this
+## autoload, not the tree root (a new root child reads as "a new scene arrived"
+## in _on_node_added), and snapshots the brewery again just before the swap so
+## nothing that changed while it showed is lost.
+func _change_scene(path: String) -> void:
+	movement_locked = true
+	if PLACE_LOADING.try_go_to(get_tree(), path, self, SaveSystem.snapshot_scene_data):
+		return
+	get_tree().change_scene_to_file(path)
 
 func _on_node_added(_node):
 	# A scene change adds the new scene's root as a direct child of the tree
