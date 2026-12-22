@@ -13,7 +13,9 @@
 # taproom ("hall") it's the middle of the north wall and y runs down to the front door.
 #   var g := FestGrounds.new(); g.setup(scene); world.add_child(g)
 # Walk-up places are in `stations`; focus() says what the player would use now.
-# (Hosting your own FEST can use the same grounds.)
+#
+# When YOU host (`home`) it's your lot: your colour, logo and FestLook designs, a host desk
+# instead of a host's tent, and little jobs (`chores`) that pop up for you to sort out.
 class_name FestGrounds
 extends BreweryVenue
 
@@ -48,17 +50,21 @@ var tents: Dictionary = {}        # brewery ("You" = yours) → {at, line, style
 var spots: Array = []             # {at, look, by}: places to stand with a beer
 var venue := "lot"                # lot (warm) / tent (cold: heated marquee) / hall (cold, in a big taproom)
 var _lay: Dictionary = LOT
+var home := false                 # you're the host
+var chores: Array = []            # open jobs: stations with kind "chore"
 var gathered := false             # everyone's at the stage for the awards
 
 var _scene                        # NpcBreweryScene
 var _fd
 var _judge_t := 3.0
+var _chore_t := 6.0
 var _tag: Label
 var _tally: Label
 
 func setup(scene) -> void:
 	_scene = scene
 	entry = scene.entry
+	home = str(entry.get("id", "")) == HomeBrewery.ID
 	venue = venue_for(entry, int(scene.get_node("/root/TimeManager").month))
 	if venue == "hall":
 		_lay = HALL
@@ -87,6 +93,9 @@ static func venue_for(e: Dictionary, month: int) -> String:
 	return "hall" if int(t[0]) >= 14 and int(t[1]) >= 12 and str(e.get("layout", "")) == "glass_front" else "tent"
 
 func _build_ground() -> void:
+	if home:                                        # the rest of your lot, and a terrace to the building
+		_ground(Rect2(-2600, -2700, 5200, 2712))
+		_paths([Rect2(-1540, -214, 2080, 226)])
 	var paths := [Rect2(-62, 12, 124, DEPTH + 60.0), Rect2(-HALF_W + 40, 262, HALF_W * 2.0 - 80, 96), Rect2(-HALF_W + 40, 902, HALF_W * 2.0 - 80, 96)]
 	match venue:
 		"hall":       # a runner in the host's colour from the door to the bar
@@ -117,10 +126,7 @@ func _build_edges() -> void:
 	_block(Rect2(55, -8, HALF_W - 55, 16))
 	_block(Rect2(-HALF_W, DEPTH + 30, HALF_W - 130, 20))
 	_block(Rect2(130, DEPTH + 30, HALF_W - 130, 20))
-	var arch := _prop("arch", Vector2(0, DEPTH + 40), _accent())
-	_label(str(entry.get("name", "")), Vector2(0, -131), 19, Color(1, 0.97, 0.88), arch)
-	_label(str(_fd.fest), Vector2(0, -107), 13, Color(1, 0.92, 0.72), arch)
-	_emblem(entry, Vector2(0, -176), 76.0, arch)
+	var arch := _gate_arch(Vector2(0, DEPTH + 40), str(_fd.fest))
 	arch.z_index = 6          # you walk in under it
 	for x in [-135.0, 135.0]:
 		_block(Rect2(x - 12, DEPTH + 24, 24, 16))
@@ -222,12 +228,25 @@ func _build_hall_decor() -> void:
 	_prop("planter", Vector2(-660, 1185), Color.WHITE, Vector2(36, 16))
 	_prop("planter", Vector2(660, 1185), Color.WHITE, Vector2(36, 16))
 
+## A tent of your own: printed with your design, or your colour and logo.
+func _own_tent(at: Vector2, title: String) -> Node2D:
+	var t := _prop("tent_print" if FestLook.has("tent") else "tent", at, HomeBrewery.color(), Vector2(176, 62))
+	_label(title, Vector2(0, -212) if venue != "hall" else Vector2(0, -190), 15 if venue != "hall" else 11, Color(1, 0.97, 0.88), t)
+	if FestLook.has("tent"):
+		FestLook.dress(t, "tent")
+	else:
+		_emblem(HomeBrewery.entry(), Vector2(0, -152), 46.0, t)
+	return t
+
 func _add_tent(brewery: String, at: Vector2, color: Color, title: String, style: String, quality: float) -> Node2D:
 	var t: Node2D
 	if venue == "hall" and brewery == _fd.host:          # they pour at their own bar
 		t = Node2D.new()
 		t.position = at
 		add_child(t)
+	elif brewery == "You":
+		_prop("kegs", at + Vector2(62, -72))
+		t = _own_tent(at, title)
 	else:
 		_prop("kegs", at + Vector2(62, -72))
 		t = _prop("tent", at, color, Vector2(176, 62))
@@ -244,11 +263,14 @@ func _add_tent(brewery: String, at: Vector2, color: Color, title: String, style:
 func _build_tents() -> void:
 	var host: String = _fd.host
 	var hr: Dictionary = _fd.row_of(host)
-	_add_tent(host, _lay["host"], _accent(), "%s  ·  host" % host, str(hr.get("style", "")), float(hr.get("est", 78.0)))
-	_station("host", _lay["host"], "Talk to the host", host)
-	if _scene:
-		_scene.brewer_npc.global_position = to_global(_lay["host"] + (Vector2(-38, -85) if venue == "hall" else Vector2(-38, -46)))
-		_still(_scene.brewer_npc)
+	if home:
+		_own_tent(_lay["host"], "📋 Host desk")
+		_station("desk", _lay["host"], "Your host desk")
+		var helper := _person(_random_look(RandomNumberGenerator.new(), "vest"))
+		helper.position = _lay["host"] + Vector2(-38, -46)
+		add_child(helper)
+	else:
+		_build_host_tent(host, hr)
 	var i := 0
 	for nm in _fd.attendees:
 		if str(nm) == host or i >= _lay["booths"].size():
@@ -265,12 +287,17 @@ func _build_tents() -> void:
 		i += 1
 	_build_my_tent()
 
+func _build_host_tent(host: String, hr: Dictionary) -> void:
+	_add_tent(host, _lay["host"], _accent(), "%s  ·  host" % host, str(hr.get("style", "")), float(hr.get("est", 78.0)))
+	_station("host", _lay["host"], "Talk to the host", host)
+	if _scene:
+		_scene.brewer_npc.global_position = to_global(_lay["host"] + (Vector2(-38, -85) if venue == "hall" else Vector2(-38, -46)))
+		_still(_scene.brewer_npc)
+
 ## Your tent: a volunteer pours the beer you entered.
 func _build_my_tent() -> void:
-	var gm = get_node_or_null("/root/GameManager")
 	var mine: Dictionary = _fd.my_entry()
-	var bname := str(gm.get("brewery_name")) if gm and str(gm.get("brewery_name")) not in ["", "<null>"] else "Your brewery"
-	var t := _add_tent("You", _lay["mine"], Color("#d9a02e"), "★ %s ★" % bname, str(mine.get("style", "")), float(mine.get("quality", 0.0)))
+	var t := _add_tent("You", _lay["mine"], HomeBrewery.color(), "★ %s ★" % HomeBrewery.brewery_name(), str(mine.get("style", "")), float(mine.get("quality", 0.0)))
 	_station("mine", _lay["mine"], "Your tent", "You")
 	if mine.is_empty():
 		tents.erase("You")
@@ -302,8 +329,11 @@ func _station(kind: String, at: Vector2, label: String, brewery := "") -> void:
 
 func _build_places() -> void:
 	var c := _accent()
-	var food := _prop("tent", _lay["food"], Color("#c98a3a"), Vector2(176, 62))
-	_label("🥨 Pretzels & water", Vector2(0, -212), 15, Color(1, 0.97, 0.88), food)
+	if home:
+		_own_tent(_lay["food"], "🥨 Pretzels & water")
+	else:
+		var food := _prop("tent", _lay["food"], Color("#c98a3a"), Vector2(176, 62))
+		_label("🥨 Pretzels & water", Vector2(0, -212), 15, Color(1, 0.97, 0.88), food)
 	_station("food", _lay["food"], "Pretzels & water")
 	var baker := _person(_random_look(RandomNumberGenerator.new(), "chefapron"))
 	baker.position = _lay["food"] + Vector2(-38, -46)
@@ -318,8 +348,12 @@ func _build_places() -> void:
 	_label("JUDGES", Vector2(0, -21), 12, Color(0.25, 0.16, 0.1), jt).add_theme_constant_override("outline_size", 0)
 	_station("judges", _lay["judges"], "The judges' table")
 	var stage := _prop("stage", _lay["stage"], c, Vector2(446, 96))
-	_label(str(_fd.fest), Vector2(-120, -160), 22, Color(1, 0.97, 0.88), stage)
-	_emblem(entry, Vector2(120, -146), 66.0, stage)
+	if _mine("stage"):
+		FestLook.dress(stage, "stage")
+		_label(str(_fd.fest), Vector2(0, -226), 20, Color(1, 0.97, 0.88), stage)
+	else:
+		_label(str(_fd.fest), Vector2(-120, -160), 22, Color(1, 0.97, 0.88), stage)
+		_emblem(entry, Vector2(120, -146), 66.0, stage)
 	_station("stage", _lay["stage"], "The stage")
 	for i in 3:                                     # the band
 		var m := _guest_node(FestTalk.new_guest(800 + i, RandomNumberGenerator.new()), _random_look(RandomNumberGenerator.new(), ["flannel", "tank", "overalls"][i]))
@@ -336,7 +370,7 @@ func _build_places() -> void:
 	add_child(buyer)
 	_label("📇 Bar buyer", buyer.position + Vector2(0, 32), 12)
 	stations.append({"kind": "buyer", "brewery": "", "at": _lay["buyer"] + Vector2(0, 10), "label": "Talk to the bar buyer"})
-	if _scene:                                      # inside: the host's own bar
+	if _scene and not home:                         # inside: the host's own bar
 		stations.append({"kind": "bar", "brewery": _fd.host, "at": to_local(_scene.bar_spot), "label": "The host's bar"})
 
 func _build_tables() -> void:
@@ -560,6 +594,81 @@ func invite(g: FestGuest) -> bool:
 	_send_to_tent(g, "You")
 	return true
 
+# ── Hosting: little jobs ──────────────────────────────────────────────────────
+# Up to 3 at a time, one of each kind a day. They wait for you: nothing goes wrong if you
+# take your time.
+
+const MAX_CHORES := 3
+
+func _chore(kind: String) -> Dictionary:
+	var hot: Array = _lay["tables"]
+	match kind:
+		"keg":
+			var i := randi() % maxi(1, mini(_fd.attendees.size(), _lay["booths"].size()))
+			return {"at": _lay["booths"][i] + Vector2(62, 34), "label": "Swap %s's empty keg" % _fd.attendees[i], "done": "Fresh keg on! %s raises a glass to you." % _fd.attendees[i]}
+		"judges":
+			return {"at": _lay["judges"] + Vector2(60, 34), "label": "Bring the judges clean glasses", "done": "\"Ah, perfect timing,\" says a judge."}
+		"food":
+			return {"at": _lay["food"] + Vector2(60, 34), "label": "Carry out a tray of hot pretzels", "done": "The whole line cheers for pretzels."}
+		"band":
+			return {"at": _lay["stage"] + Vector2(-150, 34), "label": "Fix the buzzing speaker", "done": "The buzz is gone and the band sounds great."}
+		"table":
+			return {"at": Vector2(hot[2][1], hot[2][2]) + Vector2(0, 34), "label": "Wipe down a sticky table", "done": "Clean as a whistle. Someone sits down right away."}
+		"hat":
+			return {"at": Vector2(hot[6][1], hot[6][2]) + Vector2(0, 34), "label": "Pick up a lost hat", "done": "You find the owner by the pretzels. Big smile!"}
+		"gate":
+			return {"at": Vector2(-84, 1205), "label": "Stamp hands at the gate", "done": "\"Welcome in!\" The line at the gate moves again."}
+		_:
+			return {"at": POLES[3] + Vector2(-30, 36), "label": "Top up the heater" if venue == "tent" else "Plug the lights back in",
+				"done": "Toasty again." if venue == "tent" else "The lights flicker on and everyone says ooooh."}
+
+func _next_chore() -> void:
+	if chores.size() >= MAX_CHORES or gathered or not _fd.ceremony.is_empty():
+		return
+	var free: Array = _fd.CHORES.filter(func(k): return not _fd.host_did("chore:" + k) and not chores.any(func(c): return c["id"] == k))
+	if free.is_empty():
+		return
+	var id: String = free.pick_random()
+	var c := _chore(id)
+	c.merge({"kind": "chore", "id": id, "brewery": ""})
+	var mark := Node2D.new()
+	mark.position = c["at"]
+	mark.z_index = 55
+	var bob := Node2D.new()
+	bob.draw.connect(func():
+		bob.draw_colored_polygon(PackedVector2Array([Vector2(-7, -44), Vector2(7, -44), Vector2(0, -32)]), Color("#f2c14e"))
+		bob.draw_circle(Vector2(0, -58), 18.0, Color("#3a2614"), true, -1.0, true)
+		bob.draw_circle(Vector2(0, -58), 16.0, Color("#f2c14e"), true, -1.0, true)
+		bob.draw_rect(Rect2(-2.5, -68, 5, 12), Color("#3a2614"))
+		bob.draw_circle(Vector2(0, -51), 2.8, Color("#3a2614"), true, -1.0, true))
+	mark.add_child(bob)
+	add_child(mark)
+	var tw := bob.create_tween().set_loops()
+	tw.tween_property(bob, "position:y", -7.0, 0.5).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(bob, "position:y", 0.0, 0.5).set_trans(Tween.TRANS_SINE)
+	c["mark"] = mark
+	chores.append(c)
+
+## You sorted it out.
+func finish_chore(c: Dictionary) -> void:
+	if not c in chores or not _fd.host_do("chore:" + str(c["id"])):
+		return
+	chores.erase(c)
+	c["mark"].queue_free()
+	_chore_t = minf(_chore_t, 5.0)
+	var l := _label("✔ " + str(c["done"]), c["at"] + Vector2(0, -84), 16, Color(0.72, 0.95, 0.6))
+	l.z_index = 60
+	var tw := l.create_tween()
+	tw.tween_property(l, "position:y", l.position.y - 26.0, 2.6)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.8).set_delay(1.8)
+	tw.tween_callback(l.queue_free)
+
+## Your welcome speech: the whole lot joins in.
+func cheer() -> void:
+	for i in guests.size():
+		if i % 5 == 0:
+			guests[i].say(FestTalk.pick(["Cheers!", "Woooo!", "Hooray!", "🎉", "Good to be here!"]), 2.6)
+
 func rush(n: int) -> void:                          # you're pouring: word gets round
 	var free := guests.filter(func(g): return g.booth == "" and g.cup_from != "You")
 	free.shuffle()
@@ -570,6 +679,9 @@ func rush(n: int) -> void:                          # you're pouring: word gets 
 ## Awards: everybody to the stage.
 func gather(you_won: bool) -> void:
 	gathered = true
+	for c in chores:
+		c["mark"].queue_free()
+	chores.clear()
 	for i in guests.size():
 		var g: FestGuest = guests[i]
 		_leave_line(g)
@@ -584,6 +696,11 @@ func _process(delta: float) -> void:
 	_update_lights()
 	if _tally:
 		_tally.text = "%d poured  ·  %d liked it" % [_fd.booth["poured"], _fd.booth["liked"]]
+	if home:
+		_chore_t -= delta
+		if _chore_t <= 0.0:
+			_chore_t = randf_range(9.0, 16.0)
+			_next_chore()
 	var talking := 0
 	for g in guests:
 		if g.is_talking():
@@ -661,6 +778,9 @@ func focus(player_at: Vector2) -> Dictionary:
 	var p := to_local(player_at)
 	var best := {}
 	var bd := INF
+	for c in chores:                                # a job in reach comes first
+		if p.distance_to(c["at"]) < 74.0:
+			return c
 	for s in stations:
 		var d := p.distance_to(s["at"])
 		if d < (110.0 if s["kind"] == "stage" else 78.0) and d - 22.0 < bd:

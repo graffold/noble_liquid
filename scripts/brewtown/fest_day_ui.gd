@@ -148,7 +148,7 @@ func refresh() -> void:
 	if fd == null:
 		return
 	_clear()
-	_head.text = "🏆 %s at %s" % [fd.fest, fd.host] if mode in ["tour", "ceremony", "drunk", "notebook"] or place.is_empty() else str(place["label"])
+	_head.text = "🏆 %s at %s" % [fd.fest, fd.host_name()] if mode in ["tour", "ceremony", "drunk", "notebook"] or place.is_empty() else str(place["label"])
 	if mode == "guest":
 		_head.text = str(place["guest"].info["name"])
 	_status.text = _status_text()
@@ -261,6 +261,11 @@ func _build_menu() -> void:
 			var r: Dictionary = fd.row_of(who)
 			var brewer := NpcBreweryCatalog.brewer_of(who)
 			_text("%s is pouring %s today." % [brewer, str(r.get("style", "their beer"))], COL_HEAD, 17)
+			if fd.hosting() and not done:
+				_btn("🤝 Welcome them to your FEST  (free)", func():
+					if fd.host_do("welcome:" + who):
+						_last = "\"Thanks for having us! Lovely place you've got here.\""
+					refresh(), "welcomed" if fd.host_did("welcome:" + who) else "")
 			_btn("👋 Say hello  (free)", _hello)
 			if not r.is_empty():
 				_act("🍺 Drink a sample", "sample", func(): _do(fd.sample(who)))
@@ -293,6 +298,8 @@ func _build_menu() -> void:
 					if res["ok"] and _grounds():
 						_grounds().rush(6)
 					_do(res))
+		"desk":
+			_build_desk()
 		"judges":
 			_text("Three judges work through every beer. One of each entry is on the table for you to try, too.", COL_DIM)
 			_act("👀 Watch the judges", "watch_judges", func(): _do(fd.watch_judges()))
@@ -302,6 +309,12 @@ func _build_menu() -> void:
 			if done:
 				_btn("🏅 See the results again", func(): open_mode("ceremony"))
 			else:
+				if fd.hosting():
+					_btn("🎤 Give your welcome speech  (free)", func():
+						if fd.host_do("speech") and _grounds():
+							_grounds().cheer()
+						_last = "\"Welcome, everyone, to %s! Glasses up!\"  The whole lot cheers." % fd.host_name()
+						refresh(), "done, and it was lovely" if fd.host_did("speech") else "")
 				_act("🫗 Pouring contest", "pour", _start_pour)
 				_act("🎯 Blind style challenge", "quiz", func(): _quiz = fd.quiz_question(); open_mode("quiz"))
 				_btn("🏅 Start the awards" + ("" if fd.actions_left <= 0 else "  (ends your day here)"), _awards)
@@ -319,8 +332,18 @@ func _build_menu() -> void:
 			_act("🧽 Help behind the bar", "help_bar", func(): _do(fd.help_bar()))
 			_act("🕵 Sneak into the cellar (risky)", "sneak", func(): _do(fd.sneak()))
 		_:
+			if fd.hosting():
+				_text("It's YOUR %s!" % fd.fest, COL_HEAD, 19)
+				for line in ["You're the host, and the money is already coming in. Enjoy it!",
+						"❗ Look for the yellow marks: little jobs only the host can sort out.", "🤝 Welcome the visiting brewers at their tents.",
+						"🎤 Give a speech at the stage, and start the awards there when you're ready.",
+						"📋 Your host desk shows how it's going, and lets you redesign the tents and banners.",
+						"Looking after people earns up to %d%% extra tonight. Nothing you skip costs you anything." % int(FD.HOST_BONUS_MAX * 100)]:
+					_text(line)
+				_btn("🎪 Let's go!", _close)
+				return
 			_text("What's on today", COL_HEAD, 17)
-			for line in ["🎪 Tents: taste each brewery's beer and talk to the brewer.", "★ Your gold tent is at the top, next to the host's.",
+			for line in ["🎪 Tents: taste each brewery's beer and talk to the brewer.", "★ Your own tent is at the top, next to the host's.",
 					"👥 The crowd: walk up to anyone and talk, it's free.", "👀 Judges' table: see what the judges like.",
 					"🎤 Stage: contests, and the awards when you're ready.", "🥨 Pretzels: for when you've had a few.",
 					"🍺 Inside the brewery: the host's bar."]:
@@ -328,6 +351,33 @@ func _build_menu() -> void:
 			_text("Some things use up actions. When you've used all %d, go to the stage for the awards." % FD.ACTIONS_PER_DAY, COL_DIM)
 	_btn("📓 Fest Notebook  (free)", func(): open_mode("notebook"))
 	_btn("Close", _close)
+
+## Host desk: how it's going, what it's worth, and the look of the place.
+func _build_desk() -> void:
+	var fd = _fd()
+	var ft = get_node_or_null("/root/FlagshipTracker")
+	_text("%s  ·  %d / 100" % [fd.host_mood(), fd.host_score()], COL_HEAD, 19)
+	if ft:
+		var pay: float = ft.hosting_income()
+		_text("Tonight's takings: %s, plus %s for looking after everyone." % [ft.dollars(pay), ft.dollars(roundf(pay * fd.host_bonus() / 10.0) * 10.0)], COL_GOOD, 17)
+	var done: Array = fd.hosting_log["done"]
+	var welcomed: int = done.filter(func(d): return str(d).begins_with("welcome:")).size()
+	var jobs: int = done.filter(func(d): return str(d).begins_with("chore:")).size()
+	for row in [[fd.host_did("speech"), "Welcome speech at the stage"], [welcomed >= fd.attendees.size(), "Brewers welcomed: %d / %d" % [welcomed, fd.attendees.size()]],
+			[jobs >= FD.CHORES.size(), "❗ Little jobs sorted: %d / %d" % [jobs, FD.CHORES.size()]], [fd.host_did("pour"), "Pour for the crowd at your own tent"]]:
+		_text(("✔  " if row[0] else "○  ") + str(row[1]), COL_GOOD if row[0] else COL_DIM)
+	_text("Design your FEST", COL_HEAD, 17)
+	for piece in FestLook.PIECES:
+		var title := str(FestLook.PIECES[piece]["title"])
+		_btn("🎨 %s" % title, func():
+			var sc = scene
+			_close()
+			sc.design_look(piece))
+		if FestLook.has(piece):
+			_btn("      ↺ %s: back to plain colour and logo" % title, func():
+				FestLook.reset(piece)
+				_close()
+				get_node("/root/FestMorning").go_home_fest())
 
 # ── Talking to someone in the crowd ───────────────────────────────────────────
 
@@ -362,9 +412,9 @@ func _build_guest() -> void:
 		topic.call("🍺 \"What do you think of my beer?\"", "beer", func(): return fd.ask_guest(g.info, "beer"))
 		topic.call("🔧 \"What would you change?\"", "change", func(): return fd.ask_guest(g.info, "change"))
 		if g.tried["You"] >= 7.0:
-			topic.call("🏠 \"Come and see us at the brewery!\"", "visit", func(): return fd.ask_guest(g.info, "visit"))
+			topic.call("🏠 \"Come back to our taproom sometime!\"" if fd.hosting() else "🏠 \"Come and see us at the brewery!\"", "visit", func(): return fd.ask_guest(g.info, "visit"))
 	elif not mine.is_empty() and g.booth != "You" and not _grounds().gathered:
-		topic.call("🍺 \"Try mine! It's the gold tent.\"", "invite", func():
+		topic.call("🍺 \"Try mine! It's the tent with the stars.\"", "invite", func():
 			_grounds().invite(g)
 			return "\"%s? Sure, why not!\"  They head for your tent." % mine["brand"])
 	topic.call("⭐ \"What's the best beer here today?\"", "best", func(): return fd.ask_guest(g.info, "best"))
@@ -518,7 +568,7 @@ func _build_ceremony() -> void:
 		var w := str(c["winner"])
 		if w == FH.PLAYER or bool(c.get("fest_winner", false)):
 			_text("🏆 FEST WINNER — YOUR BREWERY", COL_HEAD, 22)
-			_text("The room stands. Next year the fest comes home.", COL_GOOD, 16)
+			_text("The crowd goes wild. Next year the fest stays right here!" if fd.hosting() else "The room stands. Next year the fest comes home.", COL_GOOD, 16)
 		else:
 			_text("🏆 FEST WINNER — %s" % w, COL_HEAD, 20)
 		_text("Next year's %s will be held at %s." % [fd.fest, "YOUR brewery" if w == FH.PLAYER else w], COL_HEAD)

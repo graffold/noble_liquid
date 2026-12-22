@@ -45,6 +45,7 @@ var fest_mode := false
 var fest_ui: FestDayUI = null
 var grounds: FestGrounds = null      # the festival (front lot, heated marquee, or the taproom itself)
 var garden: BreweryGarden = null     # the everyday beer garden out front
+var home := false                    # it's YOUR lot: you host today's FEST
 var in_hall := false                 # fest held inside the taproom
 var _focus: Dictionary = {}          # what E would use right now (fest)
 var attendee_npcs: Array = []       # other brewers at the fest (tests read this)
@@ -58,6 +59,10 @@ func _ready() -> void:
 	_world.y_sort_enabled = true
 	var fh = get_node_or_null("/root/FestHosts")
 	var want := str(fh.visiting) if fh else ""
+	home = want == HomeBrewery.ID
+	if home:
+		_ready_home()
+		return
 	entry = NpcBreweryCatalog.by_name(want)
 	if entry.is_empty():
 		entry = NpcBreweryCatalog.all()[0]
@@ -76,6 +81,46 @@ func _ready() -> void:
 		_open_fest_ui.call_deferred("")
 	_place_player.call_deferred()
 	_clamp_camera.call_deferred()
+
+# ── Your own lot ──────────────────────────────────────────────────────────────
+
+const HOME_DOOR := Vector2(1850, 622)      # in front of the big gable (outside.tscn coordinates)
+
+## You host: your real building behind the festival, and nothing of the NPC interior.
+func _ready_home() -> void:
+	entry = HomeBrewery.entry()
+	fest_mode = true
+	get_node("/root/FestDay").start_hosting()
+	door_pos = HOME_DOOR
+	var base := ExpansionDefs.outside_base("brewery")
+	var grid = get_node_or_null("/root/SiteGrid")
+	if grid:                                        # rooms you built out in front push the fest forward
+		for cell in grid.claimed_squares("brewery"):
+			var r: Rect2 = grid.out_cell_rect(cell)
+			base = base.merge(r)
+			if r.end.x > HOME_DOOR.x - FestGrounds.HALF_W:
+				door_pos.y = maxf(door_pos.y, r.end.y + 30.0)
+	rooms["taproom"] = base
+	var ext := BreweryExterior.new()
+	ext.drive_camera = false
+	ext.process_mode = Node.PROCESS_MODE_ALWAYS     # the welcome panel pauses the game: still finish drawing it, then freeze
+	_world.add_child(ext)
+	ext.z_index = -12                               # behind every tent and person
+	ext._shadow.z_index = -13
+	_build_fest()
+	_build_exit()
+	_build_hud()
+	_open_fest_ui.call_deferred("")
+	_place_player.call_deferred()
+	_clamp_camera.call_deferred()
+
+## Save a new tent or banner design from the host desk, and see it go up.
+func design_look(piece: String) -> void:
+	_screen_open = true
+	FestLook.open_editor(piece, self, func(saved: bool):
+		_screen_open = false
+		if saved:
+			get_node("/root/FestMorning").go_home_fest())
 
 # ── Layout ────────────────────────────────────────────────────────────────────
 
@@ -848,22 +893,19 @@ func _spawn_person(e: Dictionary, pos: Vector2) -> Node2D:
 # ── Exit, player, camera, HUD ─────────────────────────────────────────────────
 
 func _build_exit() -> void:
+	if home:
+		for at in [Vector2(0, FestGrounds.DEPTH + 90.0), Vector2(0, -26)]:     # the gate, and your own front door
+			_exit_area(door_pos + at)
+		_world_label("⬇ Exit, back to your lot", _exit_pos() + Vector2(-80.0, 28.0), 12).z_index = -4
+		_world_label("⬆ Into your brewery", door_pos + Vector2(-66.0, 14.0), 12).z_index = -4
+		return
 	var mat := ColorRect.new()
 	mat.size = Vector2(DOOR_W, 26.0)
 	mat.position = door_pos + Vector2(-DOOR_W * 0.5, 4.0)
 	mat.color = _trim_color().darkened(0.2)
 	mat.z_index = -15
 	add_child(mat)
-	var exit := Area2D.new()
-	exit.name = "ExitDoor"
-	var cs := CollisionShape2D.new()
-	var rs := RectangleShape2D.new()
-	rs.size = Vector2(DOOR_W, 30.0)
-	cs.shape = rs
-	exit.add_child(cs)
-	exit.position = _exit_pos() + Vector2(0, 40.0)
-	exit.body_entered.connect(_on_exit_body)
-	_world.add_child(exit)
+	_exit_area(_exit_pos() + Vector2(0, 40.0))
 	_world_label("⬇ Exit — back to the lot", _exit_pos() + Vector2(-80.0, 28.0), 12).z_index = -4
 	# The sign over the door.
 	var sign := _world_label(str(entry["name"]), Vector2(door_pos.x - 200.0, door_pos.y - 44.0), 18)
@@ -871,6 +913,18 @@ func _build_exit() -> void:
 	sign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sign.add_theme_color_override("font_color", _trim_color().lightened(0.2))
 	sign.z_index = -4
+
+func _exit_area(at: Vector2) -> void:
+	var exit := Area2D.new()
+	exit.name = "ExitDoor"
+	var cs := CollisionShape2D.new()
+	var rs := RectangleShape2D.new()
+	rs.size = Vector2(DOOR_W, 30.0)
+	cs.shape = rs
+	exit.add_child(cs)
+	exit.position = at
+	exit.body_entered.connect(_on_exit_body)
+	_world.add_child(exit)
 
 func _world_label(text: String, pos: Vector2, size: int) -> Label:
 	var l := Label.new()
@@ -904,6 +958,11 @@ func _place_player() -> void:
 	var pl := _player()
 	if pl:
 		pl.global_position = player_spawn()
+	if home:                                    # the welcome panel pauses the game: don't leave the camera on the roof
+		await get_tree().process_frame
+		for cam in get_tree().root.find_children("*", "Camera2D", true, false):
+			(cam as Camera2D).reset_smoothing()
+			(cam as Camera2D).force_update_scroll()
 
 func _clamp_camera() -> void:
 	await get_tree().process_frame
@@ -927,7 +986,7 @@ func _on_exit_body(body: Node) -> void:
 		return
 	# FEST DAY: too drunk to drive home — pay for a ride or sober up first.
 	var fdy = get_node_or_null("/root/FestDay")
-	if fest_mode and fdy and fdy.is_drunk():
+	if fest_mode and not home and fdy and fdy.is_drunk():      # (at home you can walk)
 		_open_fest_ui("drunk")
 		return
 	_leave()
@@ -935,7 +994,8 @@ func _on_exit_body(body: Node) -> void:
 func _leave() -> void:
 	var pm = get_node_or_null("/root/PlayerMover")
 	if pm and pm.has_method("go_to"):
-		pm.go_to(OUTSIDE_SCENE, OUTSIDE_SPAWN)
+		var grid = get_node_or_null("/root/SiteGrid")
+		pm.go_to(OUTSIDE_SCENE, grid.outside_exit_spawn("brewery") if home and grid else OUTSIDE_SPAWN)
 	else:
 		get_tree().change_scene_to_file(OUTSIDE_SCENE)
 
@@ -951,6 +1011,9 @@ func _build_hud() -> void:
 	var water := NpcBreweryCatalog.water_name(entry)
 	if not water.to_lower().contains("water"):
 		water += " water"
+	if home:
+		layer.add_child(_hud)
+		return
 	_hud.text = "%s  ·  %s\n%d BBL brewhouse  ·  %s  ·  %s" % [
 		str(entry["name"]), str(entry.get("borough", "")), int(entry["bh"]), water, str(entry["brewer"])]
 	layer.add_child(_hud)
@@ -982,11 +1045,23 @@ func _process(_delta: float) -> void:
 		_focus = grounds.focus(pl.global_position) if pl and not _screen_open and fest_ui == null else {}
 		grounds.show_focus(_focus)
 		var fdy = get_node_or_null("/root/FestDay")
+		if home:
+			_hud.text = _home_hud(fdy)
+			return
 		_hud.text = "%s  ·  hosted by %s\n%s" % [fdy.fest, fdy.host,
 			"The awards are done. Head out through the gate when you're ready." if not fdy.ceremony.is_empty() else
 			("Actions %d / %d  ·  Buzz: %s" % [fdy.actions_left, fdy.ACTIONS_PER_DAY, fdy.buzz_state()] if fdy.actions_left > 0 else "The awards are starting. Head to the stage!")]
 	elif _prompt:
 		_prompt.visible = _near_bar() and not _screen_open and fest_ui == null
+
+func _home_hud(fdy) -> String:
+	var t := "Your %s  ·  %s  ·  hosting bonus +%d%%\n" % [fdy.fest, fdy.host_mood(), roundi(fdy.host_bonus() * 100.0)]
+	if not fdy.ceremony.is_empty():
+		return t + "The awards are done. What a day!"
+	t += "Actions %d / %d  ·  Buzz: %s" % [fdy.actions_left, fdy.ACTIONS_PER_DAY, fdy.buzz_state()]
+	for c in grounds.chores:
+		t += "\n❗ " + str(c["label"])
+	return t
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _screen_open or fest_ui != null or not event.is_action_pressed("interact"):
@@ -1014,6 +1089,9 @@ func _build_fest() -> void:
 
 ## E at a tent, the stage, the judges … or a person in the crowd.
 func use_place(place: Dictionary) -> void:
+	if place["kind"] == "chore":
+		grounds.finish_chore(place)
+		return
 	_open_fest_ui("")
 	fest_ui.open_place(place)
 

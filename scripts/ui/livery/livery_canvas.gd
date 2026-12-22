@@ -96,6 +96,11 @@ const INK_SHADER := preload("res://scripts/ui/livery/livery_ink.gdshader")
 # container — no foreshortening, optional transparent background.
 var flat_mode: bool = false
 
+# Flat mode on a piece of cloth (FestLook: tents, banners …): the drawing area is exactly
+# this many px, so text comes out the same size on the real thing. ZERO = the logo square.
+# Artwork may hang off the edge; it is cut where the cloth ends.
+var flat_size: Vector2 = Vector2.ZERO
+
 # When true, draw ONLY the elements (no container/backdrop/frame) — used when
 # rasterizing a logo to a flat transparent texture.
 var render_bare: bool = false
@@ -196,6 +201,12 @@ func _layout_raw() -> Geo:
 	if flat_mode:
 		# A centered square design surface.
 		L.kind = "flat"
+		if flat_size != Vector2.ZERO:
+			L.band_R = flat_size.x * 0.5
+			L.band_cx = L.cx
+			L.band_top = L.cy - flat_size.y * 0.5
+			L.band_h = flat_size.y
+			return L
 		var side := minf(s.x, s.y) * 0.8
 		L.band_R = side * 0.5
 		L.band_cx = L.cx
@@ -337,7 +348,7 @@ func _draw() -> void:
 	_draw_elements(L)
 
 func _clamp_all(L: Geo) -> void:
-	if L.kind != "flat":
+	if L.kind != "flat" or flat_size != Vector2.ZERO:
 		# can / bottle: the centre stays on the visible front (u 0..1) and within
 		# OFF_EDGE_V of the band — the rest of the piece may hang off the container.
 		var vr := _v_range(L)

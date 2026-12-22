@@ -742,6 +742,33 @@ func _build_brand_tab() -> void:
 	look_btn.pressed.connect(_open_brand_character_creator)
 	page.add_child(look_btn)
 
+	# Your FEST: tents, banners, gate sign, stage curtain (once you've won one to host).
+	var fest_lbl := Label.new()
+	fest_lbl.text = "Your FEST — design what everyone sees" if FestLook.unlocked() else "Your FEST — win a FEST to host the next one, then design your tents and banners here"
+	fest_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(fest_lbl)
+	if FestLook.unlocked():
+		var fest_row := HBoxContainer.new()
+		fest_row.add_theme_constant_override("separation", 8)
+		page.add_child(fest_row)
+		for piece in FestLook.PIECES:
+			var b := Button.new()
+			b.text = str(FestLook.PIECES[piece]["title"])
+			b.custom_minimum_size = Vector2(140, 44)
+			b.pressed.connect(_open_fest_look_editor.bind(piece))
+			fest_row.add_child(b)
+
+func _open_fest_look_editor(piece: String) -> void:
+	var host := get_tree().current_scene
+	if host == null:
+		return
+	visible = false
+	FestLook.open_editor(piece, host, func(saved: bool):
+		if saved:
+			_save_brand()
+		if is_instance_valid(self):
+			visible = true)
+
 
 func _refresh_brand_tab() -> void:
 	for child in tabs.get_children():

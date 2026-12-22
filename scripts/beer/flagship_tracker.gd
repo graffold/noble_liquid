@@ -534,6 +534,11 @@ func _check_fests_today(notes: Array) -> float:
 	if int(host_year.get(fest.event_name, -1)) == cur_year:
 		income = hosting_income()
 		notes.append("🎪 You're HOSTING %s at your brewery! Tickets, food and beer brought in %s, about %d good Saturdays in one day." % [fest.event_name, dollars(income), int(HOST_SATURDAYS)])
+		var fd = get_node_or_null("/root/FestDay")
+		var extra: float = roundf(income * fd.host_bonus() / 10.0) * 10.0 if fd else 0.0
+		if extra > 0.0:
+			income += extra
+			notes.append("🤝 You looked after everyone, so they stayed longer and spent %s more." % dollars(extra))
 
 	# 2+3) Judge it — unless the awards already ran at the host brewery today.
 	if not _fest_judged(str(fest.event_name), cur_year):

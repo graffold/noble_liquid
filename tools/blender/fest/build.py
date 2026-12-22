@@ -88,7 +88,7 @@ def garland(pts, n, seed=1):
         leaf(p[0] + R.uniform(-.03, .03), p[1] - .03, p[2] + R.uniform(-.03, .03), R.uniform(0, 6))
         if i % 4 == 0: hop(p[0], p[1] - .05, p[2] - .02)
 
-def tent():
+def tent(printed=False):                                          # printed: all the canvas takes the colour (the player's own design goes on it)
     w, d, h, top, over = .85, .95, 1.5, 1.92, .07
     for x in (-w, w):
         pole(x, .03, 0, h); pole(x, d, 0, h)
@@ -98,7 +98,7 @@ def tent():
     lerp = lambda p, q, t: tuple(p[i] + (q[i] - p[i]) * t for i in range(3))
     f0, f1 = (*a[0], h), (*a[1], h)
     for i in range(n):
-        m = TINT if i % 2 == 0 else CLOTH
+        m = TINT if printed or i % 2 == 0 else CLOTH
         p, q = lerp(f0, f1, i / n), lerp(f0, f1, (i + 1) / n)
         quad(p, q, lerp(r0, r1, (i + 1) / n), lerp(r0, r1, i / n), m)
         # scalloped valance
@@ -344,6 +344,7 @@ PROPS = {'tent': (tent, 1.25, .25, 2.1), 'judges': (judges, 1.45, .25, 1.0), 'st
          'chicken': (chicken, .3, .08, .42)}
 from emblems import EMBLEMS, emblem
 PROPS.update({'emblem_' + i: ((lambda i=i: place_all(lambda: emblem(i), .55)), .62, .62, .62) for i in EMBLEMS})
+PROPS['tent_print'] = (lambda: tent(True), *PROPS['tent'][1:])
 def place_all(fn, s):
     fn()
     for o in bpy.context.scene.objects: o.scale = (s,) * 3

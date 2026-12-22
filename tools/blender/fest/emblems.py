@@ -28,6 +28,7 @@ MEGA = union([P((-.3, .14), (.42, .5), (.42, -.42), (-.3, -.12)), rnd(box(-.5, -
 STAR_ = lambda x, y, r: mv(star(4, r, .3), x, y)
 
 EMBLEMS = {
+ 'player': ('#f6efe0', '#fefefe/matte', []),      # blank: the game tints the rim and hangs the player's own logo on it
  'mostly_water': ('#eef3f8', 'silver', [(DROPLET, .0, .1, '#1f4fa0'), (mv(ellipse(.07, .2), -.22, -.2, 20), .1, .13, '#bcd6f2'), (WAVE(-.3).intersection(DROPLET.buffer(-.06)), .1, .13, '#eef3f8')]),
  'local_twist': ('#f7f5f0', 'silver', [(mv(CAN, -.0, 0), 0, .1, '#b3241c'), (box(-.36, .5, .36, .6), .1, .13, 'silver'), (box(-.36, -.6, .36, -.5), .1, .13, 'silver'),
     (union([ring(.25, .16).difference(box(0, 0, 1, 1)), P((0, .38), (0, .04), (.2, .21))]), .1, .14, '#f7f5f0')]),

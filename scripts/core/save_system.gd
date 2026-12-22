@@ -145,6 +145,7 @@ func save_game() -> void:
 		data["brewery_name"]     = gm.brewery_name
 		data["farm_name"]        = gm.farm_name
 		data["brewery_logo"]     = gm.brewery_logo
+		data["fest_look"]        = gm.fest_look
 		data["brand_color"]      = gm.brand_color.to_html()
 		data["bar_style"]        = gm.bar_style
 		data["taproom_wall_decor"] = gm.taproom_wall_decor
@@ -687,6 +688,7 @@ func load_game() -> bool:
 		gm.brewery_name = data.get("brewery_name", "Liquid Bliss")
 		gm.farm_name = data.get("farm_name", "")
 		gm.brewery_logo = data.get("brewery_logo", {})
+		gm.fest_look = data.get("fest_look", {})
 		gm.brand_color = Color.from_string(str(data.get("brand_color", "")), gm.brand_color)
 		gm.bar_style = str(data.get("bar_style", "rustic"))
 		var wd = data.get("taproom_wall_decor", [])

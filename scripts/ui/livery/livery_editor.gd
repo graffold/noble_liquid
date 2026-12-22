@@ -17,11 +17,12 @@ extends CanvasLayer
 signal design_saved(design_dict: Dictionary)
 signal canceled
 
-enum Mode { LOGO, LABEL }
+enum Mode { LOGO, LABEL, CLOTH }
 
 var mode: int = Mode.LABEL
 var design: LiveryDesign
 var beer: String = ""
+var cloth: String = ""          # Mode.CLOTH: the FestLook piece (tent / flag / arch / stage)
 var canvas: LiveryCanvas
 
 # Last font size and family the player placed — the "same as last used" behavior.
@@ -57,6 +58,11 @@ func setup(p_mode: int, existing: Dictionary = {}, p_beer: String = "") -> void:
 	beer = p_beer
 	design = LiveryDesign.from_dict(existing)
 
+## Something for your FEST: a tent, banner, gate sign or stage curtain (FestLook.PIECES).
+func setup_cloth(piece: String, existing: Dictionary) -> void:
+	setup(Mode.CLOTH, existing)
+	cloth = piece
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 95
@@ -88,7 +94,9 @@ func _build() -> void:
 
 	# Create the canvas first (panels reference it) but place it in the center.
 	canvas = LiveryCanvas.new()
-	canvas.flat_mode = mode == Mode.LOGO
+	canvas.flat_mode = mode != Mode.LABEL
+	if mode == Mode.CLOTH:
+		canvas.flat_size = FestLook.PIECES[cloth]["size"]
 	canvas.set_design(design)
 	canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -98,7 +106,7 @@ func _build() -> void:
 	var left_panel := _make_column(root, 300)
 
 	_title_label = Label.new()
-	_title_label.text = "Design Your Brewery Logo" if mode == Mode.LOGO else "Design Your Label"
+	_title_label.text = "Design Your Brewery Logo" if mode == Mode.LOGO else ("Design Your FEST: %s" % FestLook.PIECES[cloth]["title"] if mode == Mode.CLOTH else "Design Your Label")
 	_title_label.add_theme_font_size_override("font_size", 20)
 	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left_panel.add_child(_title_label)
@@ -132,7 +140,17 @@ func _build() -> void:
 	actions.add_child(save)
 
 	# ── CENTER: preview ──
-	root.add_child(canvas)
+	if mode == Mode.CLOTH:                  # the real thing underneath, wearing the design
+		var mid := VBoxContainer.new()
+		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		root.add_child(mid)
+		mid.add_child(canvas)
+		var pv := FestLookPreview.new()
+		pv.piece = cloth
+		pv.design = design
+		mid.add_child(pv)
+	else:
+		root.add_child(canvas)
 
 	# ── RIGHT column: container / colors + the "add things" palette ──
 	var right_panel := _make_column(root, 320)
@@ -142,6 +160,12 @@ func _build() -> void:
 	right_panel.add_child(add_lbl)
 	if mode == Mode.LOGO:
 		_build_logo_section(right_panel)
+	elif mode == Mode.CLOTH:
+		_header(right_panel, "CLOTH")
+		_palette_hint(right_panel)
+		_color_row(right_panel, "Cloth Color", design.base_color, func(c):
+			design.base_color = c
+			canvas.queue_redraw())
 	else:
 		_build_container_section(right_panel)
 		_build_color_section(right_panel)

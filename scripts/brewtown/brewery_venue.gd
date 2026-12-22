@@ -36,6 +36,8 @@ func _accent() -> Color:
 ## The one colour a brewery uses for its cloth, flags and signs: its trim, or its wall if
 ## the trim is grey or cream, or (all grey) a colour of its own that never changes.
 static func house_color(e: Dictionary) -> Color:
+	if str(e.get("id", "")) == HomeBrewery.ID:       # you picked yours: use it as it is
+		return HomeBrewery.color()
 	var c := Color(str(e.get("trim", "#c8503c")))
 	if c.s < 0.25:
 		var w := Color(str(e.get("wall", "#808080")))
@@ -68,6 +70,7 @@ func _prop(name: String, at: Vector2, tint := Color.WHITE, solid := Vector2.ZERO
 		s.scale = Vector2(0.5, 0.5)
 		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		if suffix != "":
+			s.name = "Cloth"
 			s.modulate = tint
 		n.add_child(s)
 	add_child(n)
@@ -119,6 +122,13 @@ func _emblem(e: Dictionary, at: Vector2, px: float, parent: Node = self) -> Spri
 	s.position = at
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	parent.add_child(s)
+	if str(e.get("id", "")) == HomeBrewery.ID:       # blank plaque, rim in your colour, your logo on it
+		var rim := Sprite2D.new()
+		rim.texture = load(ART + "emblem_player_tint.png")
+		rim.texture_filter = s.texture_filter
+		rim.modulate = HomeBrewery.color()
+		s.add_child(rim)
+		HomeBrewery.dress_plaque(s, s.texture.get_width() * 0.485)
 	return s
 
 ## The brewery's emblem and name on a post.
@@ -130,7 +140,26 @@ func _signpost(at: Vector2, with_name := false) -> void:
 
 func _flag(at: Vector2) -> void:
 	var n := _prop("flag", at, _accent(), Vector2(26, 12))
-	_emblem(entry, Vector2(21, -96), 32.0, n)
+	if _mine("flag"):
+		FestLook.dress(n, "flag")
+	else:
+		_emblem(entry, Vector2(21, -96), 32.0, n)
+
+## Your place, and you designed this piece yourself (FestLook)?
+func _mine(piece: String) -> bool:
+	return str(entry.get("id", "")) == HomeBrewery.ID and FestLook.has(piece)
+
+## The gate: the brewery's name, the fest, the emblem on top. Your own gate sign replaces the name.
+func _gate_arch(at: Vector2, fest_name: String) -> Node2D:
+	var arch := _prop("arch", at, _accent())
+	if _mine("arch"):
+		FestLook.dress(arch, "arch")
+		_label(fest_name, Vector2(0, -88), 15, Color(1, 0.92, 0.72), arch)
+	else:
+		_label(str(entry.get("name", "")), Vector2(0, -131), 19, Color(1, 0.97, 0.88), arch)
+		_label(fest_name, Vector2(0, -107), 13, Color(1, 0.92, 0.72), arch)
+	_emblem(entry, Vector2(0, -176), 76.0, arch)
+	return arch
 
 func _dressing(at: Vector2) -> void:
 	var d: Array = DRESSING.get(_style(), DRESSING["rustic"])

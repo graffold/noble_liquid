@@ -114,15 +114,24 @@ func travel_to_fest() -> void:
 	if ev.is_empty() or str(ev.get("kind", "")) != "FEST":
 		return
 	var host := str(ev.get("host", ""))
-	# Hosting at your own brewery: stay, the fest is here.
-	if host == "" or host == "player":
-		var gm = get_node_or_null("/root/GameManager")
-		if gm and gm.has_method("show_toast"):
-			gm.show_toast("You're hosting %s today — the fest is at your brewery." % str(ev.get("name", "")), 5.0)
+	if host == "":
+		return
+	if host == "player":
+		go_home_fest()
 		return
 	var fd = get_node_or_null("/root/FestDay")
 	if fd and fd.has_method("start_visit"):
 		fd.start_visit()
+	_go_to_host(host)
+
+## You're hosting: out to the festival on your own lot (this morning, or later through
+## the arch on your drive).
+func go_home_fest() -> void:
+	var fd = get_node_or_null("/root/FestDay")
+	if fd and fd.start_hosting():
+		_go_to_host("player")
+
+func _go_to_host(host: String) -> void:
 	var fh = get_node_or_null("/root/FestHosts")
 	if fh:
 		fh.visiting = host
