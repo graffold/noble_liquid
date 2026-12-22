@@ -77,29 +77,7 @@ func _run() -> void:
 		sc.fest_ui._close()
 		await _frames(1)
 
-	print("— nobody walks through a tent —")
-	var solids: Array = []
-	for c in g._solid.get_children():
-		solids.append(Rect2(c.position - c.shape.size * 0.5, c.shape.size).grow(-4))
-	var ends: Array = g.spots.map(func(s): return s["at"])
-	for b in g.tents:
-		for i in 5:
-			ends.append(g._line_pos(b, i))
-	var bad: Dictionary = {}
-	var inside := ends.filter(func(p): return solids.any(func(r): return r.has_point(p)))
-	for i in 5000:
-		var a: Vector2 = ends[randi() % ends.size()]
-		var z: Vector2 = ends[randi() % ends.size()]
-		var at := a
-		for q in FestGrounds.route(a, z):
-			for k in int(at.distance_to(q) / 6.0):
-				var p := at.move_toward(q, k * 6.0)
-				for r in solids:
-					if r.size.x > 100.0 and r.size.y > 50.0 and r.has_point(p):   # tents, stage, picnic tables
-						bad[r] = "%s → %s at %s" % [a, z, p]
-			at = q
-	_check(inside.is_empty(), "standing spots are clear of the props %s" % [inside])
-	_check(bad.is_empty(), "5000 walks, none through a tent or the stage %s" % [bad.values()])
+	_walks(g)
 
 	print("— the crowd drinks —")
 	Engine.time_scale = 12.0
@@ -143,5 +121,75 @@ func _run() -> void:
 	var place := int(fd.ceremony["place"])
 	_check(str(fd.ceremony["your_medal"]) == ft.medal_for_place(place), "place %d → '%s'" % [place, fd.ceremony["your_medal"]])
 	_check(g.gathered and g.guests.all(func(q): return q.booth == ""), "everyone heads for the stage")
+	print("— every host is itself —")
+	sc.queue_free()
+	await _frames(3)
+	for e in NpcBreweryCatalog.open_breweries():
+		if not ResourceLoader.exists("res://assets/fest/emblem_%s.png" % e["id"]):
+			_check(false, "%s has an emblem" % e["name"])
+	_check(FestGrounds.venue_for(NpcBreweryCatalog.by_name("Neon Bee Brewing"), 6) == "lot", "summer: out in the lot")
+	for v in [["Neon Bee Brewing", "hall"], ["Single Cell Sharks", "hall"], ["Moon Lit Path Brewery", "hall"], ["Some Last Name Brewing", "tent"]]:
+		for f in CupsFestsDatabase.all_fests():
+			if f.event_name == "Big FEST":
+				tm.month = f.month
+				tm.day = f.day
+		fd._clear_today()
+		fh.host["Big FEST"] = v[0]
+		fd.start_visit()
+		fh.visiting = v[0]
+		var s2 = (load("res://scenes/npc_brewery.tscn") as PackedScene).instantiate()
+		root.add_child(s2)
+		await _frames(5)
+		_check(s2.grounds.venue == v[1] and fd.host == v[0], "winter at %s: %s, %d tents" % [v[0], v[1], s2.grounds.tents.size()])
+		_check(s2.grounds.brewers.size() == fd.attendees.size() - 1, "every visiting brewer has a tent")
+		_walks(s2.grounds)
+		s2.free()
+		await _frames(2)
+
+	print("— beer gardens —")
+	fd._clear_today()
+	tm.day = 2
+	tm.month = 7
+	var folk := 0
+	for e in NpcBreweryCatalog.open_breweries():
+		fh.visiting = e["name"]
+		var s3 = (load("res://scenes/npc_brewery.tscn") as PackedScene).instantiate()
+		root.add_child(s3)
+		await _frames(2)
+		if s3.garden == null or s3.fest_mode:
+			_check(false, "%s has a garden" % e["name"])
+		else:
+			folk += s3.garden.guests.size()
+			var at: Vector2 = s3.player_spawn() - s3.door_pos
+			for c in s3.garden._solid.get_children():
+				if Rect2(c.position - c.shape.size * 0.5, c.shape.size).grow(12).intersects(Rect2(-30, 10, 60, at.y)):
+					_check(false, "%s: clear path from the gate to the door (%s)" % [e["name"], c.position])
+		s3.free()
+	_check(folk > 40, "all gardens open, %d people out in them" % folk)
 	print("DONE fails=%d" % _fails)
 	quit(1 if _fails else 0)
+
+func _walks(g: FestGrounds) -> void:
+	var solids: Array = []
+	for c in g._solid.get_children():
+		solids.append(Rect2(c.position - c.shape.size * 0.5, c.shape.size).grow(-4))
+	var ends: Array = g.spots.map(func(s): return s["at"])
+	for b in g.tents:
+		for i in 5:
+			ends.append(g._line_pos(b, i))
+	var inside := ends.filter(func(p): return solids.any(func(r): return r.has_point(p)))
+	_check(inside.is_empty(), "standing spots are clear of the props %s" % [inside])
+	var big := solids.filter(func(r): return r.size.x > 100.0 and r.size.y > 35.0)     # tents, stage, judges, picnic tables
+	var bad: Dictionary = {}
+	for i in 2500:
+		var a: Vector2 = ends[randi() % ends.size()]
+		var z: Vector2 = ends[randi() % ends.size()]
+		var at := a
+		for q in g.route(a, z):
+			for k in int(at.distance_to(q) / 6.0):
+				var p := at.move_toward(q, k * 6.0)
+				for r in big:
+					if r.has_point(p):
+						bad[r] = "%s → %s at %s" % [a, z, p]
+			at = q
+	_check(bad.is_empty(), "nobody walks through a tent or the stage %s" % [bad])

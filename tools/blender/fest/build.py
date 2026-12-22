@@ -264,10 +264,89 @@ def planter():
     for i, (x, z) in enumerate([(-.15, .3), (-.05, .27), (.06, .29), (.16, .31), (-.1, .38), (.01, .37), (.11, .4), (-.04, .46), (.06, .49), (-.17, .42), (.18, .43)]):
         flower(x, .03 + abs(x) * .2, z, ('#e4572e/matte', '#fff4d8/matte', '#f2c14e/matte', '#d9688f/matte')[i % 4], 1.15)   # ... with flowers
 
+# ── What each kind of brewery puts out ───────────────────────────────────────
+def signpost():                                                    # the game hangs the brewery's emblem on it, centre 1.72 up
+    for a, b in (((-.3, .05, .0), (0, .05, .3)), ((.3, .05, 0), (0, .05, .3))): tube([a, b], .035, DARK, smooth=False)
+    pole(0, .05, 0, 1.3, .05, DARK); coil(0, .05, .5, .62, .06, 4); block((0, .05, .03), (.7, .22, .06), DARK, .015)
+    garland([(.5 * cos(t), .0, 1.72 + .5 / cos(ELEV) * sin(t)) for t in np.linspace(pi * 1.08, pi * 1.92, 24)], 34, 7)
+def flag():
+    pole(0, .05, 0, 1.75, .018); block((0, .05, .015), (.3, .2, .03), 'iron', .01)
+    e = [(0.02, 1.74), (.2, 1.72), (.36, 1.56), (.4, 1.2), (.38, .45), (.02, .36)]
+    o = plate(smooth_poly(e, 2), 0, .015, TINT, .004); place(o, (0, .05, 0)); stitches((.05, .025, .42), (.05, .025, 1.66), 16)
+def spool():                                                       # industrial: cable spool table + oil drum seats
+    for z in (.0, .4): place(lathe([(0, 0), (.36, 0), (.36, .06), (0, .06)], WOOD, 40, 0), (0, .36, z))
+    for i in range(12): a = i * tau / 12; pole(.17 * cos(a), .36 + .17 * sin(a), .06, .4, .045, DARK)
+    for i in range(6): a = i * tau / 6; ball((.26 * cos(a), .36 + .26 * sin(a), .465), .014, 'iron', 8)
+    for x, c in ((-.55, '#3f6d8a'), (.55, '#c8703a')):
+        place(lathe([(0, 0), (.17, 0), (.17, .13), (.183, .14), (.17, .15), (.17, .27), (.183, .28), (.17, .29), (.17, .42), (.15, .43), (.15, .41), (0, .41)], c, 36, 0), (x, .25, 0))
+    glass(-.1, .3, .46); glass(.12, .42, .46, '#b8651f')
+def cube():                                                        # modern: white planters with a glowing edge
+    for x, h_, w_ in ((-.27, .34, .42), (.24, .5, .42)):
+        block((x, .24, h_ / 2 + .03), (w_, w_, h_), '#eef0f2', .03); block((x, .24, .02), (w_ + .03, w_ + .03, .035), '#fff0b8/glow', .008)
+        R = Random(int(h_ * 100))
+        for i in range(60):
+            a, l = R.uniform(0, tau), R.uniform(.25, .48); r = R.uniform(0, .15); bx, by = x + r * cos(a), .24 + r * sin(a)
+            tube([(bx, by, h_), (bx + .06 * cos(a), by + .06 * sin(a), h_ + l * .7), (bx + .17 * cos(a), by + .12 * sin(a), h_ + l)], [.012, .009, .002], ('#6f9c46/matte', '#4c7431/matte', '#8fb356/matte')[i % 3])
+def _barrel(x, y, z, r, h, lay=False):
+    prof = [(0, 0), (r * .8, 0), (r * .95, h * .25), (r, h * .5), (r * .95, h * .75), (r * .8, h), (r * .74, h), (r * .74, h - .015), (0, h - .015)]
+    rot, loc = ((pi / 2, 0, 0), (x, y + h, z + r)) if lay else ((0, 0, 0), (x, y, z))
+    place(lathe(prof, WOOD if lay else '#8a5a30/post', 36, 1), loc, rot)
+    for t, k in ((.1, .885), (.26, .965), (.74, .965), (.9, .885)): place(lathe([(r * k - .012, h * t - .016), (r * k + .008, h * t - .016), (r * k + .008, h * t + .016), (r * k - .012, h * t + .016)], 'iron', 36, 0, cap=False), loc, rot)
+    if lay: ball((x, y - .0, z + r), (.03, .03, .03), DARK, 10); 
+def barrels():                                                     # pub / barrel cellar
+    _barrel(-.3, .1, 0, .28, .6, True); _barrel(.3, .1, 0, .28, .6, True); _barrel(0, .14, .47, .27, .58, True)
+    for x in (-.6, .6): block((x, .3, .05), (.08, .5, .1), DARK, .01)
+def ropes():                                                       # deco: brass posts and a velvet rope
+    for x in (-.8, 0, .8):
+        place(lathe([(0, 0), (.13, 0), (.13, .02), (.03, .045), (.022, .1), (.022, .56), (.035, .58), (.035, .61), (0, .62)], BRASS, 28, 1), (x, .12, 0)); ball((x, .12, .65), .05, BRASS, 16)
+    for a in (-.8, 0): tube([(a + .8 * t, .12, .56 - .22 * (1 - (2 * t - 1) ** 2)) for t in np.linspace(0, 1, 20)], .03, '#8e1f33/matte')
+def cart():                                                        # rustic: farm cart full of hops and pumpkins
+    planks(-.62, .62, .12, .62, .42, 4); 
+    for y in (.1, .64): block((0, y, .54), (1.28, .035, .2), WOOD, .01)
+    for x in (-.63, .63): block((x, .37, .54), (.035, .54, .2), DARK, .01)
+    for x in (-.4, .4):
+        place(plate(ring(.27, .22), 0, .05, DARK, .01), (x, .05, .27)); place(plate(circ(.06), 0, .08, 'iron', .01), (x, .05, .27))
+        for i in range(8): a = i * tau / 8; tube([(x + .05 * cos(a), .03, .27 + .05 * sin(a)), (x + .23 * cos(a), .03, .27 + .23 * sin(a))], .014, DARK, smooth=False)
+    tube([(.63, .37, .42), (1.0, .3, .1)], .025, DARK, smooth=False)
+    for x, y, r in ((-.36, .3, .14), (-.08, .42, .12), (.12, .25, .1)):
+        for k in range(7): a = k * tau / 7; ball((x + r * .45 * cos(a), y + r * .45 * sin(a), .56 + r * .5), (r * .6, r * .6, r * .75), '#d9742a', 12)
+        pole(x, y, .56 + r * 1.1, .56 + r * 1.6, .016, '#4c7431/matte')
+    R = Random(3)
+    for i in range(24): hop(R.uniform(.24, .56), R.uniform(.2, .55), .62 + R.uniform(0, .12), 1.2)
+    for i in range(20): leaf(R.uniform(.2, .58), R.uniform(.16, .56), .6 + R.uniform(0, .1), R.uniform(0, 6), 1.1)
+def heater():
+    place(lathe([(0, 0), (.19, 0), (.19, .05), (.15, .08), (.15, .42), (.12, .46), (.03, .48), (.028, 1.3), (.09, 1.2), (.1, 1.5), (0, 1.52)], '#4a4f55', 32, 1), (0, .2, 0))
+    place(lathe([(.1, 1.12), (.15, 1.14), (.15, 1.44), (.1, 1.46)], '#ff8a3c/glow', 32, 0, cap=False), (0, .2, 0)); place(lathe([(0, 1.64), (.24, 1.56), (.25, 1.54), (.1, 1.56), (0, 1.56)], STEEL, 40, 1), (0, .2, 0))
+def umbrella():
+    for x in (-.52, .52): block((x, .45, .24), (.1, .5, .04), WOOD, .01); 
+    place(lathe([(0, 0), (.44, 0), (.44, .04), (0, .04)], WOOD, 44, 0), (0, .45, .42)); pole(0, .45, 0, 1.75, .03, DARK); block((0, .45, .02), (.4, .3, .04), 'iron', .02)
+    for sgn in (-1, 1):
+        for y in (.24, .66): pole(sgn * .52, y, 0, .24, .02, 'iron')
+    n = 8; top = (0, .45, 1.72)
+    for i in range(n):
+        a, b = [(j - .5) * tau / n for j in (i, i + 1)]; p, q = [(.86 * cos(t), .45 + .86 * sin(t), 1.36) for t in (a, b)]
+        quad(top, p, q, (top[0] + .001, top[1], top[2]), TINT if i % 2 else CLOTH, .008)
+        quad(p, q, (q[0], q[1], q[2] - .09), (p[0], p[1], p[2] - .09), TINT if i % 2 else CLOTH, .008)
+    ball((0, .45, 1.76), .035, BRASS, 12); glass(-.2, .3, .46); glass(.2, .34, .46, '#b8651f')
+def chicken():
+    ball((0, .12, .17), (.13, .1, .105), '#f6ecd6/matte', 20); ball((.11, .1, .29), (.058, .055, .066), '#f6ecd6/matte', 16)
+    for i in range(4): ball((-.12 - .015 * i, .12, .2 + .035 * i), (.055, .025, .03), ('#e0cfa8/matte', '#c9ab74/matte')[i % 2], 10)
+    ball((-.01, .035, .18), (.08, .02, .055), '#dcc79c/matte', 12)
+    for i in range(3): ball((.085 + .026 * i, .1, .355 - .006 * i), (.018, .012, .022), '#d8402f/matte', 8)
+    ball((.17, .1, .285), (.026, .014, .014), '#f2a83a/matte', 8); ball((.155, .09, .25), (.014, .01, .022), '#d8402f/matte', 8); ball((.125, .048, .3), .01, 'black', 6)
+    for x in (-.03, .05): tube([(x, .1, .08), (x, .1, .005), (x + .035, .07, .005)], .009, '#e09a2e/matte', smooth=False)
+
 #       maker, half width, units below / above the ground spot
 PROPS = {'tent': (tent, 1.25, .25, 2.1), 'judges': (judges, 1.45, .25, 1.0), 'stage': (stage, 2.8, .25, 2.55), 'hightop': (hightop, .65, .15, .8),
          'picnic': (picnic, .95, .15, 1.1), 'arch': (arch, 2.2, .25, 1.6), 'pole': (pole_, .4, .15, 1.45), 'hay': (hay, .7, .15, .75),
-         'kegs': (kegs, .6, .15, .85), 'board': (board, .6, .15, .7), 'planter': (planter, .55, .15, .75)}
+         'kegs': (kegs, .6, .15, .85), 'board': (board, .6, .15, .7), 'planter': (planter, .55, .15, .75), 'signpost': (signpost, .8, .15, 1.85), 'flag': (flag, .6, .15, 1.6), 'spool': (spool, .95, .15, .85), 'cube': (cube, .7, .15, 1.05),
+         'barrels': (barrels, .85, .15, 1.4), 'ropes': (ropes, 1.05, .15, .7), 'cart': (cart, 1.2, .2, 1.1), 'heater': (heater, .55, .15, 1.6), 'umbrella': (umbrella, 1.05, .15, 2.0),
+         'chicken': (chicken, .3, .08, .42)}
+from emblems import EMBLEMS, emblem
+PROPS.update({'emblem_' + i: ((lambda i=i: place_all(lambda: emblem(i), .55)), .62, .62, .62) for i in EMBLEMS})
+def place_all(fn, s):
+    fn()
+    for o in bpy.context.scene.objects: o.scale = (s,) * 3
 
 def soften(path):
     """Shadows: drop the faint haze and fade out before the picture's edge."""
@@ -278,7 +357,7 @@ def soften(path):
     Image.fromarray(a.astype('uint8')).save(path)
 
 def shoot(name):
-    make, hw, below, above = PROPS[name]
+    make, hw, below, above = PROPS[name]; ELEV = 0 if name.startswith('emblem') else globals()['ELEV']      # emblems: straight on
     reset(); make()
     sc = bpy.context.scene
     W, H = round(hw * 2 * PX), round((below + above) * PX)
@@ -294,9 +373,10 @@ def shoot(name):
     sc.render.film_transparent = True; sc.render.resolution_x, sc.render.resolution_y = W, H
     sc.view_settings.view_transform = 'Khronos PBR Neutral'; sc.render.image_settings.color_mode = 'RGBA'
     me = bpy.data.meshes.new('g'); me.from_pydata([(-9, -9, 0), (9, -9, 0), (9, 9, 0), (-9, 9, 0)], [], [(0, 1, 2, 3)])
-    g = bpy.data.objects.new('g', me); sc.collection.objects.link(g); g.is_shadow_catcher = True
+    g = bpy.data.objects.new('g', me); g.is_shadow_catcher = True
+    if ELEV: sc.collection.objects.link(g)
     sc.render.filepath = f'{OUT}/{name}.png'; bpy.ops.render.render(write_still=True)
-    soften(sc.render.filepath)
+    if ELEV: soften(sc.render.filepath)
     if TINT in bpy.data.materials:                                     # again with everything else cut out
         bpy.data.objects.remove(g)
         for m in bpy.data.materials:

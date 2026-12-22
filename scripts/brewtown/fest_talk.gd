@@ -18,9 +18,10 @@ const LOVE := ["Oh wow, that's good!", "Best one yet!", "Okay, THAT'S a beer.", 
 const LIKE := ["Yeah, that's nice.", "Good, clean beer.", "I'd drink that again.", "Pretty tasty!", "Easy drinking, this."]
 const MEH := ["It's… fine.", "Hmm. Not sure.", "Had better today.", "It's okay.", "Bit forgettable."]
 const NOPE := ["Oof. Not for me.", "Nope.", "Who brewed this?", "I'll… find a plant pot."]
-const BANTER := ["Love this weather for a fest!", "Have you had a pretzel yet?", "Who's playing next?", "My feet hurt. Worth it.", "Is the line always this long?",
+const BANTER := ["Have you had a pretzel yet?", "Who's playing next?", "My feet hurt. Worth it.", "Is the line always this long?",
 	"I come every single year.", "Which one was your favourite?", "Save me a spot at the table!", "The judges look so serious.", "Cheers!", "Meet you by the stage!",
 	"I only came for the band. Honest.", "One more and then home.", "Smell those hops!", "I should start homebrewing."]
+const BANTER_COLD := ["So warm in here!", "I'm staying by the heater.", "Perfect beer for a cold day.", "Did you see the snow out there?"]
 const ABOUT_OTHERS := ["Try %s's, trust me.", "%s has the best tent today.", "The line at %s is worth it.", "I keep going back to %s."]
 const ABOUT_YOU := ["Have you tried the %s?", "That %s is great!", "Who makes that %s?", "Get the %s before it's gone!"]
 const STAGE := ["Woooo!", "Turn it up!", "I love this song!", "Encore!", "♪ la la laaa ♪"]

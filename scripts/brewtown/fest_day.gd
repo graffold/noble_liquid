@@ -211,7 +211,9 @@ func _pick_attendees() -> Array:
 		others[i] = others[j]
 		others[j] = tmp
 	var out: Array = [host]
-	out.append_array(others.slice(0, ATTENDEES))
+	var month: int = int(get_node("/root/TimeManager").month)
+	var indoors := FestGrounds.venue_for(host_entry(), month) == "hall"       # less room inside
+	out.append_array(others.slice(0, FestGrounds.HALL_RIVALS if indoors else ATTENDEES))
 	return out
 
 func host_entry() -> Dictionary:

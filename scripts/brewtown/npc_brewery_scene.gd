@@ -43,7 +43,9 @@ var _screen_open := false
 ## FEST DAY (user 12-15): you came for the fest this brewery hosts today.
 var fest_mode := false
 var fest_ui: FestDayUI = null
-var grounds: FestGrounds = null      # the festival in the lot out front
+var grounds: FestGrounds = null      # the festival (front lot, heated marquee, or the taproom itself)
+var garden: BreweryGarden = null     # the everyday beer garden out front
+var in_hall := false                 # fest held inside the taproom
 var _focus: Dictionary = {}          # what E would use right now (fest)
 var attendee_npcs: Array = []       # other brewers at the fest (tests read this)
 
@@ -62,7 +64,13 @@ func _ready() -> void:
 	_load_bar_meta()
 	var fdy = get_node_or_null("/root/FestDay")
 	fest_mode = fdy != null and fdy.is_visiting(str(entry["name"]))
+	in_hall = fest_mode and FestGrounds.venue_for(entry, int(get_node("/root/TimeManager").month)) == "hall"
 	build()
+	if not fest_mode:
+		garden = BreweryGarden.new()
+		garden.setup(entry)
+		garden.position = door_pos
+		_world.add_child(garden)
 	if fest_mode:
 		_build_fest()
 		_open_fest_ui.call_deferred("")
@@ -768,7 +776,7 @@ func _build_taproom() -> void:
 	]
 	if lay == "glass_box":
 		keep_out.append((rooms["brewery"] as Rect2).grow(70.0))
-	var want := int(ceil(float(entry.get("seats", 20)) / 4.0))
+	var want := 0 if in_hall else int(ceil(float(entry.get("seats", 20)) / 4.0))     # tables make way for the fest
 	var cell := Vector2(170.0, 150.0)
 	var inner := Rect2(t.position + Vector2(50.0, 70.0), t.size - Vector2(100.0, 110.0))
 	var cols := maxi(1, int(inner.size.x / cell.x))
@@ -875,12 +883,16 @@ func _world_label(text: String, pos: Vector2, size: int) -> Label:
 	add_child(l)
 	return l
 
-## The way out: the front door, or the festival gate on a FEST day.
+## The way out: the garden gate, the festival gate, or the door when the fest is indoors.
 func _exit_pos() -> Vector2:
-	return door_pos + Vector2(0, FestGrounds.DEPTH + 50.0) if fest_mode else door_pos
+	if in_hall:
+		return door_pos
+	return door_pos + Vector2(0, (FestGrounds.DEPTH if fest_mode else BreweryGarden.DEPTH) + 50.0)
 
 func player_spawn() -> Vector2:
-	return door_pos + (FestGrounds.GATE if fest_mode else Vector2(0, -70.0))
+	if in_hall:
+		return door_pos + Vector2(0, -70.0)
+	return door_pos + (FestGrounds.GATE if fest_mode else Vector2(0, BreweryGarden.DEPTH - 90.0))
 
 func _player() -> Node2D:
 	var p := get_tree().get_first_node_in_group("player") as Node2D
@@ -897,7 +909,9 @@ func _clamp_camera() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var r := bounds()
-	if fest_mode:
+	if garden:
+		r = r.merge(Rect2(door_pos.x - garden.half_w, door_pos.y, garden.half_w * 2.0, BreweryGarden.DEPTH - 100.0))
+	elif grounds and not in_hall:
 		r = r.merge(Rect2(door_pos.x - FestGrounds.HALF_W, door_pos.y, FestGrounds.HALF_W * 2.0, FestGrounds.DEPTH - 100.0))
 	r = r.grow(220.0)
 	r.position.y -= WALL_FACE
@@ -968,7 +982,7 @@ func _process(_delta: float) -> void:
 		_focus = grounds.focus(pl.global_position) if pl and not _screen_open and fest_ui == null else {}
 		grounds.show_focus(_focus)
 		var fdy = get_node_or_null("/root/FestDay")
-		_hud.text = "%s at %s\n%s" % [fdy.fest, fdy.host,
+		_hud.text = "%s  ·  hosted by %s\n%s" % [fdy.fest, fdy.host,
 			"The awards are done. Head out through the gate when you're ready." if not fdy.ceremony.is_empty() else
 			("Actions %d / %d  ·  Buzz: %s" % [fdy.actions_left, fdy.ACTIONS_PER_DAY, fdy.buzz_state()] if fdy.actions_left > 0 else "The awards are starting. Head to the stage!")]
 	elif _prompt:
@@ -993,7 +1007,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _build_fest() -> void:
 	grounds = FestGrounds.new()
 	grounds.setup(self)
-	grounds.position = door_pos
+	var t: Rect2 = rooms["taproom"]
+	grounds.position = Vector2(t.get_center().x, t.position.y) if in_hall else door_pos
 	_world.add_child(grounds)
 	attendee_npcs = grounds.brewers
 
