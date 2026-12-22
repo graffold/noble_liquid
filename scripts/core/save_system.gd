@@ -58,6 +58,8 @@ var ko_test_pending: bool = false
 ## Names that changed after players may already have saved them. Applied to a save's
 ## text as it is read, so past awards, unlocked stamps and finished labels all follow.
 const RENAMED := {
+	"Kölsh FEST": "Kölsch FEST",
+	"award_kolsh_fest": "award_kolsch_fest",
 	"Dark Arts Cup": "Midnight Malt Cup",
 	"award_dark_arts_cup_": "award_midnight_malt_cup_",
 	# "GABC" is short enough to be somebody's beer name, so only award and calendar records match.

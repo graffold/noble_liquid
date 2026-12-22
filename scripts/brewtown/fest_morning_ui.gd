@@ -64,13 +64,18 @@ func _build_prompt(ev: Dictionary) -> void:
 	var kind := str(ev.get("kind", "FEST"))
 	var nm := str(ev.get("name", "Competition"))
 	_head.text = "🏆 %s is today" % nm
-	_text("The %s is on. You can go and enter a beer, or send the beer and stay home to brew." % kind.to_lower(), COL_DIM)
+	if str(ev.get("host", "")) == "player" and kind == "FEST":
+		_text("It's your turn to host! Pick a spot, choose a beer to pour, and open the gate.", COL_DIM)
+	else:
+		_text("The %s is on. You can go and enter a beer, or send the beer and stay home to brew." % kind.to_lower(), COL_DIM)
 	if str(ev.get("host", "")) != "":
 		var host := str(ev["host"])
 		_text("Held at %s." % ("your brewery" if host == "player" else host), COL_HEAD)
 		var ft = get_node_or_null("/root/FlagshipTracker")
 		if host == "player" and kind == "FEST" and ft:
 			_text("💰 You're the host! Expect about %s in tickets, food and beer tonight." % ft.dollars(ft.hosting_income()), COL_HEAD)
+	if kind == "FEST" and str(ev.get("host", "")) == "player":
+		_build_spots()
 	var go_label := "Go to Fest" if kind == "FEST" else "Enter Cup"
 	_btn(go_label, func():
 		var fm = _fm()
@@ -84,6 +89,18 @@ func _build_prompt(ev: Dictionary) -> void:
 		var fm = _fm()
 		if fm:
 			fm.skip())
+
+## You're hosting: which of your places, and where in it?
+func _build_spots() -> void:
+	var fd = get_node_or_null("/root/FestDay")
+	if fd == null or fd.set_up_today():
+		return
+	_text("Where will you hold it?", COL_HEAD)
+	var now: String = fd.hosting_spot().get("id", "")
+	for s in FestVenues.spots():
+		_btn("%s  %s\n      %s" % ["◉" if s["id"] == now else "○", s["title"], s["note"]], func():
+			fd.choose_spot(s["id"])
+			refresh(), not s["ok"])
 
 func _build_picker(ev: Dictionary) -> void:
 	var kind := str(ev.get("kind", "FEST"))
@@ -159,6 +176,10 @@ func _recenter() -> void:
 	_panel.position = ((vp - ms) * 0.5).max(Vector2(0, 8))
 
 func _focus_first() -> void:
+	for c in _body.get_children():
+		if c is Button and (c as Button).text.begins_with("◉") and not c.is_queued_for_deletion():      # the spot you just picked
+			(c as Button).grab_focus()
+			return
 	for c in _body.get_children():
 		if c is Button and not (c as Button).disabled:
 			(c as Button).grab_focus()

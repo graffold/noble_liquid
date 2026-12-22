@@ -21,7 +21,6 @@ extends BreweryVenue
 
 const HALF_W := 1010.0
 const DEPTH := 1240.0
-const GATE := Vector2(0, 1000)
 const MAX_BUBBLES := 7
 const LOT := {
 	"host": Vector2(-170, 240), "mine": Vector2(170, 240),
@@ -31,7 +30,26 @@ const LOT := {
 		["hightop", 650, 470], ["picnic", 890, 570], ["hightop", -890, 680], ["hightop", -400, 700], ["hightop", 650, 660], ["hightop", 210, 1100],
 		["picnic", -420, 1120], ["hightop", -700, 1120], ["hay", 930, 1215], ["hay", -905, 1090]],
 	"aisles": [-770.0, -530.0, 0.0, 530.0, 770.0], "lanes": [335.0, 775.0], "crossings": [-770.0, -530.0, 0.0],   # crossings = gaps between the lower tents
-	"south": 890.0, "south_lane": 950.0, "crowd": 60, "row": 11}
+	"south": 890.0, "south_lane": 950.0, "crowd": 60, "row": 11, "half": HALF_W, "depth": DEPTH, "paths": [310.0, 950.0],
+	"poles": [Vector2(-530, 400), Vector2(-90, 400), Vector2(90, 400), Vector2(530, 400), Vector2(-530, 760), Vector2(-90, 760), Vector2(90, 760), Vector2(530, 760)],
+	"flags": [Vector2(-90, 1010), Vector2(90, 1010), Vector2(-480, 1235), Vector2(480, 1235), Vector2(-770, 1235), Vector2(720, 1235)],
+	"dressing": [Vector2(-590, 1235), Vector2(420, 1120), Vector2(260, 860)],
+	"heaters": [Vector2(-770, 430), Vector2(-300, 380), Vector2(300, 380), Vector2(770, 430), Vector2(-530, 640), Vector2(530, 640), Vector2(-560, 1110), Vector2(330, 1010)],
+	"extras": [Vector2(-560, 1165), Vector2(520, 1150), Vector2(-780, 610), Vector2(240, 760)]}
+## Your own lot after building additions took some of it: one row of brewers, the stage closer.
+const YARD := {
+	"host": Vector2(-170, 240), "mine": Vector2(170, 240),
+	"booths": [Vector2(-410, 240), Vector2(410, 240), Vector2(-650, 240), Vector2(650, 240), Vector2(-890, 240), Vector2(890, 240)],
+	"food": Vector2(-650, 700), "judges": Vector2(-380, 700), "stage": Vector2(610, 710), "board": Vector2(118, 850), "buyer": Vector2(-225, 830),
+	"tables": [["hightop", -890, 500], ["hightop", -650, 500], ["hightop", -410, 500], ["hightop", 215, 500], ["hightop", 890, 500], ["picnic", 925, 700],
+		["hightop", -890, 700], ["hightop", -840, 860], ["hightop", 230, 680]],
+	"aisles": [-770.0, -530.0, 0.0, 530.0, 770.0], "lanes": [335.0, 585.0], "crossings": [-770.0, -530.0, 0.0],
+	"south": 712.0, "south_lane": 780.0, "crowd": 46, "row": 11, "half": HALF_W, "depth": 880.0, "paths": [310.0, 790.0],
+	"poles": [Vector2(-530, 400), Vector2(-90, 400), Vector2(90, 400), Vector2(530, 400), Vector2(-530, 660), Vector2(-90, 660), Vector2(90, 660), Vector2(340, 660)],
+	"flags": [Vector2(-90, 760), Vector2(90, 760), Vector2(-420, 872), Vector2(960, 872)],
+	"dressing": [Vector2(-700, 872)],
+	"heaters": [Vector2(-770, 430), Vector2(-300, 380), Vector2(300, 380), Vector2(770, 430), Vector2(-230, 610), Vector2(330, 850)],
+	"extras": [Vector2(-300, 600), Vector2(560, 870)]}
 ## Inside the taproom: the host pours at their own bar, fewer tents, everyone closer.
 const HALL := {
 	"host": Vector2(0, 165), "mine": Vector2(370, 190),
@@ -39,9 +57,20 @@ const HALL := {
 	"food": Vector2(-200, 700), "judges": Vector2(-430, 960), "stage": Vector2(415, 710), "board": Vector2(130, 1150), "buyer": Vector2(-150, 1110),
 	"tables": [["hightop", -560, 430], ["hightop", -240, 430], ["hightop", 200, 400], ["hightop", 430, 400], ["hightop", -330, 545], ["hightop", 640, 400],
 		["hightop", -215, 1080], ["hightop", 300, 1100], ["hightop", 560, 1100]],
-	"aisles": [-450.0, 20.0, 540.0], "lanes": [300.0, 595.0], "crossings": [20.0], "south": 715.0, "south_lane": 765.0, "crowd": 42, "row": 7}
+	"aisles": [-450.0, 20.0, 540.0], "lanes": [300.0, 595.0], "crossings": [20.0], "south": 715.0, "south_lane": 765.0, "crowd": 42, "row": 7,
+	"half": 700.0, "depth": 1200.0, "signs": [Vector2(-560, 1175), Vector2(210, 1185)], "flags": [Vector2(-90, 1010), Vector2(90, 1010)],
+	"dressing": [Vector2(-625, 975)], "planters": [Vector2(-660, 1185), Vector2(660, 1185)], "wires": [250.0, 560.0, 880.0]}
+## Inside YOUR taproom, tables put away: you pour at your own bar. Fitted to the room's
+## width by _taproom_layout (the bigger it is, the more brewers get a tent).
+const TAPROOM := {
+	"host": Vector2(-508, 615), "mine": Vector2(0, 165),
+	"booths": [Vector2(-335, 190), Vector2(335, 190), Vector2(-505, 190), Vector2(505, 190)],
+	"food": Vector2(-330, 615), "judges": Vector2(-168, 480), "stage": Vector2(345, 625), "board": Vector2(92, 765), "buyer": Vector2(-150, 745),
+	"tables": [["hightop", -550, 430], ["hightop", -330, 420], ["hightop", 160, 430], ["hightop", 335, 400], ["hightop", 545, 425], ["hightop", -400, 745], ["hightop", -555, 760]],
+	"aisles": [-420.0, 60.0, 420.0], "lanes": [300.0, 500.0], "crossings": [60.0], "south": 632.0, "south_lane": 695.0, "crowd": 30, "row": 6,
+	"half": 600.0, "depth": 800.0, "signs": [], "flags": [Vector2(-450, 790)],
+	"dressing": [], "planters": [Vector2(-255, 785), Vector2(575, 785)], "wires": [230.0, 520.0], "line": 4}
 const HALL_RIVALS := 5
-const POLES := [Vector2(-530, 400), Vector2(-90, 400), Vector2(90, 400), Vector2(530, 400), Vector2(-530, 760), Vector2(-90, 760), Vector2(90, 760), Vector2(530, 760)]
 
 var stations: Array = []          # {kind, brewery, at (local), label}
 var guests: Array = []            # FestGuest
@@ -50,6 +79,8 @@ var tents: Dictionary = {}        # brewery ("You" = yours) → {at, line, style
 var spots: Array = []             # {at, look, by}: places to stand with a beer
 var venue := "lot"                # lot (warm) / tent (cold: heated marquee) / hall (cold, in a big taproom)
 var _lay: Dictionary = LOT
+var half_w := HALF_W              # this layout's ground: half its width, and front to back
+var depth := DEPTH
 var home := false                 # you're the host
 var chores: Array = []            # open jobs: stations with kind "chore"
 var gathered := false             # everyone's at the stage for the awards
@@ -66,8 +97,35 @@ func setup(scene) -> void:
 	entry = scene.entry
 	home = str(entry.get("id", "")) == HomeBrewery.ID
 	venue = venue_for(entry, int(scene.get_node("/root/TimeManager").month))
-	if venue == "hall":
+	if home and scene.spot_kind == "taproom":
+		venue = "hall"
+		_lay = _taproom_layout(FestVenues.taproom_size().x)
+	elif home and scene.spot_kind == "yard":
+		_lay = YARD
+	elif venue == "hall":
 		_lay = HALL
+	half_w = _lay["half"]
+	depth = _lay["depth"]
+
+## A wider taproom spreads the tents out, and from 1400 px fits two more brewers.
+static func _taproom_layout(width: float) -> Dictionary:
+	var l: Dictionary = TAPROOM.duplicate(true)
+	var out := (width - TAPROOM["half"] * 2.0) * 0.5
+	if out <= 0.0:
+		return l
+	l["half"] = width * 0.5
+	for k in ["host", "food", "stage"]:
+		l[k].x += out * 0.6 * signf(l[k].x)
+	for k in ["planters", "signs"]:
+		for i in l[k].size():
+			if absf(l[k][i].x) > 400.0:          # the ones against the side walls
+				l[k][i].x += out * signf(l[k][i].x)
+	if out >= 100.0:
+		var x := 675.0 + (out - 100.0) * 0.5
+		l["booths"].append_array([Vector2(-x, 190), Vector2(x, 190)])
+		l["tables"].append_array([["hightop", -x, 430], ["hightop", x, 430]])
+		l["crowd"] = 40
+	return l
 
 func _ready() -> void:
 	_fd = get_node("/root/FestDay")
@@ -93,24 +151,69 @@ static func venue_for(e: Dictionary, month: int) -> String:
 	return "hall" if int(t[0]) >= 14 and int(t[1]) >= 12 and str(e.get("layout", "")) == "glass_front" else "tent"
 
 func _build_ground() -> void:
-	if home:                                        # the rest of your lot, and a terrace to the building
-		_ground(Rect2(-2600, -2700, 5200, 2712))
-		_paths([Rect2(-1540, -214, 2080, 226)])
-	var paths := [Rect2(-62, 12, 124, DEPTH + 60.0), Rect2(-HALF_W + 40, 262, HALF_W * 2.0 - 80, 96), Rect2(-HALF_W + 40, 902, HALF_W * 2.0 - 80, 96)]
+	if home and venue != "hall":                    # your real land all round, and a terrace to the building
+		_home_land()
+	var paths := [Rect2(-62, 12, 124, depth + 60.0)]
+	for y in _lay.get("paths", []):
+		paths.append(Rect2(-half_w + 40, y - 48, half_w * 2.0 - 80, 96))
 	match venue:
 		"hall":       # a runner in the host's colour from the door to the bar
 			var c := _accent()
-			_poly(Rect2(-58, 215, 116, 985), "", c.darkened(0.7), -13)
-			_poly(Rect2(-52, 215, 104, 985), EPOXY, c.lerp(Color("#3a2a26"), 0.62), -13, 2.0)
+			_poly(Rect2(-58, 215, 116, depth - 215 + (90 if home else 0)), "", c.darkened(0.7), -13)
+			_poly(Rect2(-52, 215, 104, depth - 215 + (90 if home else 0)), EPOXY, c.lerp(Color("#3a2a26"), 0.62), -13, 2.0)
 		"tent":       # a wooden floor laid over the snow
-			_ground(Rect2(-HALF_W - 420, 12, HALF_W * 2.0 + 840, DEPTH + 420.0))
-			_poly(Rect2(-HALF_W, 12, HALF_W * 2.0, DEPTH + 20.0), load("res://scripts/taproom/taproom_bar_art.gd").floor_tex_for("rustic").resource_path, Color(0.92, 0.88, 0.84), -17, 2.0)
+			if not home:
+				_ground(Rect2(-half_w - 420, 12, half_w * 2.0 + 840, depth + 420.0))
+			_poly(Rect2(-half_w, 12, half_w * 2.0, depth + 20.0), load("res://scripts/taproom/taproom_bar_art.gd").floor_tex_for("rustic").resource_path, Color(0.92, 0.88, 0.84), -17, 2.0)
 			var c2 := _accent().lerp(Color("#6b5a4a"), 0.35)
 			for r in paths:
-				_poly(r.intersection(Rect2(-HALF_W, 12, HALF_W * 2.0, DEPTH + 60.0)), EPOXY, Color(c2, 0.72), -16, 2.0)
+				_poly(r.intersection(Rect2(-half_w, 12, half_w * 2.0, depth + 60.0)), EPOXY, Color(c2, 0.72), -16, 2.0)
 		_:
-			_ground(Rect2(-HALF_W - 420, 12, HALF_W * 2.0 + 840, DEPTH + 420.0))   # runs on past the fence
+			if home:
+				_lawn(Rect2(-half_w, 12, half_w * 2.0, depth + 20.0))
+			else:
+				_ground(Rect2(-half_w - 420, 12, half_w * 2.0 + 840, depth + 420.0))   # runs on past the fence
 			_paths(paths)
+
+## The lawn inside your fence: mown flat and dry, whatever the rest of the land is doing.
+func _lawn(r: Rect2) -> void:
+	_ground_shader(r, -17)
+
+## Everything round the festival looks like it did this morning: your own hills, creek and
+## puddles (or snow), the drive, the parking and the street, closed off for the day.
+func _home_land() -> void:
+	var land := Node2D.new()
+	land.position = -position                       # outside.tscn coordinates
+	land.z_index = -19
+	add_child(land)
+	var grass := ColorRect.new()
+	grass.name = "Grass"
+	grass.position = Vector2(60, -2400)
+	grass.size = Vector2(4400, 5400)
+	land.add_child(grass)
+	var paved := Color(0.26, 0.24, 0.20)
+	var road := Color(0.32, 0.32, 0.36)
+	for p in [[Rect2(220, 420, 1760, 200), paved], [Rect2(1400, 440, 100, 530), road], [Rect2(1200, 970, 1000, 420), road],
+			[Rect2(60, 1400, 4400, 60), road], [Rect2(60, 1428, 4400, 4), Color(0.85, 0.8, 0.2)]]:
+		var c := ColorRect.new()
+		c.position = p[0].position
+		c.size = p[0].size
+		c.color = p[1]
+		land.add_child(c)
+	land.add_child(load("res://scripts/farming/watershed_view.gd").new())      # finds "../Grass" itself
+	_paths([Rect2(-1540, -14 + minf(-200.0, HomeBrewery.FRONT_Y - position.y), 2080, 26 + maxf(200.0, position.y - HomeBrewery.FRONT_Y))])
+	var street := 1430.0 - position.y
+	if street > 40.0 and street < depth:            # "road closed" where the street meets the festival
+		for x in [-half_w - 70.0, half_w + 70.0]:
+			var b := Node2D.new()
+			b.position = Vector2(x, street + 26.0)
+			b.draw.connect(func():
+				for px in [-22.0, 18.0]:
+					b.draw_rect(Rect2(px, -34, 5, 36), Color("#6b6e72"))
+				for i in 6:
+					b.draw_rect(Rect2(-33 + i * 11, -36, 11, 14), Color("#d8443a") if i % 2 else Color("#f4f1ea")))
+			add_child(b)
+			_label("Street closed: FEST", Vector2(x, street - 26.0), 11)
 
 func _build_edges() -> void:
 	if venue == "hall":
@@ -120,28 +223,27 @@ func _build_edges() -> void:
 	edge.z_index = -15
 	add_child(edge)
 	edge.draw.connect(_draw_marquee.bind(edge) if venue == "tent" else _draw_fence.bind(edge))
-	_block(Rect2(-HALF_W - 20, 0, 20, DEPTH + 60))      # a gap at the host's door and at the gate
-	_block(Rect2(HALF_W, 0, 20, DEPTH + 60))
-	_block(Rect2(-HALF_W, -8, HALF_W - 55, 16))
-	_block(Rect2(55, -8, HALF_W - 55, 16))
-	_block(Rect2(-HALF_W, DEPTH + 30, HALF_W - 130, 20))
-	_block(Rect2(130, DEPTH + 30, HALF_W - 130, 20))
-	var arch := _gate_arch(Vector2(0, DEPTH + 40), str(_fd.fest))
+	_block(Rect2(-half_w - 20, 0, 20, depth + 60))      # a gap at the host's door and at the gate
+	_block(Rect2(half_w, 0, 20, depth + 60))
+	_block(Rect2(-half_w, -8, half_w - 55, 16))
+	_block(Rect2(55, -8, half_w - 55, 16))
+	_block(Rect2(-half_w, depth + 30, half_w - 130, 20))
+	_block(Rect2(130, depth + 30, half_w - 130, 20))
+	var arch := _gate_arch(Vector2(0, depth + 40), str(_fd.fest))
 	arch.z_index = 6          # you walk in under it
 	for x in [-135.0, 135.0]:
-		_block(Rect2(x - 12, DEPTH + 24, 24, 16))
-	for p in [Vector2(-300, 1235), Vector2(300, 1235)]:
+		_block(Rect2(x - 12, depth + 24, 24, 16))
+	for p in [Vector2(-300, depth - 5), Vector2(300, depth - 5)]:
 		_prop("planter", p, Color.WHITE, Vector2(36, 16))
-	for p in [Vector2(-90, 1010), Vector2(90, 1010), Vector2(-480, 1235), Vector2(480, 1235), Vector2(-770, 1235), Vector2(720, 1235)]:
+	for p in _lay["flags"]:
 		_flag(p)
-	_dressing(Vector2(-590, 1235))
-	_dressing(Vector2(420, 1120))
-	_dressing(Vector2(260, 860))
+	for p in _lay["dressing"]:
+		_dressing(p)
 	if venue == "tent":
-		for p in [Vector2(-770, 430), Vector2(-300, 380), Vector2(300, 380), Vector2(770, 430), Vector2(-530, 640), Vector2(530, 640), Vector2(-560, 1110), Vector2(330, 1010)]:
+		for p in _lay["heaters"]:
 			_heater(p)
 	else:
-		_extras([Vector2(-560, 1165), Vector2(520, 1150), Vector2(-780, 610), Vector2(240, 760)])
+		_extras(_lay["extras"])
 
 func _heater(at: Vector2) -> void:
 	_prop("heater", at, Color.WHITE, Vector2(34, 16))
@@ -160,15 +262,15 @@ func _heater(at: Vector2) -> void:
 
 func _draw_fence(c: Node2D) -> void:
 	var wood := Color("#7a5230")
-	for x in [-HALF_W, HALF_W]:
-		c.draw_rect(Rect2(x - 3, 20, 6, DEPTH + 30), wood)
-	for y in [DEPTH + 26, DEPTH + 40]:
-		c.draw_rect(Rect2(-HALF_W, y, HALF_W - 130, 5), wood)
-		c.draw_rect(Rect2(130, y, HALF_W - 130, 5), wood)
-	var x := -HALF_W
-	while x <= HALF_W:
+	for x in [-half_w, half_w]:
+		c.draw_rect(Rect2(x - 3, 20, 6, depth + 30), wood)
+	for y in [depth + 26, depth + 40]:
+		c.draw_rect(Rect2(-half_w, y, half_w - 130, 5), wood)
+		c.draw_rect(Rect2(130, y, half_w - 130, 5), wood)
+	var x := -half_w
+	while x <= half_w:
 		if absf(x) >= 129.0:
-			c.draw_rect(Rect2(x - 4, DEPTH + 14, 8, 42), wood.lightened(0.12))
+			c.draw_rect(Rect2(x - 4, depth + 14, 8, 42), wood.lightened(0.12))
 		x += 88.0
 
 ## Striped canvas sides with a scalloped edge, tied down round the wooden floor.
@@ -177,27 +279,27 @@ func _draw_marquee(c: Node2D) -> void:
 	var cream := Color("#f4ecda")
 	var k := 0
 	var y := 12.0
-	while y < DEPTH + 32.0:
-		for x in [-HALF_W - 26.0, HALF_W]:
+	while y < depth + 32.0:
+		for x in [-half_w - 26.0, half_w]:
 			c.draw_rect(Rect2(x, y, 26, 44), a if k % 2 else cream)
 		k += 1
 		y += 44.0
-	for x in [-HALF_W, HALF_W - 9.0]:
-		c.draw_rect(Rect2(x, 12, 9, DEPTH + 20.0), Color(0, 0, 0, 0.22))      # shade at the foot of the wall
+	for x in [-half_w, half_w - 9.0]:
+		c.draw_rect(Rect2(x, 12, 9, depth + 20.0), Color(0, 0, 0, 0.22))      # shade at the foot of the wall
 	k = 0
-	var px := -HALF_W
-	while px < HALF_W - 1.0:
-		var w := HALF_W / 23.0
+	var px := -half_w
+	while px < half_w - 1.0:
+		var w := half_w / 23.0
 		var col := a if k % 2 else cream
 		if absf(px + w * 0.5) > 66.0:                  # valance along the top, open at the front door
 			c.draw_rect(Rect2(px, 8, w, 22), col)
 			c.draw_circle(Vector2(px + w * 0.5, 30), w * 0.5, col)
 		if absf(px + w * 0.5) > 132.0:                 # back wall either side of the gate
-			c.draw_rect(Rect2(px, DEPTH + 14, w, 44), col)
+			c.draw_rect(Rect2(px, depth + 14, w, 44), col)
 		k += 1
 		px += w
-	for x in [-HALF_W - 26.0, HALF_W + 26.0]:              # guy ropes
-		for i in 6:
+	for x in [-half_w - 26.0, half_w + 26.0]:              # guy ropes
+		for i in int((depth - 80.0) / 220.0) + 1:
 			var p := Vector2(x, 80.0 + i * 220.0)
 			var q := p + Vector2(46.0 * signf(x), 26.0)
 			c.draw_line(p, q, Color("#8a7a5c"), 2.0)
@@ -210,7 +312,9 @@ func _build_hall_decor() -> void:
 	flags.z_index = 39
 	add_child(flags)
 	flags.draw.connect(func():
-		for run in [[Vector2(-690, 18), Vector2(-350, 18)], [Vector2(-350, 18), Vector2(0, 18)], [Vector2(0, 18), Vector2(350, 18)], [Vector2(350, 18), Vector2(690, 18)]]:
+		var w := (half_w - 10.0) * 0.5
+		for k in 4:
+			var run := [Vector2(w * (k - 2), 18), Vector2(w * (k - 1), 18)]
 			var n := 11
 			var prev: Vector2 = run[0]
 			for i in range(1, n + 1):
@@ -220,13 +324,14 @@ func _build_hall_decor() -> void:
 				var m := (prev + q) * 0.5
 				flags.draw_colored_polygon(PackedVector2Array([m + Vector2(-11, 0), m + Vector2(11, 0), m + Vector2(0, 20)]), [a, Color("#f4ecda"), Color("#f2c14e")][i % 3])
 				prev = q)
-	_signpost(Vector2(-560, 1175))
-	_signpost(Vector2(210, 1185))
-	_flag(Vector2(-90, 1010))
-	_flag(Vector2(90, 1010))
-	_dressing(Vector2(-625, 975))
-	_prop("planter", Vector2(-660, 1185), Color.WHITE, Vector2(36, 16))
-	_prop("planter", Vector2(660, 1185), Color.WHITE, Vector2(36, 16))
+	for p in _lay["signs"]:
+		_signpost(p)
+	for p in _lay["flags"]:
+		_flag(p)
+	for p in _lay["dressing"]:
+		_dressing(p)
+	for p in _lay["planters"]:
+		_prop("planter", p, Color.WHITE, Vector2(36, 16))
 
 ## A tent of your own: printed with your design, or your colour and logo.
 func _own_tent(at: Vector2, title: String) -> Node2D:
@@ -240,7 +345,7 @@ func _own_tent(at: Vector2, title: String) -> Node2D:
 
 func _add_tent(brewery: String, at: Vector2, color: Color, title: String, style: String, quality: float) -> Node2D:
 	var t: Node2D
-	if venue == "hall" and brewery == _fd.host:          # they pour at their own bar
+	if venue == "hall" and brewery == ("You" if home else _fd.host):          # they pour at their own bar
 		t = Node2D.new()
 		t.position = at
 		add_child(t)
@@ -305,7 +410,7 @@ func _build_my_tent() -> void:
 		return
 	tents["You"]["color"] = load("res://scripts/taproom/bar_pint_rail.gd")._srm_to_color(float(mine["srm"])) if float(mine["srm"]) > 0.0 else tents["You"]["color"]
 	var helper := _person(_random_look(RandomNumberGenerator.new(), "bibapron"))
-	helper.position = _lay["mine"] + Vector2(-38, -46)
+	helper.position = _lay["mine"] + (Vector2(-38, -85) if venue == "hall" and home else Vector2(-38, -46))
 	add_child(helper)
 	_tally = _label("", Vector2(0, -190) if venue != "hall" else Vector2(0, -174), 13, Color(1.0, 0.9, 0.55), t)
 	_show_can(t, str(mine["brand"]))
@@ -388,21 +493,21 @@ func _build_tables() -> void:
 func _build_lights() -> void:
 	var runs: Array = []
 	if venue == "hall":
-		for y in [250.0, 560.0, 880.0]:
-			runs.append([Vector2(-695, y), Vector2(0, y - 30)])
-			runs.append([Vector2(0, y - 30), Vector2(695, y)])
+		for y in _lay["wires"]:
+			runs.append([Vector2(5 - half_w, y), Vector2(0, y - 30)])
+			runs.append([Vector2(0, y - 30), Vector2(half_w - 5, y)])
 		_wires(runs)
-		_light_pools([Vector2(-400, 250), Vector2(400, 250), Vector2(-350, 800), Vector2(400, 800)])
+		_light_pools([Vector2(-400, 250), Vector2(400, 250), Vector2(-350, depth * 0.67), Vector2(400, depth * 0.67)])
 		return
-	for p in POLES:
+	for p in _lay["poles"]:
 		_prop("pole", p, Color.WHITE, Vector2(16, 12))
 	for pair in [[0, 1], [2, 3], [4, 5], [6, 7], [1, 2], [5, 6], [0, 4], [3, 7], [1, 6], [2, 5]]:
-		runs.append([POLES[pair[0]] + Vector2(0, -128), POLES[pair[1]] + Vector2(0, -128)])
+		runs.append([_lay["poles"][pair[0]] + Vector2(0, -128), _lay["poles"][pair[1]] + Vector2(0, -128)])
 	for x in [-1.0, 1.0]:
 		runs.append([Vector2(530 * x, 272), Vector2(1000 * x, 250)])
 		runs.append([Vector2(530 * x, 632), Vector2(1000 * x, 600)])
 	_wires(runs)
-	_light_pools([Vector2(-650, 260), Vector2(0, 300), Vector2(650, 260), Vector2(-600, 800), Vector2(0, 760), Vector2(610, 860), Vector2(0, 1130)])
+	_light_pools([Vector2(-650, 260), Vector2(0, 300), Vector2(650, 260), Vector2(-600, depth * 0.65), Vector2(0, depth * 0.61), Vector2(610, depth * 0.69), Vector2(0, depth * 0.91)])
 
 # ── People ────────────────────────────────────────────────────────────────────
 
@@ -526,7 +631,7 @@ func _choose_tent(g: FestGuest) -> String:
 	var w: Dictionary = {}
 	for b in tents:
 		var n: int = tents[b]["line"].size()
-		if n >= 6:
+		if n >= int(_lay.get("line", 6)):
 			continue
 		w[b] = float(tents[b]["pull"]) * (0.45 if g.tried.has(b) and g.tried[b] < 7.0 else 1.0) * (1.0 - n * 0.1)
 		total += w[b]
@@ -617,9 +722,9 @@ func _chore(kind: String) -> Dictionary:
 		"hat":
 			return {"at": Vector2(hot[6][1], hot[6][2]) + Vector2(0, 34), "label": "Pick up a lost hat", "done": "You find the owner by the pretzels. Big smile!"}
 		"gate":
-			return {"at": Vector2(-84, 1205), "label": "Stamp hands at the gate", "done": "\"Welcome in!\" The line at the gate moves again."}
+			return {"at": Vector2(-84, depth - 35.0), "label": "Stamp hands at the gate", "done": "\"Welcome in!\" The line at the gate moves again."}
 		_:
-			return {"at": POLES[3] + Vector2(-30, 36), "label": "Top up the heater" if venue == "tent" else "Plug the lights back in",
+			return {"at": _lay["poles"][3] + Vector2(-30, 36) if venue != "hall" else Vector2(half_w - 40.0, 330.0), "label": "Top up the heater" if venue == "tent" else "Plug the lights back in",
 				"done": "Toasty again." if venue == "tent" else "The lights flicker on and everyone says ooooh."}
 
 func _next_chore() -> void:

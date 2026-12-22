@@ -6,7 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 OUT = os.path.join(HERE, '..', '..', '..', 'assets', 'awards'); HEIGHT = 512
 PICKS = {
     'brew_town_usa': 'c', 'stars_and_steins_cup': 'b', 'continental_beer_cup': 'c', 'midnight_malt_cup': 'c', 'wood_and_barrel_aged_beer': 'a',
-    'big_fest': 'a', 'sweetheart_sour_fest': 'a', 'irish_fest': 'b', 'pale_fest': 'c', 'lager_fest': 'b', 'kolsh_fest': 'b', 'hazy_fest': 'c',
+    'big_fest': 'a', 'sweetheart_sour_fest': 'a', 'irish_fest': 'b', 'pale_fest': 'c', 'lager_fest': 'b', 'kolsch_fest': 'b', 'hazy_fest': 'c',
     'harvest_fest': 'a', 'wet_hop_fest': 'b', 'oktofest': 'b', 'pumpkin_fest': 'a', 'czech_fest': 'b', 'xmas_fest': 'a'}
 CUPS = list(PICKS)[:5]
 def swaps(slug, metal):

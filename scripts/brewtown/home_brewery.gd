@@ -5,6 +5,7 @@ class_name HomeBrewery
 extends RefCounted
 
 const ID := "player"
+const FRONT_Y := 422.0                  # south wall of the building before additions (outside.tscn)
 
 static var _logo: Texture2D = null      # cropped picture of GameManager.brewery_logo
 static var _logo_lum := 0.0             # how light it is, 0–1 (picks the plaque behind it)

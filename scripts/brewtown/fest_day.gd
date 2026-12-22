@@ -63,7 +63,8 @@ const TIPS := {
 var notebook: Array = []        # [{year, fest, kind, text}] — the Fest Notebook
 var prep: Dictionary = {}       # fest → {year, pts}: bonus for the NEXT running
 var barred: Dictionary = {}     # brewery → year you're refused the tour
-var hosting_log: Dictionary = {"key": "", "done": []}   # what you did as host, on day `key`
+var hosting_log: Dictionary = {"key": "", "done": []}   # what you did as host, on day `key`, and at which "spot"
+var host_spot := ""            # where you like to hold it (FestVenues spot id)
 var bottles: Array = []         # fest-only bottles you bought [{brewery, beer, year}]
 
 # ── Today (not saved: save only happens in your own brewery) ──────────────────
@@ -92,6 +93,7 @@ func reset() -> void:
 	barred = {}
 	bottles = []
 	hosting_log = {"key": "", "done": []}
+	host_spot = ""
 	_clear_today()
 
 func _clear_today() -> void:
@@ -174,13 +176,35 @@ func start_visit() -> bool:
 
 ## The same, on the day it's at YOUR brewery.
 func start_hosting() -> bool:
-	var fresh: bool = hosting_log["key"] != _today_key()
-	if not _start(hosted_today()):
+	if hosted_today().is_empty():
 		return false
-	if fresh:
-		hosting_log = {"key": _today_key(), "done": []}
+	if not set_up_today():                         # tents go up now: they stay where they are all day
+		hosting_log = {"key": _today_key(), "done": [], "spot": hosting_spot()["id"]}
+	_start(hosted_today())
 	tour_done = true
 	return true
+
+func set_up_today() -> bool:
+	return hosting_log["key"] == _today_key()
+
+## The FestVenues spot today's festival is at (or will be, until you set it up).
+func hosting_spot() -> Dictionary:
+	if set_up_today():
+		var id := str(hosting_log.get("spot", FestVenues.MAIN + "/lot"))      # (older saves: always the lot)
+		return {"id": id, "place": id.get_slice("/", 0), "kind": id.get_slice("/", 1)}
+	return FestVenues.pick(host_spot)
+
+## Choose where to hold it. False once it's set up, or if there's no room there.
+func choose_spot(id: String) -> bool:
+	if set_up_today() or FestVenues.spot(id).is_empty():
+		return false
+	host_spot = id
+	changed.emit()
+	return true
+
+## Your taproom is full of tents today: no tables, no regulars.
+func in_your_taproom() -> bool:
+	return not hosted_today().is_empty() and hosting_spot()["kind"] == "taproom"
 
 func _start(t: Dictionary) -> bool:
 	_roll_day()
@@ -234,7 +258,7 @@ func _pick_attendees() -> Array:
 		others[i] = others[j]
 		others[j] = tmp
 	if host == FH.PLAYER:
-		return others.slice(0, ATTENDEES)
+		return others.slice(0, FestVenues.rivals(str(hosting_spot()["kind"])))
 	var out: Array = [host]
 	var month: int = int(get_node("/root/TimeManager").month)
 	var indoors := FestGrounds.venue_for(host_entry(), month) == "hall"       # less room inside
@@ -960,7 +984,7 @@ func notes_for(f: String) -> Array:
 # ── Save ─────────────────────────────────────────────────────────────────────
 
 func get_save_data() -> Dictionary:
-	return {"notebook": notebook, "prep": prep, "barred": barred, "bottles": bottles, "hosting": hosting_log}
+	return {"notebook": notebook, "prep": prep, "barred": barred, "bottles": bottles, "hosting": hosting_log, "host_spot": host_spot}
 
 func load_save_data(data: Dictionary) -> void:
 	reset()
@@ -969,6 +993,7 @@ func load_save_data(data: Dictionary) -> void:
 	barred = data.get("barred", {})
 	bottles = data.get("bottles", [])
 	hosting_log = data.get("hosting", {"key": "", "done": []})
+	host_spot = str(data.get("host_spot", ""))
 
 func _fh():
 	return get_node_or_null("/root/FestHosts")

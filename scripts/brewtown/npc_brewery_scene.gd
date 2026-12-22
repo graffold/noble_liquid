@@ -46,6 +46,7 @@ var fest_ui: FestDayUI = null
 var grounds: FestGrounds = null      # the festival (front lot, heated marquee, or the taproom itself)
 var garden: BreweryGarden = null     # the everyday beer garden out front
 var home := false                    # it's YOUR lot: you host today's FEST
+var spot_kind := ""                  # home: "lot", "yard" (small lot) or "taproom" (FestVenues)
 var in_hall := false                 # fest held inside the taproom
 var _focus: Dictionary = {}          # what E would use right now (fest)
 var attendee_npcs: Array = []       # other brewers at the fest (tests read this)
@@ -84,22 +85,23 @@ func _ready() -> void:
 
 # ── Your own lot ──────────────────────────────────────────────────────────────
 
-const HOME_DOOR := Vector2(1850, 622)      # in front of the big gable (outside.tscn coordinates)
 
 ## You host: your real building behind the festival, and nothing of the NPC interior.
 func _ready_home() -> void:
 	entry = HomeBrewery.entry()
 	fest_mode = true
-	get_node("/root/FestDay").start_hosting()
-	door_pos = HOME_DOOR
+	var fdy = get_node("/root/FestDay")
+	fdy.start_hosting()
+	spot_kind = fdy.hosting_spot()["kind"]
+	if spot_kind == "taproom":
+		_ready_home_taproom()
+		return
+	door_pos = Vector2(FestVenues.DOOR.x, FestVenues.front_y())      # rooms you built out in front push the fest forward
 	var base := ExpansionDefs.outside_base("brewery")
 	var grid = get_node_or_null("/root/SiteGrid")
-	if grid:                                        # rooms you built out in front push the fest forward
+	if grid:
 		for cell in grid.claimed_squares("brewery"):
-			var r: Rect2 = grid.out_cell_rect(cell)
-			base = base.merge(r)
-			if r.end.x > HOME_DOOR.x - FestGrounds.HALF_W:
-				door_pos.y = maxf(door_pos.y, r.end.y + 30.0)
+			base = base.merge(grid.out_cell_rect(cell))
 	rooms["taproom"] = base
 	var ext := BreweryExterior.new()
 	ext.drive_camera = false
@@ -113,6 +115,76 @@ func _ready_home() -> void:
 	_open_fest_ui.call_deferred("")
 	_place_player.call_deferred()
 	_clamp_camera.call_deferred()
+
+## The FEST inside your own taproom: your floor, wall, posters and bar. The tables are put
+## away, and a curtain in your colour hides the brewhouse.
+func _ready_home_taproom() -> void:
+	in_hall = true
+	var gm = get_node_or_null("/root/GameManager")
+	entry["bar"] = str(gm.bar_style) if gm else "rustic"
+	entry["trim"] = "#" + HomeBrewery.color().to_html(false)
+	entry["taps"] = 8
+	entry["seats"] = 0
+	var t := Rect2(Vector2.ZERO, FestVenues.taproom_size())
+	rooms["taproom"] = t
+	door_pos = Vector2(t.get_center().x, t.end.y)
+	_load_bar_meta()
+	_walls = StaticBody2D.new()
+	_world.add_child(_walls)
+	_floor_poly(t.grow(1600.0), load("res://assets/brewery/floor/floor_flake_epoxy.png"), Color(0.2, 0.23, 0.24), 2.0, -24)   # the brewhouse, lights off
+	_floor_poly(t, TaproomBarArt.floor_tex_for(entry["bar"]), Color.WHITE, 2.0)
+	var wall := TextureRect.new()                   # your back wall, tiled as wide as the room
+	wall.texture = TaproomBackWall.style_tex(entry["bar"])
+	wall.stretch_mode = TextureRect.STRETCH_TILE
+	wall.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	wall.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	wall.scale = Vector2(0.5, 0.5)
+	wall.position = Vector2(0, -TaproomBackWall.WALL_H)
+	wall.size = Vector2(t.size.x, TaproomBackWall.WALL_H) * 2.0
+	wall.z_index = -7
+	add_child(wall)
+	var decor := TaproomWallDecor.new()             # your posters, trophies and signs, where you hung them
+	decor.position = Vector2(t.get_center().x - (TaproomBackWall.X0 + TaproomBackWall.X1) * 0.5, -TaproomBackWall.FLOOR_LINE)
+	decor.z_index = -6
+	add_child(decor)
+	_solid(Rect2(0, -40, t.size.x, 44))
+	_solid(Rect2(-WALL, -40, WALL, t.size.y + 60))
+	_solid(Rect2(t.end.x, -40, WALL, t.size.y + 60))
+	_solid(Rect2(0, t.end.y, t.size.x * 0.5 - 65.0, 24))
+	_solid(Rect2(t.size.x * 0.5 + 65.0, t.end.y, t.size.x * 0.5 - 65.0, 24))
+	var drape := Node2D.new()
+	drape.z_index = 5
+	drape.position = Vector2(0, t.end.y)
+	add_child(drape)
+	drape.draw.connect(_draw_drape.bind(drape, t.size.x))
+	for x in [-WALL, t.end.x]:
+		var side := ColorRect.new()
+		side.color = Color("#3a2c22")
+		side.position = Vector2(x, -TaproomBackWall.WALL_H)
+		side.size = Vector2(WALL, t.size.y + TaproomBackWall.WALL_H + 46.0)
+		side.z_index = -5
+		add_child(side)
+	_build_taproom()
+	_build_fest()
+	_build_exit()
+	_build_hud()
+	_open_fest_ui.call_deferred("")
+	_place_player.call_deferred()
+	_clamp_camera.call_deferred()
+
+## Pipe-and-drape in your colour across the open side of the room, parted at the way out.
+func _draw_drape(c: Node2D, w: float) -> void:
+	var col := HomeBrewery.color()
+	var x := 0.0
+	while x < w - 1.0:
+		if absf(x + 10.0 - w * 0.5) > 66.0:
+			var k := int(x / 20.0) % 3
+			c.draw_rect(Rect2(x, 0, 20, 46), [col, col.darkened(0.16), col.lightened(0.08)][k])
+			c.draw_rect(Rect2(x, 0, 3, 46), col.darkened(0.32))
+			c.draw_circle(Vector2(x + 10, 46), 10.0, [col, col.darkened(0.16), col.lightened(0.08)][k])
+		x += 20.0
+	for side in [Rect2(0, -4, w * 0.5 - 66, 6), Rect2(w * 0.5 + 66, -4, w * 0.5 - 66, 6)]:
+		c.draw_rect(side, Color("#c9a24a"))
 
 ## Save a new tent or banner design from the host desk, and see it go up.
 func design_look(piece: String) -> void:
@@ -844,6 +916,8 @@ func _build_taproom() -> void:
 				continue
 			_table_set(style, Vector2(cx, cy))
 			made += 1
+	if home:
+		return
 	_world_label("%d taps · %d seats" % [taps, int(entry.get("seats", 0))], Vector2(t.position.x + 16.0, t.position.y + 8.0), 12).z_index = -4
 
 var tables: Array = []              # table centres (fest-day attendees sit at them)
@@ -893,8 +967,12 @@ func _spawn_person(e: Dictionary, pos: Vector2) -> Node2D:
 # ── Exit, player, camera, HUD ─────────────────────────────────────────────────
 
 func _build_exit() -> void:
+	if home and in_hall:
+		_exit_area(door_pos + Vector2(0, 62.0))
+		_world_label("⬇ Exit, out to your lot", door_pos + Vector2(-76.0, 14.0), 12).z_index = 6
+		return
 	if home:
-		for at in [Vector2(0, FestGrounds.DEPTH + 90.0), Vector2(0, -26)]:     # the gate, and your own front door
+		for at in [Vector2(0, grounds.depth + 90.0), Vector2(0, -26)]:     # the gate, and your own front door
 			_exit_area(door_pos + at)
 		_world_label("⬇ Exit, back to your lot", _exit_pos() + Vector2(-80.0, 28.0), 12).z_index = -4
 		_world_label("⬆ Into your brewery", door_pos + Vector2(-66.0, 14.0), 12).z_index = -4
@@ -941,12 +1019,12 @@ func _world_label(text: String, pos: Vector2, size: int) -> Label:
 func _exit_pos() -> Vector2:
 	if in_hall:
 		return door_pos
-	return door_pos + Vector2(0, (FestGrounds.DEPTH if fest_mode else BreweryGarden.DEPTH) + 50.0)
+	return door_pos + Vector2(0, ((grounds.depth if grounds else FestGrounds.DEPTH) if fest_mode else BreweryGarden.DEPTH) + 50.0)
 
 func player_spawn() -> Vector2:
 	if in_hall:
 		return door_pos + Vector2(0, -70.0)
-	return door_pos + (FestGrounds.GATE if fest_mode else Vector2(0, BreweryGarden.DEPTH - 90.0))
+	return door_pos + (Vector2(0, grounds.depth - 240.0) if grounds else Vector2(0, BreweryGarden.DEPTH - 90.0))
 
 func _player() -> Node2D:
 	var p := get_tree().get_first_node_in_group("player") as Node2D
@@ -971,8 +1049,11 @@ func _clamp_camera() -> void:
 	if garden:
 		r = r.merge(Rect2(door_pos.x - garden.half_w, door_pos.y, garden.half_w * 2.0, BreweryGarden.DEPTH - 100.0))
 	elif grounds and not in_hall:
-		r = r.merge(Rect2(door_pos.x - FestGrounds.HALF_W, door_pos.y, FestGrounds.HALF_W * 2.0, FestGrounds.DEPTH - 100.0))
+		r = r.merge(Rect2(door_pos.x - grounds.half_w, door_pos.y, grounds.half_w * 2.0, grounds.depth - 100.0))
 	r = r.grow(220.0)
+	if home and not in_hall:                    # stay with the festival: the farm and the neighbours are further out
+		r.position.x = door_pos.x - grounds.half_w - 170.0
+		r.size.x = grounds.half_w * 2.0 + 340.0
 	r.position.y -= WALL_FACE
 	for cam in get_tree().root.find_children("*", "Camera2D", true, false):
 		var c := cam as Camera2D

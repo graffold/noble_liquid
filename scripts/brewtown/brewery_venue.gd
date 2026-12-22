@@ -253,10 +253,32 @@ func _update_lights() -> void:
 
 func _ground(r: Rect2) -> void:
 	if _cold():
-		_poly(r, "", Color("#dfe6ea"), -18)
-		_poly(r, GRASS, Color(1, 1, 1, 0.13), -18, 2.0)
+		_ground_shader(r, -18, 1.0)
 	else:
 		_poly(r, GRASS, Color.WHITE, -18, 2.0)
+
+## The outside map's own ground, flat and dry. snow: -1 = whatever today's weather is, 0 to 1.
+func _ground_shader(r: Rect2, z: int, snow := -1.0) -> void:
+	var c := ColorRect.new()
+	c.position = r.position
+	c.size = r.size
+	c.z_index = z
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var img := Image.create(1, 1, false, Image.FORMAT_RGBA8)
+	img.set_pixel(0, 0, Color(0.4, 0.0, 0.0))
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/outside_ground.gdshader")
+	m.set_shader_parameter("data_tex", ImageTexture.create_from_image(img))
+	m.set_shader_parameter("grid_size", Vector2.ONE)
+	m.set_shader_parameter("rect_origin", r.position)
+	m.set_shader_parameter("rect_size", r.size)
+	m.set_shader_parameter("snow", snow_today(self) if snow < 0.0 else snow)
+	c.material = m
+	add_child(c)
+
+static func snow_today(n: Node) -> float:
+	var wm = n.get_node_or_null("/root/WeatherManager")
+	return 1.0 if wm and int(wm.condition) == int(wm.Condition.SNOW) else 0.0
 
 func _paths(rects: Array) -> void:
 	var walk := _walk_color()

@@ -152,7 +152,7 @@ def _():
     plate(circ(.6), .02, .12, 'silver', .03); plate(circ(.54), .11, .13, '#1573a8', .004); pint(0, -.06, .6, .125, '#ffcb3f', 'pilsner', glass='whitegold')
     hang_tails(1.1, MEX(), 'silver', low=-.85)
 
-# ───────── Kölsh FEST: Cologne ─────────
+# ───────── Kölsch FEST: Cologne ─────────
 KOELN = lambda: rib_stripes('#d6202f', 1, '#ffffff', 1, '#d6202f', 1)
 def dom(s=1):
     """Cologne Cathedral's twin spires."""
@@ -161,13 +161,13 @@ def dom(s=1):
     nave = Polygon([(-.16, -.75), (.16, -.75), (.16, 0), (0, .3), (-.16, 0)]); aisle = Polygon([(-.72, -.75), (.72, -.75), (.72, -.25), (.62, -.2), (-.62, -.2), (-.72, -.25)])
     tw = union([mv(t.union(pin), x) for x in (-.33, .33)]); win = union([mv(leaf(.42, .12), x, y) for x in (-.33, .33) for y in (-.5, -.02)] + [circ(.09, 0, -.1)] + [mv(leaf(.3, .1), x, -.6) for x in (-.6, .6)] + [mv(union([box(-.08, -.76, .08, -.5), circ(.08, 0, -.5)]), 0)])
     return A.scale(union([tw, nave, aisle]).difference(win), s, s, origin=(0, 0))
-@design('kolsh_fest', 'a', 'Cologne Cathedral', "The cathedral's twin spires against a red sky.")
+@design('kolsch_fest', 'a', 'Cologne Cathedral', "The cathedral's twin spires against a red sky.")
 def _():
     coin('#d6202f', 'silver', '#ffffff', 'Kölsch Fest', 'Köln am Rhein', letter='#b3131f', font=GERMAN, size=.14)
     m = circ(.71); puff(A.translate(dom(.72), 0, -.04).intersection(m), .0, .05, '#2a2430', step=.03, soft=.02); plate(A.translate(dom(.72), 0, -.04).intersection(m).buffer(-.012), .04, .09, 'silver', .008)
     for k in range(3): plate(line([(x, -.6 - k * .045 + .014 * sin(x * 16 + k * 2)) for x in np.linspace(-.7, .7, 40)], .02).intersection(m), 0, .05, '#8fd0ee', .005)
     hang_neck(1.05, KOELN(), 'silver')
-@design('kolsh_fest', 'b', 'Punch card', 'A beer coaster used as a punch card: a hole and a tally mark for every little glass.')
+@design('kolsch_fest', 'b', 'Punch card', 'A beer coaster used as a punch card: a hole and a tally mark for every little glass.')
 def _():
     spot = [(.86 * sin(tau * i / 12), .86 * cos(tau * i / 12)) for i in range(12)]; punched = spot[1:9]
     card = circ(1.0).difference(union([circ(.085, x, y) for x, y in punched]))
@@ -182,7 +182,7 @@ def _():
         for k in range(min(n, 4)): plate(line([(sx * .24 - .075 + k * .05, -.12), (sx * .24 - .067 + k * .05, .12)], .018), .018, .035, '#fff6e0', .003)
         if n == 5: plate(line([(sx * .24 - .11, -.07), (sx * .24 + .11, .08)], .018), .02, .04, '#fff6e0', .003)
     hang_bar(1.06, KOELN(), 'gold')
-@design('kolsh_fest', 'c', 'The Kranz', 'The round tray Cologne waiters carry, packed with little glasses.')
+@design('kolsch_fest', 'c', 'The Kranz', 'The round tray Cologne waiters carry, packed with little glasses.')
 def _():
     plate(circ(1.05), -.14, 0, 'silver', .04); plate(ring(1.06, .96), -.02, .1, 'silver', .03); plate(circ(.96), -.01, .01, '#b01c28', .002)
     for i in range(9):

@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://jb5g6k4jmuc5"
-path="res://.godot/imported/kolsh_fest.png-6ea64ae07c7a2414bc8a0270e5f6fb9b.ctex"
+path="res://.godot/imported/kolsch_fest.png-a65e9ea5210aeb08cb2ef5f0e95d3114.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/awards/kolsh_fest.png"
-dest_files=["res://.godot/imported/kolsh_fest.png-6ea64ae07c7a2414bc8a0270e5f6fb9b.ctex"]
+source_file="res://assets/awards/kolsch_fest.png"
+dest_files=["res://.godot/imported/kolsch_fest.png-a65e9ea5210aeb08cb2ef5f0e95d3114.ctex"]
 
 [params]
 

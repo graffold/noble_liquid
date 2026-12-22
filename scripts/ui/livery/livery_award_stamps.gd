@@ -14,7 +14,7 @@ const PREFIX := "award_"
 
 const FESTS := [
 	"Big FEST", "Sweetheart Sour FEST", "Irish FEST", "Pale FEST", "Lager FEST",
-	"Kölsh FEST", "Hazy FEST", "Harvest FEST", "Wet Hop FEST", "OktoFEST",
+	"Kölsch FEST", "Hazy FEST", "Harvest FEST", "Wet Hop FEST", "OktoFEST",
 	"Pumpkin FEST", "Czech FEST", "Xmas FEST",
 ]
 const CUPS := [

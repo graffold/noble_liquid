@@ -64,6 +64,7 @@ func _push_data() -> void:
 			var wv := clampf(float(_mgr.water_at(c, r)) / vis_max, 0.0, 1.0)
 			var tr := 1.0 if bool(_mgr.is_trench(c, r)) else 0.0
 			_img.set_pixel(c, r, Color(e, wv, tr, 1.0))
+	_mat.set_shader_parameter("snow", BreweryVenue.snow_today(self))
 	if _tex == null:
 		_tex = ImageTexture.create_from_image(_img)
 		_mat.set_shader_parameter("data_tex", _tex)

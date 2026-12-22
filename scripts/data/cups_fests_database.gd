@@ -75,7 +75,7 @@ static func _build() -> void:
 			"Pilsner (German)", "Märzen",
 			"Czech Pale Lager", "Czech Amber Lager", "Czech Dark Lager"]),
 		# Jun — start of summer: Kölsch.
-		_fest("Kölsh FEST", "Summer", 6, ["Kölsch"]),
+		_fest("Kölsch FEST", "Summer", 6, ["Kölsch"]),
 		# Sol — midsummer signature: hazy IPA.
 		_fest("Hazy FEST", "Summer", 7, ["New England IPA", "Milkshake IPA"]),
 		# Jul — farmhouse / patio season.

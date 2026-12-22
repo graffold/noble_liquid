@@ -313,7 +313,7 @@ func _build_menu() -> void:
 					_btn("🎤 Give your welcome speech  (free)", func():
 						if fd.host_do("speech") and _grounds():
 							_grounds().cheer()
-						_last = "\"Welcome, everyone, to %s! Glasses up!\"  The whole lot cheers." % fd.host_name()
+						_last = "\"Welcome, everyone, to %s! Glasses up!\"  Everyone cheers." % fd.host_name()
 						refresh(), "done, and it was lovely" if fd.host_did("speech") else "")
 				_act("🫗 Pouring contest", "pour", _start_pour)
 				_act("🎯 Blind style challenge", "quiz", func(): _quiz = fd.quiz_question(); open_mode("quiz"))

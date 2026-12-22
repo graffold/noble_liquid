@@ -41,7 +41,7 @@ def _():
     return union([halo(f, g), *[mv(Polygon([(-.13, 0), (.13, 0), (.15, -.5), (0, -.38), (-.15, -.5)]), sx * .24, -1.02, sx * 14) for sx in (-1, 1)]])
 @sil('lager_fest')          # marigold with a mug
 def _(): return medal(cut(union([circ(.76)] + [circ(.2, .82 * sin(tau * i / 13), .82 * cos(tau * i / 13)) for i in range(13)]), ring(.68, .61), mv(mug(.8), -.04, -.02)))
-@sil('kolsh_fest')          # punch card and a skinny Stange glass
+@sil('kolsch_fest')          # punch card and a skinny Stange glass
 def _(): return medal(cut(circ(1), *[circ(.1, .8 * sin(tau * i / 10), .8 * cos(tau * i / 10)) for i in range(10)], union([rnd(box(-.2, -.52, .2, .2), .03), A.translate(foam(.2, .34), 0, .03)])))
 @sil('hazy_fest')           # haze swirl round a glass
 def _():

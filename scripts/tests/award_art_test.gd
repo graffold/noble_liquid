@@ -58,7 +58,7 @@ func _run() -> void:
 	bs.note_award("Hop Boat", "Irish FEST", -1.0, "Won")
 	bs.note_award("Hop Boat", "Continental Beer Cup", 92.0, "Gold")
 	bs.note_award("Hop Boat", "Midnight Malt Cup", 88.0, "Silver")
-	bs.note_award("Hop Boat", "Kölsh FEST", 80.0, "Bronze")
+	bs.note_award("Hop Boat", "Kölsch FEST", 80.0, "Bronze")
 	bs.note_award("Lazy Dog", "OktoFEST", 90.0, "Won")
 	_check(AwardArt.won("Hop Boat").size() == 3, "a prize is listed once, medals without a fest win give none")
 	_check(AwardArt.won("Lazy Dog").size() == 1 and AwardArt.won("Nobody").is_empty() and AwardArt.won().size() == 4, "each beer has its own prizes")

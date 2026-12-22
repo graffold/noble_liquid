@@ -14,7 +14,7 @@ FESTS = [
     "Irish FEST",
     "Pale FEST",
     "Lager FEST",
-    "Kölsh FEST",
+    "Kölsch FEST",
     "Hazy FEST",
     "Harvest FEST",
     "Wet Hop FEST",
