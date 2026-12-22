@@ -159,6 +159,9 @@ class AcceptedEvent:
 var pending_offer: EventOffer = null
 var accepted_events: Array = []         # Array[AcceptedEvent], sorted by day
 var bottle_release: Dictionary = {}     # {} or {"style":.., "day":..}
+var release_hype: float = ReleaseHype.START   # how keen people are for the next one (0-100)
+var last_release: Dictionary = {}      # the finished release's record, for the recap / Planner
+var release_layout: Array = []         # last line: belt corners from the table, facing south
 ## Tonight's self-hosted entertainment or tap takeover, if any:
 ## {"kind":"entertainment", "type":.., "day":.., "success":bool} or
 ## {"kind":"tap_takeover", "npc_name":.., "day":..}
@@ -409,8 +412,42 @@ func host_tap_takeover(npc_name: String) -> Dictionary:
 	return {"ok": true}
 
 
+## Add up a finished release: what people thought, and what that does to the hype.
+func finish_release() -> void:
+	var st := bottle_release
+	st["done"] = true
+	var reasons := ReleaseHype.judge(st)
+	st["reasons"] = reasons
+	st["hype_before"] = release_hype
+	release_hype = clampf(release_hype + ReleaseHype.total(reasons), 0.0, 100.0)
+	st["hype_after"] = release_hype
+	last_release = st.duplicate(true)
+
+
+## People came for a release you'd announced, and the table never opened.
+func _release_never_happened() -> void:
+	release_hype = maxf(0.0, release_hype + ReleaseHype.NO_SHOW)
+	var gm = get_node_or_null("/root/GameManager")
+	if gm and gm.has_method("show_toast"):
+		gm.show_toast("Your bottle release never opened yesterday. People were let down, and release hype dropped.", 6.0)
+
+
+## How many times the usual crowd turns up, with social media hype on top.
+func release_crowd_mult() -> float:
+	var social := 0.0
+	var sm = get_node_or_null("/root/SocialMediaState")
+	if sm and sm.get("hype") is Dictionary and not (sm.hype as Dictionary).is_empty():
+		for b in sm.hype:
+			social += float(sm.hype[b])
+		social /= (sm.hype as Dictionary).size()
+	return ReleaseHype.crowd_mult(release_hype, social)
+
+
 func _drop_past_events() -> void:
+	release_hype = ReleaseHype.drift(release_hype)
 	if not bottle_release.is_empty() and int(bottle_release.get("day", -1)) < _today():
+		if not bool(bottle_release.get("done", false)):
+			_release_never_happened()
 		bottle_release = {}
 	if not hosted_tonight.is_empty() and int(hosted_tonight.get("day", -1)) < _today():
 		hosted_tonight = {}
@@ -535,6 +572,9 @@ func get_save_data() -> Dictionary:
 		"pending_offer": offer_data,
 		"accepted_events": events_data,
 		"bottle_release": bottle_release.duplicate(),
+		"release_hype": release_hype,
+		"last_release": last_release.duplicate(true),
+		"release_layout": release_layout.duplicate(true),
 		"hosted_tonight": hosted_tonight.duplicate(),
 		"last_offer_day": _last_offer_day,
 	}
@@ -571,5 +611,8 @@ func load_save_data(data: Dictionary) -> void:
 		accepted_events.append(e)
 
 	bottle_release = (data.get("bottle_release", {}) as Dictionary).duplicate()
+	release_hype = float(data.get("release_hype", ReleaseHype.START))
+	last_release = (data.get("last_release", {}) as Dictionary).duplicate(true)
+	release_layout = (data.get("release_layout", []) as Array).duplicate(true)
 	hosted_tonight = (data.get("hosted_tonight", {}) as Dictionary).duplicate()
 	_last_offer_day = int(data.get("last_offer_day", 0))

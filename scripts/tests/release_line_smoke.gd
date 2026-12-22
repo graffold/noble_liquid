@@ -103,6 +103,8 @@ func _run() -> void:
 	gm.enter_taproom()
 	await _frames(5)
 	var rd = get_first_node_in_group("release_day")
+	if rd != null:
+		rd.finished.disconnect(current_scene._show_release_recap)     # no recap card in the way
 	t.set_price(1)     # nobody walks off over the price
 	_check(rd.open_sales() == "", "sales open")
 	rd._arrivals.clear()

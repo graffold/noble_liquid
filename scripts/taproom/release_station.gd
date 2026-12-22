@@ -78,9 +78,15 @@ func visit(g: ReleaseGuest, now: float) -> bool:
 		_toast("The serving station's keg is empty!")
 	var om = get_node_or_null("/root/OrderManager")
 	var em = get_node_or_null("/root/EconomyManager")
+	var price: float = float(om._effective_pint_price()) if om else 7.0
 	if em:
-		em.add_money(float(om._effective_pint_price()) if om else 7.0)
+		em.add_money(price)
 		em.note_pint_sold(1)
+	var tes = get_node_or_null("/root/TaproomEventsState")
+	if tes and not tes.bottle_release.is_empty():
+		var rec: Dictionary = tes.bottle_release
+		rec["line_pints"] = int(rec.get("line_pints", 0)) + 1
+		rec["line_money"] = float(rec.get("line_money", 0.0)) + price
 	if randf() < EXTRA_CHANCE * float(TEMPTED.get(g.customer_type, 1.0)) * float(FADE[mini(g.drinks, 3)]):
 		g.extra += 1
 	g.drinks += 1

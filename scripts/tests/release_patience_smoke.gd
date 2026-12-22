@@ -120,6 +120,8 @@ func _run() -> void:
 	gm.enter_taproom()
 	await _frames(5)
 	var rd = get_first_node_in_group("release_day")
+	if rd != null:
+		rd.finished.disconnect(current_scene._show_release_recap)     # no recap card in the way
 	var pints: float = keg.pints_in_keg
 	_check(rd.open_sales() == "", "sales open")
 	var guides: Array = rd.get_children().filter(func(n): return n.get("guide_name") != null)

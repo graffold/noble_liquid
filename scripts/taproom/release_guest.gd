@@ -43,6 +43,7 @@ const PATIENCE := {
 var step: int = Step.TO_LINE
 var wants := -1                 # units they ask for; -1 = not at the table yet
 var bought := 0
+var came_at := 0.0              # when they turned up (seconds from opening)
 var patience := 0.0             # seconds of waiting left in them
 var full_patience := 1.0
 var perks := {}                 # nice things about the line they've already enjoyed

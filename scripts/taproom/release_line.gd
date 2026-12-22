@@ -132,6 +132,39 @@ func _store(c: PackedVector2Array) -> void:
 func clear_belts() -> void:
 	_store(PackedVector2Array())
 
+# ── Last time's layout ───────────────────────────────────────────────────────
+
+func _turn() -> float:
+	return Vector2.DOWN.angle_to(table.front_vec())
+
+## Keep this line for next time, measured from the table so it can stand anywhere.
+func remember_layout() -> void:
+	var tes = get_node_or_null("/root/TaproomEventsState")
+	if tes == null or not has_belts():
+		return
+	tes.release_layout = []
+	var c := corners()
+	for i in range(1, c.size()):
+		var off := (c[i] - c[0]).rotated(-_turn()).round()
+		tes.release_layout.append([off.x, off.y])
+
+func has_layout() -> bool:
+	var tes = get_node_or_null("/root/TaproomEventsState")
+	return tes != null and not tes.release_layout.is_empty()
+
+## Put last time's belts back up. Stops where something's now in the way; returns
+## true when the whole line fitted.
+func use_layout() -> bool:
+	clear_belts()
+	for o in get_node("/root/TaproomEventsState").release_layout:
+		var to := (front_spot() + Vector2(float(o[0]), float(o[1])).rotated(_turn())).round()
+		if corner_problem(to) != "":
+			return false
+		var c := corners()
+		c.append(to)
+		_store(c)
+	return true
+
 ## The table was put down somewhere else → its belts come down.
 func on_table_moved() -> void:
 	if _state().has("belts") and not has_belts():

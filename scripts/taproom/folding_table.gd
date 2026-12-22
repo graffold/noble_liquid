@@ -266,6 +266,12 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 		_button(box, "Change the line" if queue.has_belts() else "Set up the line", func():
 			close_menu()
 			queue.start_editing())
+		if not queue.has_belts() and queue.has_layout():
+			_button(box, "Use last time's line", func():
+				if not queue.use_layout():
+					_toast("Something's in the way now, so only part of the line fits. Finish it with \"Change the line\".")
+				close_menu()
+				open_menu())
 		if queue.has_belts():
 			_button(box, "Put the belts away", func():
 				queue.clear_belts()

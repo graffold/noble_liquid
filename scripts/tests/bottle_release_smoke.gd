@@ -93,6 +93,8 @@ func _run() -> void:
 	gm.enter_taproom()
 	await _frames(3)
 	var rd = get_first_node_in_group("release_day")
+	if rd != null:
+		rd.finished.disconnect(current_scene._show_release_recap)     # no recap card in the way
 	_check(rd != null and rd.table == t, "taproom open on release day → ReleaseDay running")
 	if rd == null:
 		quit(1)
@@ -172,6 +174,8 @@ func _run() -> void:
 	await _frames(3)
 	await _settle()
 	rd = get_first_node_in_group("release_day")
+	if rd != null:
+		rd.finished.disconnect(current_scene._show_release_recap)     # no recap card in the way
 	rd.open_sales()
 	_check(_units(rd) == 60, "10 flats of 24 cans = 60 four-packs (%d)" % _units(rd))
 	await _frames(200)

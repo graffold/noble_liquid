@@ -363,6 +363,7 @@ func _open_taproom_systems() -> void:
 		rd.name = "ReleaseDay"
 		rd.table = FoldingTable.ensure(self)
 		_taproom_systems.add_child(rd)
+		rd.finished.connect(_show_release_recap)
 		GameManager.show_toast("🍾 Release day! Open sales at the folding table when you're ready.", 5.0)
 
 	# Order-ticket HUD (top-left) — who's waiting, what they want, how patient.
@@ -382,6 +383,16 @@ func _open_taproom_systems() -> void:
 		_taproom_systems.add_child(clog)
 
 	print("[MainScene] Taproom opened — %d bar + %d tables, customers incoming." % [bar_seats.size(), tables.size()])
+
+## How the bottle release went. A moment's pause first, so "SOLD OUT!" lands, and never
+## on top of another menu.
+func _show_release_recap() -> void:
+	await get_tree().create_timer(1.5, false).timeout
+	var ms = get_node_or_null("/root/MenuStack")
+	while is_inside_tree() and ms and ms.is_open():
+		await get_tree().process_frame
+	if is_inside_tree():
+		ReleaseRecap.open(self, TaproomEventsState.last_release)
 
 func _close_taproom_systems() -> void:
 	if _spawner and is_instance_valid(_spawner) and _spawner.has_method("on_taproom_closed"):

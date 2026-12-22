@@ -55,4 +55,15 @@ table, two small pallets, a keg and an employee ready (`scripts/core/test_setup.
      The table shows the exact bottles left in the open case; the game never totals it.
    - Pallets: the next one is used only when this one is empty. If an order can't be
      filled and there's more beer in the building, the player is told to fetch it.
-5. Recap and hype
+5. **Done** — recap and hype. `release_hype.gd` (the rules), `release_recap.gd` (the card);
+   test in `scripts/tests/release_recap_smoke.gd`.
+   - Hype is one lasting number, 0–100, starting at 25 (the usual crowd). 0 brings ×0.75
+     people, 100 brings ×1.75; social media hype adds up to 30% of the usual crowd on top.
+   - A good release earns up to about 26 (cans earn 65%). A bad one loses at most 20.
+     Booking one and never opening costs 15. It drifts back to 25 by half a point a day.
+   - The recap lists every reason with its points, and gives one tip for next time.
+   - Last time's line can go back up from the table's menu ("Use last time's line").
+
+## Still to come
+Comfort items for people waiting outside (shade, heaters, music), a second table, small
+moments (line cutter, brewer friends, collectors trading), releases in the sour warehouse.

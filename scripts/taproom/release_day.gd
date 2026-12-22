@@ -10,8 +10,9 @@
 # Where people stand is ReleaseLine's job (the belts the player laid). Everyone has
 # patience: it runs down while they wait, faster outside, and the serving station,
 # staff tours and a line past the brewhouse top it up. While the "line ends here" sign
-# is up nobody new joins: they have a pint in the taproom instead. Hype comes later
-# (docs/bottle_release_design.md).
+# is up nobody new joins: they have a pint in the taproom instead.
+# When it ends, TaproomEventsState.finish_release() turns how it went into hype for the
+# next one, and `finished` lets main_scene show the recap.
 extends Node
 class_name ReleaseDay
 
@@ -98,6 +99,8 @@ func open_sales() -> String:
 		gd.setup(table.guide())
 	return ""
 
+const SOLD_OUT := "SOLD OUT!"
+
 func close_sales(why: String = "") -> void:
 	if not selling:
 		return
@@ -111,12 +114,20 @@ func close_sales(why: String = "") -> void:
 	if _outside_lbl:
 		_outside_lbl.visible = false
 	var st := _state()
-	st["done"] = true
 	for g in line:
 		if is_instance_valid(g):
 			g.go_home("Aw, none left…" if stock_units() <= 0 else "Guess I'm too late.")
 	line.clear()
 	st["missed"] = int(st.get("missed", 0)) + missed
+	st["sold_out"] = why == SOLD_OUT
+	st["took"] = _t
+	st["beer"] = table.sold_beer
+	st["units"] = table.unit_name(2)
+	st["cans"] = table.sold_cargo == "can_cases_full"
+	st["quality"] = float(table._beer.get("total_score", 60.0))
+	st["wrong_style"] = not style_matches(str(st.get("style", "")), table._beer)
+	table.queue.remember_layout()
+	_tes().finish_release()
 	var msg := "🍾 %s Sold %d for $%.0f." % [why if why != "" else "Release over.",
 			int(st.get("sold", 0)), float(st.get("revenue", 0.0))]
 	if missed > 0:
@@ -138,6 +149,9 @@ func crowd_size() -> int:
 		n *= CAN_CROWD
 	if not style_matches(str(_state().get("style", "")), FoldingTable.beer_of(pallet)):
 		n *= WRONG_STYLE_CROWD
+	var tes = _tes()
+	if tes:
+		n *= tes.release_crowd_mult()
 	return maxi(4, roundi(n * randf_range(0.9, 1.1)))
 
 ## Is this the beer (or at least the family) people were promised?
@@ -172,6 +186,7 @@ func _spawn_guest(waited_outside: float = 0.0) -> void:
 	g.setup(type, randi() % CustomerBase.Borough.size())
 	add_child(g)
 	line.append(g)
+	g.came_at = _t - waited_outside
 	g.wait(minf(waited_outside, g.full_patience * 0.75 / OUTSIDE_RATE), OUTSIDE_RATE)   # getting in the door is a fresh start
 	g.join_line(table.queue, ReleaseLine.spot(line.size() - 1))
 
@@ -367,6 +382,11 @@ func serve_next() -> int:
 	st["sold"] = int(st.get("sold", 0)) + got
 	st["revenue"] = float(st.get("revenue", 0.0)) + money
 	st["buyers"] = int(st.get("buyers", 0)) + 1
+	st["wait_sum"] = float(st.get("wait_sum", 0.0)) + _t - g.came_at
+	for k in g.perks:
+		st["liked_" + k] = int(st.get("liked_" + k, 0)) + 1
+	if not g.perks.is_empty():
+		st["liked"] = int(st.get("liked", 0)) + 1
 	g.go_home("Thanks! 🍾" if got >= g.wants else "Thanks! I'll take what you've got.")
 	_toast("+$%.0f  (%d %s)" % [money, got, table.unit_name(got)], 1.2)
 	_close_up_line()
@@ -416,7 +436,7 @@ func _check_stock() -> void:
 		if _next_in_reach():
 			_use_next_pallet()
 		elif int(_state().get("loose", 0)) <= 0 and not _more_somewhere():
-			close_sales("SOLD OUT!")
+			close_sales(SOLD_OUT)
 			return
 	table.note_selling(pallet if _pallet_live() else null)
 	var why := stock_problem()
