@@ -210,6 +210,7 @@ func _open_from_saved_recipe(r: Dictionary) -> void:
 
 ## Populate the Easy-mode UI from a saved recipe dictionary.
 func _load_easy_recipe(r: Dictionary) -> void:
+	_load_plan_checks(r)
 	# Recipe name
 	if name_edit: name_edit.text = str(r.get("name", "My New Brew"))
 	# Label color
@@ -279,6 +280,7 @@ func _load_easy_recipe(r: Dictionary) -> void:
 
 ## Populate the Advanced-mode UI from a saved recipe dictionary.
 func _load_advanced_recipe(r: Dictionary) -> void:
+	_load_plan_checks(r)
 	# Recipe name
 	if name_edit: name_edit.text = str(r.get("name", "My New Brew"))
 	# Label color
@@ -515,6 +517,57 @@ func _make_tip_label(tip_text: String) -> Label:
 ## This one color is the beer's brand color — used on tap handles, kegs & cases.
 ## A second row appears beneath it only when a color clash is detected.
 ## Sets label_color_picker so save functions can read it.
+# ── What this beer is for: a bottle release, the coolship, both or neither ─────
+const BIG_ABV := 7.5
+var release_check: CheckBox = null
+var coolship_check: CheckBox = null
+var _plan_note: Label = null
+
+func _build_plan_checks(parent: VBoxContainer) -> void:
+	parent.add_child(_section_header("Special Plans (optional)"))
+	release_check = CheckBox.new()
+	release_check.text = "Bottle release: sell it at the table, to a line of fans"
+	parent.add_child(release_check)
+	coolship_check = CheckBox.new()
+	coolship_check.text = "Coolship: real sour beer, cooled overnight in the open air"
+	parent.add_child(coolship_check)
+	_plan_note = Label.new()
+	_plan_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_plan_note.custom_minimum_size = Vector2(700, 0)
+	_plan_note.add_theme_color_override("font_color", Color(1.0, 0.75, 0.30))
+	parent.add_child(_plan_note)
+	for cb: CheckBox in [release_check, coolship_check]:
+		cb.toggled.connect(func(_on): _refresh_plan_note())
+	_refresh_plan_note()
+
+func _refresh_plan_note() -> void:
+	if _plan_note == null or style_dropdown == null or style_dropdown.selected < 0:
+		return
+	_plan_note.text = plan_note(style_dropdown.get_item_text(style_dropdown.selected),
+			est_abv_label.text.to_float() if est_abv_label else 0.0, release_check.button_pressed, coolship_check.button_pressed)
+	_plan_note.visible = _plan_note.text != ""
+
+## A friendly word about the plans they ticked. Never stops anyone.
+static func plan_note(style: String, abv: float, release: bool, coolship: bool) -> String:
+	var fam := StyleSimilarity.family_of(style)
+	var out: Array = []
+	if release and not coolship and abv < BIG_ABV and fam not in ["strong", "sour"]:
+		out.append("People usually line up for big, rare beers: imperial stouts, barleywines, real sours. A %.1f%% %s may draw a smaller crowd. But you do you!" % [abv, style])
+	if coolship:
+		if fam != "sour":
+			out.append("A coolship makes any beer go sour and wild. A sour %s would be a first, but you do you!" % style)
+		out.append("On brew day, run the kettle hose to the Outside Transfer Panel instead of a fermentor. The hot wort goes to the coolship in the Sour Warehouse.")
+	return "\n".join(PackedStringArray(out))
+
+func _load_plan_checks(r: Dictionary) -> void:
+	release_check.button_pressed = bool(r.get("bottle_release", false))
+	coolship_check.button_pressed = bool(r.get("coolship", false))
+
+func _apply_plan_flags(recipe: Dictionary) -> void:
+	recipe["bottle_release"] = release_check.button_pressed
+	recipe["coolship"] = coolship_check.button_pressed
+
+
 func _build_label_color_row(parent: VBoxContainer) -> void:
 	# ── Picker row ────────────────────────────────────────────────────────────
 	var row := HBoxContainer.new()
@@ -828,6 +881,8 @@ func _build_easy_ui() -> void:
 	add_dry_btn.pressed.connect(_add_easy_dry_hop_row)
 	root_vbox.add_child(add_dry_btn)
 
+	_build_plan_checks(root_vbox)
+
 	# Save
 	save_button = Button.new()
 	save_button.text = "Save Recipe"
@@ -1073,6 +1128,7 @@ func _recalculate_easy() -> void:
 		srm_color_rect.color = _srm_to_color(srm)
 	if est_abv_label:
 		est_abv_label.text = "%.2f %%" % actual_abv
+		_refresh_plan_note()
 	if est_volume_label:
 		est_volume_label.text = "%.1f BBL" % out_bbl
 
@@ -1567,6 +1623,7 @@ func _on_easy_save() -> void:
 		recipe["boil_sugars"] = [{ "name": DefaultRecipes.DEXTROSE_NAME, "lbs": sugar_lbs_save }]
 	DefaultRecipes.apply_defaults(recipe, brewhouse_size_bbl)
 	_apply_enzyme_flags(recipe, easy_enzyme_checks)
+	_apply_plan_flags(recipe)
 	_attach_flavor(recipe)
 	recipe_saved.emit(recipe)
 	print("[RecipeCreation-Easy] Saved: ", recipe)
@@ -1642,6 +1699,8 @@ func _build_advanced_ui() -> void:
 	flavor_chart = FlavorRadarChart.new()
 	flavor_chart.custom_minimum_size = Vector2(360, 340)
 	root_vbox.add_child(flavor_chart)
+
+	_build_plan_checks(root_vbox)
 
 	save_button = Button.new()
 	save_button.text = "Save Recipe"
@@ -2169,6 +2228,7 @@ func _on_adv_style_selected(_index: int) -> void:
 		water_hint_label.text = Waters.hint_for(style_name)
 	_update_yeast_sub_hint()
 	_recalculate_advanced()
+	_refresh_plan_note()
 
 func _on_adv_yeast_selected(_index: int) -> void:
 	_update_yeast_sub_hint()
@@ -2295,6 +2355,7 @@ func _recalculate_advanced() -> void:
 		_prev_est_srm = new_srm_text
 	if est_abv_label and new_abv_text != _prev_est_abv:
 		est_abv_label.text = new_abv_text
+		_refresh_plan_note()
 		if _prev_est_abv != "":
 			shake_queue.append(est_abv_label)
 		_prev_est_abv = new_abv_text
@@ -2437,6 +2498,7 @@ func _on_adv_save() -> void:
 		"label_color":       label_color_picker.color.to_html() if label_color_picker else "d4a832ff",
 	}
 	_apply_enzyme_flags(recipe, adv_enzyme_checks)
+	_apply_plan_flags(recipe)
 	_attach_flavor(recipe)
 	recipe_saved.emit(recipe)
 	print("[RecipeCreation-Advanced] Saved: ", recipe)
@@ -2457,6 +2519,9 @@ func _open_label_editor(recipe: Dictionary) -> void:
 	var seed_design: Dictionary = recipe.get("livery", {})
 	if seed_design.is_empty():
 		seed_design = { "base_color": str(recipe.get("label_color", "d4a832ff")) }
+		if bool(recipe.get("bottle_release", false)):      # a release beer starts out in the big bottle, dipped
+			seed_design["container"] = LiveryDesign.ContainerType.BOTTLE_22
+			seed_design["waxed"] = true
 	# The beer seen through a clear bottle is THIS recipe's colour (est. SRM).
 	seed_design = seed_design.duplicate(true)
 	var srm_txt := str(recipe.get("est_srm", "")).strip_edges()

@@ -188,6 +188,8 @@ func _generate_applicants(p: Posting) -> void:
 			arch = int(title.archetypes[rng.randi() % title.archetypes.size()])
 
 		var person: Employee = roster.generate_candidate(arch, -1, title.tracks)
+		if title.id == "bartender":
+			person.role = Employee.Role.BARTENDER
 
 		# Re-roll tier toward the site's readership, within what the title allows.
 		if not site.tier_bias.is_empty():

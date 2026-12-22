@@ -1320,6 +1320,8 @@ func get_hose_connected_fermentor() -> FermentorTank:
 ## Why no fermentor is reachable for knockout — so the player knows what to fix
 ## instead of a generic "connect a hose" when a hose IS there.
 func _ko_hose_hint() -> String:
+	if bool(active_recipe.get("coolship", false)):
+		return "This one's for the coolship: run the kettle hose to the Outside Transfer Panel (or to a fermentor, if you've changed your mind)"
 	_write_ko_debug()
 	var bk = _find_vessel_node("boil_kettle")
 	if bk == null:

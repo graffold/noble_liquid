@@ -1164,6 +1164,13 @@ func get_by_role(role: int) -> Array:
 	return out
 
 
+## Everyone who can run the bar: hired as a bartender, or on front of house this week.
+func bartenders() -> Array:
+	var wp = get_node_or_null("/root/WeeklyPlan")
+	return employees.values().filter(func(e): return e.role == Employee.Role.BARTENDER \
+			or (wp != null and str(wp.get_worker_focus(e.id)) == "front"))
+
+
 func average_happiness() -> float:
 	if employees.is_empty():
 		return 100.0

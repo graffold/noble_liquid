@@ -325,6 +325,7 @@ func _bake_products(d: Dictionary, key: String) -> void:
 		stages["crowned"] = crowned
 		var full := crowned.duplicate(true)
 		full["crown_color"] = "#ffffff00"        # no crown yet
+		full["waxed"] = false
 		stages["full"] = full
 	for stage in stages:
 		var tex: ImageTexture = await LiveryLogoLibrary.rasterize_container(stages[stage], 160)

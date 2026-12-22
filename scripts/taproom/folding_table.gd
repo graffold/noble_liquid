@@ -47,6 +47,10 @@ func _on_vessel_moved(n: Node2D) -> void:
 static func ensure(main: Node) -> FoldingTable:
 	return ensure_out(main, "FoldingTable", func(): return FoldingTable.new()) as FoldingTable
 
+## Clear of the taproom, which is out of bounds to the player while a release is on.
+func on_brewery_side() -> bool:
+	return global_position.x + footprint().x * 0.5 < ReleaseRope.X - 60.0
+
 func move_block_reason() -> String:
 	var rd := _release()
 	return "People are lining up — end the release before moving the table." if rd != null and rd.selling else ""
@@ -277,17 +281,18 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 		elif queue.blocked:
 			fits = "The belts block the way in from the door."
 		_text(box, fits, 12)
-		_button(box, "Change the line" if queue.has_belts() else "Set up the line", func():
+		var line_row := _row(box)
+		_button(line_row, "Change the line" if queue.has_belts() else "Set up the line", func():
 			close_menu()
-			queue.start_editing())
+			queue.start_editing(rd != null and not rd.line.is_empty()))
 		if not queue.has_belts() and queue.has_layout():
-			_button(box, "Use last time's line", func():
+			_button(line_row, "Use last time's line", func():
 				if not queue.use_layout():
 					_toast("Something's in the way now, so only part of the line fits. Finish it with \"Change the line\".")
 				close_menu()
 				open_menu())
 		if queue.has_belts():
-			_button(box, "Put the belts away", func():
+			_button(line_row, "Put the belts away", func():
 				queue.clear_belts()
 				close_menu()
 				open_menu())
@@ -296,10 +301,19 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 				_toast("Hire someone first. Your staff can show the line around.")
 			close_menu()
 			open_menu())
-		_button(box, "Test walk", func():
+		if rd == null:
+			var far := get_tree().get_nodes_in_group("pallets").filter(func(q): return q != p and FoldingTable.is_sellable(q) \
+					and str(beer_of(q).get("recipe_name", "")) == sold_beer and not ReleaseRope.reachable(get_tree(), q.global_position)).size()
+			if p != null and far > 0:
+				_text(box, "%d more on the taproom side. Bring them over first: the taproom's roped off during the release." % far, 12)
+		var tender := StaffBartender.pick(get_tree())
+		_text(box, "%s is pouring pints in the taproom." % tender.employee_name if tender != null
+				else "No bartender hired: a temp will pour the pints and keep half the money.", 12)
+		var last_row := _row(box)
+		_button(last_row, "Test walk", func():
 			close_menu()
 			test_walk())
-		_button(box, "Move table", func():
+		_button(last_row, "Move table", func():
 			close_menu()
 			var vmm = get_node_or_null("/root/VesselMoveManager")
 			if vmm:
@@ -380,10 +394,18 @@ func _text(box: Node, t: String, size: int) -> Label:
 	box.add_child(l)
 	return l
 
+## Two buttons side by side, so the menu fits the screen.
+func _row(box: Node) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 8)
+	box.add_child(r)
+	return r
+
 func _button(box: Node, t: String, act: Callable) -> Button:
 	var b := Button.new()
 	b.text = t
 	b.custom_minimum_size = Vector2(0, 38)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(act)
 	box.add_child(b)
 	return b

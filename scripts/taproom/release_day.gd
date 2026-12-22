@@ -1,8 +1,9 @@
 # release_day.gd — runs one bottle release while the taproom is open.
 #
 # main_scene adds this under TaproomSystems on release day, so it (and its guests)
-# go away when the taproom closes. The player opens sales from the FoldingTable's
-# menu; guests line up in front of the table and the player hands each one their
+# go away when the taproom closes. The keen ones turn up as soon as the taproom opens
+# and wait at the table; the player opens sales from the FoldingTable's menu, which
+# brings the rest. Guests line up in front of the table and the player hands each one their
 # beer with E. Stock is REAL: units come out of the pallet standing at the table,
 # one case at a time, and that same pallet has to sell out before the next one is
 # used.
@@ -20,6 +21,8 @@ signal finished
 
 const LINE_MAX := 48              # most people walking around for one release
 const EARLY_SHARE := 0.4          # already waiting when the table opens
+const GATHER_AFTER := 4.0          # taproom opens → first person in line
+const GATHER_EVERY := 1.2
 const SERVE_COOLDOWN := 0.35
 ## Crowd at reputation 0 → 100. Cans are a harder sell than bottles.
 const CROWD_MIN := 14.0
@@ -36,6 +39,7 @@ const OUTSIDE_MAX := 70.0         # seconds before someone outside goes home
 
 var table: FoldingTable = null
 var selling := false
+var gathering := false            # people are turning up, but sales aren't open yet
 var pallet: Node = null           # the pallet being sold; swapped only once it's empty
 var line: Array = []              # ReleaseGuests, front first
 var _arrivals: Array = []         # seconds from opening, sorted
@@ -45,7 +49,13 @@ var _check := 0.0
 var _told := ""                   # last stock problem we toasted
 var _outside_lbl: Label = null
 var _sign: ReleaseSign = null     # out = the line is closed to newcomers
+var bar_staff: StaffBartender = null
+var _temp: Employee = null        # stand-in when nobody's hired for the bar
+var _rope: ReleaseRope = null
+var _staff_check := 0.0
 var _low_told := false
+var _open_told := false
+var _ask_at := 0.0
 var _short_told: Node = null      # who we've warned can't have their full order yet
 
 func _ready() -> void:
@@ -57,6 +67,40 @@ func _tes():
 func _state() -> Dictionary:
 	var tes = _tes()
 	return tes.bottle_release if tes else {}
+
+# ── Before sales open ───────────────────────────────────────────────────────
+
+## People came for the beer, so they're here before you are. Nobody minds waiting yet:
+## patience only starts running once the table opens.
+func _start_gathering() -> void:
+	gathering = true
+	_t = 0.0
+	_watch_line()
+	for i in roundi(crowd_size() * EARLY_SHARE):
+		_arrivals.append(GATHER_AFTER + i * GATHER_EVERY)
+
+func _watch_line() -> void:
+	table.queue.rebuild()
+	if not table.queue.path_changed.is_connected(_on_path_changed):
+		table.queue.path_changed.connect(_on_path_changed)
+
+func _gather(delta: float) -> void:
+	_t += delta
+	_let_in()
+	_show_outside()
+	_check -= delta
+	if _check > 0.0:
+		return
+	_check = 0.5
+	table.queue.check_floor()
+	if line.is_empty() or not line[0].at_spot():
+		return
+	if not _open_told:
+		_open_told = true
+		_toast("🍾 People are lining up for the release! Press [E] at the folding table and pick \"Start selling\".", 6.0)
+	if _t > _ask_at:
+		_ask_at = _t + 9.0
+		line[0].react(["Are you open yet?", "Can't wait!", "Is it time?", "First in line!"].pick_random())
 
 # ── Opening / closing ────────────────────────────────────────────────────────
 
@@ -71,6 +115,8 @@ func open_block_reason() -> String:
 		return "Today's release is over."
 	if table == null or not is_instance_valid(table):
 		return "Set up the folding table first."
+	if not table.on_brewery_side():
+		return "Move the table over to the brewery side, away from the taproom."
 	var p = table.find_pallet()
 	if p == null:
 		return "Park a pallet of full cases right behind the table."
@@ -84,14 +130,17 @@ func open_sales() -> String:
 	if pallet.has_method("finish_conditioning"):
 		pallet.finish_conditioning()
 	table.note_selling(pallet)      # units, price and card follow what's really there
+	table.queue.stop_editing()
+	_watch_line()
+	# Whoever's waiting already starts the clock now.
+	var waiting := outside()
 	selling = true
+	gathering = false
 	_t = 0.0
 	_told = ""
-	table.queue.stop_editing()
-	table.queue.rebuild()
-	if not table.queue.path_changed.is_connected(_on_path_changed):
-		table.queue.path_changed.connect(_on_path_changed)
-	_plan_arrivals(crowd_size())
+	for g in line:
+		g.came_at = 0.0
+	_plan_arrivals(crowd_size(), line.size(), waiting)
 	if table.guide() != null:
 		var gd := ReleaseGuide.new()
 		gd.day = self
@@ -102,6 +151,7 @@ func open_sales() -> String:
 const SOLD_OUT := "SOLD OUT!"
 
 func close_sales(why: String = "") -> void:
+	gathering = false
 	if not selling:
 		return
 	selling = false
@@ -145,9 +195,10 @@ func crowd_size() -> int:
 	var brep = get_node_or_null("/root/BreweryReputation")
 	var rep: float = float(brep.overall) if brep and brep.get("overall") != null else 30.0
 	var n: float = lerpf(CROWD_MIN, CROWD_MAX, clampf(rep / 100.0, 0.0, 1.0))
-	if pallet != null and str(pallet.get("cargo_var")) == "can_cases_full":
+	var p = pallet if pallet != null else table.find_pallet()
+	if p != null and str(p.get("cargo_var")) == "can_cases_full":
 		n *= CAN_CROWD
-	if not style_matches(str(_state().get("style", "")), FoldingTable.beer_of(pallet)):
+	if not style_matches(str(_state().get("style", "")), FoldingTable.beer_of(p)):
 		n *= WRONG_STYLE_CROWD
 	var tes = _tes()
 	if tes:
@@ -163,12 +214,26 @@ static func style_matches(announced: String, beer: Dictionary) -> bool:
 	var fam := StyleSimilarity.family_of(promised)
 	return fam != "other" and fam == StyleSimilarity.family_of(got)
 
+## Which of these announced styles suits this beer best (its index; -1 = none).
+static func closest_style(style: String, styles: Array) -> int:
+	var best := -1
+	for i in styles.size():
+		if _key(style) == _key(str(styles[i])):
+			return i
+		if best < 0 and style_matches(str(styles[i]), {"target_style": style}):
+			best = i
+	return best
+
 static func _key(s: String) -> String:
 	return s.strip_edges().to_lower().replace(" ", "_").replace("-", "_")
 
-func _plan_arrivals(n: int) -> void:
+## `here` are in line already and `waiting` are at the door.
+func _plan_arrivals(n: int, here: int = 0, waiting: int = 0) -> void:
 	_arrivals.clear()
-	var early := roundi(n * EARLY_SHARE)
+	for i in waiting:
+		_arrivals.append(0.0)
+	n = maxi(0, n - here - waiting)
+	var early := maxi(0, roundi((n + here + waiting) * EARLY_SHARE) - here - waiting)
 	# Leave the tail of the shift to work the line down.
 	var span := 120.0
 	var sp = get_tree().get_first_node_in_group("customer_spawner")
@@ -224,6 +289,50 @@ func _lose_one() -> void:
 	var st := _state()
 	st["gave_up"] = int(st.get("gave_up", 0)) + 1
 
+## Rope the taproom off while the release is on, and let people start turning up.
+func _check_running() -> void:
+	var on: bool = _tes() != null and _tes().release_running()
+	if on and not selling and not gathering:
+		_start_gathering()
+	if on == (_rope != null):
+		return
+	if on:
+		_rope = ReleaseRope.new()
+		get_tree().current_scene.get_node("World").add_child(_rope)
+	else:
+		_rope.queue_free()
+		_rope = null
+	# The bar isn't yours to run just now, so its tickets stay out of the way.
+	for nm in ["OrderTicketsHUD", "PintsReadyHUD", "TaproomCommentLog"]:
+		var hud := get_parent().get_node_or_null(nm) as CanvasLayer
+		if hud != null:
+			hud.visible = not on
+
+func _exit_tree() -> void:
+	if _rope != null and is_instance_valid(_rope):
+		_rope.queue_free()
+
+## Somebody pours the pints today, so the player can stay at the table: a bartender, or
+## a temp when nobody's hired (only for as long as the player can't do it).
+func _staff_the_bar() -> void:
+	var e := StaffBartender.pick(get_tree())
+	if e == null and _tes().release_running():
+		if _temp == null:
+			_temp = Employee.new()
+			_temp.id = "release_temp"
+			_temp.employee_name = "Temp"
+		e = _temp
+	if is_instance_valid(bar_staff):
+		if bar_staff.emp == e:
+			return
+		bar_staff.leave()
+	bar_staff = null
+	var main := get_tree().current_scene
+	if e != null and main != null and main.has_method("_room_session"):
+		bar_staff = StaffBartender.new()
+		bar_staff.setup(e)
+		main._room_session().add_child(bar_staff)
+
 # ── "Line ends here" ─────────────────────────────────────────────────────────
 
 func sign_up() -> bool:
@@ -263,7 +372,7 @@ func to_taproom(type: int) -> void:
 ## The belts moved. If there's less room now, the back of the line waits outside
 ## again (their patience goes with them).
 func _on_path_changed() -> void:
-	if not selling or sign_up():
+	if not (selling or gathering) or sign_up():
 		return
 	while line.size() > room_in_line():
 		var g: ReleaseGuest = line.pop_back()
@@ -299,15 +408,20 @@ func _show_outside() -> void:
 
 func _process(delta: float) -> void:
 	_cooldown = maxf(0.0, _cooldown - delta)
+	_staff_check -= delta
+	if _staff_check <= 0.0:
+		_staff_check = 1.0
+		_staff_the_bar()
+		_check_running()
+	if gathering:
+		_gather(delta)
 	if not selling:
 		return
 	_t += delta
 	while sign_up() and not _arrivals.is_empty() and _t >= float(_arrivals[0]):
 		_arrivals.pop_front()
 		to_taproom(_roll_type(get_tree().get_first_node_in_group("customer_spawner")))
-	while not _arrivals.is_empty() and _t >= float(_arrivals[0]) and line.size() < room_in_line():
-		var came := float(_arrivals.pop_front())
-		_spawn_guest(_t - came)
+	_let_in()
 	_tick_patience(delta)
 	_show_outside()
 	_front_decides()
@@ -316,6 +430,11 @@ func _process(delta: float) -> void:
 		_check = 0.5
 		table.queue.check_floor()
 		_check_stock()
+
+func _let_in() -> void:
+	while not _arrivals.is_empty() and _t >= float(_arrivals[0]) and line.size() < room_in_line():
+		var came := float(_arrivals.pop_front())
+		_spawn_guest(_t - came if selling else 0.0)
 
 # ── Buying ───────────────────────────────────────────────────────────────────
 

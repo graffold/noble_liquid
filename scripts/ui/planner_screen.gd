@@ -709,6 +709,13 @@ func _build_tap_takeover_row(tes, partners: Array) -> void:
 
 
 ## How keen people are, and so how big a line to plan for.
+## Only a suggestion: you can run the table and the taps yourself, just not comfortably.
+func _bartender_tip() -> void:
+	var sr = get_node_or_null("/root/StaffRoster")
+	if sr and sr.bartenders().is_empty():
+		_line("Tip: hire a bartender first (Staff > Hire). They pour pints in the taproom while you sell bottles at the table.", 12, COL_WARN)
+
+
 func _hype_line(tes) -> void:
 	_line("Release hype: %d of 100. %s." % [roundi(tes.release_hype), ReleaseHype.word(tes.release_hype)], 12, COL_DIM)
 
@@ -729,6 +736,7 @@ func _build_bottle_release_card(tes) -> void:
 		_line("🍾 Bottle release: %s on %s" % [_style_label(style), _date_label(day)],
 			13, COL_HEADER)
 		_hype_line(tes)
+		_bartender_tip()
 		if bool(tes.bottle_release.get("done", false)):
 			_last_release_line(tes)
 		else:
@@ -740,6 +748,7 @@ func _build_bottle_release_card(tes) -> void:
 
 	_line("🍾 Plan a bottle release — needs to be booked well in advance.", 13, COL_HEADER)
 	_hype_line(tes)
+	_bartender_tip()
 	_last_release_line(tes)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -751,6 +760,12 @@ func _build_bottle_release_card(tes) -> void:
 	row.add_child(picker)
 
 	var styles: Array = tes.available_styles()
+	# Recipes marked "Bottle release" when they were written: start on the newest one.
+	var lib = get_node_or_null("/root/RecipeLibrary")
+	var marked: Array = lib.recipes.filter(func(r): return bool(r.get("bottle_release", false))) if lib else []
+	if not marked.is_empty():
+		_line("Your release recipes: %s" % ", ".join(PackedStringArray(marked.map(func(r): return str(r.get("name", ""))))), 12, COL_DIM)
+		picker.select(ReleaseDay.closest_style(str(marked[-1].get("style", "")), styles))
 	var lead_days: int = tes.BOTTLE_RELEASE_LEAD_DAYS
 	var release_day: int = _today() + lead_days
 	var schedule_btn := Button.new()

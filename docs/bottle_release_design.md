@@ -21,6 +21,16 @@ The path needs open floor, and can be changed during the day as it gets busier o
 - Near the end the player **counts** bottles left against people in line. (The game
   doesn't show the count for them.) Anyone who misses out goes home.
 - With the **"line ends here" sign** up, late arrivals go to the taproom instead.
+- People start lining up **as soon as the taproom opens**. They don't lose patience until
+  the player picks "Start selling".
+- The player **stays on the brewery side** until the release is over: the taproom is roped
+  off, so the view never turns. (The walk-in cooler stays open for kegs.)
+- A hired **bartender** pours pints meanwhile, washes glasses and changes empty kegs. With
+  nobody hired, a **temp** does it, slower, and keeps half the money. The Planner suggests
+  hiring one.
+- A recipe can be marked **"Bottle release"** and/or **"Coolship"**. Ordinary or low-ABV beers
+  get a friendly "but you do you" note, never a block.
+- 22oz bottles can have a **dipped wax top** in any colour. 12oz bottles can't.
 - Bottles, or cans as **4-packs / 6-packs**. Cans are harder to hype.
 - Can also be held in the **sour warehouse**, where the line is more likely to go outside.
 - Also in: per-person limit, price choice, a test walk before opening, a second table

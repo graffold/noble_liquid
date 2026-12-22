@@ -41,6 +41,8 @@ var _suppress_sync := false
 
 var _lid_row: Control
 var _crown_row: Control
+var _wax_check: CheckBox     # 22oz bottle only
+var _wax_row: Control
 var _body_row: Control      # "Can Color" / "Label Color"
 var _finish_row: Control    # cans only
 var _glass_row: Control     # bottles only
@@ -313,6 +315,20 @@ func _build_color_section(parent: Control) -> void:
 	)
 	_crown_row = _color_row(parent, "Bottle Crown", design.crown_color, func(c):
 		design.crown_color = c
+		canvas.queue_redraw()
+	)
+	# Big bottles can be dipped in wax instead (12oz ones just get the crown).
+	_wax_check = CheckBox.new()
+	_wax_check.text = "Dipped wax top"
+	_wax_check.button_pressed = design.waxed
+	_wax_check.toggled.connect(func(on: bool):
+		design.waxed = on
+		_refresh_container_dependent()
+		canvas.queue_redraw()
+	)
+	parent.add_child(_wax_check)
+	_wax_row = _color_row(parent, "Wax Color", design.wax_color, func(c):
+		design.wax_color = c
 		canvas.queue_redraw()
 	)
 
@@ -1086,7 +1102,10 @@ func _refresh_container_dependent() -> void:
 	if _lid_row:
 		_lid_row.visible = not is_bottle
 	if _crown_row:
-		_crown_row.visible = is_bottle
+		_crown_row.visible = is_bottle and not design.has_wax()
+	if _wax_check:
+		_wax_check.visible = design.container == LiveryDesign.ContainerType.BOTTLE_22
+		_wax_row.visible = design.has_wax()
 	if _finish_row:
 		_finish_row.visible = not is_bottle
 	if _glass_row:

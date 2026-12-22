@@ -91,6 +91,19 @@ static func _apply_release(tree: SceneTree) -> void:
 	var e := Employee.new()
 	e.employee_name = "Sam"
 	StaffRoster.hire(e)
+	# Someone to pour pints, and something to pour, while you're at the table.
+	var b := Employee.new()
+	b.employee_name = "Robin"
+	b.role = Employee.Role.BARTENDER
+	StaffRoster.hire(b)
+	var pours := [["Test Lager", "lager"], ["Test Pale Ale", "pale_ale"], ["Test Stout", "stout"]]
+	for t in tree.get_nodes_in_group("tap_handles"):
+		if pours.is_empty() or not t.back_bar or t.bb_container or t.tap_slot == null or t.tap_slot.connected_keg != null:
+			continue
+		var pour: Array = pours.pop_front()
+		var full = ksm._create_beer_keg(BeerKeg.KegSize.HALF_BBL, t.global_position, false)
+		full.fill_with_beer({"recipe_name": pour[0], "target_style": pour[1]}, 9999.0, tm.formatted_date(), 75.0, 75.0, true)
+		t.tap_slot.snap_loose_keg(full)
 	var gm := root.get_node_or_null("GameManager")
 	if gm != null:
 		gm.show_toast("TEST RELEASE: walk to the folding table and press [E], then pick \"Open the taproom\".", 8.0)

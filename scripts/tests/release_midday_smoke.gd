@@ -111,9 +111,9 @@ func _run() -> void:
 		await process_frame
 		for g in rd.line:
 			if last.has(g):
-				biggest = maxf(biggest, last[g].distance_to(g.global_position))
+				biggest = maxf(biggest, last[g].distance_to(g.global_position) / (95.0 * root.get_process_delta_time()))
 		front_moved = front_moved or rd.line[0].global_position.distance_to(q.front_spot()) > 1.0
-	_check(biggest < 11.0, "they walk over, nobody teleports (%.1f px a step)" % biggest)
+	_check(biggest < 1.6, "they walk over, nobody teleports (%.2f × walking pace)" % biggest)
 	_check(not front_moved, "the person at the table stays put")
 	_check(rd.line.all(func(g): return g.at_spot() and g.global_position.distance_to(q.point_at(g.line_d)) < 1.0), "everyone's back in place on the new line")
 	_check(rd.can_serve() and rd.serve_next() > 0, "and you can go on selling")

@@ -20,6 +20,12 @@ var _say: Label = null
 func setup(emp: Employee) -> void:
 	guide_name = emp.employee_name
 	z_index = 2
+	add_child(body_for(emp))
+	_say = name_tag(guide_name)
+	add_child(_say)
+
+## What a member of staff looks like: the same every time (StaffBartender uses it too).
+static func body_for(emp: Employee) -> Node2D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = emp.id.hash()
 	var look := CharacterAppearance.new()
@@ -29,23 +35,25 @@ func setup(emp: Employee) -> void:
 	look.hair_color = Color.from_hsv(rng.randf_range(0.03, 0.12), rng.randf_range(0.2, 0.7), rng.randf_range(0.2, 0.8))
 	look.shirt_color = Color.from_hsv(rng.randf(), 0.45, 0.6)
 	var frames := BrewerLookFrames.build(look)
+	var spr := AnimatedSprite2D.new()
 	if frames != null and not frames.get_animation_names().is_empty():
-		var spr := AnimatedSprite2D.new()
 		spr.sprite_frames = frames
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		spr.offset = CharacterBuilder.SPRITE_OFFSET
 		spr.scale = Vector2(2, 2)
-		add_child(spr)
 		spr.play(&"idle_s")
-	_say = Label.new()
-	_say.add_theme_font_size_override("font_size", 10)
-	_say.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	_say.add_theme_constant_override("outline_size", 4)
-	_say.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_say.size = Vector2(160, 14)
-	_say.position = Vector2(-80, -58)
-	_say.text = guide_name
-	add_child(_say)
+	return spr
+
+static func name_tag(who: String) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", 10)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("outline_size", 4)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.size = Vector2(160, 14)
+	l.position = Vector2(-80, -58)
+	l.text = who
+	return l
 
 func _process(delta: float) -> void:
 	if day == null or not is_instance_valid(day) or not day.selling:
