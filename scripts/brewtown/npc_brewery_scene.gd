@@ -1030,21 +1030,34 @@ func _player() -> Node2D:
 	var p := get_tree().get_first_node_in_group("player") as Node2D
 	return p if p else find_child("Player", true, false) as Node2D
 
+## Run `cb` after `frames` frames. Not `await`: if the scene is left in the
+## meantime, Godot drops a signal connection to a freed node by itself, where
+## a resumed await errors ("class instance is gone").
+func _after_frames(frames: int, cb: Callable) -> void:
+	if frames <= 0:
+		cb.call()
+		return
+	get_tree().process_frame.connect(_after_frames.bind(frames - 1, cb), CONNECT_ONE_SHOT)
+
 func _place_player() -> void:
-	for i in 3:
-		await get_tree().process_frame     # PlayerMover places the player a frame after load
+	_after_frames(3, _place_player_now)     # PlayerMover places the player a frame after load
+
+func _place_player_now() -> void:
 	var pl := _player()
 	if pl:
 		pl.global_position = player_spawn()
 	if home:                                    # the welcome panel pauses the game: don't leave the camera on the roof
-		await get_tree().process_frame
-		for cam in get_tree().root.find_children("*", "Camera2D", true, false):
-			(cam as Camera2D).reset_smoothing()
-			(cam as Camera2D).force_update_scroll()
+		_after_frames(1, _settle_cameras)
+
+func _settle_cameras() -> void:
+	for cam in get_tree().root.find_children("*", "Camera2D", true, false):
+		(cam as Camera2D).reset_smoothing()
+		(cam as Camera2D).force_update_scroll()
 
 func _clamp_camera() -> void:
-	await get_tree().process_frame
-	await get_tree().process_frame
+	_after_frames(2, _clamp_camera_now)
+
+func _clamp_camera_now() -> void:
 	var r := bounds()
 	if garden:
 		r = r.merge(Rect2(door_pos.x - garden.half_w, door_pos.y, garden.half_w * 2.0, BreweryGarden.DEPTH - 100.0))
