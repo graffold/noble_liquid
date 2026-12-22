@@ -30,6 +30,9 @@ const DOOR_STEP := Vector2(0, -60)
 const BELT := Color(0.66, 0.14, 0.16)
 const POST := Color(0.20, 0.20, 0.23)
 
+## The way people walk has changed (belts moved, or something was put down on it).
+signal path_changed
+
 var table: FoldingTable = null
 var blocked := false              # no way in from the door without stepping over the belts
 var editing := false
@@ -50,6 +53,10 @@ var _hint: CanvasLayer = null
 var _hint_lbl: Label = null
 var _mouse := Vector2.INF         # floor point under the pointer
 var _why := ""
+var _live := false                # editing while people are in line: they stay on the old
+var _draft: PackedVector2Array = []   # belts until the new ones (the draft) are finished
+var placing_sign := false         # choosing who the "line ends here" sign goes behind
+var _floor_sig := 0
 
 func _ready() -> void:
 	name = "ReleaseLine"
@@ -64,7 +71,9 @@ func _layer(z: int) -> Node2D:
 	return n
 
 func _exit_tree() -> void:
+	_live = false                 # an unfinished change is dropped
 	stop_editing()
+	_close_tools()
 
 func _process(_d: float) -> void:
 	if table == null or not is_instance_valid(table):
@@ -74,6 +83,8 @@ func _process(_d: float) -> void:
 	if now != _seen:
 		_seen = now
 		rebuild()
+	if placing_sign:
+		_redraw()                 # the person picked keeps moving
 
 func _state() -> Dictionary:
 	var tes = get_node_or_null("/root/TaproomEventsState")
@@ -97,10 +108,18 @@ func corners() -> PackedVector2Array:
 		return PackedVector2Array([front_spot()])
 	return out
 
+## The corners being worked on.
+func _edited() -> PackedVector2Array:
+	return _draft if _live else corners()
+
 func has_belts() -> bool:
 	return corners().size() > 1
 
 func _store(c: PackedVector2Array) -> void:
+	if _live:
+		_draft = c
+		_redraw()
+		return
 	if c.size() < 2:
 		_state().erase("belts")
 	else:
@@ -126,10 +145,9 @@ func door() -> Vector2:
 ## Work the whole path out again: belts, then the clearest way back to the door.
 func rebuild() -> void:
 	var c := corners()
+	var was := _pts
 	_build_grid(c)
-	_belt_len = 0.0
-	for i in range(1, c.size()):
-		_belt_len += c[i].distance_to(c[i - 1])
+	_belt_len = _length(c)
 	var way := route(c[c.size() - 1], door())
 	blocked = false
 	if c.size() > 1:
@@ -154,6 +172,21 @@ func rebuild() -> void:
 	if not _state().is_empty():
 		_state()["past_brewhouse"] = past_brewhouse      # no brewing on the day (TaproomEventsState)
 	_redraw()
+	if _pts != was:
+		path_changed.emit()
+
+static func _length(c: PackedVector2Array) -> float:
+	var n := 0.0
+	for i in range(1, c.size()):
+		n += c[i].distance_to(c[i - 1])
+	return n
+
+## Something was put down or taken away (a pallet, say) → find the way round it again.
+func check_floor() -> void:
+	var sig := obstacles(get_tree()).map(func(r): return Rect2i(r)).hash()
+	if sig != _floor_sig:
+		_floor_sig = sig
+		rebuild()
 
 func brewhouse_rects() -> Array:
 	var vmm = get_node_or_null("/root/VesselMoveManager")
@@ -217,7 +250,7 @@ func capacity() -> int:
 	return maxi(1, int((total() - 60.0) / SPOT_GAP) + 1)
 
 func belt_capacity() -> int:
-	return int(_belt_len / SPOT_GAP) + 1
+	return int(_length(_edited()) / SPOT_GAP) + 1
 
 func _in_lane(p: Vector2, c: PackedVector2Array) -> bool:
 	for i in range(1, c.size()):
@@ -244,6 +277,8 @@ static func obstacles(tree: SceneTree, skip: Node = null) -> Array:
 			continue
 		var r: Rect2 = vmm._object_floor_rect(n)
 		if n is Pallet:
+			if bool(n.is_being_moved):
+				continue
 			r = vmm._world_rect(n, Rect2(-n._pw() * 0.5, -n._pd() * 0.5, n._pw(), n._pd()))
 		if r.size != Vector2.ZERO:
 			out.append(r)
@@ -296,12 +331,17 @@ func route(a: Vector2, b: Vector2) -> PackedVector2Array:
 
 # ── Laying the belts ─────────────────────────────────────────────────────────
 
-## Point-and-click: each click adds a corner, starting from the table.
-func start_editing() -> void:
-	if editing:
+## Point-and-click: each click adds a corner, starting from the table. `live` = people
+## are in line, so nothing moves until you're done.
+func start_editing(live: bool = false) -> void:
+	if editing or placing_sign:
 		return
 	editing = true
+	_live = live
 	_store(corners())
+	_open_tools()
+
+func _open_tools() -> void:
 	_catcher = _EditCatcher.new()
 	_catcher.line = self
 	get_tree().root.add_child(_catcher)          # last child of root = first to see input
@@ -326,14 +366,50 @@ func stop_editing() -> void:
 	if not editing:
 		return
 	editing = false
+	_close_tools()
+	if _live:
+		_live = false
+		if _draft != corners():
+			_store(_draft)
+	if blocked and has_belts():
+		_toast("People can't reach the end of the line without stepping over the belts. Leave them a way in from the door.")
+
+func _close_tools() -> void:
+	placing_sign = false
 	for n in [_catcher, _hint]:
 		if n != null and is_instance_valid(n):
 			n.queue_free()
 	_catcher = null
 	_hint = null
 	_redraw()
-	if blocked and has_belts():
-		_toast("People can't reach the end of the line without stepping over the belts. Leave them a way in from the door.")
+
+# ── Putting up the "line ends here" sign ─────────────────────────────────────
+
+func start_sign() -> void:
+	if editing or placing_sign:
+		return
+	placing_sign = true
+	_open_tools()
+
+## Whoever in line the pointer is nearest to (null = nobody in line).
+func sign_pick() -> ReleaseGuest:
+	var rd := table._release()
+	var best: ReleaseGuest = null
+	var best_d := INF
+	if rd != null and _mouse != Vector2.INF:
+		for g in rd.line:
+			var d: float = g.global_position.distance_to(_mouse)
+			if d < best_d:
+				best_d = d
+				best = g
+	return best
+
+func place_sign() -> bool:
+	var g := sign_pick()
+	if g == null or not table._release().put_up_sign(g):
+		return false
+	_close_tools()
+	return true
 
 class _EditCatcher extends Node:
 	var line: ReleaseLine = null
@@ -346,7 +422,19 @@ func _edit_input(event: InputEvent) -> void:
 		point_to(_floor_at(event.position))
 		return
 	var done := false
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if placing_sign:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			point_to(_floor_at(event.position))
+			place_sign()
+			done = true
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
+				or event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+			_close_tools()
+			done = true
+		elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
+			place_sign()
+			done = true
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		point_to(_floor_at(event.position))
 		add_corner()
 		done = true
@@ -362,7 +450,7 @@ func _edit_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("interact") or event.is_action_pressed("ui_accept"):
 		add_corner()
 		done = true
-	if done:
+	if done and is_inside_tree():
 		get_viewport().set_input_as_handled()
 
 func _floor_at(screen: Vector2) -> Vector2:
@@ -375,7 +463,7 @@ func point_to(floor_pt: Vector2) -> void:
 
 ## The corner the pointer is asking for: straight out from the last one, snapped.
 func next_corner() -> Vector2:
-	var c := corners()
+	var c := _edited()
 	var last := c[c.size() - 1]
 	var d := (_mouse - _down() * FEET.y) - last
 	if absf(d.x) >= absf(d.y):
@@ -384,13 +472,13 @@ func next_corner() -> Vector2:
 
 ## "" when a belt run from the last corner to `to` is fine, else why not.
 func corner_problem(to: Vector2) -> String:
-	var c := corners()
+	var c := _edited()
 	var from := c[c.size() - 1]
 	if from.distance_to(to) < MIN_SEG:
 		return "Point further away to stretch the belt."
 	if c.size() > MAX_CORNERS:
 		return "That's every post you have."
-	if _belt_len + from.distance_to(to) > MAX_BELT:
+	if _length(c) + from.distance_to(to) > MAX_BELT:
 		return "You're out of belt."
 	if c.size() > 1 and (c[c.size() - 2] - from).normalized().dot((to - from).normalized()) > 0.9:
 		return "The line can't double back on itself."
@@ -414,7 +502,7 @@ func add_corner() -> bool:
 	if why != "":
 		_toast(why)
 		return false
-	var c := corners()
+	var c := _edited()
 	# carrying straight on just stretches the last run
 	if c.size() > 1 and (c[c.size() - 1] - c[c.size() - 2]).normalized().dot((to - c[c.size() - 1]).normalized()) > 0.9:
 		c[c.size() - 1] = to
@@ -425,7 +513,7 @@ func add_corner() -> bool:
 	return true
 
 func undo_corner() -> void:
-	var c := corners()
+	var c := _edited()
 	if c.size() > 1:
 		c.remove_at(c.size() - 1)
 		_store(c)
@@ -436,9 +524,13 @@ func _refresh_hint() -> void:
 		return
 	var pad = get_node_or_null("/root/PadUI")
 	var on_pad: bool = pad != null and bool(pad.using_pad)
+	if placing_sign:
+		_hint_lbl.text = "Who's the last person getting a bottle? Count carefully!\n" + ("A: put the sign behind them  •  B: never mind" if on_pad else "Click them: the sign goes behind  •  Esc: never mind")
+		return
 	_why = corner_problem(next_corner()) if _mouse != Vector2.INF else ""
 	var keys := "A: add a corner  •  X: undo  •  B: done" if on_pad else "Click: add a corner  •  Right-click: undo  •  Esc: done"
-	_hint_lbl.text = "%s\n%s" % [keys, _why if _why != "" else "Belts hold %d people. Leave a way in from the door." % (belt_capacity() if has_belts() else 0)]
+	_hint_lbl.text = "%s\n%s" % [keys, _why if _why != "" else "Belts hold %d people. %s" % [belt_capacity() if _edited().size() > 1 else 0,
+			"The line moves over when you're done." if _live else "Leave a way in from the door."]]
 
 func _toast(msg: String) -> void:
 	var gm = get_node_or_null("/root/GameManager")
@@ -460,9 +552,15 @@ func _down() -> Vector2:
 func _draw_belts(on: Node2D, front: bool) -> void:
 	if table == null or not is_instance_valid(table):
 		return
-	var c := corners()
+	var c := _edited()
+	if _live and has_belts() and c != corners():
+		_draw_lane(on, front, corners(), Color(BELT, 0.25), Color(POST, 0.25))   # where they still are
 	if c.size() > 1:
 		_draw_lane(on, front, c, BELT, POST)
+	if placing_sign and front:
+		var g := sign_pick()
+		if g != null:
+			on.draw_arc(g.global_position + _down() * FEET.y, 22.0, 0.0, TAU, 24, Color(0.35, 0.9, 0.4, 0.9), 3.0)
 	if editing and _mouse != Vector2.INF:
 		var to := next_corner()
 		if to.distance_to(c[c.size() - 1]) > 1.0:

@@ -13,6 +13,7 @@ var day: ReleaseDay = null
 var guide_name := ""
 var d := 0.0
 var _rest := 2.0
+var _out := false
 var _say: Label = null
 
 ## `emp` is an Employee; they look the same every time.
@@ -66,4 +67,7 @@ func _process(delta: float) -> void:
 		if d > float(day.line[day.line.size() - 1].line_d) + 10.0:
 			_rest = REST
 			_say.text = guide_name
-	global_position = day.table.queue.beside(d)
+	var to: Vector2 = day.table.queue.beside(d)
+	# Keep pace, but walk over (don't jump) when the belts move.
+	global_position = to if not _out else global_position.move_toward(to, SPEED * 4.0 * delta)
+	_out = true

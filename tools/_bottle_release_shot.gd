@@ -92,5 +92,31 @@ func _run() -> void:
 	for i in 180:
 		await process_frame
 	await _shot("line")
+	# Step 4: moving belts with people waiting, then the sign.
+	q.start_editing(true)
+	q.undo_corner()
+	q.undo_corner()
+	q.point_to(q.front_spot() + Vector2(240, 240 + 28))
+	q.add_corner()
+	q.point_to(q.front_spot() + Vector2(240, 60))
+	for i in 3:
+		await process_frame
+	await _shot("move_belts")
+	q.stop_editing()
+	for i in 90:
+		await process_frame
+	q.start_sign()
+	q.point_to(rd.line[mini(5, rd.line.size() - 1)].global_position)
+	await process_frame
+	await _shot("sign_pick")
+	q.place_sign()
+	for i in 12:
+		await process_frame
+	await _shot("sign")
+	t.open_menu()
+	for i in 5:
+		await process_frame
+	await _shot("menu_selling")
+	t.close_menu()
 	print("[shot] camera ", root.get_camera_2d().global_position, " turned ", root.get_node("/root/TaproomView").turned)
 	quit()

@@ -53,6 +53,8 @@ var _react_t := 0.0
 var queue: ReleaseLine = null
 var line_d := 0.0               # how far from the table, along the line
 var spot_d := 0.0               # where in the line they should be
+var to_bar := false             # turned away by the sign: having a pint instead
+var _detour: Array = []         # points to walk to get back onto a line that moved
 var _path: Array = []           # world points still to walk on the way home
 
 func _ready() -> void:
@@ -73,6 +75,28 @@ func join_line(q: ReleaseLine, spot: float) -> void:
 	line_d = q.total()
 	spot_d = spot
 	global_position = q.point_at(line_d)
+	q.path_changed.connect(_on_path_changed)
+
+## The belts moved: walk over to the nearest bit of the new line that's still behind
+## (or at) our place in it, then carry on along it.
+func _on_path_changed() -> void:
+	if step == Step.GOING_HOME:
+		return
+	if _detour.is_empty() and queue.point_at(line_d).distance_to(global_position) < 2.0:
+		return
+	var best := minf(spot_d, queue.total())
+	var best_gap := INF
+	var at := best
+	while at <= queue.total():
+		var gap := queue.point_at(at).distance_to(global_position)
+		if gap < best_gap:
+			best_gap = gap
+			best = at
+		at += 12.0
+	line_d = best
+	step = Step.TO_LINE
+	var to := queue.point_at(best)
+	_detour = [to] if best_gap < 48.0 else Array(queue.route(global_position, to))
 
 ## The line moved up.
 func move_to_spot(spot: float) -> void:
@@ -125,21 +149,31 @@ func _process(delta: float) -> void:
 	if step != Step.GOING_HOME:
 		if queue == null or not is_instance_valid(queue):
 			return
+		if not _detour.is_empty():
+			_walk(_detour, delta)
+			return
 		line_d = move_toward(line_d, spot_d, LINE_SPEED * delta)
 		global_position = queue.point_at(line_d)
 		if line_d <= spot_d:
 			step = Step.IN_LINE
 		return
+	_walk(_path, delta)
+	if _path.is_empty():
+		if to_bar:
+			var rd = get_tree().get_first_node_in_group("release_day")
+			if rd != null:
+				rd.to_taproom(customer_type)
+		queue_free()
+
+func _walk(path: Array, delta: float) -> void:
 	var left := LINE_SPEED * delta
-	while left > 0.0 and not _path.is_empty():
-		var target: Vector2 = _path[0]
+	while left > 0.0 and not path.is_empty():
+		var target: Vector2 = path[0]
 		var d := global_position.distance_to(target)
 		global_position = global_position.move_toward(target, left)
 		left -= d
 		if left >= 0.0:
-			_path.pop_front()
-	if _path.is_empty():
-		queue_free()
+			path.pop_front()
 
 ## Clicks / pad Y never open the pint picker on a release guest.
 func _input(_event: InputEvent) -> void:

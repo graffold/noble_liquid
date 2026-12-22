@@ -34,7 +34,7 @@ The path needs open floor, and can be changed during the day as it gets busier o
 2. **Done** — belt barriers + people walking the player's line. `release_line.gd`; test
    in `scripts/tests/release_line_smoke.gd`. Clicks lay corners back from the table; line
    that doesn't fit the belts trails to the front door, and past that people wait outside
-   (shown at the door). Test walk included. Belts can't change while selling yet.
+   (shown at the door). Test walk included.
 3. **Done** — patience, serving station, tours. `release_station.gd` (needs a full keg
    beside it; drinks come out of that keg), `release_guide.gd` (an employee picked in the
    table's menu), shared base `release_fixture.gd`; test in
@@ -42,5 +42,13 @@ The path needs open floor, and can be changed during the day as it gets busier o
    to 150 s (whales); each perk tops it up once per person. Waiting outside wears it out
    40% faster. Belts within reach of a brewhouse vessel stop brewing on the day.
    Comfort items aren't in yet.
-4. Moving belts mid-day + sign + pallet swap
+4. **Done** — moving belts mid-day, the sign, pallet swaps. All from the table's menu while
+   selling; test in `scripts/tests/release_midday_smoke.gd`.
+   - Belts: the line stays put until the player finishes, then walks over. Less room than
+     people → the back waits outside again. Pallets put down in the way are walked round.
+   - Sign (`release_sign.gd`): the player clicks the last person who'll get a bottle.
+     Everyone behind, and anyone later, has a pint in the taproom (flippers go home).
+     The table shows the exact bottles left in the open case; the game never totals it.
+   - Pallets: the next one is used only when this one is empty. If an order can't be
+     filled and there's more beer in the building, the player is told to fetch it.
 5. Recap and hype

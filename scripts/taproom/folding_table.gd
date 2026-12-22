@@ -209,9 +209,11 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 	if p == null and not selling:
 		_text(box, "No beer here yet. Park a pallet of full cases right behind the table.", 13)
 	elif p == null:
-		_text(box, "%s — this pallet is empty. Bring the next one!" % sold_beer, 13)
+		_text(box, "%s — %s" % [sold_beer, "this pallet is empty. Bring the next one!" if rd._more_somewhere()
+				else "what's on the table is all that's left."], 13)
 	else:
-		_text(box, "%s — %d cases on the pallet" % [sold_beer if sold_beer != "" else "Beer", p.cargo_qty], 13)
+		_text(box, "%s — %d cases on the pallet, %d %s in each" % [sold_beer if sold_beer != "" else "Beer",
+				p.cargo_qty, units_per_case(), unit_name(2)], 13)
 		if not ReleaseDay.style_matches(str(_state().get("style", "")), beer_of(p)):
 			_text(box, "You promised people %s — fewer will come for this." % str(_state().get("style", "")).replace("_", " "), 12)
 	var first: Button = null
@@ -228,6 +230,20 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 	for perk in queue.perks():
 		_text(box, perk, 12)
 	if selling:
+		_button(box, "Move the belts", func():
+			close_menu()
+			queue.start_editing(true))
+		if rd.sign_up():
+			_button(box, "Take the \"line ends here\" sign down", func():
+				close_menu()
+				rd.take_down_sign())
+		else:
+			_button(box, "Put up the \"line ends here\" sign", func():
+				close_menu()
+				if rd.line.is_empty():
+					rd.put_up_sign(null)
+				else:
+					queue.start_sign())
 		first = _button(box, "End the release", func():
 			close_menu()
 			rd.close_sales())
@@ -373,10 +389,18 @@ func _stepper(box: Node, label: Callable, change: Callable) -> void:
 # ── Art ──────────────────────────────────────────────────────────────────────
 
 func _refresh_look() -> void:
-	var now := "%s|%s|%d|%d" % [sold_beer, _unit_key(), price(), limit()]
+	var now := "%s|%s|%d|%d|%d" % [sold_beer, _unit_key(), price(), limit(), _on_show()]
 	if now != _look:
 		_look = now
 		_rebuild_art()
+
+## Bottles standing on the table. While selling it's exactly what's left of the open
+## case, so the player can count them.
+func _on_show() -> int:
+	var rd := _release()
+	if (rd != null and rd.selling) or bool(_state().get("done", false)):
+		return int(_state().get("loose", 0))
+	return 5
 
 func _draw_art(s: Vector2) -> void:
 	var l := -s.x * 0.5
@@ -393,17 +417,17 @@ func _draw_art(s: Vector2) -> void:
 	if sold_cargo == "":
 		return
 	var tint := Color(str(_beer.get("label_color", ""))) if Color.html_is_valid(str(_beer.get("label_color", ""))) else Color(0.80, 0.55, 0.20)
-	for i in 5:                             # a few on display
-		var x := l + 9 + i * 7.0
-		if x > -l - 10:
-			break
+	var per_row := maxi(1, int((s.x - 16.0) / 7.0))
+	for i in _on_show():
+		var x := l + 9 + (i % per_row) * 7.0
+		var y := top + (i / per_row) * 8.0
 		if sold_cargo == "can_cases_full":
-			_rect(Rect2(x, top - 2, 5, 10), tint)
-			_rect(Rect2(x, top - 3, 5, 1.5), Color(0.80, 0.82, 0.85))
+			_rect(Rect2(x, y - 2, 5, 10), tint)
+			_rect(Rect2(x, y - 3, 5, 1.5), Color(0.80, 0.82, 0.85))
 		else:
-			_rect(Rect2(x, top - 4, 5, 12), Color(0.30, 0.17, 0.07))
-			_rect(Rect2(x + 1.5, top - 10, 2, 6), Color(0.30, 0.17, 0.07))
-			_rect(Rect2(x, top - 1, 5, 5), tint)
+			_rect(Rect2(x, y - 4, 5, 12), Color(0.30, 0.17, 0.07))
+			_rect(Rect2(x + 1.5, y - 10, 2, 6), Color(0.30, 0.17, 0.07))
+			_rect(Rect2(x, y - 1, 5, 5), tint)
 	_card = Label.new()                     # price card
 	_card.name = "PriceCard"
 	_card.text = "$%d · limit %d" % [price(), limit()]

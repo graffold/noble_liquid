@@ -9,8 +9,9 @@
 #
 # Where people stand is ReleaseLine's job (the belts the player laid). Everyone has
 # patience: it runs down while they wait, faster outside, and the serving station,
-# staff tours and a line past the brewhouse top it up. The "line ends here" sign and
-# hype come later (docs/bottle_release_design.md).
+# staff tours and a line past the brewhouse top it up. While the "line ends here" sign
+# is up nobody new joins: they have a pint in the taproom instead. Hype comes later
+# (docs/bottle_release_design.md).
 extends Node
 class_name ReleaseDay
 
@@ -29,6 +30,7 @@ const STATION_BOOST := 0.35
 const TOUR_BOOST := 0.25
 const BREWHOUSE_BOOST := 0.15
 const OUTSIDE_RATE := 1.4         # patience wears out 40% faster outside
+const LOW_CASES := 3              # this little beer left → "time to count"
 const OUTSIDE_MAX := 70.0         # seconds before someone outside goes home
 
 var table: FoldingTable = null
@@ -41,6 +43,9 @@ var _cooldown := 0.0
 var _check := 0.0
 var _told := ""                   # last stock problem we toasted
 var _outside_lbl: Label = null
+var _sign: ReleaseSign = null     # out = the line is closed to newcomers
+var _low_told := false
+var _short_told: Node = null      # who we've warned can't have their full order yet
 
 func _ready() -> void:
 	add_to_group("release_day")
@@ -83,6 +88,8 @@ func open_sales() -> String:
 	_told = ""
 	table.queue.stop_editing()
 	table.queue.rebuild()
+	if not table.queue.path_changed.is_connected(_on_path_changed):
+		table.queue.path_changed.connect(_on_path_changed)
 	_plan_arrivals(crowd_size())
 	if table.guide() != null:
 		var gd := ReleaseGuide.new()
@@ -95,6 +102,9 @@ func close_sales(why: String = "") -> void:
 	if not selling:
 		return
 	selling = false
+	table.queue.stop_editing()
+	table.queue._close_tools()
+	take_down_sign()
 	var missed := line.size() + outside()
 	var gave_up := int(_state().get("gave_up", 0))
 	_arrivals.clear()
@@ -111,6 +121,8 @@ func close_sales(why: String = "") -> void:
 			int(st.get("sold", 0)), float(st.get("revenue", 0.0))]
 	if missed > 0:
 		msg += " %d went home without any." % missed
+	if int(st.get("to_taproom", 0)) > 0:
+		msg += " %d had a pint instead." % int(st["to_taproom"])
 	if gave_up > 0:
 		msg += " %d got tired of waiting." % gave_up
 	_toast(msg, 6.0)
@@ -197,6 +209,54 @@ func _lose_one() -> void:
 	var st := _state()
 	st["gave_up"] = int(st.get("gave_up", 0)) + 1
 
+# ── "Line ends here" ─────────────────────────────────────────────────────────
+
+func sign_up() -> bool:
+	return _sign != null
+
+## Stand the sign behind `last` (null = nobody's in line). Everyone further back, and
+## anyone who turns up later, heads for the taproom. If the player counted wrong,
+## people in front of it can still miss out.
+func put_up_sign(last: ReleaseGuest) -> bool:
+	if not selling or sign_up():
+		return false
+	var i := line.find(last)
+	if i < 0 and not line.is_empty():
+		return false
+	while line.size() > i + 1:
+		var g: ReleaseGuest = line.pop_back()
+		g.to_bar = g.customer_type != CustomerBase.CustomerType.FLIPPER
+		var line_said := "I'll grab a pint instead." if g.to_bar else "No bottles? I'm out."
+		g.go_home(line_said if line.size() % 3 == i % 3 else "")     # not all at once
+	_sign = ReleaseSign.new()
+	_sign.day = self
+	add_child(_sign)
+	_sign.global_position = _sign.spot()
+	return true
+
+func take_down_sign() -> void:
+	if _sign != null:
+		_sign.queue_free()
+		_sign = null
+
+func to_taproom(type: int) -> void:
+	var sp = get_tree().get_first_node_in_group("customer_spawner")
+	if type != CustomerBase.CustomerType.FLIPPER and sp != null and sp.welcome_from_release(type):
+		var st := _state()
+		st["to_taproom"] = int(st.get("to_taproom", 0)) + 1
+
+## The belts moved. If there's less room now, the back of the line waits outside
+## again (their patience goes with them).
+func _on_path_changed() -> void:
+	if not selling or sign_up():
+		return
+	while line.size() > room_in_line():
+		var g: ReleaseGuest = line.pop_back()
+		var used := clampf((g.full_patience - g.patience) / OUTSIDE_RATE, 0.0, OUTSIDE_MAX * 0.8)
+		_arrivals.append(_t - used)
+		g.go_home("I'll wait outside.")
+	_arrivals.sort()
+
 func room_in_line() -> int:
 	return mini(LINE_MAX, table.queue.capacity())
 
@@ -227,6 +287,9 @@ func _process(delta: float) -> void:
 	if not selling:
 		return
 	_t += delta
+	while sign_up() and not _arrivals.is_empty() and _t >= float(_arrivals[0]):
+		_arrivals.pop_front()
+		to_taproom(_roll_type(get_tree().get_first_node_in_group("customer_spawner")))
 	while not _arrivals.is_empty() and _t >= float(_arrivals[0]) and line.size() < room_in_line():
 		var came := float(_arrivals.pop_front())
 		_spawn_guest(_t - came)
@@ -236,6 +299,7 @@ func _process(delta: float) -> void:
 	_check -= delta
 	if _check <= 0.0:
 		_check = 0.5
+		table.queue.check_floor()
 		_check_stock()
 
 # ── Buying ───────────────────────────────────────────────────────────────────
@@ -281,6 +345,13 @@ func serve_next() -> int:
 	_check_stock()
 	if not selling:
 		return 0
+	# Not enough for this person, but more beer in the building: fetch it first — or
+	# press E again and they take what there is.
+	if stock_units() < int(line[0].wants) and stock_units() > 0 and _short_told != line[0] \
+			and not _next_in_reach() and _more_somewhere(pallet):
+		_short_told = line[0]
+		_toast("They want %d and you're short. Bring the next pallet, or press E again to sell what's left." % int(line[0].wants), 4.0)
+		return 0
 	var got := _take_units(int(line[0].wants))
 	if got <= 0:
 		_toast("Nothing on the table to sell — %s" % stock_problem(), 3.0)
@@ -296,7 +367,7 @@ func serve_next() -> int:
 	st["sold"] = int(st.get("sold", 0)) + got
 	st["revenue"] = float(st.get("revenue", 0.0)) + money
 	st["buyers"] = int(st.get("buyers", 0)) + 1
-	g.go_home("Thanks! 🍾" if got >= g.wants else "Last ones — lucky me!")
+	g.go_home("Thanks! 🍾" if got >= g.wants else "Thanks! I'll take what you've got.")
 	_toast("+$%.0f  (%d %s)" % [money, got, table.unit_name(got)], 1.2)
 	_close_up_line()
 	_check_stock()
@@ -319,6 +390,8 @@ func _take_units(want: int) -> int:
 	var got := 0
 	while got < want:
 		if int(st.get("loose", 0)) <= 0:
+			if not _pallet_live() and _next_in_reach():
+				_use_next_pallet()
 			if not _pallet_live() or not table.in_reach(pallet):
 				break
 			var per: int = table.units_per_case()   # read before the last case clears the pallet
@@ -340,12 +413,8 @@ func _check_stock() -> void:
 	if not selling:
 		return
 	if not _pallet_live():
-		var next = table.find_pallet(table.sold_beer, table.sold_cargo)
-		if next != null:
-			pallet = next
-			if pallet.has_method("finish_conditioning"):
-				pallet.finish_conditioning()
-			_told = ""
+		if _next_in_reach():
+			_use_next_pallet()
 		elif int(_state().get("loose", 0)) <= 0 and not _more_somewhere():
 			close_sales("SOLD OUT!")
 			return
@@ -356,14 +425,36 @@ func _check_stock() -> void:
 	elif why != _told:
 		_told = why
 		_toast("🍾 " + why.left(1).to_upper() + why.substr(1), 4.0)
+	if not _low_told and not sign_up() and not line.is_empty() and _units_everywhere() <= LOW_CASES * table.units_per_case():
+		_low_told = true
+		_toast("🍾 Beer's getting low. Count the %ss and the people in line. Time for the \"line ends here\" sign?" % table.unit_name(), 6.0)
 	# Everybody's been and gone → wrap up.
 	if line.is_empty() and _arrivals.is_empty():
 		close_sales("That's everyone!")
 
-func _more_somewhere() -> bool:
+func _next_in_reach() -> bool:
+	return table.find_pallet(table.sold_beer, table.sold_cargo) not in [null, pallet]
+
+func _use_next_pallet() -> void:
+	pallet = table.find_pallet(table.sold_beer, table.sold_cargo)
+	if pallet.has_method("finish_conditioning"):
+		pallet.finish_conditioning()
+	_told = ""
+
+func _units_everywhere() -> int:
+	var n := int(_state().get("loose", 0))
 	for p in get_tree().get_nodes_in_group("pallets"):
-		if FoldingTable.is_sellable(p) and str(p.cargo_var) == table.sold_cargo \
-				and str(FoldingTable.beer_of(p).get("recipe_name", "")) == table.sold_beer:
+		if _same_beer(p):
+			n += int(p.cargo_qty) * table.units_per_case()
+	return n
+
+func _same_beer(p) -> bool:
+	return FoldingTable.is_sellable(p) and str(p.cargo_var) == table.sold_cargo \
+			and str(FoldingTable.beer_of(p).get("recipe_name", "")) == table.sold_beer
+
+func _more_somewhere(skip: Node = null) -> bool:
+	for p in get_tree().get_nodes_in_group("pallets"):
+		if p != skip and _same_beer(p):
 			return true
 	return false
 

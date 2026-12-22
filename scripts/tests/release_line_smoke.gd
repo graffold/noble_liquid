@@ -116,7 +116,7 @@ func _run() -> void:
 			var best := INF
 			for k in range(1, q._pts.size()):
 				best = minf(best, Geometry2D.get_closest_point_to_segment(g.global_position, q._pts[k - 1], q._pts[k]).distance_to(g.global_position))
-			if best > 1.0:
+			if best > 1.0 and g._detour.is_empty():     # (stepping round a delivery is fine)
 				off_path += 1
 			if g.global_position.distance_to(before[2]) < 12.0:
 				seen_turn = true
