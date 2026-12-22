@@ -211,6 +211,8 @@ func _do(res: Dictionary) -> void:
 	else:
 		mode = "menu"
 	refresh()
+	if mode == "ceremony":
+		AwardWinScreen.celebrate(self)
 
 func _build_menu() -> void:
 	var fd = _fd()
@@ -242,7 +244,8 @@ func _build_menu() -> void:
 	_btn("📓 Fest Notebook  (free)", func(): open_mode("notebook"))
 	_btn("🏅 Go to the awards now  (ends your actions)", func():
 		fd.run_ceremony()
-		open_mode("ceremony"))
+		open_mode("ceremony")
+		AwardWinScreen.celebrate(self))
 	_btn("Close  (walk around — E at the bar to come back)", _close)
 
 func _pick(action: String) -> void:

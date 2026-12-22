@@ -131,13 +131,16 @@ func _why_not(it: Dictionary) -> String:
 ## Move a hung piece by (dx, dh), sliding along whatever stops it. Awards hung on a
 ## poster (or a sign / board) go along with it.
 func _try_move(it: Dictionary, dx: float, dh: float) -> void:
-	var riders: Array = []
-	if str(it.get("kind", "")) in ["poster", "sign", "chalkboard"]:
-		riders = _list().slice(_list().find(it) + 1).filter(func(a): return a is Dictionary and TaproomWallDecor.is_on(a, it))
+	var riders := _riders(it)
 	var from := Vector2(float(it["x"]), float(it["h"]))
 	_slide(it, dx, dh)
 	for a in riders:
 		_slide(a, float(it["x"]) - from.x, float(it["h"]) - from.y)
+
+func _riders(it: Dictionary) -> Array:
+	if not str(it.get("kind", "")) in ["poster", "sign", "chalkboard"]:
+		return []
+	return _list().slice(_list().find(it) + 1).filter(func(a): return a is Dictionary and TaproomWallDecor.is_on(a, it))
 
 func _slide(it: Dictionary, dx: float, dh: float) -> void:
 	var x0 := float(it["x"])
@@ -584,7 +587,7 @@ func _refresh_info() -> void:
 			var short := _wood_short(need)
 			if why == "" and short != "":
 				why = "Not enough wood at this size — %s. Fell some trees, or make it smaller." % short
-		_info.text = "Place it:  %s   $%d%s   —  [A] / click hangs it · [B] / right-click cancels%s" % [
+		_info.text = "Place it:  %s   $%d%s   —  [A] / click hangs it · LT RT / - = / wheel sizes it · [B] / right-click cancels%s" % [
 			_describe(it), int(TaproomWallDecor.item_cost(it)), extra, ("   ✖ " + why) if why != "" else ""]
 		if why != "":
 			_info.add_theme_color_override("font_color", Color(1.0, 0.6, 0.5))
@@ -620,7 +623,14 @@ func _resize(dir: int, quiet := false) -> bool:
 		_free_move(it, 0.0, 0.0)              # keep it on the wall
 		_changed()
 		return true
+	it["size"] = old
+	var riders := _riders(it)
+	var from := Vector2(float(it["x"]), float(it["h"]))
+	it["size"] = ns
 	if _valid(it) or _nudge(it):
+		for a in riders:                            # awards on it keep their place on it
+			_slide(a, float(it["x"]) + (float(a["x"]) - from.x) * ns / old - float(a["x"]),
+					float(it["h"]) + (float(a["h"]) - from.y) * ns / old - float(a["h"]))
 		if str(it.get("kind", "")) == "mosaic":     # bigger than it was paid for = more wood
 			var extra := _wood_extra(it)
 			if not extra.is_empty():
