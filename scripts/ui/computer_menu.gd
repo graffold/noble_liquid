@@ -840,10 +840,16 @@ func _open_brand_character_creator() -> void:
 const TAPROOM_TAB := "Taproom"
 
 func _build_taproom_style_tab() -> void:
+	# The tab scrolls: with the patio section it is taller than the screen, and it pushed the whole computer off the bottom.
+	var scroll := ScrollContainer.new()
+	scroll.name = TAPROOM_TAB
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	tabs.add_child(scroll)
 	var page := VBoxContainer.new()
-	page.name = TAPROOM_TAB
+	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page.add_theme_constant_override("separation", 8)
-	tabs.add_child(page)
+	scroll.add_child(page)
 	var title := Label.new()
 	title.text = "Taproom Style"
 	title.add_theme_font_size_override("font_size", 20)

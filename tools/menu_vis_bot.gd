@@ -3,6 +3,9 @@
 #   Godot --headless --path . -s res://tools/menu_vis_bot.gd                 every menu, both sizes
 #   Godot --headless --path . -s res://tools/menu_vis_bot.gd -- only=livery  menus whose name contains "livery"
 #   Godot --headless --path . -s res://tools/menu_vis_bot.gd -- nopress      skip the press-every-button pass
+#   Godot --headless --path . -s res://tools/menu_vis_bot.gd -- gateonly     skip the informational 1024x600 pass
+#   Godot --path . -s res://tools/menu_vis_bot.gd -- shots=before            (needs a window) picture of every offender
+#   Godot --path . -s res://tools/menu_vis_bot.gd -- shots=after             the same menus at the same steps, once fixed
 # Loads the brewery, then opens every menu / dialog / overlay the player can reach (office screens, the computer, the
 # stations' menus, the livery editor + ColorDialog, the pallet loader, pause menu, phone, tickets…). Inside each one
 # it flips every tab, turns toggles on (the ColorPicker's Swatches / Recent Colors are toggles), drops every
@@ -10,16 +13,21 @@
 # same treatment). After every step it checks the UI that menu put up:
 #   OFF-SCREEN  a visible Button / slider / field / tab bar not fully inside the viewport (a control inside a
 #               ScrollContainer is judged by its scroll box — you can scroll to it)
+#               Text and menu panels count too: words or a frame running off the edge are just as broken.
 #   COVERED     a visible Label / panel / texture / other button drawn ON TOP of a button in the same layer
 #   NOT A MENU  buttons on screen while MenuStack says no menu is open — the world keeps running, so the pad's A
 #               presses the button AND interacts with whatever station is in reach (the hop scale bug, 2026-11-04)
 # Run at the game's layout size 1280x720 (project stretch = canvas_items + keep, so every window size lays out at
 # 1280x720 — this pass GATES) and again at 1024x600 (tight-fit pass: informational, never fails the run).
+# Then once more at 1280x720 in a BUSY brewery (every style learned, dozens of recipes and brews, a full crew): lists
+# that fit on day one can push a menu off the screen later. This pass GATES too.
 # Report -> bot_reports/menu_vis_latest.md (+ timestamped copy). Exit code = 1280x720 offenders (0 = clean).
 # Saving can't happen: SaveSystem.active_slot stays -1 (save_game is a no-op) and save/delete/quit buttons are skipped.
 extends SceneTree
 
 const SIZES := [Vector2i(1280, 720), Vector2i(1024, 600)]   # [0] gates, the rest only warn
+const BUSY_RECIPES := 40
+const BUSY_BREWS := 30
 const BREWERY := "res://scenes/main.tscn"
 const PRESS_CAP := 40            # buttons pressed per menu
 const MIN_OVERLAP := 4.0         # px each way before an overlap counts
@@ -33,7 +41,7 @@ const OFFICE := [
 	"res://scenes/hiring_screen.tscn", "res://scenes/planner_screen.tscn", "res://scenes/research_screen.tscn",
 	"res://scenes/recipe_creation.tscn", "res://scenes/glass_storage_menu.tscn", "res://scenes/brewhouse_menu.tscn",
 	"res://scripts/ui/bookkeeping_screen.gd", "res://scripts/ui/auctions_screen.gd",
-	"res://scripts/ui/social_media_screen.gd", "res://scripts/ui/skill_tree_screen.gd",
+	"res://scripts/ui/social_media_screen.gd", "res://scripts/ui/social_feed_screen.gd", "res://scripts/ui/skill_tree_screen.gd",
 	"res://scripts/ui/skill_tree_map_screen.gd", "res://scripts/ui/brew_town_screen.gd",
 	"res://scripts/ui/day_report_screen.gd", "res://scripts/ui/brewery_naming_prompt.gd",
 	"res://scripts/ui/gauge_style_panel.gd",
@@ -47,6 +55,10 @@ const HOSTED := {"gauge_style_panel.gd": "driving pause menu", "character_creato
 var ms
 var _only := ""
 var _press := true
+var _gate_only := false           # skip the informational sizes
+var _shots := ""                  # "before" / "after": save pictures to bot_reports/menu_shots
+var _shot_keys := {}              # "menu|step" -> picture number
+var _busy := false                # the stocked-brewery pass
 var _size := Vector2i(1280, 720)
 var _target := ""                 # menu being checked
 var _src := ""                    # its scene / script
@@ -61,16 +73,21 @@ func _init() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("only="): _only = a.substr(5).to_lower()
 		elif a == "nopress": _press = false
+		elif a == "gateonly": _gate_only = true
+		elif a.begins_with("shots="): _shots = a.substr(6)
+	_shots_begin()
 	await process_frame
 	ms = root.get_node("/root/MenuStack")
 	root.get_node("/root/GameManager").is_new_game = false
 	root.get_node("/root/SaveSystem").active_slot = -1
 	var t0 := Time.get_ticks_msec()
 	for sz in SIZES:
-		_size = sz
-		root.content_scale_size = sz
-		print("=== %dx%d" % [sz.x, sz.y])
-		await _pass()
+		if _gate_only and sz != SIZES[0]:
+			continue
+		await _pass_at(sz)
+	_busy = true
+	_stock_brewery()
+	await _pass_at(SIZES[0])
 	_write_report((Time.get_ticks_msec() - t0) / 1000.0)
 	var gate := _hits.filter(func(h): return h.size == SIZES[0]).size()
 	var blind := _canary_ok.values().count(false)
@@ -79,10 +96,44 @@ func _init() -> void:
 	quit(gate + blind)
 
 
+func _pass_at(sz: Vector2i) -> void:
+	_size = sz
+	root.content_scale_size = sz
+	print("=== %dx%d%s" % [sz.x, sz.y, " (busy brewery)" if _busy else ""])
+	await _pass()
+
+
+## Fill the autoloads the way a long save does. In memory only: active_slot stays -1, so nothing is written.
+func _stock_brewery() -> void:
+	var lib = root.get_node("/root/RecipeLibrary")
+	var learned = root.get_node("/root/LearnedStyles")
+	var brew_log = root.get_node("/root/BrewLog")
+	var roster = root.get_node("/root/StaffRoster")
+	root.get_node("/root/EconomyManager").money = 1234567.0
+	var styles: Array = load("res://scripts/data/beer_style_database.gd").all_styles()
+	var base: Dictionary = load("res://scripts/data/default_recipes.gd").pale_ale(5)
+	for st in styles:
+		learned.learn(st.style_name)
+	for i in BUSY_RECIPES:
+		var rec: Dictionary = base.duplicate(true)
+		rec["name"] = "Grandma's %s No. %d" % [styles[i % styles.size()].style_name, i + 1]
+		rec["style"] = styles[i % styles.size()].style_name
+		lib.add_recipe(rec)
+		if i < BUSY_BREWS:
+			var batch: Dictionary = brew_log.register_brew(rec)
+			if i % 2 == 0:
+				brew_log.mark_packaged(batch["brew_id"], 5.0)
+	for i in 40:
+		if not roster.hire(roster.generate_candidate(-1, 1000 + i)):
+			break
+	print("busy brewery: %d styles, %d recipes, %d brews, %d staff" % [
+		styles.size(), lib.recipes.size(), brew_log.all_brews.size(), roster.all_employees().size()])
+
+
 # ── one full sweep at the current size ─────────────────────────────────────────
 func _pass() -> void:
 	await _load_scene(BREWERY)
-	if _size == SIZES[0]:
+	if _size == SIZES[0] and not _busy:
 		await _canaries()
 	for path in OFFICE:
 		await _run(path.get_file().get_basename(), path, func():
@@ -126,7 +177,16 @@ func _canaries() -> void:
 	var saved_only := _only
 	_only = ""
 	var expect := {"canary: old ColorDialog (no scroll)": "OFF-SCREEN", "canary: warning label over buttons": "COVERED",
-		"canary: old hop scale picker (no MenuStack)": "NOT A MENU"}
+		"canary: old hop scale picker (no MenuStack)": "NOT A MENU",
+		"canary: text off the bottom (no buttons)": "OFF-SCREEN"}
+	await _run("canary: text off the bottom (no buttons)", "(built in menu_vis_bot.gd)", func():
+		var l := CanvasLayer.new()
+		var w := Label.new()
+		w.text = "Last orders\nLast orders\nLast orders"
+		w.position = Vector2(40, 690)
+		l.add_child(w)
+		current_scene.add_child(l)
+		return l)
 	await _run("canary: old hop scale picker (no MenuStack)", "(built in menu_vis_bot.gd)", func():
 		var l := CanvasLayer.new()      # what the hop scale's mode picker was: a layer + buttons, never pushed
 		var vb := VBoxContainer.new()
@@ -187,6 +247,14 @@ func _canaries() -> void:
 func _instance(path: String) -> Node:
 	var res = load(path)
 	var m = res.instantiate() if res is PackedScene else res.new()
+	if m is Control:
+		# the game always hosts these on a CanvasLayer; straight under the scene they'd move with the brewery's camera
+		var host := CanvasLayer.new()
+		host.add_child(m)
+		current_scene.add_child(host)
+		if m.has_method("show_report"):
+			m.show_report({})
+		return host
 	current_scene.add_child(m)
 	if m.has_method("show_report"):
 		m.show_report({})
@@ -276,7 +344,7 @@ func _run(name: String, src: String, opener: Callable, extra: Callable = Callabl
 		await _check(_fresh(base), what)
 	if _press:
 		await _press_all(base, opener, scene0)
-	_menus.append([_size, name, _steps - steps0, _hits.size() - hits0])
+	_menus.append([_size, name + (" (busy brewery)" if _busy else ""), _steps - steps0, _hits.size() - hits0])
 	print("%-4s %-48s steps=%-3d offenders=%d" % ["ok" if _hits.size() == hits0 else "HIT", name, _steps - steps0, _hits.size() - hits0])
 	await _close(_fresh(base))
 	if current_scene != scene0 or not is_instance_valid(scene0):
@@ -500,6 +568,7 @@ func _walk(n: Node) -> Array:
 # ── the checks ─────────────────────────────────────────────────────────────────
 func _check(nodes: Array, step: String) -> void:
 	_steps += 1
+	var hits0 := _hits.size()
 	var screen := Rect2(Vector2.ZERO, Vector2(_size))
 	for n in nodes:
 		if not is_instance_valid(n):
@@ -520,8 +589,39 @@ func _check(nodes: Array, step: String) -> void:
 				_offscreen(c, r, screen, step)
 			if _paints(c):
 				drawn.append(row)
+				if not _interactive(c):
+					_edge_off(c, r, screen, step)
 		_covered(inter, drawn, screen, step)
 		_not_a_menu(n, inter, step)
+	await _shoot(step, _hits.size() > hits0)
+
+
+const SHOT_DIR := "res://bot_reports/menu_shots"
+
+func _shots_begin() -> void:
+	if _shots == "":
+		return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SHOT_DIR))
+	if _shots == "after" and FileAccess.file_exists(SHOT_DIR + "/shots.json"):
+		_shot_keys = JSON.parse_string(FileAccess.get_file_as_string(SHOT_DIR + "/shots.json"))
+
+
+## "before" pictures each step that found something; "after" pictures those same steps again.
+func _shoot(step: String, found: bool) -> void:
+	if _shots == "" or _target.begins_with("canary") or DisplayServer.get_name() == "headless":
+		return
+	var key := "%s%s|%s" % [_target, " (busy brewery)" if _busy else "", step]
+	if _shots == "before":
+		if not found:
+			return
+		_shot_keys[key] = _shot_keys.size() + 1
+		var f := FileAccess.open(SHOT_DIR + "/shots.json", FileAccess.WRITE)
+		f.store_string(JSON.stringify(_shot_keys, "  "))
+		f.close()
+	elif not _shot_keys.has(key):
+		return
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("%s/%02d_%s_%s.png" % [SHOT_DIR, int(_shot_keys[key]), _target.validate_filename().replace(" ", "_"), _shots])
 
 
 ## Buttons up while MenuStack says no menu is open: the brewery keeps running behind
@@ -575,6 +675,21 @@ func _offscreen(c: Control, r: Rect2, screen: Rect2, step: String) -> void:
 	if r.end.x > screen.end.x + 1.0: over.append("%.0f px off the right" % (r.end.x - screen.end.x))
 	if r.end.y > screen.end.y + 1.0: over.append("%.0f px off the bottom" % (r.end.y - screen.end.y))
 	_hit("OFF-SCREEN", c, r, ", ".join(over), step)
+
+
+## Text and panels past the edge. Backdrops are meant to fill or overshoot the screen, and anything inside a
+## scroll box or a clipping parent is that parent's business.
+func _edge_off(c: Control, r: Rect2, screen: Rect2, step: String) -> void:
+	if not (c is Label or c is RichTextLabel or c is Panel or c is PanelContainer):
+		return
+	if r.grow(1.0).encloses(screen):
+		return
+	var p := c.get_parent()
+	while p != null and not (p is CanvasLayer) and not (p is Viewport):
+		if p is Control and (p is ScrollContainer or p.clip_contents or _interactive(p)):
+			return
+		p = p.get_parent()
+	_offscreen(c, _ink_rect(c, r), screen, step)
 
 
 func _covered(inter: Array, drawn: Array, screen: Rect2, step: String) -> void:
@@ -696,7 +811,7 @@ func _hit(kind: String, c: Control, r: Rect2, why: String, step: String, other: 
 	if _seen.has(key):
 		return
 	_seen[key] = true
-	_hits.append({"size": _size, "kind": kind, "menu": _target, "src": _src, "script": _script_of(c),
+	_hits.append({"size": _size, "kind": kind, "menu": _target + (" (busy brewery)" if _busy else ""), "src": _src, "script": _script_of(c),
 		"path": path, "what": "%s %s" % [c.get_class(), _desc(c)], "rect": _r(r), "why": why, "step": step})
 
 
@@ -753,6 +868,8 @@ func _write_report(secs: float) -> void:
 			Time.get_datetime_string_from_system().replace("T", " ").left(16), secs, gate.x, gate.y], "",
 		"Rerun: ``Godot_v4.6.2-stable_win64_console.exe --headless --path . -s res://tools/menu_vis_bot.gd [-- only=<name>] [-- nopress]``", ""]
 	for sz in SIZES:
+		if _gate_only and sz != gate:
+			continue
 		var hs := _hits.filter(func(h): return h.size == sz)
 		var ms_rows := _menus.filter(func(m): return m[0] == sz)
 		lines.append("## %dx%d%s - %d offender(s), %d menus, %d checks" % [sz.x, sz.y,
