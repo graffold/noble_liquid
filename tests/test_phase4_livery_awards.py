@@ -572,3 +572,24 @@ def test_old_gabc_saves_follow_the_rename():
     assert '"award_gabc_": "award_stars_and_steins_cup_"' in save
     assert '"GABC"' not in read("scripts/data/cups_fests_database.gd")
     assert '"GABC"' not in read("scripts/ui/livery/livery_award_stamps.gd")
+
+
+def test_every_award_has_art_and_a_readable_silhouette() -> None:
+    import json
+    from pathlib import Path
+
+    art = {p.stem for p in (Path(__file__).resolve().parents[1] / "assets/awards").glob("*.png")}
+    want = {slug(f) for f in FESTS} | {f"{slug(c)}_{m}" for c in CUPS for m in ("gold", "silver", "bronze")}
+    assert art == want
+    sil = json.loads(read("data/award_silhouettes.json"))
+    assert set(sil) == {slug(e) for e in FESTS + CUPS}
+    for name, parts in sil.items():
+        assert parts["fill"] and parts["outline"], name
+        for flat in parts["fill"] + parts["outline"]:
+            assert len(flat) >= 6 and all(-0.5001 <= v <= 0.5001 for v in flat), name
+
+
+def test_fest_win_is_recorded_on_the_entered_beer() -> None:
+    src = read("scripts/beer/flagship_tracker.gd")
+    assert "notes, entry_brand)" in src
+    assert 'note_award(entered, fest_name, -1.0, "Won")' in src

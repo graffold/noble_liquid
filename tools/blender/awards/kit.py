@@ -33,8 +33,10 @@ METALS = {  # colour, roughness
     'bronzedark': ('#7a4320', .45), 'iron': ('#3a3a44', .38), 'black': ('#17141c', .22),
     'rosegold': ('#f7a694', .24), 'patina': ('#93c7b3', .5), 'whitegold': ('#ffe3a0', .22),
 }
+SWAP = {}   # metal -> metal used instead (picks.py makes gold / silver / bronze trophies with it)
 def M(name):
     """'gold' etc. = metal, '#rrggbb' = glossy enamel, '#rrggbb/matte|glow|wood' = finish."""
+    name = SWAP.get(name, name)
     if name in bpy.data.materials: return bpy.data.materials[name]
     m = bpy.data.materials.new(name)
     m.use_nodes = True

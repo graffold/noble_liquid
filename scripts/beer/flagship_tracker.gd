@@ -604,7 +604,7 @@ func _judge_fest(fest, cur_year: int, notes: Array) -> void:
 	elif entry_q >= FEST_WIN_QUALITY:
 		win_style = entry_style
 	if win_style != "":
-		award_fest_flagship(win_style, str(fest.event_name), notes)
+		award_fest_flagship(win_style, str(fest.event_name), notes, entry_brand)
 		# 3) Winning earns the right to HOST it next year.
 		host_year[fest.event_name] = cur_year + 1
 		notes.append("📅 You'll host %s at your brewery next year (Year %d)." % [fest.event_name, cur_year + 1])
@@ -670,8 +670,7 @@ func record_fest_rewards(brand: String, style: String, fest_name: String, score:
 	if bstats and bstats.has_method("note_award"):
 		if medal != "":
 			bstats.note_award(brand, fest_name, score, medal)
-		elif fest_win:
-			bstats.note_award(brand, fest_name, score, "Won")
+		# (the win itself, "Won", is recorded by award_fest_flagship)
 	var prestige := 0.0
 	if fest_win:
 		prestige += FEST_WIN_PRESTIGE
@@ -692,10 +691,13 @@ func record_fest_rewards(brand: String, style: String, fest_name: String, score:
 			notes.append("%s medal — %s (+%.0f Flagship score)." % [medal, brand, prestige - (FEST_WIN_PRESTIGE if fest_win else 0.0)])
 	flagship_changed.emit()
 
-func award_fest_flagship(style: String, fest_name: String, notes: Array) -> void:
+## `entered` = the beer that was entered (the win is recorded on it); "" = the best brew of the style.
+func award_fest_flagship(style: String, fest_name: String, notes: Array, entered: String = "") -> void:
 	var won = _best_brew_for_style(style)
 	var bstats = get_node_or_null("/root/BeerStats")
-	if bstats and won is Dictionary and not (won as Dictionary).is_empty():
+	if bstats and entered != "":
+		bstats.note_award(entered, fest_name, -1.0, "Won")
+	elif bstats and won is Dictionary and not (won as Dictionary).is_empty():
 		bstats.note_award(str(won.get("brand", "")), fest_name, float(won.get("quality", won.get("score", -1.0))), "Won")
 	var fam := _family_of_style(style)
 	var target: int = Scope.FAMILY if category_flagship_skill else Scope.STYLE

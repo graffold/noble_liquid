@@ -21,6 +21,7 @@ enum Mode { LOGO, LABEL }
 
 var mode: int = Mode.LABEL
 var design: LiveryDesign
+var beer: String = ""
 var canvas: LiveryCanvas
 
 # Last font size and family the player placed — the "same as last used" behavior.
@@ -50,8 +51,10 @@ var _shape_grid_host: VBoxContainer
 var _shape_cat_row: HFlowContainer
 
 # ─── Public API (call before add_child) ──────────────────────────────────────
-func setup(p_mode: int, existing: Dictionary = {}) -> void:
+## `p_beer`: whose label this is — the awards that beer won can go on it.
+func setup(p_mode: int, existing: Dictionary = {}, p_beer: String = "") -> void:
 	mode = p_mode
+	beer = p_beer
 	design = LiveryDesign.from_dict(existing)
 
 func _ready() -> void:
@@ -142,6 +145,7 @@ func _build() -> void:
 	else:
 		_build_container_section(right_panel)
 		_build_color_section(right_panel)
+		_build_award_section(right_panel)
 	_build_shape_section(right_panel)
 	_build_text_section(right_panel)
 	_build_logos_section(right_panel)
@@ -375,6 +379,43 @@ func _open_color_dialog(initial: Color, on_apply: Callable) -> void:
 	d.changed.connect(func(c: Color): on_apply.call(c))     # live preview
 	d.applied.connect(func(c: Color): on_apply.call(c))
 	d.cancelled.connect(func(): on_apply.call(initial))     # revert
+
+## The trophies + medals THIS beer has won, in full colour.
+func _build_award_section(parent: Control) -> void:
+	if beer == "":
+		return
+	_header(parent, "AWARDS THIS BEER WON")
+	var won := AwardArt.won(beer)
+	var seen := {}
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	for a in won:
+		var id := str(a["art"])
+		var tex := AwardArt.texture(id)
+		if tex == null or seen.has(id):
+			continue
+		seen[id] = true
+		var nm := AwardArt.display_name(str(a["event"]), str(a["medal"]))
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(0, 84)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.icon = tex
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.tooltip_text = "%s, Year %d" % [nm, int(a["year"])]
+		b.pressed.connect(func(): _add_element(LiveryDesign.new_award(nm, id)))
+		grid.add_child(b)
+	var hint := Label.new()
+	hint.text = "None yet. Win a CUP medal or a FEST and the prize shows up here." if seen.is_empty() \
+			else "Click one to put it on the label. One-color versions are under Competition Unlocks."
+	hint.add_theme_font_size_override("font_size", 11)
+	hint.add_theme_color_override("font_color", Color(0.6, 0.56, 0.45))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(hint)
+	parent.add_child(grid)
 
 func _build_shape_section(parent: Control) -> void:
 	LiveryAwardStamps.reconcile()
@@ -629,6 +670,8 @@ func _element_label(el: Dictionary) -> String:
 	if t == "text":
 		var txt := str(el.get("text", ""))
 		return "✎  " + (txt if txt != "" else "(text)")
+	if el.has("award"):
+		return "🏆  " + str(el.get("logo_name", "Award"))
 	if t == "logo":
 		return "▣  " + str(el.get("logo_name", "Logo"))
 	return "◆  " + LiveryShapeLibrary.display_name(str(el.get("shape", "shape")))
@@ -712,7 +755,9 @@ func _on_selection_changed(index: int) -> void:
 	_header(_sel_box, "SELECTED")
 
 	var etype := str(el.get("type", "shape"))
-	if etype == "logo":
+	if el.has("award"):
+		pass      # a full-colour picture: nothing to tint
+	elif etype == "logo":
 		_build_logo_colors(el)
 	else:
 		_color_row(_sel_box, "Color", Color.from_string(str(el.get("color", "ffffffff")), Color.WHITE), func(c):

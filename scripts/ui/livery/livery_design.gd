@@ -95,6 +95,14 @@ static func new_logo(logo_name: String, design_dict: Dictionary) -> Dictionary:
 		"skew_y": 0.0,
 	}
 
+## A trophy / medal this beer won, in full colour (AwardArt picture id). Sized and
+## placed like a logo; it just has a picture instead of a design.
+static func new_award(award_name: String, art_id: String) -> Dictionary:
+	var el := new_logo(award_name, {})
+	el["award"] = art_id
+	el["size"] = 0.5
+	return el
+
 static func new_text(text: String, font_size: float) -> Dictionary:
 	return {
 		"type": "text",

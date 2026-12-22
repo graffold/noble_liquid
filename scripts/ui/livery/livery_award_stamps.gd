@@ -202,6 +202,11 @@ static func polygons(id: String) -> Array:
 	var p := parse_id(id)
 	if p.is_empty():
 		return []
+	# The prize itself (a fest's medal, a cup's trophy) has its own simple picture
+	if has_silhouette(id):
+		var own := _silhouette(slug(str(p["event"])))
+		if not own.is_empty():
+			return own
 	match str(p["kind"]):
 		"cup":
 			return _cup()
@@ -211,6 +216,38 @@ static func polygons(id: String) -> Array:
 			return _medal()
 		_:
 			return _medal()
+
+
+## Bold one-colour versions of the real awards, simple enough to read on a small
+## label (tools/blender/awards/silhouettes.py).
+const SILHOUETTES := "res://data/award_silhouettes.json"
+static var _sil: Dictionary = {}
+
+static func _silhouette(sl: String, part := "fill") -> Array:
+	if _sil.is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SILHOUETTES))
+		if parsed is Dictionary:
+			for k: String in parsed:
+				for sub: String in parsed[k]:
+					var polys: Array = []
+					for flat: Array in parsed[k][sub]:
+						var pts := PackedVector2Array()
+						for i in range(0, flat.size() - 1, 2):
+							pts.append(Vector2(float(flat[i]), float(flat[i + 1])))
+						polys.append(pts)
+					_sil[k + ":" + sub] = polys
+	return _sil.get(sl + ":" + part, [])
+
+
+## The edges of an award's own silhouette, holes included ([] = a plain stamp).
+## The filled pieces are cut through their holes, so they can't be outlined themselves.
+static func outline_rings(id: String) -> Array:
+	return _silhouette(slug(str(parse_id(id)["event"])), "outline") if has_silhouette(id) else []
+
+
+static func has_silhouette(id: String) -> bool:
+	var p := parse_id(id)
+	return not p.is_empty() and str(p["kind"]) == ("medal" if str(p["family"]) == "fest" else "cup")
 
 
 static func _oval(c: Vector2, rx: float, ry: float, steps: int = 22) -> PackedVector2Array:

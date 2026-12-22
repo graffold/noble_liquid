@@ -128,8 +128,18 @@ func _why_not(it: Dictionary) -> String:
 		return "It has to fit on the wall."
 	return ""
 
-## Move a hung piece by (dx, dh), sliding along whatever stops it.
+## Move a hung piece by (dx, dh), sliding along whatever stops it. Awards hung on a
+## poster (or a sign / board) go along with it.
 func _try_move(it: Dictionary, dx: float, dh: float) -> void:
+	var riders: Array = []
+	if str(it.get("kind", "")) in ["poster", "sign", "chalkboard"]:
+		riders = _list().slice(_list().find(it) + 1).filter(func(a): return a is Dictionary and TaproomWallDecor.is_on(a, it))
+	var from := Vector2(float(it["x"]), float(it["h"]))
+	_slide(it, dx, dh)
+	for a in riders:
+		_slide(a, float(it["x"]) - from.x, float(it["h"]) - from.y)
+
+func _slide(it: Dictionary, dx: float, dh: float) -> void:
 	var x0 := float(it["x"])
 	var h0 := float(it["h"])
 	if TaproomWallDecor.is_floor(it):
@@ -499,6 +509,9 @@ func _describe(it: Dictionary) -> String:
 		"mosaic":
 			return "Wood mosaic — %s, %s, %s · %s%s" % [MOSAIC_PATTERN_NAME.get(str(it.get("pattern", "")), ""),
 					str(it.get("wood", "oak")).capitalize(), str(it.get("shape", "wide")), sz, lit]
+		"award":
+			return "%s — %s, Yr %d · %s%s" % [AwardArt.display_name(str(it.get("event", "")), str(it.get("medal", ""))),
+					str(it.get("beer", "")), int(it.get("year", 1)), sz, lit]
 	return "Chalkboard — beers on tap · %s%s" % [sz, lit]
 
 const MOSAIC_PATTERN_NAME := {"rounds": "Log rounds", "endgrain": "End-grain blocks", "chevron": "Chevron planks"}
@@ -578,7 +591,7 @@ func _refresh_info() -> void:
 	elif not it.is_empty():
 		_info.text = "%d / %d   %s" % [_sel + 1, list.size(), _describe(it)]
 	elif list.is_empty():
-		_info.text = "The wall is bare. Add a label poster, your logo sign, a chalkboard tap list, plants from the forest or a wood mosaic ([X] / N)."
+		_info.text = "The wall is bare. Add a label poster, your logo sign, a chalkboard tap list, plants from the forest, a wood mosaic or a prize you won ([X] / N)."
 	else:
 		_info.text = "%d pieces on the wall. Pick one with LB / RB or click it." % list.size()
 
@@ -640,10 +653,10 @@ func _nudge(it: Dictionary) -> bool:
 	return false
 
 # ── placing a new piece ──────────────────────────────────────────────────────
-func _start_place(it: Dictionary) -> void:
+func _start_place(it: Dictionary, at := Vector2.INF) -> void:
 	var list := _list()
-	it["x"] = _focus_x
-	it["h"] = 70.0
+	it["x"] = _focus_x if at == Vector2.INF else at.x
+	it["h"] = 70.0 if at == Vector2.INF else at.y
 	_free_move(it, 0.0, 0.0)
 	list.append(it)
 	_sel = list.size() - 1
@@ -783,6 +796,9 @@ func _open_add_menu() -> void:
 			"Dig wild plants in the forest first" if n_pl == 0 else "Hang a plant in a basket or planter, or stand it in a pot")
 	_btn(v, "Living wall…   $%d + %d moss" % [int(TaproomWallDecor.GREENWALL_COST), TaproomWallDecor.GREENWALL_MOSS], _open_greenwall_menu,
 			n_pl == 0, "A framed moss panel; tuck more plants into it after")
+	var n_won := TaproomWallDecor.awards_to_hang().size()
+	_btn(v, "Trophy or medal…   (%d to put up)" % n_won, _open_award_menu.bind({}), n_won == 0,
+			"Win a CUP medal or a FEST first" if AwardArt.won().is_empty() else ("They're all on the wall" if n_won == 0 else "Show off a prize one of your beers won"))
 	_btn(v, "Wood mosaic…   (paid in wood)", _open_mosaic_menu, false, "Log rounds, end grain or chevron, from the trees you cut")
 	_btn(v, "Table & bar plants…   (small pots)", _open_spot_menu.bind(false), false,
 			"Small pots in the middle of the tables and on the bar between the seats")
@@ -1116,6 +1132,33 @@ func _open_mosaic_menu() -> void:
 	_btn(v, "Cancel", _close_popup)
 	_focus_first(v)
 
+## Pick a prize to put up. `poster` = start it on that poster (only its beer's prizes).
+func _open_award_menu(poster: Dictionary, page := 0) -> void:
+	var v := _open_popup("Which prize?")
+	var rows := TaproomWallDecor.awards_to_hang(str(poster.get("beer", "")))
+	const PER := 10
+	var show_rows := rows.slice(page * PER, (page + 1) * PER)
+	var box := _list_box(v, show_rows.size())
+	for a in show_rows:
+		var b := _btn(box, "%s\n%s, Yr %d" % [AwardArt.display_name(a["event"], a["medal"]), a["beer"], a["year"]], func():
+			_close_popup()
+			var it := TaproomWallDecor.award_item(a)
+			if poster.is_empty():
+				_start_place(it)
+				return
+			it["shelf"] = false                    # it leans on the frame
+			var r := TaproomWallDecor.body_rect(poster)
+			_start_place(it, Vector2(r.end.x - r.size.x * 0.2, TaproomBackWall.FLOOR_LINE - (r.end.y - r.size.y * 0.25))))
+		b.custom_minimum_size = Vector2(300, 48)
+		b.icon = AwardArt.texture(a["art"])
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		b.expand_icon = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if rows.size() > PER:
+		_btn(v, "More…  (%d of %d)" % [page + 1, ceili(rows.size() / float(PER))], _open_award_menu.bind(poster, (page + 1) % ceili(rows.size() / float(PER))))
+	_btn(v, "Cancel", _close_popup)
+	_focus_any(v)
+
 ## Pick the beer for a new poster (idx -1) or reprint an existing one. Award-winners
 ## say so (their posters carry the medals).
 func _open_beer_menu(idx: int) -> void:
@@ -1168,6 +1211,20 @@ func _open_edit_menu() -> void:
 	var v := _open_popup(_describe(it))
 	if kind == "poster":
 		_btn(v, "Change label…", _open_beer_menu.bind(_sel))
+		var n_aw := TaproomWallDecor.awards_to_hang(str(it.get("beer", ""))).size() if str(it.get("beer", "")) != "" else 0
+		_btn(v, "Put its trophy or medal on it…  (%d)" % n_aw, _open_award_menu.bind(it), n_aw == 0,
+				"This beer has no prizes waiting to go up" if n_aw == 0 else "It moves along with the poster")
+	if kind == "award" and AwardArt.is_cup(str(it.get("event", ""))):
+		var shb := _btn(v, "", Callable())
+		var shu := func(): shb.text = "Shelf: %s  ▸" % ("oak" if bool(it.get("shelf", true)) else "none (stands on a frame)")
+		shu.call()
+		shb.pressed.connect(func():
+			it["shelf"] = not bool(it.get("shelf", true))
+			if not _valid(it) and not _nudge(it):
+				it["shelf"] = not bool(it["shelf"])
+				_toast("No room for a shelf here.")
+			shu.call()
+			_changed())
 	if kind == "plant":
 		_btn(v, "Swap the plant…", _open_plant_menu.bind(_sel), _owned_plants().is_empty(), "Your other plants")
 		if str(it.get("holder", "")) == "pot":
