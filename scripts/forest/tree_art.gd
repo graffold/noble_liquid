@@ -180,6 +180,7 @@ func update_state(player_pos: Vector2) -> void:
 	# behind / under the leaves: inside the canopy circle, or tucked in above the trunk
 	_faded = not _stump and (player_pos.distance_to(c) < r
 			or (absf(player_pos.x - global_position.x) < 30.0 * size and player_pos.y < global_position.y - 8.0 and player_pos.y > c.y - r))
+	set_process(not is_equal_approx(_alpha, FADED_ALPHA if _faded else 1.0))   # only while fading
 
 func is_faded() -> bool:
 	return _faded
@@ -189,6 +190,8 @@ func _process(delta: float) -> void:
 	if not is_equal_approx(_alpha, target):
 		_alpha = move_toward(_alpha, target, FADE_SPEED * delta)
 		modulate.a = _alpha   # whole tree, so the trunk doesn't cover the player either
+	else:
+		set_process(false)
 
 func _rand(k: int) -> float:
 	return float(abs(hash([seed_i, k])) % 1000) / 1000.0

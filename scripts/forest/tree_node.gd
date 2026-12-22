@@ -248,11 +248,16 @@ func _on_swing_resolved(tag: String) -> void:
 		_hits_taken = 0
 	_refresh_visual()
 
-func _process(_delta: float) -> void:
-	# Cheap poll for regrowth — there's no signal for "a day passed while I
-	# was in another scene", so we just re-check on tick (a handful of trees
-	# on screen at once, negligible cost).
-	_refresh_visual()
+const POLL_SEC := 0.25
+var _poll_t: float = randf() * POLL_SEC   # spread out: ~300 trees share the frames
+
+func _process(delta: float) -> void:
+	# Poll for regrowth — there's no signal for "a day passed while I was in
+	# another scene", so we just re-check a few times a second.
+	_poll_t -= delta
+	if _poll_t <= 0.0:
+		_poll_t = POLL_SEC
+		_refresh_visual()
 	if _active_hud and is_instance_valid(_active_hud):
 		var holding := Input.is_action_pressed("interact")
 		if not holding and _holding_last_frame:

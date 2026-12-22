@@ -61,6 +61,7 @@ const GROUND_Z := -1
 const FLOOR_Z := -2
 
 func _ready() -> void:
+	_smooth_motion(true)
 	var floor_rect = get_node_or_null("World/Floor")
 	if floor_rect:
 		floor_rect.z_index = FLOOR_Z
@@ -83,6 +84,7 @@ func _ready() -> void:
 	_resume_theo.call_deferred()
 
 var _life: ForestLifeLayer = null
+var _mountains: Node2D = null
 
 # ── The ground + creeks (ForestGround, 12-02) ────────────────────────────────
 # Nothing grows in the water; brambles swallow forage patches; meadows, rock and
@@ -273,6 +275,8 @@ var _base_speed: float = -1.0
 var on_path: bool = false   # is the player on a trail / path right now (walks faster)
 
 func _process(delta: float) -> void:
+	_drive_zoom(delta)
+	_place_hints()
 	if _sketch_cue and is_instance_valid(_sketch_cue):
 		_sketch_t += delta
 		var ink := _sketch_cue.find_child("SketchInk", true, false)
@@ -506,6 +510,7 @@ func _place_still() -> void:
 	var range_node := Node2D.new()
 	range_node.set_script(load("res://scripts/forest/forest_mountains.gd"))
 	_world.add_child(range_node)
+	_mountains = range_node
 	# herbs + berries along the mountain trails
 	var mtn_forage: Array = []
 	for d in forage_mix():
@@ -759,7 +764,6 @@ func _walk_the_ground(player: Node2D, pp: Vector2) -> void:
 		if gh != "" and not _track_hint.visible:
 			_track_hint.visible = true
 			_track_hint.text = gh
-		_track_hint.position = pp + Vector2(-50, 34)
 	_note_zone(pp)
 
 ## Walking into a new part of the forest says where you are (once it sticks).
@@ -788,6 +792,102 @@ func _note_zone(pp: Vector2) -> void:
 # the hunting stand still pull back from (and return to) whatever this is.
 const FOREST_ZOOM := 1.6
 var _zoom_done := false
+
+# Mouse wheel zooms out a little and back; pad D-pad down steps out, then wraps
+# back in (D-pad up is the map here). Kept small on purpose: you see a bit more
+# around you, but you still have to walk to find things — the lookouts are for the
+# big view.
+const FOREST_ZOOM_MIN := 1.2
+const FOREST_ZOOM_STEP := 0.1    # per wheel notch
+const PAD_ZOOM_STEP := 0.2       # per D-pad press
+const VIEW_SETTLE := 1.3         # s the lookout / stand tween owns the camera after you leave
+var _zoom_want: float = FOREST_ZOOM
+var _view_wait: float = 0.0
+
+func _zoom_by(step: float) -> void:
+	_zoom_want = clampf(_zoom_want + step, FOREST_ZOOM_MIN, FOREST_ZOOM)
+
+func _zoom_pad() -> void:
+	if _zoom_want <= FOREST_ZOOM_MIN + 0.01:
+		_zoom_want = FOREST_ZOOM
+	else:
+		_zoom_by(-PAD_ZOOM_STEP)
+
+## Up on a lookout or the hunting stand, they own the camera.
+func _high_view() -> bool:
+	return (_life != null and _life._on_stand) or (_mountains != null and _mountains._at_lookout != "")
+
+func _drive_zoom(delta: float) -> void:
+	if not _zoom_done:
+		return
+	if _high_view():
+		_view_wait = VIEW_SETTLE
+		return
+	_view_wait = maxf(_view_wait - delta, 0.0)
+	var pm = get_node_or_null("/root/PlayerMover")
+	var cam: Camera2D = pm.camera if pm and is_instance_valid(pm.camera) else null
+	if cam == null or _view_wait > 0.0 or is_equal_approx(cam.zoom.x, _zoom_want):
+		return
+	var z: float = lerpf(cam.zoom.x, _zoom_want, 1.0 - exp(-10.0 * delta))
+	if absf(z - _zoom_want) < 0.002:
+		z = _zoom_want
+	cam.zoom = Vector2(z, z)
+
+# ── Smooth walking ───────────────────────────────────────────────────────────
+# The player moves on physics ticks (60 a second) while the camera glides every
+# drawn frame, and the project snaps everything to whole pixels. Zoomed in, that
+# made the brewer shake against the ground with every step. In the forest the
+# player + their camera are drawn in between physics ticks, with no snapping.
+# Everything else moves itself every frame, so it stays out of the interpolation.
+var _was_snap := false
+var _was_interp := false
+var _was_root_mode: int = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+
+func _smooth_motion(on: bool) -> void:
+	var tree := get_tree()
+	var vp := tree.root
+	if on:
+		_was_snap = vp.snap_2d_transforms_to_pixel
+		_was_interp = tree.physics_interpolation
+		_was_root_mode = vp.physics_interpolation_mode
+		vp.snap_2d_transforms_to_pixel = false
+		vp.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		tree.physics_interpolation = true
+		var player := _world.get_node_or_null("Player") as Node2D
+		if player:
+			player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	else:
+		vp.snap_2d_transforms_to_pixel = _was_snap
+		vp.physics_interpolation_mode = _was_root_mode as Node.PhysicsInterpolationMode
+		tree.physics_interpolation = _was_interp
+
+func _exit_tree() -> void:
+	_smooth_motion(false)
+
+var _tick_from := Vector2.INF   # where the player was on the last two physics ticks
+var _tick_to := Vector2.INF
+
+func _physics_process(_delta: float) -> void:
+	var player := _world.get_node_or_null("Player") as Node2D
+	if player == null:
+		return
+	var p := player.global_position
+	_tick_from = _tick_to if _tick_to != Vector2.INF and _tick_to.distance_to(p) < 60.0 else p
+	_tick_to = p
+
+## The hints under / over the player follow them every frame, not on the view tick.
+func _place_hints() -> void:
+	var player := _world.get_node_or_null("Player") as Node2D
+	if player == null:
+		return
+	var now := player.global_position
+	var at := now
+	if _tick_to != Vector2.INF and _tick_to.distance_to(now) < 60.0:   # (not across a jump)
+		at = _tick_from.lerp(_tick_to, Engine.get_physics_interpolation_fraction())
+	if _track_hint:
+		_track_hint.position = at + Vector2(-50, 34)
+	if _map_hint:
+		_map_hint.position = at + Vector2(-90, -78)
 
 func _apply_forest_zoom(player: Node2D) -> void:
 	if _zoom_done:
@@ -845,7 +945,7 @@ func _check_lookout(pp: Vector2) -> void:
 		_map_hint.text = "[M] Your map — drawn from %s" % ("up here" if id == "range" else str(l.name))
 	else:
 		_map_hint.text = "[M] Your map"
-	_map_hint.position = pp + Vector2(-90, -78)
+	_place_hints()
 
 func lookout_here() -> Dictionary:
 	return _lookout
@@ -864,6 +964,19 @@ func open_map() -> ForestMapView:
 	return ForestMapView.open(_world, player.global_position, look)
 
 func _unhandled_input(event: InputEvent) -> void:
+	var wheel: int = 0
+	if event is InputEventMouseButton and event.pressed:
+		wheel = int(event.button_index == MOUSE_BUTTON_WHEEL_UP) - int(event.button_index == MOUSE_BUTTON_WHEEL_DOWN)
+	var pad_zoom: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_DPAD_DOWN
+	if wheel != 0 or pad_zoom:
+		if get_tree().paused or get_viewport().gui_get_focus_owner() != null or _high_view():
+			return
+		if pad_zoom:
+			_zoom_pad()
+		else:
+			_zoom_by(FOREST_ZOOM_STEP * wheel)
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("forest_map"):
 		var ms = get_node_or_null("/root/MenuStack")
 		if ms and ms.is_open():

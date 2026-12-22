@@ -11,6 +11,8 @@ const PATCH_DRAW := 1.9      # drawn this much bigger than real size, like the o
 var patch_id: String = ""
 var pid: String = ""
 var _cue_t: float = 0.0
+var _near := false
+var _near_t: float = 0.0
 
 func _fp():
 	return get_node_or_null("/root/ForestPlants")
@@ -27,7 +29,15 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_cue_t += delta
-	queue_redraw()
+	_near_t -= delta
+	if _near_t <= 0.0:
+		_near_t = randf_range(0.1, 0.2)   # spread out, so they don't all check on one frame
+		var was := _near
+		_near = PlantReadability.animates(self)
+		if was and not _near:
+			queue_redraw()   # settle back to the still look
+	if _near:
+		queue_redraw()
 
 func _title() -> String:
 	return _plant_name()
