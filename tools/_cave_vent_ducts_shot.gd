@@ -61,4 +61,9 @@ func _run() -> void:
 	for i in 20:
 		await process_frame
 	await _shot(out + "/vents_on.png")
+	var duct_pos: Vector2 = ctrl.uv_to_world_center(ctrl.world_to_uv(mf.global_position)) + Vector2(0, 64 * 2)
+	for i in 20:
+		player.global_position = duct_pos
+		await process_frame
+	await _shot(out + "/behind_duct.png")
 	quit()

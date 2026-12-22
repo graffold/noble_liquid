@@ -101,5 +101,24 @@ func _run() -> void:
 	for i in 5:
 		await process_frame
 	_ok(bl != null and bl.running, "blower runs with the vents")
+	# see-through when the player is behind it
+	var player: Node2D = ctrl._player_node()
+	if player is CharacterBody2D:
+		(player as CharacterBody2D).velocity = Vector2.ZERO
+	player.global_position = ctrl.uv_to_world_center(uv)
+	for i in 20:
+		await process_frame
+		player.global_position = ctrl.uv_to_world_center(uv)
+	_ok(mk != null and mk.modulate.a < 0.5, "duct fades with the player behind it (a=%.2f)" % (mk.modulate.a if mk else -1.0))
+	player.global_position = ctrl.uv_to_world_center(uv) + Vector2(0, 64 * 3)
+	for i in 30:
+		await process_frame
+		player.global_position = ctrl.uv_to_world_center(uv) + Vector2(0, 64 * 3)
+	_ok(mk != null and mk.modulate.a > 0.99, "duct comes back once they step out (a=%.2f)" % (mk.modulate.a if mk else -1.0))
+	player.global_position = bl.global_position
+	for i in 20:
+		await process_frame
+		player.global_position = bl.global_position
+	_ok(bl.modulate.a < 0.5, "blower fades with the player behind it (a=%.2f)" % bl.modulate.a)
 	print("cave_vent_ducts_smoke: %s" % ("PASS" if _fails == 0 else "%d FAIL" % _fails))
 	quit(0 if _fails == 0 else 1)

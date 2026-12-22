@@ -951,6 +951,50 @@ func _refresh_vent_feed() -> void:
 		mark.position = uv_to_world_center(_uv_of(c))
 		_vent_feed_visuals.append(mark)
 
+## See-through when the player is behind it (user 12-22: "make the vent
+## transparent when the player is behind it"): any duct square, the feed
+## duct or the blower that overlaps the player fades, and comes back once
+## they step out. Only the squares round the player are checked.
+const VENT_FADE_ALPHA := 0.35
+const VENT_FADE_SPEED := 8.0
+var _vent_fading: Dictionary = {}      # node → true while not fully opaque
+
+func _player_rect() -> Rect2:
+	var pl := _player_node()
+	if pl == null:
+		return Rect2()
+	return Rect2(pl.global_position + Vector2(-14, -30), Vector2(28, 52))
+
+func _vent_hides_player(n: Node2D, size: Vector2, pr: Rect2) -> bool:
+	return Rect2(n.global_position - size / 2.0, size).intersects(pr)
+
+func _update_vent_fade(delta: float) -> void:
+	var pr := _player_rect()
+	var behind: Dictionary = {}
+	if pr.size != Vector2.ZERO:
+		var uv := world_to_uv(pr.get_center())
+		for du in range(-1, 2):
+			for dv in range(-1, 2):
+				var m = _pipe_visuals.get(Vector2i(uv.x + du, uv.y + dv))
+				if m and is_instance_valid(m) and m.has_meta("vent_duct") and _vent_hides_player(m, Vector2(52, 52), pr):
+					behind[m] = true
+		for m in _vent_feed_visuals:
+			if is_instance_valid(m) and _vent_hides_player(m, Vector2(52, 52), pr):
+				behind[m] = true
+		if _blower and is_instance_valid(_blower) and _vent_hides_player(_blower, Vector2(116, 116), pr):
+			behind[_blower] = true
+	for m in behind:
+		_vent_fading[m] = true
+	for m in _vent_fading.keys():
+		if not is_instance_valid(m):
+			_vent_fading.erase(m)
+			continue
+		var want: float = VENT_FADE_ALPHA if behind.has(m) else 1.0
+		var a: float = move_toward((m as CanvasItem).modulate.a, want, VENT_FADE_SPEED * delta)
+		(m as CanvasItem).modulate.a = a
+		if a >= 1.0 and not behind.has(m):
+			_vent_fading.erase(m)
+
 ## The blower + manifold header art on the Cave Entrance Manifold, in place
 ## of its plain box: 2 × 2 squares, the manifold's square and the one above,
 ## its duct dropping into the square below. The fan turns while the vents run.
@@ -993,6 +1037,7 @@ func _make_vent_duct_marker(part: int, open: bool, ports: Array, pct: int) -> No
 			edges.append(screen)
 	var marker := VentArt.make_duct(edges, up, down, part)
 	marker.name = "PipeMarker"
+	marker.set_meta("vent_duct", true)   # fades when the player is behind it (_update_vent_fade)
 	if part == 3:
 		var light := Color(0.8, 0.25, 0.2) if not open else (Color(0.25, 0.85, 0.4) if pct >= 100 else Color(0.95, 0.7, 0.2))
 		marker.add_child(_pipe_disc(Vector2(13, 13), 6.0, Color(0.05, 0.05, 0.05, 0.9)))
@@ -2912,6 +2957,7 @@ func _process(delta: float) -> void:
 		cs_p.player_cell = current_true_cell()
 	_check_cavern_discovery()
 	_update_route_walk()
+	_update_vent_fade(delta)
 	_check_spring_discovery(delta)
 	_update_asphyxiation(delta)
 	_update_headlamp()
