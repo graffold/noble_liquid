@@ -2,7 +2,7 @@
 #
 # CUPs are the prestige award shows (see CupsFestsDatabase), distinct from FESTs:
 #   • You may ENTER UP TO 6 beers in a CUP (a FEST takes a single entry).
-#   • Some CUPs are style-restricted (Dark Arts = dark only; Wood & Barrel-Aged =
+#   • Some CUPs are style-restricted (Midnight Malt = dark only; Wood & Barrel-Aged =
 #     barrel-aged only); open CUPs take any beer you've brewed.
 #   • Each entry is judged on its beer quality and can earn BRONZE / SILVER / GOLD.
 #   • A medal raises the brewery's REPUTATION and the beer's FLAGSHIP score

@@ -1,0 +1,338 @@
+{
+ "arch": {
+  "anchor": [
+   440.0,
+   320
+  ],
+  "h": 370,
+  "w": 880
+ },
+ "barrels": {
+  "anchor": [
+   170.0,
+   280
+  ],
+  "h": 310,
+  "w": 340
+ },
+ "board": {
+  "anchor": [
+   120.0,
+   140
+  ],
+  "h": 170,
+  "w": 240
+ },
+ "cart": {
+  "anchor": [
+   240.0,
+   220
+  ],
+  "h": 260,
+  "w": 480
+ },
+ "chicken": {
+  "anchor": [
+   60.0,
+   84
+  ],
+  "h": 100,
+  "w": 120
+ },
+ "cube": {
+  "anchor": [
+   140.0,
+   210
+  ],
+  "h": 240,
+  "w": 280
+ },
+ "emblem_barn_again": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_dangerous_irresponsible": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_dock_dunkel": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_local_twist": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_lonely_cloud": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_moon_lit_path": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_mostly_water": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_multiple_of_sins": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_neon_bee": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_odd_chirping": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_player": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_quiet_hours": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_science_beyond": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_shift_change": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_single_cell_sharks": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_small_batch_big_talk": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_some_last_name": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_somebody_elses": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_tap_and_copy": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "emblem_velvet_rope": {
+  "anchor": [
+   124.0,
+   124
+  ],
+  "h": 248,
+  "w": 248
+ },
+ "flag": {
+  "anchor": [
+   120.0,
+   320
+  ],
+  "h": 350,
+  "w": 240
+ },
+ "hay": {
+  "anchor": [
+   140.0,
+   150
+  ],
+  "h": 180,
+  "w": 280
+ },
+ "heater": {
+  "anchor": [
+   110.0,
+   320
+  ],
+  "h": 350,
+  "w": 220
+ },
+ "hightop": {
+  "anchor": [
+   130.0,
+   160
+  ],
+  "h": 190,
+  "w": 260
+ },
+ "judges": {
+  "anchor": [
+   290.0,
+   200
+  ],
+  "h": 250,
+  "w": 580
+ },
+ "kegs": {
+  "anchor": [
+   120.0,
+   170
+  ],
+  "h": 200,
+  "w": 240
+ },
+ "picnic": {
+  "anchor": [
+   190.0,
+   220
+  ],
+  "h": 250,
+  "w": 380
+ },
+ "planter": {
+  "anchor": [
+   110.0,
+   150
+  ],
+  "h": 180,
+  "w": 220
+ },
+ "pole": {
+  "anchor": [
+   80.0,
+   290
+  ],
+  "h": 320,
+  "w": 160
+ },
+ "ropes": {
+  "anchor": [
+   210.0,
+   140
+  ],
+  "h": 170,
+  "w": 420
+ },
+ "signpost": {
+  "anchor": [
+   160.0,
+   370
+  ],
+  "h": 400,
+  "w": 320
+ },
+ "spool": {
+  "anchor": [
+   190.0,
+   170
+  ],
+  "h": 200,
+  "w": 380
+ },
+ "stage": {
+  "anchor": [
+   560.0,
+   510
+  ],
+  "h": 560,
+  "w": 1120
+ },
+ "tent": {
+  "anchor": [
+   250.0,
+   420
+  ],
+  "h": 470,
+  "w": 500
+ },
+ "tent_print": {
+  "anchor": [
+   250.0,
+   420
+  ],
+  "h": 470,
+  "w": 500
+ },
+ "umbrella": {
+  "anchor": [
+   210.0,
+   400
+  ],
+  "h": 430,
+  "w": 420
+ }
+}

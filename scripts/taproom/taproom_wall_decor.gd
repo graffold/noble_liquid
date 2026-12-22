@@ -12,6 +12,8 @@ class_name TaproomWallDecor
 ##   x, h    centre: room x, and screen px above the wall's floor line
 ##   size    scale (SIZE_RANGE per kind, free in SIZE_STEP steps)
 ##   medals  poster: show the beer's cup medals (foil seals) + fest wins (rosettes); default on
+##   award   {event, medal, beer, year, shelf}: a CUP trophy (on a little oak shelf, or
+##           shelf = false to stand it on a frame) or a FEST medal on a nail. Free: you won it.
 ##   lamp    brass picture light on top (also lights it while the taproom is open)
 ##
 ## Art: art work/taproom 3d/build_wall_decor.py → assets/taproom/wall/decor/ (Blender,
@@ -32,7 +34,10 @@ const SIGN_FINISHES := ["gold", "enamel"]
 ## Free sizing (user 12-03: "the player can decide the size of poster"): scale range
 ## per kind, nudged in SIZE_STEP steps in the designer.
 const SIZE_RANGE := {"poster": Vector2(0.5, 1.8), "sign": Vector2(0.5, 1.6), "chalkboard": Vector2(0.8, 1.8),
-		"plant": Vector2(0.7, 1.5), "greenwall": Vector2(0.6, 2.0), "mosaic": Vector2(0.4, 2.4)}
+		"plant": Vector2(0.7, 1.5), "greenwall": Vector2(0.6, 2.0), "mosaic": Vector2(0.4, 2.4), "award": Vector2(0.5, 3.0)}
+const TROPHY_H := 0.62            # real height (m) of a trophy / a medal with its ribbon
+const MEDAL_H := 0.5
+const SHELF_H := 0.07
 ## ── Plants (12-03, user: "collect plants and use them as decorations in the taproom")
 ##   plant      {plant: ForestPlants id, holder: basket|planter|pot, finish (pot), day (hung)}
 ##              a basket hangs off a wall bracket, a planter box is screwed to the wall,
@@ -154,7 +159,37 @@ static func new_item(kind: String) -> Dictionary:
 			it["wood"] = "oak"
 			it["shape"] = "wide"
 			it["wood_used"] = 0
+		"award":
+			it["shelf"] = true
 	return it
+
+## The wall piece for a prize (a row from AwardArt.won()).
+static func award_item(a: Dictionary) -> Dictionary:
+	var it := new_item("award")
+	for k in ["event", "medal", "beer", "year"]:
+		it[k] = a[k]
+	return it
+
+static func award_tex(it: Dictionary) -> Texture2D:
+	var id := AwardArt.art_id(str(it.get("event", "")), str(it.get("medal", "")))
+	if not _tex.has("award:" + id):
+		_tex["award:" + id] = AwardArt.texture(id)
+	return _tex["award:" + id]
+
+static func has_shelf(it: Dictionary) -> bool:
+	return str(it.get("kind", "")) == "award" and bool(it.get("shelf", true)) and AwardArt.is_cup(str(it.get("event", "")))
+
+## Prizes won that aren't on the wall yet (each one is a single real object).
+static func awards_to_hang(only_beer := "") -> Array:
+	var up := {}
+	for it in items():
+		if it is Dictionary and str(it.get("kind", "")) == "award":
+			up[AwardArt.key(it)] = true
+	return AwardArt.won(only_beer).filter(func(a): return not up.has(AwardArt.key(a)))
+
+## Does an award sit on this poster (its middle is on it)?
+static func is_on(aw: Dictionary, piece: Dictionary) -> bool:
+	return str(aw.get("kind", "")) == "award" and body_rect(piece).has_point(body_rect(aw).get_center())
 
 static func item_cost(it: Dictionary) -> float:
 	var lamp := LAMP_COST if bool(it.get("lamp", false)) else 0.0
@@ -190,6 +225,12 @@ static func body_rect(it: Dictionary) -> Rect2:
 			var dm: Vector2 = MOSAIC_SHAPES.get(str(it.get("shape", "wide")), Vector2(1.6, 0.9))
 			var mh := Vector2(dm.x * S, dm.y * S * COS30) * float(it.get("size", 1.0)) * 0.5
 			return Rect2(centre(it) - mh, mh * 2.0)
+		"award":
+			var at := award_tex(it)
+			var ah := (TROPHY_H if AwardArt.is_cup(str(it.get("event", ""))) else MEDAL_H) * S * COS30 * float(it.get("size", 1.0))
+			var aw := ah * (float(at.get_width()) / at.get_height() if at else 0.7) / COS30
+			var full := ah + (SHELF_H * S * COS30 * float(it.get("size", 1.0)) if has_shelf(it) else 0.0)
+			return Rect2(centre(it) - Vector2(aw, full) * 0.5, Vector2(aw, full))
 	var m: Vector2 = BODY_M.get(str(it.get("kind", "poster")), Vector2(0.6, 0.9))
 	var sz := float(it.get("size", 1.0))
 	var half := Vector2(m.x * S, m.y * S * COS30) * sz * 0.5
@@ -399,11 +440,12 @@ func _draw() -> void:
 
 func _draw_item(it: Dictionary, idx: int) -> void:
 	var kind0 := str(it.get("kind", ""))
-	if kind0 in ["plant", "greenwall", "mosaic"]:
+	if kind0 in ["plant", "greenwall", "mosaic", "award"]:
 		match kind0:
 			"plant": _draw_plant(it)
 			"greenwall": _draw_greenwall(it)
 			"mosaic": _draw_mosaic(it)
+			"award": _draw_award(it)
 		_draw_lamp(it, float(it.get("size", 1.0)) / 3.0)
 		_draw_select(it, idx)
 		return
@@ -551,6 +593,25 @@ func _draw_greenwall(it: Dictionary) -> void:
 		var at := inner.position + inner.size * f
 		_draw_meta(pn, at, sz * 0.56 / float(pm.get("scale", 3)), i % 2 == 1)
 
+func _draw_award(it: Dictionary) -> void:
+	var tex := award_tex(it)
+	var r := body_rect(it)
+	if tex == null:
+		return
+	var sz := float(it.get("size", 1.0))
+	if has_shelf(it):
+		var sh := SHELF_H * S * COS30 * sz
+		r.size.y -= sh
+		var plank := Rect2(r.position.x - 1.2 * sz, r.end.y - 1.6 * sz, r.size.x + 2.4 * sz, sh * 0.75)
+		draw_rect(Rect2(plank.position + Vector2(0.8, 1.6) * sz, plank.size), Color(0, 0, 0, 0.32))
+		for fx in [0.2, 0.8]:                                      # iron brackets
+			var bx: float = plank.position.x + plank.size.x * fx
+			draw_rect(Rect2(bx - 0.5 * sz, plank.end.y, 1.0 * sz, 2.2 * sz), Color(0.14, 0.12, 0.11))
+		draw_rect(plank, Color(0.45, 0.29, 0.16))
+		draw_rect(Rect2(plank.position, Vector2(plank.size.x, plank.size.y * 0.55)), Color(0.66, 0.46, 0.27))   # its lit top
+	draw_texture_rect(tex, Rect2(r.position + Vector2(1.1, 1.3 if not has_shelf(it) else 0.0) * sz, r.size), false, Color(0, 0, 0, 0.35))
+	draw_texture_rect(tex, r, false)
+
 func _draw_mosaic(it: Dictionary) -> void:
 	var sz := float(it.get("size", 1.0))
 	var poly := mosaic_poly(it)
@@ -589,6 +650,8 @@ static func size_text(it: Dictionary) -> String:
 		"plant":
 			var r := body_rect(it)
 			return "%d cm across" % int(round(r.size.x / S * 100.0))
+		"award":
+			return "%d cm tall" % int(round(body_rect(it).size.y / (S * COS30) * 100.0))
 	var m: Vector2 = BODY_M.get(str(it.get("kind", "poster")), Vector2(0.6, 0.9)) * float(it.get("size", 1.0)) * 100.0
 	if str(it.get("kind", "")) == "sign":
 		return "%d cm across" % int(round(m.x))

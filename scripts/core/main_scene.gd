@@ -152,6 +152,7 @@ func _ready() -> void:
 	_spawn_water_station()
 	_spawn_heat_exchanger()
 	TaproomBarArt.ensure(self)   # 3D bar counter + stools in the chosen style
+	FestGate.ensure_indoors(self) # the way into your FEST when you hold it in the taproom (tables away)
 	TaproomBackWall.ensure(self) # back wall face (open view) — posters, signs, chalkboard hang here
 	CaveTaproomDecorView.ensure(self)  # cave stone bar top / mosaic / quartz + copper (in TaproomBarArt, turns with the room)
 	PatioArea.ensure(self)       # OUTDOOR taproom past the patio door: container bar, picnic tables, fence (user 12-04)

@@ -146,7 +146,7 @@ static func decor_in_view(photo: Dictionary) -> Array:
 		if x > r.position.x + 12.0 and x < r.end.x - 12.0:
 			var kind: String = str(it.get("kind", "piece"))
 			out.append({"poster": "poster", "sign": "logo sign", "chalkboard": "chalkboard", "plant": "plant",
-				"greenwall": "living wall", "mosaic": "wood mosaic"}.get(kind, kind))
+				"greenwall": "living wall", "mosaic": "wood mosaic", "award": "award"}.get(kind, kind))
 	return out
 
 

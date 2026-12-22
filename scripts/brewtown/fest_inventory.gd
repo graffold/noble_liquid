@@ -255,3 +255,57 @@ static func _style_from_log(tree: SceneTree, brand: String) -> String:
 		if str(b.get("beer_name", "")) == brand:
 			return str(b.get("style", ""))
 	return ""
+
+# ── Entering a beer uses some up ─────────────────────────────────────────────
+
+const ENTRY_PINTS := 24.0       # one case, or this much from a keg or tank
+
+## Take one entry's worth of `brand`: a case first, then a keg, then a tank.
+## Works on the loaded brewery, or on its saved snapshot when you're elsewhere.
+## Returns where it came from ("" = nothing found).
+static func use_up(tree: SceneTree, brand: String) -> String:
+	for pal in tree.get_nodes_in_group("pallets"):
+		if is_instance_valid(pal) and pal.has_meta("packaged_beer_data") and int(pal.get("cargo_qty")) > 0 \
+				and str(pal.get_meta("packaged_beer_data").get("recipe_name", "")) == brand:
+			pal.unload_cargo(1)
+			return "case"
+	for keg in tree.get_nodes_in_group("beer_kegs"):
+		if is_instance_valid(keg) and int(keg.get("state")) == 2 and str(keg.batch_data.get("recipe_name", "")) == brand:
+			keg.pints_in_keg -= ENTRY_PINTS
+			if keg.pints_in_keg <= 0.0:
+				keg.empty_keg()
+			return "keg"
+	for t in tree.get_nodes_in_group("bright_tanks"):
+		if is_instance_valid(t) and float(t.pints_remaining) > 0.0 and str(t.batch_data.get("recipe_name", "")) == brand:
+			t.pints_remaining = maxf(1.0, t.pints_remaining - ENTRY_PINTS)   # the dregs keep the tank's own emptying steps working
+			return "bbt"
+	for t in tree.get_nodes_in_group("fermentor_tanks"):
+		if is_instance_valid(t) and float(t.current_bbl) > 0.0 and str(t.batch_data.get("recipe_name", t.get("recipe_name"))) == brand:
+			t.current_bbl = maxf(0.01, t.current_bbl - ENTRY_PINTS / 248.0)
+			return "cellar"
+	var ss = tree.root.get_node_or_null("SaveSystem")
+	var live := not tree.get_nodes_in_group("brewhouse_manager").is_empty()     # the snapshot is stale while the brewery is loaded
+	var cache = ss.get("_pending_scene_data") if ss and not live else null
+	if cache is Dictionary:
+		for d in cache.get("pallets", []):
+			if d is Dictionary and int(d.get("cargo_qty", 0)) > 0 and str((d.get("packaged_beer_data", {}) as Dictionary).get("recipe_name", "")) == brand:
+				d["cargo_qty"] = int(d["cargo_qty"]) - 1
+				return "case"
+		for d in cache.get("beer_kegs", []):
+			if d is Dictionary and int(d.get("state", 0)) == 2 and str((d.get("batch_data", {}) as Dictionary).get("recipe_name", "")) == brand:
+				d["pints_in_keg"] = maxf(1.0, float(d.get("pints_in_keg", 0.0)) - ENTRY_PINTS)
+				return "keg"
+		for d in cache.get("bright_tanks", []):
+			if d is Dictionary and float(d.get("pints_remaining", 0.0)) > 0.0 and str((d.get("batch_data", {}) as Dictionary).get("recipe_name", "")) == brand:
+				d["pints_remaining"] = maxf(1.0, float(d["pints_remaining"]) - ENTRY_PINTS)
+				return "bbt"
+		for d in cache.get("fermentor_tanks", []):
+			if d is Dictionary and float(d.get("current_bbl", 0.0)) > 0.0 and str(d.get("recipe_name", (d.get("batch_data", {}) as Dictionary).get("recipe_name", ""))) == brand:
+				d["current_bbl"] = maxf(0.01, float(d["current_bbl"]) - ENTRY_PINTS / 248.0)
+				return "cellar"
+	var inv = tree.root.get_node_or_null("PackagedBeerInventory")
+	if inv:
+		for c in (inv.bins.get(brand, {}) as Dictionary):
+			if inv.remove(brand, c, 1):
+				return "packaged"
+	return ""

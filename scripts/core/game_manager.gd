@@ -25,6 +25,9 @@ var farm_name: String = ""
 ## The brewery's logo design, authored in the Livery Editor right after naming.
 ## Stored as a LiveryDesign dictionary (see LiveryDesign.to_dict). Empty until set.
 var brewery_logo: Dictionary = {}
+## Your own designs for the FESTs you host: { "tent" / "flag" / "arch" / "stage" → LiveryDesign
+## dict } (FestLook). A missing piece is plain brewery colour + logo.
+var fest_look: Dictionary = {}
 ## The brewery's BRAND color, chosen in the Livery Editor alongside the logo. Used
 ## to tint the epoxy brewery floor (and other branded surfaces later). Defaults to a
 ## brewery teal until the player picks one.
