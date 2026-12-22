@@ -17,6 +17,7 @@ const NewGameSetupScript = preload("res://scripts/core/new_game_setup.gd")
 @onready var confirm_yes: Button = %ConfirmYes
 @onready var confirm_no: Button = %ConfirmNo
 
+var _test_btn: Button              # "Test Release": a bottle release day, no slot used
 var _mode: String = "new"        # "new" or "load"
 var _setup_tier: String = "detailed"  # Fast fallback uses "fast"; Detailed uses "detailed"
 var _pending_slot: int = -1      # slot waiting for overwrite confirmation
@@ -49,6 +50,14 @@ func _ensure_slot_buttons() -> void:
 		b.text = "Slot %d  —  Empty" % (slot_buttons.size() + 1)
 		last.add_sibling(b)
 		slot_buttons.append(b)
+
+func _add_test_button() -> void:
+	_test_btn = Button.new()
+	_test_btn.name = "TestRelease"
+	_test_btn.text = "Test Release  —  try a bottle release (not saved)"
+	_test_btn.custom_minimum_size = slot_buttons[0].custom_minimum_size
+	_test_btn.pressed.connect(func(): NewGameSetupScript.launch_test_release(get_tree()))
+	slot_buttons[slot_buttons.size() - 1].add_sibling(_test_btn)
 
 # ─── Slot display ───────────────────────────────────────────────────────────
 func _refresh_slots() -> void:
@@ -119,6 +128,7 @@ func _on_slot_pressed(slot: int) -> void:
 # ─── Confirm overwrite popup ────────────────────────────────────────────────
 func _ready() -> void:
 	_ensure_slot_buttons()
+	_add_test_button()
 	back_btn.pressed.connect(_on_back)
 	confirm_yes.pressed.connect(_on_confirm_yes)
 	confirm_no.pressed.connect(_on_confirm_no)
@@ -159,12 +169,13 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-## Keep the D-pad inside the slot page: Slot 1 … Slot N, Back, wrapping — so
+## Keep the D-pad inside the slot page: Slot 1 … Slot N, Test Release, Back, wrapping — so
 ## it never wanders onto the title buttons behind it.
 func _wire_focus_loop() -> void:
 	var chain: Array = []
 	for btn in slot_buttons:
 		chain.append(btn)
+	chain.append(_test_btn)
 	chain.append(back_btn)
 	for i in range(chain.size()):
 		var c: Control = chain[i]

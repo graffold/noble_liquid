@@ -19,9 +19,9 @@
 # From there: click the boil kettle → Whirlpool, then connect a hose from the boil
 # kettle outlet to a fermentor → Knock Out. Skips the logo/livery editor.
 #
-# Naming it "Test Release" instead makes today a bottle release day: the folding table
+# The "Test Release" button on the title screen's slot page (or that name) makes today a bottle release day: the folding table
 # with a pallet behind it, a spare pallet, a keg for the serving station and an employee
-# for tours. Flip the taproom sign to open, then start selling at the table.
+# for tours. Press E at the table, open the taproom from there, then start selling.
 #
 # Called from brewery_naming_prompt.gd when the player confirms the name.
 class_name TestSetup
@@ -29,10 +29,12 @@ class_name TestSetup
 ## Brewhouse sizes this shortcut understands (matches BrewhouseSpec.all_sizes()).
 const VALID_SIZES := [5, 15, 30, 50, 100, 250]
 
-## If `brewery_name` is a "Test KO" trigger, build the scenario and return true.
+const RELEASE_NAME := "Test Release"
+
+## If `brewery_name` is a "Test KO" or "Test Release" trigger, build the scenario and return true.
 ## Returns false for any normal name (the caller then runs the usual new-game flow).
 static func maybe_apply(tree: SceneTree, brewery_name: String) -> bool:
-	if brewery_name.strip_edges().to_lower() == "test release":
+	if brewery_name.to_lower().replace(" ", "") in ["testrelease", "releasetest"]:
 		_apply_release(tree)
 		return true
 	var parsed := _parse_ko_name(brewery_name)
@@ -91,7 +93,7 @@ static func _apply_release(tree: SceneTree) -> void:
 	StaffRoster.hire(e)
 	var gm := root.get_node_or_null("GameManager")
 	if gm != null:
-		gm.show_toast("TEST RELEASE: flip the taproom sign to open, then press E at the folding table.", 8.0)
+		gm.show_toast("TEST RELEASE: walk to the folding table and press E, then pick \"Open the taproom\".", 8.0)
 
 static func _release_pallet(ksm: Node, pos: Vector2, pname: String, cases: int) -> void:
 	var pal: Pallet = ksm._spawn_pallet_node(pos, pname)

@@ -137,6 +137,10 @@ func _process(delta: float) -> void:
 	var ms = get_node_or_null("/root/MenuStack")
 	if ms and ms.has_method("is_open") and ms.is_open():
 		return
+	# Not on a bottle release day (the beer has to stand out by the table): they come tomorrow.
+	var tes = get_node_or_null("/root/TaproomEventsState")
+	if tes and tes.bottle_release_today() != "":
+		return
 	var v: Dictionary = visits[i]
 	visits.remove_at(i)
 	start_visit(v)
