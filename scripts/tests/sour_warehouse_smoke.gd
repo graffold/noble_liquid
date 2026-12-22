@@ -16,6 +16,13 @@ var tm
 var al
 var note := ""
 var tier := 1
+# Game classes that use autoloads (SkillTreeProgress), loaded at run time:
+# naming them at compile time breaks the whole test in -s mode.
+var SBT   # SourBlendTank
+var BQC   # BeerQualityCalculator
+var BC    # BottleConditioning
+var PalletScript   # Pallet
+var vents_off := false   # the warm-night checks run with the vents off (they'd cool it)
 
 func _init() -> void:
 	_run.call_deferred()
@@ -39,7 +46,7 @@ func _advance(nights: int) -> void:
 	for i in nights:
 		_set_day(tm.total_day_count() + 1)
 		al._on_day_changed()
-		if not al.is_active():
+		if not al.is_active() and not vents_off:
 			al.activate(note, tier)
 
 func _frames(n: int) -> void:
@@ -72,6 +79,10 @@ func _wort(bbl: float) -> Dictionary:
 		"og": 1.048, "abv": 5.5, "ibu": 8}
 
 func _run() -> void:
+	SBT = load("res://scripts/brewing/sour_blend_tank.gd")
+	BQC = load("res://scripts/beer/beer_quality_calculator.gd")
+	BC = load("res://scripts/brewing/bottle_conditioning.gd")
+	PalletScript = load("res://scripts/logistics/pallet.gd")
 	tm = root.get_node("/root/TimeManager")
 	al = root.get_node("/root/CaveAirline")
 	var cs = root.get_node("/root/CaveState")
@@ -159,10 +170,11 @@ func _run() -> void:
 	_check(mart == null or mart.current_state() == "run", "blower art spinning when on")
 
 	# ── coolship: warm night first (two nights, then vinegar if it stays) ───────
+	# With the vents OFF: the cave air would cool the room (user 12-21).
 	var sea = root.get_node("/root/CaveSeasons")
 	var warm_day := -1
 	for d in range(1, 364):
-		if cool.night_temp_f(d) > SourTimeline.COOLSHIP_WARM_F + 2.0:
+		if cool.outside_night_f(d) > SourTimeline.COOLSHIP_WARM_F + 2.0:
 			warm_day = d
 			break
 	var cool_day := -1
@@ -173,6 +185,9 @@ func _run() -> void:
 	_check(warm_day > 0 and cool_day > 0, "calendar has a warm night (day %d) and a cool night with '%s' awake (day %d)" % [warm_day, note, cool_day])
 
 	_set_day(warm_day)
+	al._on_day_changed()
+	al.deactivate()
+	vents_off = true
 	st.receive_batch(_wort(2.0))
 	cool._pull()
 	_check(cool.visual_state() == "hot" and cool.nights_needed() == 2, "warm night (%.0f °F): the pan needs two nights" % cool.night_temp_f(warm_day))
@@ -191,6 +206,7 @@ func _run() -> void:
 	cool._transfer_to(fb)
 	_check(fb != null and float(fb.batch_data.get("sour_notes_prior", {}).get("vinegar", 0.0)) > 0.0 and int(fb.batch_data.get("coolship_nights", 0)) == 4,
 		"the overstayed batch carries its vinegar into %s" % (fb.get_display_name() if fb else "?"))
+	vents_off = false
 
 	# ── coolship: a cool night → bubbling the next morning ─────────────────────
 	_set_day(cool_day)
@@ -312,21 +328,21 @@ func _run() -> void:
 	# ── the Blending Tank ──────────────────────────────────────────────────────
 	var tanks: Array = get_nodes_in_group("sour_blend_tanks")
 	_check(tanks.size() == 1, "the warehouse has one Blending Tank")
-	var bt: SourBlendTank = tanks[0] if not tanks.is_empty() else null
+	var bt = tanks[0] if not tanks.is_empty() else null
 	if bt:
 		_check(_art_on(bt) != null, "the Blending Tank wears its Blender art")
 		# the math on its own: faults dilute, sugar averages, the youngest sets the age
 		var young := {"flavor": {"tart": 0.3, "yogurt": 0.2}, "gal": 100.0, "age": 380.0, "stage": "young", "sugar": 0.3}
 		var old := {"flavor": {"tart": 0.6, "barnyard": 0.4, "leather": 0.2, "vinegar": 0.3}, "gal": 100.0, "age": 800.0, "stage": "old", "sugar": 0.02}
-		var m: Dictionary = SourBlendTank.mix([young, old])
+		var m: Dictionary = SBT.mix([young, old])
 		_check(absf(float(m.flavor.vinegar) - 0.15) < 0.001 and absf(float(m.sugar) - 0.16) < 0.001 and int(m.age) == 380,
 			"50/50 young+old: vinegar halves (%.2f), sugar %.2f, age %d" % [float(m.flavor.vinegar), float(m.sugar), int(m.age)])
-		_check(bool(m.young_old) and float(m.bonus) >= SourBlendTank.BONUS_YOUNG_OLD and String(m.carbonation) == "lively",
+		_check(bool(m.young_old) and float(m.bonus) >= SBT.BONUS_YOUNG_OLD and String(m.carbonation) == "lively",
 			"young+old together: bonus +%.2f, %s in the bottle" % [float(m.bonus), String(m.carbonation)])
-		_check(SourBlendTank.mix_mult(m) > SourTimeline.quality_mult_for_key("old") * SourTimeline.carbonation(0.02)[1],
-			"the blend beats the old barrel alone (x%.2f vs x%.2f)" % [SourBlendTank.mix_mult(m), SourTimeline.quality_mult_for_key("old") * float(SourTimeline.carbonation(0.02)[1])])
+		_check(SBT.mix_mult(m) > SourTimeline.quality_mult_for_key("old") * SourTimeline.carbonation(0.02)[1],
+			"the blend beats the old barrel alone (x%.2f vs x%.2f)" % [SBT.mix_mult(m), SourTimeline.quality_mult_for_key("old") * float(SourTimeline.carbonation(0.02)[1])])
 		var sick := young.duplicate(); sick["stage"] = "sick"
-		_check(String(SourBlendTank.mix([sick, old]).stage) == "sick", "one sick beer makes the whole blend sick")
+		_check(String(SBT.mix([sick, old]).stage) == "sick", "one sick beer makes the whole blend sick")
 		# the real path: bench trial from a foeder + a barrel, pump in, marry, bottle
 		var srcs: Array = bt.sources()
 		var s_f = null
@@ -351,11 +367,11 @@ func _run() -> void:
 			_check(bt.pump_in(picks) == "", "pumped the blend into the tank")
 			_check(absf(bt.fill_gal() - take_f - take_b) < 0.2 and absf(f1 - fd.fill_bbl * 31.0 - take_f) < 0.2 and absf(b1 - cold_rack.available_gal(0) - take_b) < 0.2,
 				"%.1f gal in the tank, and the foeder + barrel dropped by what went in" % bt.fill_gal())
-			_check(bt.pump_in([{"src": s_f, "gal": SourBlendTank.CAPACITY_GAL}]) != "", "won't overfill the tank")
+			_check(bt.pump_in([{"src": s_f, "gal": bt.capacity_gal()}]) != "", "won't overfill the tank")
 			_check(not bt.is_settled() and bt.visual_state() == "active" and bt.pkg_ready(), "settling: agitator turning (%s)" % bt.pkg_display())
 			var rough: Dictionary = bt.pkg_batch()
-			_check(absf(float(rough.blend_score_mult) - (1.0 + float(bt.blend().bonus)) * SourBlendTank.UNSETTLED_MULT) < 0.001, "bottled right away it's a touch cloudy (x%.2f)" % float(rough.blend_score_mult))
-			_advance(SourBlendTank.SETTLE_DAYS)
+			_check(absf(float(rough.blend_score_mult) - (1.0 + float(bt.blend().bonus)) * SBT.UNSETTLED_MULT) < 0.001, "bottled right away it's a touch cloudy (x%.2f)" % float(rough.blend_score_mult))
+			_advance(SBT.SETTLE_DAYS)
 			_check(bt.is_settled() and bt.visual_state() == "still", "settled after %d days" % bt.days_in_tank())
 			var bb: Dictionary = bt.pkg_batch()
 			var bm: Dictionary = SourTimeline.package_mult(bb)
@@ -369,7 +385,7 @@ func _run() -> void:
 			_check(absf(bt.pkg_draw_pints(64.0) - 64.0) < 0.01 and absf(bt.pkg_pints() - (pints - 64.0)) < 0.01, "the bottler drew 64 pints from the tank")
 			bt.load_save_data(save_bt)
 			_check(absf(bt.pkg_pints() - pints) < 0.01 and bt.is_settled(), "the tank's blend survives save + load")
-			print("[SOUR] blend took %d day(s) of the calendar for trial + pump" % (tm.total_day_count() - t0 - SourBlendTank.SETTLE_DAYS))
+			print("[SOUR] blend took %d day(s) of the calendar for trial + pump" % (tm.total_day_count() - t0 - SBT.SETTLE_DAYS))
 			# the panel opens with a spider chart per beer on shared note spokes
 			bt.open_blend_panel()
 			await _frames(2)
@@ -397,17 +413,17 @@ func _run() -> void:
 			# the user's example: 75 % low-tart + 25 % high-tart lands between, nearer the low one
 			var lowt := {"flavor": {"tart": 0.2}, "gal": 75.0, "age": 400.0, "stage": "young", "sugar": 0.2}
 			var hight := {"flavor": {"tart": 0.8}, "gal": 25.0, "age": 400.0, "stage": "young", "sugar": 0.2}
-			var t75: float = NoteSpiderChart.score(float(SourBlendTank.mix([lowt, hight]).flavor.tart))
+			var t75: float = NoteSpiderChart.score(float(SBT.mix([lowt, hight]).flavor.tart))
 			lowt["gal"] = 50.0; hight["gal"] = 50.0
-			var t50: float = NoteSpiderChart.score(float(SourBlendTank.mix([lowt, hight]).flavor.tart))
+			var t50: float = NoteSpiderChart.score(float(SBT.mix([lowt, hight]).flavor.tart))
 			lowt["gal"] = 25.0; hight["gal"] = 75.0
-			var t25: float = NoteSpiderChart.score(float(SourBlendTank.mix([lowt, hight]).flavor.tart))
+			var t25: float = NoteSpiderChart.score(float(SBT.mix([lowt, hight]).flavor.tart))
 			_check(absf(t75 - 3.5) < 0.01 and absf(t50 - 5.0) < 0.01 and absf(t25 - 6.5) < 0.01,
 				"tart 2.0 + tart 8.0: 75/25 → %.1f, 50/50 → %.1f, 25/75 → %.1f" % [t75, t50, t25])
 
 			# ── bottle conditioning: the blend is bottled still and referments ──────
 			var bottler = current_scene.find_child("Bottling", true, false)
-			var cases := Pallet.new()
+			var cases: Node2D = PalletScript.new()
 			cases.name = "TestGueuzeCases"
 			current_scene.add_child(cases)
 			cases.sync_to_physics = false     # placed like the bottler / forklift place them
@@ -435,12 +451,12 @@ func _run() -> void:
 				if String(d.get("name", "")) == "TestGueuzeCases" and d.get("packaged_beer_data", {}).has("conditioning"):
 					saved_case = true
 			_check(saved_case, "conditioning cases are saved with the warehouse")
-			var est_c := int(BottleConditioning.state(cd, tm.total_day_count()).days_left)
+			var est_c := int(BC.state(cd, tm.total_day_count()).days_left)
 			var waited_c := 0
 			while cases.is_conditioning() and waited_c < 500:
 				_advance(7)
 				waited_c += 7
-			var st_c: Dictionary = BottleConditioning.state(cd, tm.total_day_count())
+			var st_c: Dictionary = BC.state(cd, tm.total_day_count())
 			_check(not cases.is_conditioning() and waited_c >= 120 and waited_c <= 320 and absf(float(waited_c - est_c)) <= 7.0,
 				"conditioned after %d days at %.0f °F (room) — the label said ~%d" % [tm.total_day_count() - day_b, float(st_c.room_f), est_c])
 			var base_c := float(cd.get("total_score", 0.0))
@@ -458,9 +474,9 @@ func _run() -> void:
 			_check(float(sd2.get("flavor_profile", {}).get("barnyard", 0.0)) > barn0, "Brett kept working in the bottle (barnyard %.2f → %.2f)" % [barn0, float(sd2.get("flavor_profile", {}).get("barnyard", 0.0))])
 			# too much sugar → gushers; none → flat
 			var gush := {"total_score": 80.0, "flavor_profile": {"tart": 0.5}, "conditioning": {"start_day": 1, "sugar": 0.9, "base_score": 80.0}}
-			BottleConditioning.finish(gush, 50)
+			BC.finish(gush, 50)
 			var flat := {"total_score": 80.0, "flavor_profile": {"tart": 0.5}, "conditioning": {"start_day": 1, "sugar": 0.01, "base_score": 80.0}}
-			BottleConditioning.finish(flat, 50)
+			BC.finish(flat, 50)
 			_check(int(gush.cases_lost_gushing) == 4 and absf(float(gush.total_score) - 73.6) < 0.01 and String(flat.bottle_fizz) == "flat" and absf(float(flat.total_score) - 72.0) < 0.01,
 				"too much sugar: %d of 50 cases blew, the rest score %.1f · no sugar: %s, %.1f" % [int(gush.cases_lost_gushing), float(gush.total_score), String(flat.bottle_fizz), float(flat.total_score)])
 
@@ -472,14 +488,14 @@ func _run() -> void:
 		var pm_old: Dictionary = SourTimeline.package_mult({"sour_age": 5000.0, "sour_stage": "old", "blend_score_mult": 0.5})
 		var got_s := SourTimeline.packaged_score(base, pm_old)
 		var peak_s := minf(100.0, base * 0.5)
-		var peak_g := BeerQualityCalculator._grade_from_score(peak_s)
+		var peak_g: String = BQC._grade_from_score(peak_s)
 		_check(got_s <= peak_s and got_s >= SourTimeline.one_grade_floor(peak_s),
-			"peak %.1f (%s) → old %.1f (%s): at most one grade down" % [peak_s, peak_g, got_s, BeerQualityCalculator._grade_from_score(got_s)])
+			"peak %.1f (%s) → old %.1f (%s): at most one grade down" % [peak_s, peak_g, got_s, BQC._grade_from_score(got_s)])
 		var pm2: Dictionary = SourTimeline.package_mult({"sour_age": 5000.0, "sour_stage": "old"})
 		var g2 := SourTimeline.packaged_score(base, pm2)
 		var drop := ["Poor", "Below Standard", "Acceptable", "Good", "Very Good", "Excellent", "World Class"]
-		_check(drop.find(BeerQualityCalculator._grade_from_score(base)) - drop.find(BeerQualityCalculator._grade_from_score(g2)) <= 1,
-			"%.1f %s at peak → %.1f %s when old" % [base, BeerQualityCalculator._grade_from_score(base), g2, BeerQualityCalculator._grade_from_score(g2)])
+		_check(drop.find(BQC._grade_from_score(base)) - drop.find(BQC._grade_from_score(g2)) <= 1,
+			"%.1f %s at peak → %.1f %s when old" % [base, BQC._grade_from_score(base), g2, BQC._grade_from_score(g2)])
 
 	# ── sour stays in sour ─────────────────────────────────────────────────────
 	_check(hot_rack.is_sour_oak() and bool(hot_rack.barrels[0].get("sour_oak", false)), "a barrel that held sour is sour oak for good")

@@ -66,7 +66,7 @@ func _init() -> void:
 	_ok("highlight on 'Not Yet' (%s)" % (f.text if f is Button else "none"), f is Button and f.text == "Not Yet")
 	await _press(JOY_BUTTON_DPAD_RIGHT)
 	f = root.gui_get_focus_owner()
-	_ok("D-pad right -> 'Open Taproom' (%s)" % (f.text if f is Button else "none"), f is Button and f.text == "Open Taproom")
+	_ok("D-pad right -> first way to open, 'Open: Slow' (%s)" % (f.text if f is Button else "none"), f is Button and f.text.contains("Open: Slow"))   # Slow / Mid / Packed since the 12-13 day plan
 	await _press(JOY_BUTTON_DPAD_LEFT)
 	f = root.gui_get_focus_owner()
 	_ok("D-pad left -> back to 'Not Yet'", f is Button and f.text == "Not Yet")

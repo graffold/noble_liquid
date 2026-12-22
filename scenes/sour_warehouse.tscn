@@ -203,7 +203,7 @@ script = ExtResource("2_cool")
 shape = SubResource("RS_coolship")
 
 [node name="Foeder1" type="StaticBody2D" parent="World"]
-position = Vector2(400, 470)
+position = Vector2(290, 640)
 script = ExtResource("5_foeder")
 foeder_id = 1
 
@@ -228,7 +228,7 @@ text = "Foeder 1"
 horizontal_alignment = 1
 
 [node name="Foeder2" type="StaticBody2D" parent="World"]
-position = Vector2(700, 470)
+position = Vector2(500, 640)
 script = ExtResource("5_foeder")
 foeder_id = 2
 
@@ -253,7 +253,7 @@ text = "Foeder 2"
 horizontal_alignment = 1
 
 [node name="Foeder3" type="StaticBody2D" parent="World"]
-position = Vector2(1000, 470)
+position = Vector2(710, 640)
 script = ExtResource("5_foeder")
 foeder_id = 3
 
@@ -302,7 +302,7 @@ script = ExtResource("4_barrel")
 stack_count = 8
 
 [node name="BlendTank" type="StaticBody2D" parent="World"]
-position = Vector2(980, 710)
+position = Vector2(1060, 720)
 script = ExtResource("10_blend")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="World/BlendTank"]
@@ -345,7 +345,7 @@ text = "BOTTLING LINE — 750ml"
 horizontal_alignment = 1
 
 [node name="Forklift" type="CharacterBody2D" parent="World"]
-position = Vector2(320, 800)
+position = Vector2(200, 800)
 script = ExtResource("3_fork")
 body_color = Color(0.95, 0.45, 0.1, 1)
 
@@ -408,7 +408,7 @@ text = "BREWERS SINK"
 horizontal_alignment = 1
 
 [node name="AirIntakeManifold" type="Area2D" parent="World"]
-position = Vector2(645, 250)
+position = Vector2(1080, 230)
 script = ExtResource("9_manifold")
 
 [node name="V" type="ColorRect" parent="World/AirIntakeManifold"]

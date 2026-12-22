@@ -180,6 +180,8 @@ func _pay_for_pint(customer: Node, by_staff: bool) -> void:
 			em.add_staff_tip(tip)
 	else:
 		em.add_money(price + tip)
+	if em.has_method("note_taproom_income"):
+		em.note_taproom_income(price + (0.0 if by_staff else tip))
 	if em.has_method("note_pint_sold"):
 		em.note_pint_sold()
 	print("[OrderManager] Sold! $%.2f + $%.2f tip (%s) = $%.2f to the house" % [

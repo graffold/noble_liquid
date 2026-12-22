@@ -976,6 +976,8 @@ func _attach_part_to_port(part_def: PartsDatabase.PartDef, port: PortIndicator3D
 	# Remember which of this part's ports mates to the parent, so the confirm →
 	# spawn path connects the SAME port in the real world (T can mate by branch).
 	new_model.set_meta("mate_port_index", mate_port_index)
+	new_model.set_meta("spin_rad", _spin_rad)   # the Turn — picks which side a T's other ends go in the world
+	new_model.set_meta("spin_default", _default_spin_for(part_def, mate_port_index))
 
 	# Position: snap the new model's mate port to the selected port (shared with
 	# the ghost preview so what you see is exactly what gets placed).
@@ -1107,7 +1109,28 @@ func _cycle_preview_mate() -> void:
 	if _preview_part_def == null:
 		return
 	_preview_mate_index = (_preview_mate_index + 1) % max(1, _preview_part_def.port_count)
+	# A T's two run ends are mirror images: hung by B with the same spin as A it
+	# looked identical — "it only flips" (user 12-18). Start B with its branch on
+	# the OTHER side so every press of Turn gives a different T.
+	_spin_rad = _default_spin_for(_preview_part_def, _preview_mate_index)
+	_update_rotation_label()
 	_update_preview()
+
+## The spin a part starts at when hung by `mate`. For a T by its B end: whatever
+## puts the branch on the opposite side from hanging it by A.
+func _default_spin_for(part: PartsDatabase.PartDef, mate: int) -> float:
+	if part == null or part.part_type != PartsDatabase.PartType.T_FITTING or mate != 1 or _selected_port == null:
+		return 0.0
+	var m := Part3DModel.create_model(part.inventory_key)
+	if m.port_directions.size() < 3:
+		m.free()
+		return 0.0
+	_pose_model_on_port(m, _selected_port, 0, 0.0)
+	var branch_a: Vector3 = m.basis * m.port_directions[2]
+	_pose_model_on_port(m, _selected_port, 1, 0.0)
+	var branch_b: Vector3 = m.basis * m.port_directions[2]
+	m.free()
+	return PI if branch_a.dot(branch_b) > 0.5 else 0.0
 
 ## Commit the previewed part: consume inventory and place it for real.
 func _confirm_preview() -> void:
@@ -1620,6 +1643,8 @@ func _on_confirm() -> void:
 				"parent_graph_idx": parent_graph_idx,  # -1 = connects to vessel
 				"parent_port_idx": child.port_index,   # which port on the parent
 				"child_port_idx": int(connected_model.get_meta("mate_port_index", 0)),  # which port on the child mates
+				"spin_rad": float(connected_model.get_meta("spin_rad", 0.0)),
+				"spin_default": float(connected_model.get_meta("spin_default", 0.0)),
 			})
 
 			bfs_queue.append({"model": connected_model, "graph_idx": entry_idx})
@@ -1665,6 +1690,15 @@ func _spawn_in_world(graph: Array) -> void:
 		if node == null:
 			continue
 
+		# A T is laid out so the end you connected by FACES the tank / part it
+		# mates (it used to always spawn branch-down, so it sat on the wrong side
+		# and looked flipped — user 12-18). The Turn picks which way the other two
+		# ends go. Set before add_child: ports are built in _ready.
+		if node is TFitting:
+			(node as TFitting).orientation = TFitting.orientation_facing(
+				int(data.get("child_port_idx", 0)), -_outward_dir(data, part_nodes, anchor_pos),
+				_turn_pick(data))
+
 		# Add to scene first so _ready fires and ports array gets initialized
 		scene.add_child(node)
 
@@ -1700,6 +1734,34 @@ func _spawn_in_world(graph: Array) -> void:
 	# -- Register part-to-part connections --
 	# Deferred so all ports are initialized by _ready
 	call_deferred("_connect_spawned_parts", graph, part_nodes)
+
+## Which way the line LEAVES the thing a part mates to (2D world): away from the
+## tank's middle through its valve, or out along the parent part's port.
+func _outward_dir(data: Dictionary, part_nodes: Array, anchor_pos: Vector2) -> Vector2:
+	var parent_idx: int = int(data.get("parent_graph_idx", -1))
+	if parent_idx < 0:
+		if source_vessel != null and is_instance_valid(source_vessel):
+			var d: Vector2 = anchor_pos - (source_vessel as Node2D).global_position
+			if d.length() > 0.5:
+				return d
+		return Vector2.DOWN                           # tank valves are on the bottom
+	var parent = part_nodes[parent_idx] if parent_idx < part_nodes.size() else null
+	if parent != null and is_instance_valid(parent):
+		var pp: Array = parent._get_port_positions()
+		var pi: int = int(data.get("parent_port_idx", 0))
+		if pi >= 0 and pi < pp.size() and (pp[pi] as Vector2).length() > 0.01:
+			return pp[pi]
+	return Vector2.DOWN
+
+## Which of a T's two layouts (for the end it hangs by) to use in the world.
+## Hung by A or by C: the default side. Hung by B: the OTHER side, so A and B
+## don't come out identical. Spinning it a half turn in the builder (Q / E or
+## drag) swaps the side.
+static func _turn_pick(data: Dictionary) -> int:
+	var spin: float = float(data.get("spin_rad", 0.0)) - float(data.get("spin_default", 0.0))
+	var half: int = int(round(fposmod(spin, TAU) / PI)) % 2
+	var by_b: int = 1 if int(data.get("child_port_idx", 0)) == 1 else 0
+	return (half + by_b) % 2
 
 ## After all parts are in the scene and _ready has fired, register connections.
 func _connect_spawned_parts(graph: Array, part_nodes: Array) -> void:

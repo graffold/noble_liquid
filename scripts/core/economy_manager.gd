@@ -18,6 +18,10 @@ var _daily_wholesale: float = 0.0
 var _daily_event_income: float = 0.0
 ## Taproom pints sold today (for the end-of-day report). Reset in tick_day().
 var daily_pints_sold: int = 0
+## What the taproom took on each Saturday { total day → $ } (pints, tips you kept, beer
+## to go). Hosting a FEST pays a multiple of a good one. Only the recent ones are kept.
+var saturday_sales: Dictionary = {}
+const SATURDAYS_KEPT := 8
 ## Tips that went to HIRED bartenders today (their pocket, not the brewery's —
 ## the player only keeps tips on pints they served themselves). Reset in tick_day().
 var daily_staff_tips: float = 0.0
@@ -27,6 +31,26 @@ var daily_staff_tips: float = 0.0
 var daily_spill_beer_oz: float = 0.0
 var daily_spill_foam_oz: float = 0.0
 var daily_dumped_oz: float = 0.0
+
+## Taproom money just came in (call alongside add_money): remembered if it's Saturday.
+func note_taproom_income(amount: float) -> void:
+	var tm = get_node_or_null("/root/TimeManager")
+	if tm == null or int(tm.day_of_week()) != 5 or amount <= 0.0:
+		return
+	var today := int(tm.total_day_count())
+	saturday_sales[today] = float(saturday_sales.get(today, 0.0)) + amount
+	while saturday_sales.size() > SATURDAYS_KEPT + 1:      # + today
+		saturday_sales.erase(saturday_sales.keys().min())
+
+## The best of your recent Saturdays, not counting today (0 = none yet).
+func good_saturday() -> float:
+	var tm = get_node_or_null("/root/TimeManager")
+	var today := int(tm.total_day_count()) if tm else -1
+	var best := 0.0
+	for d in saturday_sales:
+		if int(d) != today:
+			best = maxf(best, float(saturday_sales[d]))
+	return best
 
 ## Record pour waste (PourMinigame._report_waste).
 func note_pour_waste(spill_beer_oz: float, spill_foam_oz: float, dumped_oz: float) -> void:

@@ -45,6 +45,8 @@ func _on_customer_rated(_npc: Node, rating: float, tip: float) -> void:
 	var em = get_node_or_null("/root/EconomyManager")
 	if em and em.has_method("add_money"):
 		em.add_money(tip + 7.0)
+		if em.has_method("note_taproom_income"):
+			em.note_taproom_income(tip + 7.0)
 
 func _on_customer_left(_npc: Node) -> void:
 	active_customers.erase(_npc)

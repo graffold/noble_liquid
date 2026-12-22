@@ -9,3 +9,4 @@ web/.brotli-cache/
 __pycache__/
 .pytest_cache/
 .hypothesis/
+bot_reports/

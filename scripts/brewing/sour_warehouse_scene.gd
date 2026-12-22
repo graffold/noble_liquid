@@ -17,7 +17,7 @@ extends Node2D
 const FLOOR_TEX := "res://assets/sour_equipment/floor_tile.png"
 const ROOM := Rect2(100, 100, 1400, 900)
 ## Louvre band in the north wall, over the coolship.
-const LOUVRE_X := Vector2(230, 500)
+const LOUVRE_X := Vector2(150, 900)   # over the coolship's corner (room for the 250 BBL pan)
 
 func _ready() -> void:
 	_dress.call_deferred()   # after every child (foeders, coolship…) has finished its own _ready
@@ -37,9 +37,16 @@ func _dress() -> void:
 		_art(world, "Coolship", "coolship", Vector2(120, 52))
 		for f in get_tree().get_nodes_in_group("foeders"):
 			_art(f, "", "foeder", Vector2(47, 47))
+		# bigger coolships / foeders draw bigger (SourVesselSpec, user 12-21)
+		for v in get_tree().get_nodes_in_group("foeders") + get_tree().get_nodes_in_group("coolships"):
+			if v.has_method("apply_size_visual"):
+				v.apply_size_visual()
 		_art(world, "AirIntakeManifold", "air_intake", Vector2(45, 25))
 		_art(world, "Bottling", "bottler750", Vector2(165, 40))
 		_art(world, "BlendTank", "blend_tank", Vector2(45, 45))
+		for t in get_tree().get_nodes_in_group("sour_blend_tanks"):
+			if t.has_method("apply_size_visual"):
+				t.apply_size_visual()
 		_prop(world, "EmptyPallets", "pallet_stack")
 		_prop(world, "Bottles750", "bottle_pallet")
 	var intake := world.get_node_or_null("AirIntakeManifold")

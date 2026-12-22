@@ -107,8 +107,14 @@ func _activity() -> float:
 	if al == null or not al.is_active():
 		return 0.0
 	if sea == null or tm == null:
-		return 0.6
-	return float(sea.note_activity(String(al.active_note_key()), tm.total_day_count())[0])
+		return 0.6 * float(al.active_strength())
+	# A blend sparkles by each note's activity × its share, and the valves'
+	# overall strength thins the whole cloud.
+	var act := 0.0
+	var mix: Dictionary = al.active_mix()
+	for k in mix.keys():
+		act += float(mix[k]) * float(sea.note_activity(String(k), tm.total_day_count())[0])
+	return act * float(al.active_strength())
 
 func is_blowing() -> bool:
 	if activity_override >= 0.0:
@@ -124,7 +130,8 @@ func _refresh() -> void:
 		label_text = ""
 		return
 	var al = get_node_or_null("/root/CaveAirline")
-	var key: String = String(al.active_note_key()) if al and al.is_active() else "funky_peach"
+	var mix: Dictionary = al.active_mix() if al and al.is_active() else {"funky_peach": 1.0}
+	var key: String = YeastBlend.blend_text(mix)
 	var act := _activity()
 	# motes: a few when the strain sleeps, a swarm at its peak
 	var bucket := int(clampf(act, 0.0, 1.2) * 5.0)
@@ -132,7 +139,7 @@ func _refresh() -> void:
 		_mote_bucket = bucket
 		_note = key
 		_motes.amount = 4 + bucket * 9
-		var c := note_color(key)
+		var c := blend_color(mix)
 		var g := Gradient.new()
 		g.set_color(0, Color(c, 0.0))
 		g.set_color(1, Color(c, 0.0))
@@ -143,10 +150,25 @@ func _refresh() -> void:
 		_motes.restart()
 	var sea = get_node_or_null("/root/CaveSeasons")
 	var word: String = String(sea.activity_word(act)) if sea and sea.has_method("activity_word") else ""
-	var nm := key.capitalize()
-	if FlavorDatabase.has_note(key):
-		nm = FlavorDatabase.get_note(key).display
+	var nm := key
 	label_text = "%s air · %s" % [nm, word] if word != "" else "%s air" % nm
+
+## The motes' tint for a blend: each note's color weighted by its share.
+static func blend_color(mix: Dictionary) -> Color:
+	var r := 0.0
+	var g := 0.0
+	var b := 0.0
+	var tot := 0.0
+	for k in mix.keys():
+		var c := note_color(String(k))
+		var w := float(mix[k])
+		r += c.r * w
+		g += c.g * w
+		b += c.b * w
+		tot += w
+	if tot <= 0.0:
+		return note_color("funky_peach")
+	return Color(r / tot, g / tot, b / tot)
 
 func _process(dt: float) -> void:
 	_poll -= dt

@@ -156,6 +156,48 @@ static func rasterize_label(design_dict: Dictionary, canvas_h: int = 600) -> Ima
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
+# A bare drawing of a piece of cloth (FestLook) in its own viewport, twice its editor
+# size. The canvas (child 0) draws `design` itself, not a copy.
+static func cloth_viewport(design: LiveryDesign, sz: Vector2) -> SubViewport:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(sz * 2.0)
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.canvas_transform = Transform2D().scaled(Vector2(2, 2))
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var cv := LiveryCanvas.new()
+	cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cv.flat_mode = true
+	cv.flat_size = sz
+	cv.render_bare = true
+	cv.size = sz
+	cv.set_design(design)
+	vp.add_child(cv)
+	return vp
+
+# The same as a finished, mipmapped picture. Async.
+static func rasterize_cloth(design_dict: Dictionary, sz: Vector2) -> ImageTexture:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return null
+	var vp := cloth_viewport(LiveryDesign.from_dict(design_dict), sz)
+	var cv: LiveryCanvas = vp.get_child(0)
+	tree.root.add_child(vp)
+	for i in range(40):                       # logos inside draw on their own: wait for them
+		await tree.process_frame
+		if i >= 2 and (cv.get("_logo_pending") as Dictionary).is_empty():
+			break
+	cv.queue_redraw()
+	await tree.process_frame
+	await RenderingServer.frame_post_draw
+	var img := vp.get_texture().get_image()
+	vp.queue_free()
+	if img == null or img.is_empty():
+		return null
+	img.convert(Image.FORMAT_RGBA8)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
 # Rasterizes a design as line-art: every SHAPE is drawn as an outline (stroke) of
 # `outline_px` width, so shapes nested inside other shapes keep their own edges
 # (a merged silhouette would swallow them). Text is left filled. Used for the

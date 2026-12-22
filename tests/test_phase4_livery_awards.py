@@ -14,7 +14,7 @@ FESTS = [
     "Irish FEST",
     "Pale FEST",
     "Lager FEST",
-    "Kölsh FEST",
+    "Kölsch FEST",
     "Hazy FEST",
     "Harvest FEST",
     "Wet Hop FEST",
@@ -25,9 +25,9 @@ FESTS = [
 ]
 CUPS = [
     "Brew Town USA",
-    "GABC",
+    "Stars & Steins Cup",
     "Continental Beer Cup",
-    "Dark Arts Cup",
+    "Midnight Malt Cup",
     "Wood & Barrel-Aged Beer",
 ]
 
@@ -509,14 +509,14 @@ def test_award_stamps_lock_unlock_and_persist_across_save_load() -> None:
     irish_cup = stamp_id("Irish FEST", "cup")
     irish_medal = stamp_id("Irish FEST", "medal")
     irish_ribbon = stamp_id("Irish FEST", "ribbon")
-    gabc_gold = stamp_id("GABC", "gold")
-    gabc_silver = stamp_id("GABC", "silver")
-    gabc_bronze = stamp_id("GABC", "bronze")
-    gabc_cup = stamp_id("GABC", "cup")
-    gabc_ribbon = stamp_id("GABC", "ribbon")
+    steins_gold = stamp_id("Stars & Steins Cup", "gold")
+    steins_silver = stamp_id("Stars & Steins Cup", "silver")
+    steins_bronze = stamp_id("Stars & Steins Cup", "bronze")
+    steins_cup = stamp_id("Stars & Steins Cup", "cup")
+    steins_ribbon = stamp_id("Stars & Steins Cup", "ribbon")
 
     state = AwardSave()
-    for sid in (irish_cup, irish_medal, irish_ribbon, gabc_gold, gabc_silver, gabc_bronze, gabc_cup):
+    for sid in (irish_cup, irish_medal, irish_ribbon, steins_gold, steins_silver, steins_bronze, steins_cup):
         assert not state.is_unlocked(sid)
 
     # A fest medal without a win does not unlock fest stamps.
@@ -528,32 +528,68 @@ def test_award_stamps_lock_unlock_and_persist_across_save_load() -> None:
     assert state.is_unlocked(irish_medal)
     assert state.is_unlocked(irish_ribbon)
     # Other events stay locked.
-    assert not state.is_unlocked(gabc_gold)
+    assert not state.is_unlocked(steins_gold)
 
-    state.note_award("Copper Ring", "GABC", "Silver")
-    assert state.is_unlocked(gabc_silver)
-    assert state.is_unlocked(gabc_cup)
-    assert state.is_unlocked(gabc_ribbon)
-    assert not state.is_unlocked(gabc_gold)
-    assert not state.is_unlocked(gabc_bronze)
+    state.note_award("Copper Ring", "Stars & Steins Cup", "Silver")
+    assert state.is_unlocked(steins_silver)
+    assert state.is_unlocked(steins_cup)
+    assert state.is_unlocked(steins_ribbon)
+    assert not state.is_unlocked(steins_gold)
+    assert not state.is_unlocked(steins_bronze)
 
     blob = state.to_save()
     loaded = AwardSave.from_save(blob)
     assert loaded.is_unlocked(irish_cup)
     assert loaded.is_unlocked(irish_ribbon)
-    assert loaded.is_unlocked(gabc_silver)
-    assert loaded.is_unlocked(gabc_cup)
-    assert not loaded.is_unlocked(gabc_gold)
+    assert loaded.is_unlocked(steins_silver)
+    assert loaded.is_unlocked(steins_cup)
+    assert not loaded.is_unlocked(steins_gold)
 
     # Empty save stays locked.
     fresh = AwardSave.from_save({})
     assert not fresh.is_unlocked(irish_cup)
-    assert not fresh.is_unlocked(gabc_bronze)
+    assert not fresh.is_unlocked(steins_bronze)
 
     # Recording bronze later unlocks that medal without granting gold.
-    loaded.note_award("Gift Pack Pale", "GABC", "Bronze")
-    assert loaded.is_unlocked(gabc_bronze)
-    assert not loaded.is_unlocked(gabc_gold)
+    loaded.note_award("Gift Pack Pale", "Stars & Steins Cup", "Bronze")
+    assert loaded.is_unlocked(steins_bronze)
+    assert not loaded.is_unlocked(steins_gold)
     roundtrip = AwardSave.from_save(loaded.to_save())
-    assert roundtrip.is_unlocked(gabc_bronze)
+    assert roundtrip.is_unlocked(steins_bronze)
     assert roundtrip.is_unlocked(irish_medal)
+
+
+def test_old_dark_arts_saves_follow_the_rename():
+    save = read("scripts/core/save_system.gd")
+    assert '"Dark Arts Cup": "Midnight Malt Cup"' in save
+    assert '"award_dark_arts_cup_": "award_midnight_malt_cup_"' in save
+    assert save.count("JSON.parse_string(update_old_names(text))") == 2
+    assert "Dark Arts" not in read("scripts/data/cups_fests_database.gd")
+
+
+def test_old_gabc_saves_follow_the_rename():
+    save = read("scripts/core/save_system.gd")
+    assert '"award_gabc_": "award_stars_and_steins_cup_"' in save
+    assert '"GABC"' not in read("scripts/data/cups_fests_database.gd")
+    assert '"GABC"' not in read("scripts/ui/livery/livery_award_stamps.gd")
+
+
+def test_every_award_has_art_and_a_readable_silhouette() -> None:
+    import json
+    from pathlib import Path
+
+    art = {p.stem for p in (Path(__file__).resolve().parents[1] / "assets/awards").glob("*.png")}
+    want = {slug(f) for f in FESTS} | {f"{slug(c)}_{m}" for c in CUPS for m in ("gold", "silver", "bronze")}
+    assert art == want
+    sil = json.loads(read("data/award_silhouettes.json"))
+    assert set(sil) == {slug(e) for e in FESTS + CUPS}
+    for name, parts in sil.items():
+        assert parts["fill"] and parts["outline"], name
+        for flat in parts["fill"] + parts["outline"]:
+            assert len(flat) >= 6 and all(-0.5001 <= v <= 0.5001 for v in flat), name
+
+
+def test_fest_win_is_recorded_on_the_entered_beer() -> None:
+    src = read("scripts/beer/flagship_tracker.gd")
+    assert "notes, entry_brand)" in src
+    assert 'note_award(entered, fest_name, -1.0, "Won")' in src

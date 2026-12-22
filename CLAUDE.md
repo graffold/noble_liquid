@@ -1,0 +1,73 @@
+# Noble Liquid — notes for Claude (and any other coding agent)
+
+A cozy brewery sim in **Godot 4.6.2** (GDScript). Two people work on it through
+GitHub: each change goes on its own branch and lands through a pull request.
+This file is read automatically by Claude Code; keep it short and true.
+
+## Ground rules
+
+- **Never commit straight to `main`.** Branch, push, open a PR. Pull `main` first.
+- **The repo is public.** No personal files, emails, contracts, or other people's
+  brand art (reference photos stay out of git).
+- Keep changes small and in the style of the code around them; no drive-by refactors.
+- Line endings: Godot writes LF. Use `git config core.autocrlf false` on Windows,
+  or a fresh import shows thousands of fake changes.
+- `.ps1` files must stay **pure ASCII** (PowerShell 5.1 reads them as ANSI).
+
+## Where things are
+
+| Folder | What |
+|---|---|
+| `scenes/`, `scripts/<area>/` | the game: `brewing`, `taproom`, `cave`, `forest`, `farming`, `logistics`, `ui`, `core` (autoloads) … |
+| `scripts/tests/` | GDScript tests: `*_test.gd` / `*_smoke.gd` are real tests; `_*.gd` are dev/screenshot tools |
+| `tools/` | bots and pipelines (see below) |
+| `tests/` | Python source-string + invariant tests (pytest) |
+| `data/` | JSON game data (e.g. `livery_vinyls.json`) |
+| `assets/` | rendered art the game loads |
+| `docs/design/` | design references for menus, HUD and art (see "Design") |
+| `DESIGN.md` | web/HUD design tokens (navy, brass, wood; Zilla Slab + Outfit) |
+
+## Running and testing
+
+Godot binary: `GODOT=<path to Godot 4.6.2 console build>`.
+
+- Play: open the folder in Godot 4.6 and press Play (title screen is main).
+- One test: `$GODOT --headless --path . --script res://scripts/tests/<name>.gd`
+- **Health Bot, all tests:**
+  - Windows: `powershell -ExecutionPolicy Bypass -File tools/health_check.ps1` (`-Quick`, `-Only name`)
+  - Linux/macOS/CI: `GODOT=... bash tools/ci_godot_tests.sh [name-filter]`
+  - A test fails on a non-zero exit, a timeout, **or any `SCRIPT ERROR` / `Parse Error` in its log**. Tests often exit 0 while a script fails to compile, so read the log, not just the exit code.
+- Python: `python -m pytest tests -q`.
+- CI (`.github/workflows/`): `ci.yml` = pytest; `godot-tests.yml` = Health Bot in headless Godot on every PR. Its report is on the run's Summary page, and logs are in the `health-logs` artifact.
+- Other bots: `tools/capacity_bot.gd`, `tools/menu_vis_bot.gd`, `tools/road_vis_bot.gd`, `scripts/tests/brewery_bot.gd` (long playthrough).
+
+### GDScript gotchas that have bitten us
+
+- `var x := thing.call()`, where `thing` is untyped (e.g. from `get_node_or_null`), gives the error *Cannot infer the type*. Use `var x: bool = …` or wrap the call in a cast.
+- The global `max()/min()/clamp()` with `:=` has the same problem. Use `maxf/minf/clampf` instead.
+- A test script run with `-s` must `load()` game classes that touch autoloads **after** the first `await`. Don't name those classes at the top level.
+- A `load()`+`can_instantiate()` check can return a cached script. It does not prove the file on disk parses; only a fresh run or the editor scan does.
+
+## UI rules
+
+- **Controller-only play must work everywhere.** New menus get pad support for free when they `MenuStack.push()` and have a Close/Back button (`scripts/core/pad_ui.gd`). New minigames or keys need a pad path too.
+- Colour picking always goes through `ColorSwatchButton` → `ColorDialog`, never `ColorPickerButton`.
+- A menu that asks the player to pick something in the world must not cover what is being picked. Use `WorldPickHighlight.attach(...)`, which highlights the matching thing.
+
+## Art pipeline
+
+- New art is **rendered in Blender** and imported as images. Code-drawn shapes read as placeholder.
+- House look: Cycles, Standard view, warm key + cool fill sun, grey-blue world, 30° ortho camera, toon-ish satin finishes, shadow catcher.
+- Blender runs headless: `blender --background --factory-startup --python <script.py> -- <args>`.
+- **Livery vinyls** (logo / label shapes):
+  1. `tools/blender/livery_silhouettes.py` draws each shape as a flat black silhouette PNG.
+  2. `tools/livery_trace.gd` traces the PNGs, holes included, into `data/livery_vinyls.json`.
+  3. `tools/_livery_vinyl_sheet.gd` shows them in game for review.
+
+  Vessels are drawn side-on, in silhouette.
+
+## Design
+
+Menu, HUD and minigame mock-ups were made in Claude Design. Copies in
+`docs/design/` (when present) are the reference for layout, colours and fonts.
+If one disagrees with the running game, ask before changing either.

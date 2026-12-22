@@ -58,11 +58,23 @@ func note_sale(beer: String, place: String, borough: String, bbl: float) -> void
 	if borough != "":
 		e["boroughs"][borough] = float(e["boroughs"].get(borough, 0.0)) + bbl
 
+## Prizes won but not celebrated yet (AwardWinScreen takes them). Not saved: they're
+## shown the moment the result is in.
+var new_wins: Array = []
+
+func take_new_wins() -> Array:
+	var out := new_wins
+	new_wins = []
+	return out
+
 ## A CUP medal ("Gold"/"Silver"/"Bronze"/"" = entered, no medal) or a FEST win ("Won").
 func note_award(beer: String, event: String, score: float, medal: String) -> void:
 	if beer == "":
 		return
 	var tm = get_node_or_null("/root/TimeManager")
+	var row := {"event": event, "medal": medal, "beer": beer, "year": int(tm.year) if tm else 1, "art": AwardArt.art_id(event, medal)}
+	if row["art"] != "" and not AwardArt.won(beer).any(func(a): return AwardArt.key(a) == AwardArt.key(row)):
+		new_wins.append(row)
 	(_entry(beer)["awards"] as Array).append({ "event": event, "score": score, "medal": medal,
 		"year": int(tm.year) if tm else 1 })
 	LiveryAwardStamps.note_award(event, medal)
@@ -123,6 +135,7 @@ func get_save_data() -> Dictionary:
 
 func load_save_data(data: Dictionary) -> void:
 	beers = (data.get("beers", {}) as Dictionary).duplicate(true)
+	new_wins = []
 	# JSON turns week keys into strings — back to ints
 	for b in beers:
 		var w: Dictionary = beers[b].get("weeks", {})

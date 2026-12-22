@@ -21,6 +21,7 @@ var close_button: Button
 var tabs: TabContainer
 
 var recipe_list: ItemList
+var house_label_row: HFlowContainer
 var farming_crops_list: VBoxContainer
 var malt_alloc_container: VBoxContainer
 var weather_forecast_list: HBoxContainer
@@ -740,6 +741,33 @@ func _build_brand_tab() -> void:
 	look_btn.custom_minimum_size = Vector2(240, 44)
 	look_btn.pressed.connect(_open_brand_character_creator)
 	page.add_child(look_btn)
+
+	# Your FEST: tents, banners, gate sign, stage curtain (once you've won one to host).
+	var fest_lbl := Label.new()
+	fest_lbl.text = "Your FEST — design what everyone sees" if FestLook.unlocked() else "Your FEST — win a FEST to host the next one, then design your tents and banners here"
+	fest_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(fest_lbl)
+	if FestLook.unlocked():
+		var fest_row := HBoxContainer.new()
+		fest_row.add_theme_constant_override("separation", 8)
+		page.add_child(fest_row)
+		for piece in FestLook.PIECES:
+			var b := Button.new()
+			b.text = str(FestLook.PIECES[piece]["title"])
+			b.custom_minimum_size = Vector2(140, 44)
+			b.pressed.connect(_open_fest_look_editor.bind(piece))
+			fest_row.add_child(b)
+
+func _open_fest_look_editor(piece: String) -> void:
+	var host := get_tree().current_scene
+	if host == null:
+		return
+	visible = false
+	FestLook.open_editor(piece, host, func(saved: bool):
+		if saved:
+			_save_brand()
+		if is_instance_valid(self):
+			visible = true)
 
 
 func _refresh_brand_tab() -> void:
@@ -2531,16 +2559,75 @@ func _build_recipes_tab() -> void:
 	view_btn.pressed.connect(_on_reopen_recipe)
 	btn_row.add_child(view_btn)
 
+	var label_btn := Button.new()
+	label_btn.text = "Edit Label"
+	label_btn.tooltip_text = "Change the selected beer's label, or add an award it won"
+	label_btn.pressed.connect(_on_edit_recipe_label)
+	btn_row.add_child(label_btn)
+
 	var del_btn := Button.new()
 	del_btn.text = "Delete"
 	del_btn.pressed.connect(_on_delete_recipe)
 	btn_row.add_child(del_btn)
+
+	house_label_row = HFlowContainer.new()
+	page.add_child(house_label_row)
+
+## House beers aren't in the recipe book, but one that wins an award can wear it too.
+func _refresh_house_labels(lib: Node) -> void:
+	if house_label_row == null:
+		return
+	for c in house_label_row.get_children():
+		c.queue_free()
+	for r in lib.house_recipes:
+		var nm := str(r.get("name", ""))
+		if AwardArt.won(nm).is_empty():
+			continue
+		var b := Button.new()
+		b.text = "🏆 Edit Label: " + nm
+		b.pressed.connect(_open_recipe_label.bind(r))
+		house_label_row.add_child(b)
+
+func _on_edit_recipe_label() -> void:
+	var sel = recipe_list.get_selected_items()
+	if sel.is_empty(): return
+	var lib = get_node_or_null("/root/RecipeLibrary")
+	if lib == null: return
+	_open_recipe_label(lib.get_recipe(sel[0]))
+
+## Reopen a saved beer's label (it used to open only when the recipe was first saved).
+func _open_recipe_label(recipe: Dictionary) -> void:
+	var host := get_tree().current_scene
+	if recipe.is_empty() or host == null:
+		return
+	var seed_design: Dictionary = (recipe.get("livery", {}) as Dictionary).duplicate(true)
+	if seed_design.is_empty():
+		seed_design = { "base_color": str(recipe.get("label_color", "d4a832ff")) }
+	var srm_txt := str(recipe.get("est_srm", "")).strip_edges()
+	if srm_txt.is_valid_float():
+		seed_design["beer_srm"] = srm_txt.to_float()
+	var editor: CanvasLayer = load("res://scripts/ui/livery/livery_editor.gd").new()
+	editor.setup(1, seed_design, str(recipe.get("name", "")))   # 1 = Mode.LABEL
+	editor.design_saved.connect(func(d: Dictionary):
+		recipe["livery"] = d
+		_save_brand()
+		var gm = get_node_or_null("/root/GameManager")
+		if gm and gm.has_signal("wall_decor_changed"):
+			gm.wall_decor_changed.emit()      # its posters are reprinted
+		if is_instance_valid(self):
+			self.visible = true)
+	editor.canceled.connect(func():
+		if is_instance_valid(self):
+			self.visible = true)
+	self.visible = false
+	host.add_child(editor)
 
 func _refresh_recipes() -> void:
 	if recipe_list == null: return
 	recipe_list.clear()
 	var lib = get_node_or_null("/root/RecipeLibrary")
 	if lib == null: return
+	_refresh_house_labels(lib)
 	for r in lib.recipes:
 		var line = "%s — %s | ABV %s | SRM %s" % [
 			r.get("name", "Unnamed"),
@@ -4104,6 +4191,15 @@ func _refresh_equipment_catalog() -> void:
 			if any_auto else "Needs a packaging line with an auto pallet cell (50 BBL tier).",
 	}, em)
 
+	# Section: Sour Warehouse — bigger coolships + foeders (user 12-21)
+	var sour_header := Label.new()
+	sour_header.text = "── Sour Warehouse ──"
+	sour_header.add_theme_font_size_override("font_size", 16)
+	sour_header.add_theme_color_override("font_color", Color(0.85, 0.72, 0.45))
+	equipment_list_container.add_child(sour_header)
+	for item in SourVesselSpec.get_catalog(get_tree()):
+		_add_equipment_row(item, em)
+
 	# Section: Fermentors
 	var fv_header := Label.new()
 	fv_header.text = "── Fermentors ──"
@@ -4359,6 +4455,19 @@ func _buy_equipment(item: Dictionary) -> void:
 				if is_instance_valid(line):
 					vmm_pl.start_move(line))
 		_equip_toast("Place your new %s." % PackagingLineSpec.get_tier(lt, new_tier)["name"])
+		return
+
+	# ── Build a bigger coolship / foeder for the Sour Warehouse ──
+	if item.get("type") == "sour_vessel":
+		var why := SourVesselSpec.block_reason(get_tree(), String(item["kind"]), int(item["size_bbl"]))
+		if why != "":
+			_equip_toast(why)
+			return
+		em.spend_money(item["price"])
+		SourVesselSpec.build(get_tree(), String(item["kind"]), int(item["size_bbl"]))
+		_refresh_equipment_balance()
+		_refresh_equipment_catalog()
+		_equip_toast("Your %d BBL %s is built in the Sour Warehouse." % [int(item["size_bbl"]), String(item["kind"]).replace("blend_tank", "blending tank")])
 		return
 
 	# ── Buy a NEW brewhouse — ADDITIVE (you keep the ones you already own) ──

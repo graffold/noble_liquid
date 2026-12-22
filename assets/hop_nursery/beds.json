@@ -1,0 +1,22 @@
+{
+ "game_px_per_m": 54.7,
+ "render_scale": 2.0,
+ "sprites": {
+  "bed_greenhouse": {
+   "anchor": [
+    120.51,
+    92.22
+   ],
+   "h": 154,
+   "w": 264
+  },
+  "bed_hop": {
+   "anchor": [
+    112.85,
+    196.02
+   ],
+   "h": 235,
+   "w": 359
+  }
+ }
+}

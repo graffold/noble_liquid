@@ -302,13 +302,13 @@ func _build_cross() -> void:
 	_note("Dr. Aris Thorne: pick an XX mother (cones) and an XY father (pollen). Each locus takes one allele from each parent; a dominant flavor allele masks a recessive one. Sex is XX or XY — never both pollen and cones.")
 	_note("MOTHER XX passes more of what's IN THE CONE:  aroma 3/4  ·  flavour notes 3/4  ·  alpha 2/3  ·  season 2/3")
 	_note("FATHER XY passes more of HOW IT GROWS:  hardiness 3/4  ·  yield 2/3  ·  vigour 2/3.   Storage (HSI) is even. F1 landrace × landrace gets hybrid vigor.")
-	_note("FLAVOUR: a note only ONE parent has gets diluted — a note BOTH parents share CONCENTRATES. Fruit growing in this Breeding House lifts matching spider spokes.")
+	_note("FLAVOUR: a note only ONE parent has gets diluted — a note BOTH parents share CONCENTRATES. Fruit growing in this Breeding House lifts matching spider spokes — how much depends on how far along each plant is when you cross: trees give the most in full bloom, bushes before any fruit shows.")
 	_note(_fruit_boost_line())
 
 	var mothers: Array = ns.available_mothers()
 	var fathers: Array = ns.available_fathers()
 	for lot in ns.pollen_bank:
-		var dummy := ns.get_cultivar_by_id(String(lot.get("id", "")))
+		var dummy: Cultivar = ns.get_cultivar_by_id(String(lot.get("id", "")))
 		if dummy != null:
 			fathers.append(dummy)
 	var opt_a := _parent_dropdown(mothers)
@@ -316,6 +316,19 @@ func _build_cross() -> void:
 
 	_labeled("Mother XX (cone):", opt_a)
 	_labeled("Father XY (pollen):", opt_b)
+
+	# preview: what the fruit growing right now would add (gold) on the mother's spider
+	var preview_box := VBoxContainer.new()
+	_body.add_child(preview_box)
+	var show_preview := func():
+		for ch in preview_box.get_children():
+			ch.queue_free()
+		if opt_a.selected < 0:
+			return
+		var mom: Cultivar = ns.get_cultivar_by_id(str(opt_a.get_item_metadata(opt_a.selected)))
+		_attach_boost_preview(preview_box, mom)
+	opt_a.item_selected.connect(func(_i): show_preview.call())
+	show_preview.call()
 
 	var go := Button.new()
 	go.text = "Cross  →  grow seedling"
@@ -365,24 +378,71 @@ func _select_nth_selectable(opt: OptionButton, n: int) -> void:
 
 # ─── Small UI helpers ─────────────────────────────────────────────────────────
 func _fruit_boost_line() -> String:
-	var fruits: Array = FruitCoculture.growing_fruits()
-	if fruits.is_empty():
+	var plants: Array = FruitCoculture.growing_plants()
+	if plants.is_empty():
 		return "Co-cultivation: no fruit in the Breeding House right now."
-	var bits: Array = []
-	for fruit in fruits:
-		var axis: String = FruitCoculture.axis_for(String(fruit))
+	var lines: Array = []
+	for p in plants:
+		var fruit: String = String(p["fruit"])
+		var axis: String = FruitCoculture.axis_for(fruit)
 		if axis == "":
 			continue
-		bits.append(FruitCoculture.boost_note(String(fruit), axis))
-	if bits.is_empty():
+		var stage: String = String(p["stage"])
+		var strength: float = float(p["strength"])
+		var tag := ""
+		if stage == FruitCoculture.peak_stage(fruit) or strength >= 1.0:
+			tag = "  ★ at its peak"
+		elif stage == FruitCoculture.low_stage(fruit):
+			tag = "  ▼ at its lowest — " + FruitCoculture.habit_tip(fruit)
+		else:
+			tag = "  (" + FruitCoculture.habit_tip(fruit) + ")"
+		lines.append("  • %s — %s: +%.1f %s%s" % [FruitCoculture.fruit_label(fruit),
+				FruitCoculture.stage_word(fruit, stage), FruitCoculture.points_for(strength),
+				HopFlavorProfile.axis_label(axis), tag])
+	if lines.is_empty():
 		return "Co-cultivation: fruit is growing, but none of it maps to a hop spoke."
-	return "Co-cultivation: " + "  ·  ".join(bits)
+	return "Co-cultivation boost (locked in when you cross):\n" + "\n".join(lines)
+
+
+## Spider of `mom` with today's fruit boost on top (gold), before you cross.
+func _attach_boost_preview(box: VBoxContainer, mom: Cultivar) -> void:
+	if mom == null:
+		return
+	mom.ensure_genome()
+	var profile: Dictionary = HopFlavorProfile.from_cultivar(mom)
+	var base: Dictionary = HopFlavorProfile.clamp_axes(profile.get("axes", {}))
+	var result: Dictionary = FruitCoculture.apply_boosts(base, FruitCoculture.growing_plants())
+	profile["axes"] = result["axes"]
+	profile["boost_axes"] = result["boosts"]
+	profile["x_flavor"] = HopFlavorProfile.x_flavor_from_axes(result["axes"])
+	profile["name"] = "%s + today's fruit" % mom.display_name()
+	var head := Label.new()
+	head.text = "Fruit boost preview — on the mother's profile (the seedling's own spokes will differ)"
+	head.add_theme_font_size_override("font_size", 12)
+	head.add_theme_color_override("font_color", Color(0.95, 0.82, 0.4))
+	box.add_child(head)
+	var chart := HopSpiderChart.new()
+	chart.custom_minimum_size = Vector2(500, 300)
+	chart.set_profile(profile)
+	box.add_child(chart)
+	if (result["boosts"] as Dictionary).is_empty():
+		_note_in(box, "No boost right now: nothing growing matches a hop spoke, or it's at a stage that gives nothing.")
+
+
+func _note_in(box: Container, txt: String) -> void:
+	var l := Label.new()
+	l.text = txt
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(580, 0)
+	l.add_theme_font_size_override("font_size", 11)
+	l.add_theme_color_override("font_color", Color(0.6, 0.66, 0.6))
+	box.add_child(l)
 
 
 func _attach_spider(box: VBoxContainer, cv: Cultivar) -> void:
 	cv.ensure_genome()
 	var chart := HopSpiderChart.new()
-	chart.custom_minimum_size = Vector2(500, 240)
+	chart.custom_minimum_size = Vector2(500, 300)
 	var profile: Dictionary = HopFlavorProfile.from_cultivar(cv)
 	var parent_profile: Dictionary = {}
 	var ns = _ns()

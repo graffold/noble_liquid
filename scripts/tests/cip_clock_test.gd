@@ -16,6 +16,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
+	# Load game classes at run time: naming them at compile time pulls in scripts
+	# that use autoloads (SkillTreeProgress) before -s mode has registered them.
+	var btm = load("res://scripts/data/brewhouse_time_matrix.gd")
 	var cs = root.get_node("CipSupplies")
 	var tm = root.get_node("TimeManager")
 	cs.active_cips.clear()
@@ -28,7 +31,7 @@ func _run() -> void:
 	var t_before: float = cs.now_gm()
 	bm.current_step = 1
 	bm.complete_step()
-	var mash_in: float = BrewhouseTimeMatrix.step_minutes(5, "mash_in")
+	var mash_in: float = btm.step_minutes(5, "mash_in")
 	_check(cs.now_gm() - t_before >= mash_in - 0.05, "mash-in spent %.0f world minutes" % mash_in)
 
 	# Start a 30-min caustic cycle. CIP follows TimeManager, not a side credit.
@@ -46,7 +49,7 @@ func _run() -> void:
 	bm.lauter_time_penalty_min = 15
 	bm.current_step = 3
 	bm.complete_step()
-	var lauter: float = BrewhouseTimeMatrix.step_minutes(5, "lauter") + 15.0
+	var lauter: float = btm.step_minutes(5, "lauter") + 15.0
 	_check(cs.now_gm() - t1 >= lauter - 0.05, "lauter + penalty spent %.0f min" % lauter)
 
 	# Waiting-for-rinse phase isn't "running".
@@ -57,11 +60,11 @@ func _run() -> void:
 	_check(Hud._fmt_min(34.0) == "34m", "fmt 34m")
 	_check(Hud._fmt_min(65.0) == "1h 05m", "fmt 1h 05m")
 
-	_check(CipSupplies.CAUSTIC_CIP_MIN == 30, "caustic CIP calibrated to 30 min")
-	_check(CipSupplies.PAA_SANITIZE_MIN == 15, "PAA sanitize calibrated to 15 min")
-	_check(BrewhouseTimeMatrix.two_batch_day_minutes(5) >= 540.0 \
-			and BrewhouseTimeMatrix.two_batch_day_minutes(5) <= 660.0,
-			"2-vessel 5 BBL two-batch day ~10 h (%.0f min)" % BrewhouseTimeMatrix.two_batch_day_minutes(5))
+	_check(int(cs.CAUSTIC_CIP_MIN) == 30, "caustic CIP calibrated to 30 min")
+	_check(int(cs.PAA_SANITIZE_MIN) == 15, "PAA sanitize calibrated to 15 min")
+	_check(btm.two_batch_day_minutes(5) >= 540.0 \
+			and btm.two_batch_day_minutes(5) <= 660.0,
+			"2-vessel 5 BBL two-batch day ~10 h (%.0f min)" % btm.two_batch_day_minutes(5))
 
 	cs.active_cips.clear()
 	cs.cip_clock_credit = 0.0
