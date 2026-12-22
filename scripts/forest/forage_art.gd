@@ -15,13 +15,23 @@ var blossom: bool = false
 ## wild volunteer sapling: "" (not one) / "alive" / "dead" (frost) / "dug"
 var vol_state: String = ""
 var _cue_t: float = 0.0
+var _near := false
+var _near_t: float = 0.0
 
 func _ready() -> void:
 	set_process(true)
 
 func _process(delta: float) -> void:
 	_cue_t += delta
-	queue_redraw()
+	_near_t -= delta
+	if _near_t <= 0.0:
+		_near_t = randf_range(0.1, 0.2)   # spread out, so they don't all check on one frame
+		var was := _near
+		_near = PlantReadability.animates(self)
+		if was and not _near:
+			queue_redraw()   # settle back to the still look
+	if _near:
+		queue_redraw()
 
 func set_volunteer(s: String) -> void:
 	if s != vol_state:
