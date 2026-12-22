@@ -7,8 +7,10 @@
 # one case at a time, and that same pallet has to sell out before the next one is
 # used.
 #
-# Where people stand is ReleaseLine's job (the belts the player laid). Patience,
-# tours, the "line ends here" sign and hype come later (docs/bottle_release_design.md).
+# Where people stand is ReleaseLine's job (the belts the player laid). Everyone has
+# patience: it runs down while they wait, faster outside, and the serving station,
+# staff tours and a line past the brewhouse top it up. The "line ends here" sign and
+# hype come later (docs/bottle_release_design.md).
 extends Node
 class_name ReleaseDay
 
@@ -22,6 +24,12 @@ const CROWD_MIN := 14.0
 const CROWD_MAX := 50.0
 const CAN_CROWD := 0.65
 const WRONG_STYLE_CROWD := 0.5
+## Extra patience (share of what they came with) for what the line has going on.
+const STATION_BOOST := 0.35
+const TOUR_BOOST := 0.25
+const BREWHOUSE_BOOST := 0.15
+const OUTSIDE_RATE := 1.4         # patience wears out 40% faster outside
+const OUTSIDE_MAX := 70.0         # seconds before someone outside goes home
 
 var table: FoldingTable = null
 var selling := false
@@ -76,6 +84,11 @@ func open_sales() -> String:
 	table.queue.stop_editing()
 	table.queue.rebuild()
 	_plan_arrivals(crowd_size())
+	if table.guide() != null:
+		var gd := ReleaseGuide.new()
+		gd.day = self
+		add_child(gd)
+		gd.setup(table.guide())
 	return ""
 
 func close_sales(why: String = "") -> void:
@@ -83,6 +96,7 @@ func close_sales(why: String = "") -> void:
 		return
 	selling = false
 	var missed := line.size() + outside()
+	var gave_up := int(_state().get("gave_up", 0))
 	_arrivals.clear()
 	if _outside_lbl:
 		_outside_lbl.visible = false
@@ -97,6 +111,8 @@ func close_sales(why: String = "") -> void:
 			int(st.get("sold", 0)), float(st.get("revenue", 0.0))]
 	if missed > 0:
 		msg += " %d went home without any." % missed
+	if gave_up > 0:
+		msg += " %d got tired of waiting." % gave_up
 	_toast(msg, 6.0)
 	finished.emit()
 
@@ -136,7 +152,7 @@ func _plan_arrivals(n: int) -> void:
 		_arrivals.append(i * 0.6 if i < early else randf_range(early * 0.6, span))
 	_arrivals.sort()
 
-func _spawn_guest() -> void:
+func _spawn_guest(waited_outside: float = 0.0) -> void:
 	var sp = get_tree().get_first_node_in_group("customer_spawner")
 	var type: int = _roll_type(sp)
 	var g: Node2D = load("res://scenes/taproom/customer_base.tscn").instantiate()
@@ -144,6 +160,7 @@ func _spawn_guest() -> void:
 	g.setup(type, randi() % CustomerBase.Borough.size())
 	add_child(g)
 	line.append(g)
+	g.wait(minf(waited_outside, g.full_patience * 0.75 / OUTSIDE_RATE), OUTSIDE_RATE)   # getting in the door is a fresh start
 	g.join_line(table.queue, ReleaseLine.spot(line.size() - 1))
 
 func _roll_type(sp) -> int:
@@ -154,6 +171,31 @@ func _roll_type(sp) -> int:
 func _close_up_line() -> void:
 	for i in line.size():
 		line[i].move_to_spot(ReleaseLine.spot(i))
+
+## Waiting wears people down; whatever they're standing next to can cheer them up.
+func _tick_patience(delta: float) -> void:
+	while not _arrivals.is_empty() and _t - float(_arrivals[0]) > OUTSIDE_MAX:
+		_arrivals.pop_front()
+		_lose_one()
+	var st = get_tree().get_first_node_in_group("release_station")
+	var left := false
+	for g in line.duplicate():
+		if table.queue.past_brewhouse and not g.perks.has("brewhouse") and table.queue.by_brewhouse(g.global_position):
+			g.boost("brewhouse", BREWHOUSE_BOOST)
+			g.react("Look at those kettles!")
+		if st != null and st.near(g.global_position):
+			st.visit(g, _t)
+		if not g.wait(delta):
+			line.erase(g)
+			g.go_home(["This is taking forever.", "I've got places to be.", "Not worth the wait."].pick_random())
+			_lose_one()
+			left = true
+	if left:
+		_close_up_line()
+
+func _lose_one() -> void:
+	var st := _state()
+	st["gave_up"] = int(st.get("gave_up", 0)) + 1
 
 func room_in_line() -> int:
 	return mini(LINE_MAX, table.queue.capacity())
@@ -186,8 +228,9 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	while not _arrivals.is_empty() and _t >= float(_arrivals[0]) and line.size() < room_in_line():
-		_arrivals.pop_front()
-		_spawn_guest()
+		var came := float(_arrivals.pop_front())
+		_spawn_guest(_t - came)
+	_tick_patience(delta)
 	_show_outside()
 	_front_decides()
 	_check -= delta
@@ -212,6 +255,7 @@ func _front_decides() -> void:
 		g.go_home("$%d? Too rich for me." % table.price())
 		_close_up_line()
 		return
+	g.wants = mini(g.wants + g.extra, table.limit())
 	g.say("%d %s, please!" % [g.wants, table.unit_name(g.wants)])
 
 static func units_wanted(type: int, price: float, fair: float, limit: int) -> int:

@@ -69,6 +69,24 @@ func _run() -> void:
 		await process_frame
 	await _shot("menu")
 	t.close_menu()
+	# Step 3: serving station with a keg beside the belts, and a guide.
+	var st = get_first_node_in_group("release_station")
+	st.global_position = q.point_at(130.0) + Vector2(-80, 0)
+	for k in get_nodes_in_group("beer_kegs"):
+		k.empty_keg()
+		k.is_clean = true
+		k.fill_with_beer({"recipe_name": "Line Lager"}, 200.0, "", 70.0, 70.0, true)
+		k.global_position = st.global_position + Vector2(-50, 0)
+		break
+	var e = load("res://scripts/employees/employee.gd").new()
+	e.employee_name = "Sam"
+	root.get_node("/root/StaffRoster").hire(e)
+	t.next_guide()
+	t.open_menu()
+	for i in 5:
+		await process_frame
+	await _shot("menu_perks")
+	t.close_menu()
 	print("[shot] open: '", rd.open_sales(), "'")
 	pl.global_position = Vector2(760, 700)
 	for i in 180:

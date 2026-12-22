@@ -136,14 +136,11 @@ func _spawn_heat_exchanger() -> void:
 	# (FixtureMover.apply_layout() then restores a player-moved HX).
 	hx.call_deferred("_settle_default")
 
-## The bottle-release folding table: out while a release is booked, else folded away.
-func _ensure_folding_table() -> void:
-	var had := get_node_or_null("World/Brewery/FoldingTable") != null
-	var t := FoldingTable.ensure(self)
-	if t != null and not had:
-		var fm = get_node_or_null("/root/FixtureMover")
-		if fm:
-			fm.apply_saved_spot(t)   # back where the player had it last time
+## Bottle-release gear: the folding table and serving station are out while a
+## release is booked, else put away.
+func _ensure_release_gear() -> void:
+	FoldingTable.ensure(self)
+	ReleaseFixture.ensure_out(self, "ReleaseStation", func(): return ReleaseStation.new())
 
 func _ready() -> void:
 	# Re-enable the day/night cycle now that we're in gameplay
@@ -160,10 +157,10 @@ func _ready() -> void:
 	_spawn_cip_pump()
 	_spawn_water_station()
 	_spawn_heat_exchanger()
-	_ensure_folding_table()
+	_ensure_release_gear()
 	var tes_r := get_node_or_null("/root/TaproomEventsState")
-	if tes_r and not tes_r.events_changed.is_connected(_ensure_folding_table):
-		tes_r.events_changed.connect(_ensure_folding_table)
+	if tes_r and not tes_r.events_changed.is_connected(_ensure_release_gear):
+		tes_r.events_changed.connect(_ensure_release_gear)
 	TaproomBarArt.ensure(self)   # 3D bar counter + stools in the chosen style
 	TaproomBackWall.ensure(self) # back wall face (open view) — posters, signs, chalkboard hang here
 	CaveTaproomDecorView.ensure(self)  # cave slate / marble / quartz / copper taproom pieces

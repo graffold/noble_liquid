@@ -34,8 +34,13 @@ The path needs open floor, and can be changed during the day as it gets busier o
 2. **Done** — belt barriers + people walking the player's line. `release_line.gd`; test
    in `scripts/tests/release_line_smoke.gd`. Clicks lay corners back from the table; line
    that doesn't fit the belts trails to the front door, and past that people wait outside
-   (shown at the door). Test walk included. Belts can't change while selling yet, and
-   people still wait forever.
-3. Patience, serving station, tours
+   (shown at the door). Test walk included. Belts can't change while selling yet.
+3. **Done** — patience, serving station, tours. `release_station.gd` (needs a full keg
+   beside it; drinks come out of that keg), `release_guide.gd` (an employee picked in the
+   table's menu), shared base `release_fixture.gd`; test in
+   `scripts/tests/release_patience_smoke.gd`. Patience in line runs from 60 s (flippers)
+   to 150 s (whales); each perk tops it up once per person. Waiting outside wears it out
+   40% faster. Belts within reach of a brewhouse vessel stop brewing on the day.
+   Comfort items aren't in yet.
 4. Moving belts mid-day + sign + pallet swap
 5. Recap and hype

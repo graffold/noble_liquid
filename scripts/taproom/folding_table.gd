@@ -5,7 +5,7 @@
 # the front side. It holds the release's price, per-person limit and can pack size
 # (saved inside TaproomEventsState.bottle_release), and opens the sales menu.
 # ReleaseDay does the actual selling.
-extends RotatableFixture
+extends ReleaseFixture
 class_name FoldingTable
 
 const CASE_VARS := ["can_cases_full", "bottle_cases_full", "bottle750_cases_full"]
@@ -21,7 +21,6 @@ const FAIR := {"bottle": 7.0, "bottle750": 20.0, "pack4": 15.0, "pack6": 20.0}
 var sold_beer := ""       # recipe on sale (kept after its pallet empties)
 var sold_cargo := ""
 var _beer: Dictionary = {}
-var _art: Node2D = null
 var _card: Label = null
 var _menu: CanvasLayer = null
 var _look := ""
@@ -29,99 +28,24 @@ var queue: ReleaseLine = null      # where people stand (a sibling, in world spa
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # its menu pauses the game (MenuStack)
-	add_to_group("folding_table")
-	add_to_group("movable_fixtures")
 	footprint_ns = TABLE_NS
-	solid_path = "Solid"
-	_build_nodes()
-	apply_facing()
-	facing_changed.connect(func(_f): _rebuild_art())
-	var tv := get_node_or_null("/root/TaproomView")
-	if tv:
-		tv.view_swapped.connect(func(_t): _rebuild_art())
+	menu_label = "Folding table"
+	super()
+	add_to_group("folding_table")
 	queue = ReleaseLine.new()
 	queue.table = self
 	get_parent().add_child.call_deferred(queue)
 	var vmm := get_node_or_null("/root/VesselMoveManager")
 	if vmm:
 		vmm.vessel_moved.connect(_on_vessel_moved)
-	_rebuild_art()
 
 func _on_vessel_moved(n: Node2D) -> void:
 	if n == self:
 		queue.on_table_moved()
 
-func _build_nodes() -> void:
-	var vis := ColorRect.new()
-	vis.name = "Visual"
-	vis.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(vis)
-	var solid := StaticBody2D.new()
-	solid.name = "Solid"
-	var col := CollisionShape2D.new()
-	col.name = "Col"
-	solid.add_child(col)
-	add_child(solid)
-	# Walk-up zone all the way round — you sell from behind, set up from anywhere.
-	var a := Area2D.new()
-	a.name = "InteractArea"
-	var ac := CollisionShape2D.new()
-	var r := RectangleShape2D.new()
-	r.size = Vector2.ONE * (TABLE_NS.x + 70.0)
-	ac.shape = r
-	a.add_child(ac)
-	add_child(a)
-	a.body_entered.connect(_on_body.bind(true))
-	a.body_exited.connect(_on_body.bind(false))
-
-func _on_body(body: Node2D, entered: bool) -> void:
-	if not body.is_in_group("player"):
-		return
-	var vim = get_node_or_null("/root/VesselInteractionManager")
-	if vim == null:
-		return
-	if entered:
-		vim.register(self, self, "Folding table")
-	else:
-		vim.unregister(self)
-
-# ── Is it needed? ────────────────────────────────────────────────────────────
-
-## Put the table in the brewery while a release is booked (main_scene calls this on
-## load and whenever events change); fold it away afterwards.
+## Out while a release is booked (main_scene calls this on load and on changes).
 static func ensure(main: Node) -> FoldingTable:
-	var parent := main.get_node_or_null("World/Brewery")
-	if parent == null:
-		parent = main.get_node_or_null("World")
-	if parent == null:
-		return null
-	var have := parent.get_node_or_null("FoldingTable") as FoldingTable
-	var tes = main.get_node_or_null("/root/TaproomEventsState")
-	if tes == null or tes.bottle_release.is_empty():
-		if have != null:
-			have.name = "FoldingTable_away"
-			have.queue_free()
-		return null
-	if have != null:
-		return have
-	var t := FoldingTable.new()
-	t.name = "FoldingTable"
-	parent.add_child(t)
-	t.global_position = _default_spot(main)
-	return t
-
-## First clear stretch of floor near the front door.
-static func _default_spot(main: Node) -> Vector2:
-	var door := main.get_node_or_null("World/DoorToOutside") as Node2D
-	var d: Vector2 = door.global_position if door else Vector2(1000, 1204)
-	var taken := ReleaseLine.obstacles(main.get_tree(), main.get_node_or_null("World/Brewery/FoldingTable"))
-	for dy in [-150.0, -230.0, -310.0, -390.0]:
-		for dx in [-150.0, 150.0, -280.0, 280.0, -410.0]:
-			var p := d + Vector2(dx, dy)
-			var r := Rect2(p - TABLE_NS * 0.5, TABLE_NS).grow(12.0)
-			if not taken.any(func(o): return r.intersects(o)):
-				return p
-	return d + Vector2(-150, -150)
+	return ensure_out(main, "FoldingTable", func(): return FoldingTable.new()) as FoldingTable
 
 func move_block_reason() -> String:
 	var rd := _release()
@@ -236,12 +160,16 @@ func toggle_pack() -> void:
 ## with the case pallet right behind you.
 func claims_interact() -> bool:
 	var rd := _release()
-	return rd != null and rd.can_serve()
+	return rd != null and rd.can_serve() and _player_behind()
+
+## You sell from the pallet side. From the customers' side, E opens the menu.
+func _player_behind() -> bool:
+	var pl := get_tree().get_first_node_in_group("player") as Node2D
+	return pl == null or (pl.global_position - global_position).dot(front_vec()) < footprint_ns.y * 0.5
 
 func interact_from_manager() -> void:
-	var rd := _release()
-	if rd != null and rd.can_serve():
-		rd.serve_next()
+	if claims_interact():
+		_release().serve_next()
 		return
 	open_menu()
 
@@ -297,6 +225,8 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 				toggle_pack()
 				close_menu()
 				open_menu())
+	for perk in queue.perks():
+		_text(box, perk, 12)
 	if selling:
 		first = _button(box, "End the release", func():
 			close_menu()
@@ -306,7 +236,7 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 		first = _button(box, "Start selling", func():
 			close_menu()
 			var no := rd.open_sales()
-			_toast(no if no != "" else "The table is open! Stand by it and press E to sell to each person."))
+			_toast(no if no != "" else "The table is open! Stand behind it and press E to sell to each person."))
 		first.disabled = why != ""
 		if why != "":
 			_text(box, why, 12)
@@ -325,6 +255,11 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 				queue.clear_belts()
 				close_menu()
 				open_menu())
+		_button(box, "Tour guide: %s" % guide_name(), func():
+			if not next_guide():
+				_toast("Hire someone first. Your staff can show the line around.")
+			close_menu()
+			open_menu())
 		_button(box, "Test walk", func():
 			close_menu()
 			test_walk())
@@ -335,6 +270,25 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 				vmm.start_move(self, vmm.ROOM_BOUNDS))
 	var close := _button(box, "Close", close_menu)
 	(close if first == null or first.disabled or selling else first).grab_focus()
+
+## Who's giving tours to the line today (an Employee, or null).
+func guide() -> Employee:
+	var sr = get_node_or_null("/root/StaffRoster")
+	return sr.get_employee(str(_state().get("guide", ""))) if sr else null
+
+func guide_name() -> String:
+	var e := guide()
+	return e.employee_name if e != null else "nobody"
+
+## Step to the next employee (then back to nobody). False when there's no staff.
+func next_guide() -> bool:
+	var sr = get_node_or_null("/root/StaffRoster")
+	var ids: Array = sr.employees.keys() if sr else []
+	if ids.is_empty():
+		return false
+	var i := ids.find(str(_state().get("guide", ""))) + 1
+	_state()["guide"] = str(ids[i]) if i < ids.size() else ""
+	return true
 
 ## Send one friend through the line, door to table, so the player sees the route.
 func test_walk() -> void:
@@ -379,9 +333,7 @@ func _exit_tree() -> void:
 	close_menu()
 	if queue != null and is_instance_valid(queue):
 		queue.queue_free()
-	var vim = get_node_or_null("/root/VesselInteractionManager")
-	if vim:
-		vim.unregister(self)
+	super()
 
 func _text(box: Node, t: String, size: int) -> Label:
 	var l := Label.new()
@@ -418,12 +370,7 @@ func _stepper(box: Node, label: Callable, change: Callable) -> void:
 		if d < 0:
 			row.add_child(l)
 
-func _toast(msg: String) -> void:
-	var gm = get_node_or_null("/root/GameManager")
-	if gm and gm.has_method("show_toast"):
-		gm.show_toast(msg, 4.0)
-
-# ── Art (plain shapes, so the move ghost can copy it) ────────────────────────
+# ── Art ──────────────────────────────────────────────────────────────────────
 
 func _refresh_look() -> void:
 	var now := "%s|%s|%d|%d" % [sold_beer, _unit_key(), price(), limit()]
@@ -431,30 +378,7 @@ func _refresh_look() -> void:
 		_look = now
 		_rebuild_art()
 
-func _process(_d: float) -> void:
-	if _art == null:
-		return
-	var tv := get_node_or_null("/root/TaproomView")
-	var up: float = float(tv.angle) if tv else 0.0
-	_art.rotation = up - global_rotation
-	# Someone behind the table (up-screen) is hidden by it; someone in front isn't.
-	var pl := get_tree().get_first_node_in_group("player") as Node2D
-	if pl != null:
-		var behind: bool = (pl.global_position - global_position).rotated(-up).y < 0.0
-		_art.z_index = pl.z_index + 1 if behind else 0
-
-func _rebuild_art() -> void:
-	if _art != null:
-		remove_child(_art)
-		_art.queue_free()
-	_art = Node2D.new()
-	_art.name = "Art"
-	add_child(_art)
-	var tv := get_node_or_null("/root/TaproomView")
-	var turned: bool = tv != null and bool(tv.turned)
-	var s := footprint()
-	if turned:
-		s = Vector2(s.y, s.x)
+func _draw_art(s: Vector2) -> void:
 	var l := -s.x * 0.5
 	var top := -s.y * 0.5 - TOP_H
 	var front := s.y * 0.5 - TOP_H          # the top's near edge
@@ -490,9 +414,3 @@ func _rebuild_art() -> void:
 	_card.position = Vector2(-33, front + 5)
 	_rect(Rect2(_card.position, _card.size), Color(1.0, 0.98, 0.90))
 	_art.add_child(_card)
-
-func _rect(r: Rect2, c: Color) -> void:
-	var p := Polygon2D.new()
-	p.polygon = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
-	p.color = c
-	_art.add_child(p)

@@ -29,9 +29,27 @@ const PRICE_SENSE := {
 	CustomerType.FLIPPER: 1.2,      # no profit, no point
 }
 
+## Seconds each type will stand in line before giving up.
+const PATIENCE := {
+	CustomerType.WHALE: 150.0,
+	CustomerType.COLLECTOR: 135.0,
+	CustomerType.ENTHUSIAST: 120.0,
+	CustomerType.REGULAR: 112.0,
+	CustomerType.CASUAL_DRINKER: 90.0,
+	CustomerType.TOURIST: 75.0,
+	CustomerType.FLIPPER: 60.0,
+}
+
 var step: int = Step.TO_LINE
 var wants := -1                 # units they ask for; -1 = not at the table yet
 var bought := 0
+var patience := 0.0             # seconds of waiting left in them
+var full_patience := 1.0
+var perks := {}                 # nice things about the line they've already enjoyed
+var drinks := 0
+var extra := 0                  # bottles the drinks talked them into
+var next_offer := 0.0
+var _react_t := 0.0
 var queue: ReleaseLine = null
 var line_d := 0.0               # how far from the table, along the line
 var spot_d := 0.0               # where in the line they should be
@@ -43,6 +61,8 @@ func _ready() -> void:
 	remove_from_group("customers")
 	remove_from_group("pad_y_target")
 	add_to_group("release_guests")
+	full_patience = float(PATIENCE.get(customer_type, 100.0))
+	patience = full_patience
 	if patience_bar:
 		patience_bar.visible = false
 
@@ -69,11 +89,39 @@ func go_home(line: String = "") -> void:
 func at_spot() -> bool:
 	return step == Step.IN_LINE and line_d <= spot_d
 
+## Something about the line cheered them up. Each thing works once.
+func boost(kind: String, share: float) -> bool:
+	if perks.has(kind):
+		return false
+	perks[kind] = true
+	patience += full_patience * share
+	return true
+
+## Time passes in line (`rate` > 1 = worse). False once they've had enough.
+func wait(secs: float, rate: float = 1.0) -> bool:
+	patience -= secs * rate
+	return patience > 0.0
+
+## A quick remark. Never talks over the order they're giving at the table.
+func react(line: String) -> void:
+	if wants < 0:
+		_show_speech(line)
+		_react_t = 2.0
+
 func say(line: String) -> void:
 	_show_speech(line)
 
 func _process(delta: float) -> void:
 	_face_view()
+	if _react_t > 0.0:
+		_react_t -= delta
+		if _react_t <= 0.0 and wants < 0 and step != Step.GOING_HOME:
+			_hide_speech()
+	if patience_bar:
+		var left_share := patience / full_patience
+		patience_bar.visible = step != Step.GOING_HOME and left_share < 0.6
+		patience_bar.value = clampf(left_share, 0.0, 1.0) * 100.0
+		patience_bar.modulate = Color(0.9, 0.2, 0.2) if left_share < 0.3 else Color(0.95, 0.80, 0.1)
 	if step != Step.GOING_HOME:
 		if queue == null or not is_instance_valid(queue):
 			return

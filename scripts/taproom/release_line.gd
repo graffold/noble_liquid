@@ -24,6 +24,7 @@ const POST_H := 26.0
 const POST_EVERY := 120.0
 const LANE_WEIGHT := 30.0         # crossing belts is possible, but a long way round is better
 const ROOM := Rect2(20, 20, 1980, 1180)
+const BREWHOUSE_REACH := 80.0     # floor beside a brewhouse vessel that counts as passing it
 const DOOR_STEP := Vector2(0, -60)
 
 const BELT := Color(0.66, 0.14, 0.16)
@@ -36,6 +37,8 @@ var editing := false
 var _pts: PackedVector2Array = []
 var _at: PackedFloat32Array = []  # distance from the table of each of _pts
 var _belt_len := 0.0
+var past_brewhouse := false       # the belts run by the brewhouse
+var _brewhouse: Array = []
 var _seen := 0
 var _astar: AStarGrid2D = null
 var _back: Node2D = null
@@ -142,7 +145,56 @@ func rebuild() -> void:
 	_at = PackedFloat32Array([0.0])
 	for i in range(1, _pts.size()):
 		_at.append(_at[i - 1] + _pts[i].distance_to(_pts[i - 1]))
+	_brewhouse = brewhouse_rects()
+	past_brewhouse = false
+	var at := 0.0
+	while c.size() > 1 and at <= _belt_len:
+		past_brewhouse = past_brewhouse or by_brewhouse(point_at(at))
+		at += GRID
+	if not _state().is_empty():
+		_state()["past_brewhouse"] = past_brewhouse      # no brewing on the day (TaproomEventsState)
 	_redraw()
+
+func brewhouse_rects() -> Array:
+	var vmm = get_node_or_null("/root/VesselMoveManager")
+	var out: Array = []
+	for v in get_tree().get_nodes_in_group("vessels"):
+		if v is Node2D and v.is_visible_in_tree() and vmm != null:
+			var r: Rect2 = vmm._object_floor_rect(v)
+			if r.size != Vector2.ZERO:
+				out.append(r.grow(BREWHOUSE_REACH))
+	return out
+
+func by_brewhouse(p: Vector2) -> bool:
+	return _brewhouse.any(func(r): return r.has_point(p + FEET))
+
+## Beside the line at distance `d`, just outside the belts.
+func beside(d: float) -> Vector2:
+	var p := point_at(d)
+	var dir := (point_at(minf(d + 6.0, total())) - point_at(maxf(d - 6.0, 0.0))).normalized()
+	return p + dir.orthogonal() * (HALF_W + 14.0)
+
+func station_on_line() -> bool:
+	var st = get_tree().get_first_node_in_group("release_station")
+	var at := 0.0
+	while st != null and at <= total():
+		if st.near(point_at(at)):
+			return true
+		at += GRID
+	return false
+
+## What makes this line nicer (or worse) to wait in, for the table's menu.
+func perks() -> Array:
+	var out: Array = []
+	if station_on_line():
+		var st = get_tree().get_first_node_in_group("release_station")
+		out.append("Serving station: +%d%% patience" % roundi(ReleaseDay.STATION_BOOST * 100) if st.find_keg() != null
+				else "The serving station needs a full keg beside it.")
+	if past_brewhouse:
+		out.append("Past the brewhouse: +%d%% patience, but no brewing that day" % roundi(ReleaseDay.BREWHOUSE_BOOST * 100))
+	if table.guide() != null:
+		out.append("Tours: +%d%% patience" % roundi(ReleaseDay.TOUR_BOOST * 100))
+	return out
 
 ## Distance from the table to the door along the line.
 func total() -> float:

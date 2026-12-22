@@ -490,8 +490,15 @@ func bonus_round_chance_today() -> float:
 ## Self-hosted nights and tap takeovers are evening add-ons in an
 ## already-open taproom — they don't touch the day's brewing.
 func blocks_brewing_today() -> bool:
+	if release_blocks_brewing():
+		return true
 	var e := event_today()
 	return e != null and _is_weekday(e.day)
+
+
+## Release day with the line running past the brewhouse: people are standing there.
+func release_blocks_brewing() -> bool:
+	return bottle_release_today() != "" and bool(bottle_release.get("past_brewhouse", false))
 
 
 ## Tally a pint sold today toward a presell booking's minimum. Called from

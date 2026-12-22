@@ -9,7 +9,7 @@ extends Node
 
 ## Root node names of the movable fixtures (resolved by walking up from the
 ## interaction Area2D that calls open_menu).
-const FIXTURE_NAMES := ["GrainScale", "HopScale", "HopStagingArea", "MaltStagingArea", "BrewersDesk", "PartsSink", "OutsideTransferPanel", "WoodworkingBench", "MetalShop", "GlassStation", "CipPump", "GlassStorage", "Dishwasher", "WaterStation", "HeatExchanger", "FoldingTable"]
+const FIXTURE_NAMES := ["GrainScale", "HopScale", "HopStagingArea", "MaltStagingArea", "BrewersDesk", "PartsSink", "OutsideTransferPanel", "WoodworkingBench", "MetalShop", "GlassStation", "CipPump", "GlassStorage", "Dishwasher", "WaterStation", "HeatExchanger", "FoldingTable", "ReleaseStation"]
 
 ## Fixtures that must end up flush against an exterior wall when moved (they
 ## punch through to another building — see VesselMoveManager wall_only).
