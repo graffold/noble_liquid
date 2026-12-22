@@ -364,7 +364,6 @@ func _open_taproom_systems() -> void:
 	if tes and tes.bottle_release_today() != "":
 		var rd := ReleaseDay.new()
 		rd.name = "ReleaseDay"
-		rd.door = entrance
 		rd.table = FoldingTable.ensure(self)
 		_taproom_systems.add_child(rd)
 		GameManager.show_toast("🍾 Release day! Open sales at the folding table when you're ready.", 5.0)

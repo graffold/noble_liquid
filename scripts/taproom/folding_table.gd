@@ -25,6 +25,7 @@ var _art: Node2D = null
 var _card: Label = null
 var _menu: CanvasLayer = null
 var _look := ""
+var queue: ReleaseLine = null      # where people stand (a sibling, in world space)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # its menu pauses the game (MenuStack)
@@ -38,7 +39,17 @@ func _ready() -> void:
 	var tv := get_node_or_null("/root/TaproomView")
 	if tv:
 		tv.view_swapped.connect(func(_t): _rebuild_art())
+	queue = ReleaseLine.new()
+	queue.table = self
+	get_parent().add_child.call_deferred(queue)
+	var vmm := get_node_or_null("/root/VesselMoveManager")
+	if vmm:
+		vmm.vessel_moved.connect(_on_vessel_moved)
 	_rebuild_art()
+
+func _on_vessel_moved(n: Node2D) -> void:
+	if n == self:
+		queue.on_table_moved()
 
 func _build_nodes() -> void:
 	var vis := ColorRect.new()
@@ -103,21 +114,12 @@ static func ensure(main: Node) -> FoldingTable:
 static func _default_spot(main: Node) -> Vector2:
 	var door := main.get_node_or_null("World/DoorToOutside") as Node2D
 	var d: Vector2 = door.global_position if door else Vector2(1000, 1204)
-	var vmm = main.get_node_or_null("/root/VesselMoveManager")
+	var taken := ReleaseLine.obstacles(main.get_tree(), main.get_node_or_null("World/Brewery/FoldingTable"))
 	for dy in [-150.0, -230.0, -310.0, -390.0]:
 		for dx in [-150.0, 150.0, -280.0, 280.0, -410.0]:
 			var p := d + Vector2(dx, dy)
 			var r := Rect2(p - TABLE_NS * 0.5, TABLE_NS).grow(12.0)
-			var clear := true
-			for g in ["movable_fixtures", "packaging_lines", "fermentor_tanks", "bright_tanks", "vessels", "filters", "taproom_tables", "pallets"]:
-				for n in main.get_tree().get_nodes_in_group(g):
-					if n is Node2D and n.is_inside_tree() and str(n.name) != "FoldingTable" and vmm != null:
-						var o: Rect2 = vmm._object_floor_rect(n)
-						if n is Pallet:
-							o = Rect2(n.global_position - Vector2(45, 45), Vector2(90, 90))
-						if o.size != Vector2.ZERO and r.intersects(o):
-							clear = false
-			if clear:
+			if not taken.any(func(o): return r.intersects(o)):
 				return p
 	return d + Vector2(-150, -150)
 
@@ -308,6 +310,24 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 		first.disabled = why != ""
 		if why != "":
 			_text(box, why, 12)
+		queue.rebuild()
+		var fits := "Room for %d people in line indoors." % queue.capacity()
+		if not queue.has_belts():
+			fits += " Belts let you fit more."
+		elif queue.blocked:
+			fits = "The belts block the way in from the door."
+		_text(box, fits, 12)
+		_button(box, "Change the line" if queue.has_belts() else "Set up the line", func():
+			close_menu()
+			queue.start_editing())
+		if queue.has_belts():
+			_button(box, "Put the belts away", func():
+				queue.clear_belts()
+				close_menu()
+				open_menu())
+		_button(box, "Test walk", func():
+			close_menu()
+			test_walk())
 		_button(box, "Move table", func():
 			close_menu()
 			var vmm = get_node_or_null("/root/VesselMoveManager")
@@ -315,6 +335,25 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 				vmm.start_move(self, vmm.ROOM_BOUNDS))
 	var close := _button(box, "Close", close_menu)
 	(close if first == null or first.disabled or selling else first).grab_focus()
+
+## Send one friend through the line, door to table, so the player sees the route.
+func test_walk() -> void:
+	if get_tree().get_first_node_in_group("release_test_walk") != null:
+		return
+	queue.rebuild()
+	var g: Node2D = load("res://scenes/taproom/customer_base.tscn").instantiate()
+	g.set_script(load("res://scripts/taproom/release_guest.gd"))
+	g.setup(CustomerBase.CustomerType.REGULAR, 0)
+	g.add_to_group("release_test_walk")
+	get_parent().add_child(g)
+	g.join_line(queue, 0.0)
+	g.say("Test walk!")
+	var secs := queue.total() / ReleaseGuest.LINE_SPEED
+	while is_instance_valid(g) and not g.at_spot():
+		await get_tree().process_frame
+	if is_instance_valid(g) and is_instance_valid(queue):
+		g.go_home("Looks good!" if not queue.blocked else "I had to climb over a belt!")
+		_toast("Test walk: %d seconds from the door with nobody waiting. %d people fit in line." % [roundi(secs), queue.capacity()])
 
 func _not_yet_reason() -> String:
 	var tes = get_node_or_null("/root/TaproomEventsState")
@@ -338,6 +377,8 @@ func _input(event: InputEvent) -> void:
 
 func _exit_tree() -> void:
 	close_menu()
+	if queue != null and is_instance_valid(queue):
+		queue.queue_free()
 	var vim = get_node_or_null("/root/VesselInteractionManager")
 	if vim:
 		vim.unregister(self)

@@ -30,9 +30,12 @@ The path needs open floor, and can be changed during the day as it gets busier o
 ## Build order
 1. **Done** — pallet + folding table selling real beer. `folding_table.gd`,
    `release_day.gd`, `release_guest.gd` in `scripts/taproom/`; test in
-   `scripts/tests/bottle_release_smoke.gd`. People stand in a plain straight line and
-   wait forever.
-2. Belt barriers + people walking the player's line
+   `scripts/tests/bottle_release_smoke.gd`.
+2. **Done** — belt barriers + people walking the player's line. `release_line.gd`; test
+   in `scripts/tests/release_line_smoke.gd`. Clicks lay corners back from the table; line
+   that doesn't fit the belts trails to the front door, and past that people wait outside
+   (shown at the door). Test walk included. Belts can't change while selling yet, and
+   people still wait forever.
 3. Patience, serving station, tours
 4. Moving belts mid-day + sign + pallet swap
 5. Recap and hype

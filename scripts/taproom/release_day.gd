@@ -7,18 +7,14 @@
 # one case at a time, and that same pallet has to sell out before the next one is
 # used.
 #
-# Step 1 of docs/bottle_release_design.md: a plain straight line. Rope barriers,
-# patience, tours, the "line ends here" sign and hype come later.
+# Where people stand is ReleaseLine's job (the belts the player laid). Patience,
+# tours, the "line ends here" sign and hype come later (docs/bottle_release_design.md).
 extends Node
 class_name ReleaseDay
 
 signal finished
 
-const LINE_MAX := 24              # people standing in line at once; the rest wait outside
-const ROW_LEN := 8                # people per row before the line folds back
-const SPOT_GAP := 46.0
-const ROW_GAP := 46.0
-const FIRST_GAP := 46.0           # table edge → first person's centre
+const LINE_MAX := 48              # most people walking around for one release
 const EARLY_SHARE := 0.4          # already waiting when the table opens
 const SERVE_COOLDOWN := 0.35
 ## Crowd at reputation 0 → 100. Cans are a harder sell than bottles.
@@ -26,19 +22,17 @@ const CROWD_MIN := 14.0
 const CROWD_MAX := 50.0
 const CAN_CROWD := 0.65
 const WRONG_STYLE_CROWD := 0.5
-const ROOM := Rect2(20, 20, 1980, 1180)
 
 var table: FoldingTable = null
 var selling := false
 var pallet: Node = null           # the pallet being sold; swapped only once it's empty
 var line: Array = []              # ReleaseGuests, front first
-var _spots: Array = []
 var _arrivals: Array = []         # seconds from opening, sorted
 var _t := 0.0
 var _cooldown := 0.0
 var _check := 0.0
 var _told := ""                   # last stock problem we toasted
-var door := Vector2(1000, 1204)
+var _outside_lbl: Label = null
 
 func _ready() -> void:
 	add_to_group("release_day")
@@ -79,7 +73,8 @@ func open_sales() -> String:
 	selling = true
 	_t = 0.0
 	_told = ""
-	_spots = _build_spots()
+	table.queue.stop_editing()
+	table.queue.rebuild()
 	_plan_arrivals(crowd_size())
 	return ""
 
@@ -87,10 +82,12 @@ func close_sales(why: String = "") -> void:
 	if not selling:
 		return
 	selling = false
+	var missed := line.size() + outside()
 	_arrivals.clear()
+	if _outside_lbl:
+		_outside_lbl.visible = false
 	var st := _state()
 	st["done"] = true
-	var missed := line.size()
 	for g in line:
 		if is_instance_valid(g):
 			g.go_home("Aw, none left…" if stock_units() <= 0 else "Guess I'm too late.")
@@ -145,53 +142,53 @@ func _spawn_guest() -> void:
 	var g: Node2D = load("res://scenes/taproom/customer_base.tscn").instantiate()
 	g.set_script(load("res://scripts/taproom/release_guest.gd"))
 	g.setup(type, randi() % CustomerBase.Borough.size())
-	g.position = door
 	add_child(g)
 	line.append(g)
-	g.join_line(_spots[line.size() - 1], door)
+	g.join_line(table.queue, ReleaseLine.spot(line.size() - 1))
 
 func _roll_type(sp) -> int:
 	if sp != null and sp.has_method("_roll_customer_type"):
 		return int(sp._roll_customer_type())   # release day already favours flippers / whales / collectors
 	return randi() % CustomerBase.CustomerType.size()
 
-## Standing spots: straight out from the table's front, folding back in rows and
-## staying inside the room.
-func _build_spots() -> Array:
-	var out: Array = []
-	var fwd: Vector2 = table.front_vec()
-	var side := Vector2(-fwd.y, fwd.x)
-	var fp: Vector2 = table.footprint()
-	var half: float = absf(fwd.x) * fp.x * 0.5 + absf(fwd.y) * fp.y * 0.5
-	var first: Vector2 = table.global_position + fwd * (half + FIRST_GAP)
-	# Fold toward whichever side has more room.
-	if not ROOM.has_point(first + side * ROW_GAP * 3.0):
-		side = -side
-	var room := ROOM.grow(-24.0)
-	var len_ok := 1
-	while len_ok < ROW_LEN and room.has_point(first + fwd * SPOT_GAP * len_ok):
-		len_ok += 1
-	for i in LINE_MAX:
-		var row := i / len_ok
-		var k := i % len_ok
-		if row % 2 == 1:
-			k = len_ok - 1 - k
-		var p: Vector2 = first + fwd * SPOT_GAP * k + side * ROW_GAP * row
-		out.append(Vector2(clampf(p.x, room.position.x, room.end.x), clampf(p.y, room.position.y, room.end.y)))
-	return out
-
 func _close_up_line() -> void:
 	for i in line.size():
-		line[i].move_to_spot(_spots[i])
+		line[i].move_to_spot(ReleaseLine.spot(i))
+
+func room_in_line() -> int:
+	return mini(LINE_MAX, table.queue.capacity())
+
+## People who've turned up but can't get in the door yet.
+func outside() -> int:
+	var n := 0
+	for a in _arrivals:
+		if _t >= float(a):
+			n += 1
+	return n
+
+## "+6 waiting outside" at the front door — they count when beer runs low.
+func _show_outside() -> void:
+	if _outside_lbl == null:
+		_outside_lbl = Label.new()
+		_outside_lbl.add_theme_font_size_override("font_size", 14)
+		_outside_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		_outside_lbl.add_theme_constant_override("outline_size", 5)
+		_outside_lbl.z_index = 5
+		_outside_lbl.position = table.queue.door() + Vector2(56, -34)
+		add_child(_outside_lbl)
+	var n := outside()
+	_outside_lbl.visible = n > 0
+	_outside_lbl.text = "+%d waiting outside" % n
 
 func _process(delta: float) -> void:
 	_cooldown = maxf(0.0, _cooldown - delta)
 	if not selling:
 		return
 	_t += delta
-	while not _arrivals.is_empty() and _t >= float(_arrivals[0]) and line.size() < LINE_MAX:
+	while not _arrivals.is_empty() and _t >= float(_arrivals[0]) and line.size() < room_in_line():
 		_arrivals.pop_front()
 		_spawn_guest()
+	_show_outside()
 	_front_decides()
 	_check -= delta
 	if _check <= 0.0:

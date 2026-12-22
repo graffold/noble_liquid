@@ -32,7 +32,10 @@ const PRICE_SENSE := {
 var step: int = Step.TO_LINE
 var wants := -1                 # units they ask for; -1 = not at the table yet
 var bought := 0
-var _path: Array = []           # world points still to walk
+var queue: ReleaseLine = null
+var line_d := 0.0               # how far from the table, along the line
+var spot_d := 0.0               # where in the line they should be
+var _path: Array = []           # world points still to walk on the way home
 
 func _ready() -> void:
 	super()
@@ -43,18 +46,17 @@ func _ready() -> void:
 	if patience_bar:
 		patience_bar.visible = false
 
-## Walk in from the door to a spot in the line.
-func join_line(spot: Vector2, home: Vector2) -> void:
-	_exit_pos = home
+## Come in at the door and follow the line to a spot in it.
+func join_line(q: ReleaseLine, spot: float) -> void:
+	queue = q
 	step = Step.TO_LINE
-	_path = _plan_route(global_position, spot)
+	line_d = q.total()
+	spot_d = spot
+	global_position = q.point_at(line_d)
 
 ## The line moved up.
-func move_to_spot(spot: Vector2) -> void:
-	if step == Step.TO_LINE and _path.size() > 1:
-		_path[_path.size() - 1] = spot
-	elif step != Step.GOING_HOME:
-		_path = [spot]
+func move_to_spot(spot: float) -> void:
+	spot_d = spot
 
 func go_home(line: String = "") -> void:
 	step = Step.GOING_HOME
@@ -62,33 +64,34 @@ func go_home(line: String = "") -> void:
 		_show_speech(line)
 	else:
 		_hide_speech()
-	_path = [_exit_pos]
-	for r in _avoid_rects():
-		var rr: Rect2 = r
-		if _segment_hits_rect(global_position, _exit_pos, rr):
-			_path.push_front(Vector2(rr.end.x if _exit_pos.x >= rr.get_center().x else rr.position.x, rr.end.y))
+	_path = Array(queue.route(global_position, queue.door()))
 
 func at_spot() -> bool:
-	return step == Step.IN_LINE and _path.is_empty()
+	return step == Step.IN_LINE and line_d <= spot_d
 
 func say(line: String) -> void:
 	_show_speech(line)
 
 func _process(delta: float) -> void:
 	_face_view()
+	if step != Step.GOING_HOME:
+		if queue == null or not is_instance_valid(queue):
+			return
+		line_d = move_toward(line_d, spot_d, LINE_SPEED * delta)
+		global_position = queue.point_at(line_d)
+		if line_d <= spot_d:
+			step = Step.IN_LINE
+		return
+	var left := LINE_SPEED * delta
+	while left > 0.0 and not _path.is_empty():
+		var target: Vector2 = _path[0]
+		var d := global_position.distance_to(target)
+		global_position = global_position.move_toward(target, left)
+		left -= d
+		if left >= 0.0:
+			_path.pop_front()
 	if _path.is_empty():
-		return
-	var target: Vector2 = _path[0]
-	global_position = global_position.move_toward(target, LINE_SPEED * delta)
-	if global_position.distance_to(target) > 1.0:
-		return
-	_path.pop_front()
-	if not _path.is_empty():
-		return
-	if step == Step.GOING_HOME:
 		queue_free()
-	else:
-		step = Step.IN_LINE
 
 ## Clicks / pad Y never open the pint picker on a release guest.
 func _input(_event: InputEvent) -> void:

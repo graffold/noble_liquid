@@ -31,15 +31,15 @@ func _run() -> void:
 	paused = false
 	var t = get_first_node_in_group("folding_table")
 	print("[shot] default table spot ", t.global_position)
-	t.global_position = Vector2(900, 760)
+	t.global_position = Vector2(600, 560)
 	var p = load("res://scripts/logistics/pallet.gd").new()
 	p.name = "RelShot"
-	p.position = Vector2(900, 620)
+	p.position = Vector2(600, 420)
 	current_scene.get_node("World/Brewery").add_child(p)
 	p.load_cargo("bottle_cases_full", 30)
 	p.set_meta("packaged_beer_data", {"recipe_name": "Midnight Stout", "target_style": "stout", "total_score": 82.0, "label_color": "#7a3fb0", "cases_count": 30})
 	var pl = get_first_node_in_group("player")
-	pl.global_position = Vector2(930, 712)
+	pl.global_position = Vector2(630, 512)
 	print("[shot] release ", tes.bottle_release, " today ", root.get_node("/root/TimeManager").total_day_count(), " state ", gm.current_state)
 	tes.bottle_release["day"] = root.get_node("/root/TimeManager").total_day_count()
 	gm.current_state = gm.GameState.PLAYING
@@ -47,13 +47,31 @@ func _run() -> void:
 	for i in 30:
 		await process_frame
 	var rd = get_first_node_in_group("release_day")
+	# Lay a folded line of belts, and snap it half done with the preview showing.
+	for g in ["packaging_lines"]:
+		for n in get_nodes_in_group(g):
+			n.global_position = Vector2(-5000, -5000)
+	var q = t.queue
+	q.start_editing()
+	pl.global_position = Vector2(760, 700)
+	for off in [Vector2(0, 240), Vector2(96, 240), Vector2(96, 0)]:
+		q.point_to(q.front_spot() + off + Vector2(0, 28))
+		print("[shot] corner ", off, " ", q.add_corner())
+	q.point_to(q.front_spot() + Vector2(336, 28))
+	for i in 5:
+		await process_frame
+	await _shot("editing")
+	q.add_corner()
+	q.stop_editing()
+	pl.global_position = Vector2(630, 512)
 	t.open_menu()
 	for i in 5:
 		await process_frame
 	await _shot("menu")
 	t.close_menu()
 	print("[shot] open: '", rd.open_sales(), "'")
-	for i in 150:
+	pl.global_position = Vector2(760, 700)
+	for i in 180:
 		await process_frame
 	await _shot("line")
 	print("[shot] camera ", root.get_camera_2d().global_position, " turned ", root.get_node("/root/TaproomView").turned)
