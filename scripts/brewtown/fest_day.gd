@@ -2,6 +2,9 @@
 # brewery (user design 12-15). Hosting your own fest is a different design.
 #
 #   1. Arrive (car → "🍺 <Fest> at <host>"; only on the fest's day, host ≠ you).
+#   Everything happens on the grounds outside the host brewery (FestGrounds): walk
+#   up to a tent, the judges, the stage or anyone in the crowd. Talking to the
+#   crowd is free; the actions below are spent at the places they belong to.
 #   2. TOUR (free): the host walks you round, then you ask 1–3 questions
 #      (stranger 1 / acquaintance 2 / friend+ 3; non-council hosts 2) about the
 #      fest's style, a technical tip, or anything else.
@@ -33,13 +36,16 @@ const BOTTLE_COST := 45.0
 const RIDE_COST := 35.0
 const LESSON_FEE := 150.0          # non-council hosts teach for a fee
 const SNEAK_CATCH := 0.30
-const ATTENDEES := 4               # other brewers at the fest besides the host
+const ATTENDEES := 8               # other brewers pouring at the fest besides the host
+const ROUND_TABLE := 5             # a round covers the host + 4 more
+const FEEDBACK_N := 5              # ask this many drinkers about your beer → something for the notebook
+const MAX_FANS := 5                # people you can win over for the brewery per fest
 
 ## Action → cost in actions (UI + tests read this).
 const COST := {
 	"sample": 1, "taste_off": 1, "watch_judges": 1, "talk": 1, "round": 2,
 	"help_bar": 2, "lesson": 2, "collab": 2, "pitch": 1, "sell": 1, "trade": 1,
-	"bottles": 1, "poach": 2, "sneak": 2, "pour": 1, "quiz": 1, "water": 1,
+	"bottles": 1, "poach": 2, "sneak": 2, "work_tent": 2, "pour": 1, "quiz": 1, "water": 1,
 }
 
 ## Host specialty (top style family) → the technical tip + the skill it trains.
@@ -73,6 +79,11 @@ var asked: Array = []
 var attendees: Array = []       # brewery names present (host first)
 var used_once: Dictionary = {}  # once-per-visit actions already done
 var ceremony: Dictionary = {}   # result once run
+var field: Array = []           # how every entry really stands today (FestHosts.forecast)
+var booth := {"poured": 0, "liked": 0}   # your tent
+var feedback: Dictionary = {}   # guest id → what they said about your beer
+var fans: Dictionary = {}       # guest id → true: coming to visit your brewery
+var _mine = null                # your entry, looked up once
 
 func reset() -> void:
 	notebook = []
@@ -94,6 +105,11 @@ func _clear_today() -> void:
 	attendees = []
 	used_once = {}
 	ceremony = {}
+	field = []
+	booth = {"poured": 0, "liked": 0}
+	feedback = {}
+	fans = {}
+	_mine = null
 
 # ── Time ─────────────────────────────────────────────────────────────────────
 
@@ -157,6 +173,7 @@ func start_visit() -> bool:
 	day_key = _today_key()
 	questions_left = question_allowance(host)
 	attendees = _pick_attendees()
+	field = _fh().forecast(fest)
 	changed.emit()
 	return true
 
@@ -451,7 +468,7 @@ func buy_round() -> Dictionary:
 	_spend("round")
 	buzz += 1
 	var n := 0
-	for b in attendees:
+	for b in attendees.slice(0, ROUND_TABLE):
 		if NpcBreweryCatalog.is_council(b):
 			_standing(b, 2.0)
 			n += 1
@@ -701,6 +718,84 @@ func pay_ride() -> bool:
 	var em = get_node_or_null("/root/EconomyManager")
 	return em != null and em.spend_money(RIDE_COST)
 
+# ── Your tent + the crowd ─────────────────────────────────────────────────────
+
+## The beer you entered today, with what guests can taste in it:
+## { brand, style, quality, ibu, srm, abv, profile } or {} if you brought none.
+func my_entry() -> Dictionary:
+	if _mine != null:
+		return _mine
+	var ft = get_node_or_null("/root/FlagshipTracker")
+	var e: Dictionary = ft.fest_entry(FH.fest_styles(fest)) if ft and fest != "" else {}
+	if not e.is_empty():
+		e = {"brand": str(e["brand"]), "style": str(e["style"]), "quality": float(e["quality"]), "ibu": 0.0, "srm": 0.0, "abv": 0.0, "profile": {}}
+		var bl = get_node_or_null("/root/BrewLog")
+		for b in (bl.all_brews if bl else []):
+			if str(b.get("beer_name", "")) == e["brand"]:      # the latest batch
+				e["ibu"] = float(b.get("ibus", 0.0))
+				e["srm"] = float(b.get("srm", 0.0))
+				e["abv"] = float(b.get("target_abv", 0.0))
+		var rl = get_node_or_null("/root/RecipeLibrary")
+		var rec: Dictionary = rl.find_by_name(e["brand"]) if rl else {}
+		if rec.get("flavor_profile") is Dictionary:
+			e["profile"] = rec["flavor_profile"]
+	_mine = e
+	return e
+
+func row_of(brewery: String) -> Dictionary:
+	for r in field:
+		if str(r["brewery"]) == brewery:
+			return r
+	return {}
+
+## A guest just got a glass of your beer.
+func note_pour(_guest_id: int, score: float) -> void:
+	booth["poured"] += 1
+	if score >= 7.0:
+		booth["liked"] += 1
+
+## Pour at your own tent for the rush.
+func work_tent() -> Dictionary:
+	if my_entry().is_empty():
+		return _fail("You didn't bring a beer.")
+	var why := can_do("work_tent")
+	if why != "":
+		return _fail(why)
+	_spend("work_tent")
+	var br = get_node_or_null("/root/BreweryReputation")
+	if br:
+		br.boost(1.0)
+	return _done("You roll up your sleeves and pour. People love meeting the brewer, and a line forms.")
+
+## Talk to someone in the crowd (free). topic: "beer" / "change" / "best" / "visit".
+func ask_guest(guest: Dictionary, topic: String) -> String:
+	var mine := my_entry()
+	var id := int(guest["id"])
+	match topic:
+		"beer", "change":
+			var line := FestTalk.opinion(guest, mine) if topic == "beer" else FestTalk.advice(guest, mine)
+			var first := not feedback.has(id)
+			feedback[id] = str(feedback.get(id, "")) + " " + line
+			if topic == "change":
+				_note("the crowd", "%s on your %s: %s" % [guest["name"], mine["brand"], line])
+			if first and feedback.size() == FEEDBACK_N:
+				_add_prep(0.5)
+				_practice("palate", 1.0)
+				line += "\n📓 That's %d drinkers asked. You know what this crowd likes now (+0.5 for next year)." % FEEDBACK_N
+			changed.emit()
+			return line
+		"best":
+			return FestTalk.favourite(guest, field, mine)
+		"visit":
+			if fans.size() >= MAX_FANS or fans.has(id):
+				return "\"Sure, I'll look you up!\""
+			fans[id] = true
+			var br = get_node_or_null("/root/BreweryReputation")
+			if br:
+				br.boost(0.2)
+			return "\"A taproom? I'm there. I'll bring friends!\"  (word gets around: reputation up a little)"
+	return ""
+
 # ── Awards ───────────────────────────────────────────────────────────────────
 
 ## Run the judging now (if the night pass hasn't) and return the podium:
@@ -728,8 +823,8 @@ func run_ceremony() -> Dictionary:
 	for i in mini(3, rows.size()):
 		medals.append([i + 1, rows[i][0], rows[i][1]])
 	var medal := ""
-	if ft and ft.has_method("medal_for_score") and pq >= 0.0:
-		medal = str(ft.medal_for_score(pq))
+	if ft and pq >= 0.0:
+		medal = str(ft.medal_for_place(int(lr.get("place", 0))))
 	ceremony = {"medals": medals, "place": int(lr.get("place", 0)), "field_n": int(lr.get("field_n", rows.size())),
 		"winner": str(lr.get("winner", "")), "you_score": pq, "notes": notes,
 		"your_medal": medal, "fest_winner": pq >= 0.0 and int(lr.get("place", 0)) == 1}

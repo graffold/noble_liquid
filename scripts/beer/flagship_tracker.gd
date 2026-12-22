@@ -562,17 +562,13 @@ func _judge_fest(fest, cur_year: int, notes: Array) -> void:
 	var entry_style := ""
 	var entry_brand := ""
 	var entry_q := -1.0
-	var placed := _morning_entries_for_styles(fest.styles)
-	if placed.is_empty():
-		placed = _zone_entries_for_styles(fest.styles)
+	var placed := fest_entry(fest.styles)
+	var fm = get_node_or_null("/root/FestMorning")
 	if not placed.is_empty():
-		for e in placed:
-			var q := float(e.get("quality", 0.0))
-			if q > entry_q:
-				entry_q = q
-				entry_style = str(e.get("style", ""))
-				entry_brand = str(e.get("brand", ""))
-	else:
+		entry_q = float(placed["quality"])
+		entry_style = str(placed.get("style", ""))
+		entry_brand = str(placed.get("brand", ""))
+	elif fm == null or str(fm.answered_key) != fm.today_key():   # (you chose this morning → no beer means no entry)
 		for style in fest.styles:
 			var best := _best_brew_for_style(str(style))
 			var q: float = float(best.get("quality", 0.0)) if not best.is_empty() else -1.0
@@ -610,8 +606,23 @@ func _judge_fest(fest, cur_year: int, notes: Array) -> void:
 		notes.append("📅 You'll host %s at your brewery next year (Year %d)." % [fest.event_name, cur_year + 1])
 		flagship_changed.emit()
 	if entry_q >= 0.0:
-		record_fest_rewards(entry_brand, entry_style, str(fest.event_name), entry_q, win_style != "", notes)
+		var place := -1
+		if fh:
+			place = int((fh.last_result.get(str(fest.event_name), {}) as Dictionary).get("place", -1))
+		record_fest_rewards(entry_brand, entry_style, str(fest.event_name), entry_q, win_style != "", notes, place)
 	return
+
+## The beer you have in today's fest: the best one you sent or set on the Comp Entry
+## square whose style it crowns, or {}.
+func fest_entry(styles: Array) -> Dictionary:
+	var placed := _morning_entries_for_styles(styles)
+	if placed.is_empty():
+		placed = _zone_entries_for_styles(styles)
+	var best := {}
+	for e in placed:
+		if best.is_empty() or float(e.get("quality", 0.0)) > float(best["quality"]):
+			best = e
+	return best
 
 ## Morning picker entries whose style is one the fest crowns.
 func _morning_entries_for_styles(styles: Array) -> Array:
@@ -659,13 +670,17 @@ func medal_for_score(score: float) -> String:
 		return "Bronze"
 	return ""
 
+## A FEST has one podium: 1st Gold, 2nd Silver, 3rd Bronze.
+func medal_for_place(place: int) -> String:
+	return {1: "Gold", 2: "Silver", 3: "Bronze"}.get(place, "")
+
 ## Record Fest Winner (+50) and Gold (+40) / Silver / Bronze on the beer so
 ## auto-flagship prestige and later Livery award stamps can read them.
-func record_fest_rewards(brand: String, style: String, fest_name: String, score: float, fest_win: bool, notes: Array) -> void:
+func record_fest_rewards(brand: String, style: String, fest_name: String, score: float, fest_win: bool, notes: Array, place: int = -1) -> void:
 	if brand == "":
 		var best := _best_brew_for_style(style)
 		brand = str(best.get("brand", style))
-	var medal := medal_for_score(score)
+	var medal := medal_for_place(place) if place >= 0 else medal_for_score(score)
 	var bstats = get_node_or_null("/root/BeerStats")
 	if bstats and bstats.has_method("note_award"):
 		if medal != "":

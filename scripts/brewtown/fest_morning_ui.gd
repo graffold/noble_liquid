@@ -8,6 +8,7 @@ const COL_GOOD := Color(0.55, 0.9, 0.55)
 
 var mode := "prompt"   # prompt / picker
 var _picked: Dictionary = {}   # brand -> beer dict
+var _going := true              # false = send the beer, stay at the brewery
 
 var _panel: PanelContainer
 var _head: Label
@@ -63,7 +64,7 @@ func _build_prompt(ev: Dictionary) -> void:
 	var kind := str(ev.get("kind", "FEST"))
 	var nm := str(ev.get("name", "Competition"))
 	_head.text = "🏆 %s is today" % nm
-	_text("The %s is on. You can go, enter beer from anywhere in the brewery, and attend the awards — or stay and brew." % kind.to_lower(), COL_DIM)
+	_text("The %s is on. You can go and enter a beer, or send the beer and stay home to brew." % kind.to_lower(), COL_DIM)
 	if str(ev.get("host", "")) != "":
 		var host := str(ev["host"])
 		_text("Held at %s." % ("your brewery" if host == "player" else host), COL_HEAD)
@@ -72,7 +73,11 @@ func _build_prompt(ev: Dictionary) -> void:
 		var fm = _fm()
 		if fm:
 			fm.begin_entry())
-	_btn("Stay at brewery", func():
+	if kind == "FEST" and str(ev.get("host", "")) != "player":
+		_btn("Send beer, stay at the brewery", func():
+			_going = false
+			open_mode("picker"))
+	_btn("Skip it this year" if kind == "FEST" else "Stay at brewery", func():
 		var fm = _fm()
 		if fm:
 			fm.skip())
@@ -80,8 +85,8 @@ func _build_prompt(ev: Dictionary) -> void:
 func _build_picker(ev: Dictionary) -> void:
 	var kind := str(ev.get("kind", "FEST"))
 	var nm := str(ev.get("name", "Competition"))
-	_head.text = "Bring beer — %s" % nm
-	_text("Every beer stored across the brewery is listed: BBTs, kegs, cold box, cellar, packaged.", COL_DIM)
+	_head.text = ("Bring beer — %s" if _going else "Send beer — %s") % nm
+	_text("Everything you have in stock. Each beer you enter uses up one case (or the same from a keg or tank).", COL_DIM)
 	var styles: Array = []
 	var event = ev.get("event", null)
 	if event != null and event.get("styles") != null:
@@ -101,20 +106,23 @@ func _build_picker(ev: Dictionary) -> void:
 		var areas: Array = beer.get("areas", [])
 		var eligible := styles.is_empty() or str(beer.get("style", "")) in styles
 		var mark := "☑" if on else "☐"
-		var tag := "" if eligible else "  (off-style)"
+		var tag := "" if eligible else "  (not a style they judge)"
 		var label := "%s  %s  ·  %s  ·  %.1f  ·  %s%s" % [
 			mark, brand, str(beer.get("style", "")), float(beer.get("quality", 0.0)),
 			", ".join(areas), tag]
 		_btn(label, func():
-			_toggle(beer, cap))
-	_btn("Enter these beers and go", func():
+			_toggle(beer, cap), not eligible)
+	_btn(("Enter these beers and go" if not _picked.is_empty() else "Go without a beer") if _going or kind == "CUP" else "Send these beers", func():
 		var chosen: Array = []
 		for b in _picked:
 			chosen.append(_picked[b])
 		var fm2 = _fm()
 		if fm2:
-			fm2.confirm_go(chosen))
-	_btn("‹ Back", func(): open_mode("prompt"))
+			fm2.confirm_go(chosen, _going), _picked.is_empty() and not _going)
+	_btn("‹ Back", func():
+		_going = true
+		_picked = {}
+		open_mode("prompt"))
 
 func _toggle(beer: Dictionary, cap: int) -> void:
 	var brand := str(beer.get("brand", ""))
@@ -133,8 +141,9 @@ func _text(t: String, col: Color = Color(0.92, 0.9, 0.84), size: int = 16) -> vo
 	l.add_theme_color_override("font_color", col)
 	_body.add_child(l)
 
-func _btn(label: String, cb: Callable) -> void:
+func _btn(label: String, cb: Callable, off := false) -> void:
 	var b := Button.new()
+	b.disabled = off
 	b.text = label
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.pressed.connect(cb)
