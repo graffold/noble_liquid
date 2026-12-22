@@ -78,6 +78,7 @@ func skip() -> void:
 	answered_key = today_key()
 	attending = false
 	selected_entries = []
+	_push_entries_to_judges()
 	_prompting = false
 	_close_ui()
 	answered.emit(false)
@@ -85,16 +86,23 @@ func skip() -> void:
 func begin_entry() -> void:
 	_open_ui("picker")
 
-func confirm_go(entries: Array) -> void:
+## Enter these beers. go = false: a courier takes them and you stay home.
+func confirm_go(entries: Array, go := true) -> void:
 	answered_key = today_key()
-	attending = true
+	attending = go
 	selected_entries = entries.duplicate(true)
+	for e in selected_entries:
+		FI.use_up(get_tree(), str(e.get("brand", "")))
 	_prompting = false
 	_close_ui()
 	_push_entries_to_judges()
-	answered.emit(true)
+	answered.emit(go)
 	var ev := todays_event()
-	if str(ev.get("kind", "")) == "FEST":
+	if not go:
+		var gm0 = get_node_or_null("/root/GameManager")
+		if gm0 and gm0.has_method("show_toast"):
+			gm0.show_toast("%s is on its way to %s. Results tonight!" % [", ".join(selected_entries.map(func(e): return str(e["brand"]))), str(ev.get("name", "the fest"))], 5.0)
+	elif str(ev.get("kind", "")) == "FEST":
 		travel_to_fest()
 	else:
 		var gm = get_node_or_null("/root/GameManager")
@@ -106,15 +114,24 @@ func travel_to_fest() -> void:
 	if ev.is_empty() or str(ev.get("kind", "")) != "FEST":
 		return
 	var host := str(ev.get("host", ""))
-	# Hosting at your own brewery: stay, the fest is here.
-	if host == "" or host == "player":
-		var gm = get_node_or_null("/root/GameManager")
-		if gm and gm.has_method("show_toast"):
-			gm.show_toast("You're hosting %s today — the fest is at your brewery." % str(ev.get("name", "")), 5.0)
+	if host == "":
+		return
+	if host == "player":
+		go_home_fest()
 		return
 	var fd = get_node_or_null("/root/FestDay")
 	if fd and fd.has_method("start_visit"):
 		fd.start_visit()
+	_go_to_host(host)
+
+## You're hosting: out to the festival on your own lot (this morning, or later through
+## the arch on your drive).
+func go_home_fest() -> void:
+	var fd = get_node_or_null("/root/FestDay")
+	if fd and fd.start_hosting():
+		_go_to_host("player")
+
+func _go_to_host(host: String) -> void:
 	var fh = get_node_or_null("/root/FestHosts")
 	if fh:
 		fh.visiting = host
@@ -128,16 +145,14 @@ func available_beers() -> Array:
 	# FestInventory.collect walks BBTs, kegs, cold box, cellar, packaged, and the save cache.
 	return FI.collect(get_tree())
 
-## Entries chosen this morning, or [] if the player stayed home / it's another day.
+## Entries chosen this morning (taken along or sent), or [] on another day.
 func entries_for_today() -> Array:
-	if not attending or answered_key != today_key():
+	if answered_key != today_key():
 		return []
 	return selected_entries
 
 func _push_entries_to_judges() -> void:
-	var ft = get_node_or_null("/root/FlagshipTracker")
-	if ft and "entry_cache" in ft:
-		ft.entry_cache = selected_entries.duplicate(true)
+	# (FESTs read entries_for_today(); beer on the Comp Entry square still counts too)
 	var ct = get_node_or_null("/root/CupTracker")
 	if ct and "morning_entries" in ct:
 		ct.morning_entries = selected_entries.duplicate(true)

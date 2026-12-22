@@ -96,6 +96,11 @@ const INK_SHADER := preload("res://scripts/ui/livery/livery_ink.gdshader")
 # container — no foreshortening, optional transparent background.
 var flat_mode: bool = false
 
+# Flat mode on a piece of cloth (FestLook: tents, banners …): the drawing area is exactly
+# this many px, so text comes out the same size on the real thing. ZERO = the logo square.
+# Artwork may hang off the edge; it is cut where the cloth ends.
+var flat_size: Vector2 = Vector2.ZERO
+
 # When true, draw ONLY the elements (no container/backdrop/frame) — used when
 # rasterizing a logo to a flat transparent texture.
 var render_bare: bool = false
@@ -139,6 +144,7 @@ func _setup_ink_layer() -> void:
 	add_child(_ink_vp)
 	_ink_drawer = InkDrawer.new()
 	_ink_drawer.canvas = self
+	_ink_drawer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS   # award pictures, drawn small
 	_ink_drawer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ink_vp.add_child(_ink_drawer)
 	_ink_rect = TextureRect.new()
@@ -195,6 +201,12 @@ func _layout_raw() -> Geo:
 	if flat_mode:
 		# A centered square design surface.
 		L.kind = "flat"
+		if flat_size != Vector2.ZERO:
+			L.band_R = flat_size.x * 0.5
+			L.band_cx = L.cx
+			L.band_top = L.cy - flat_size.y * 0.5
+			L.band_h = flat_size.y
+			return L
 		var side := minf(s.x, s.y) * 0.8
 		L.band_R = side * 0.5
 		L.band_cx = L.cx
@@ -336,7 +348,7 @@ func _draw() -> void:
 	_draw_elements(L)
 
 func _clamp_all(L: Geo) -> void:
-	if L.kind != "flat":
+	if L.kind != "flat" or flat_size != Vector2.ZERO:
 		# can / bottle: the centre stays on the visible front (u 0..1) and within
 		# OFF_EDGE_V of the band — the rest of the piece may hang off the container.
 		var vr := _v_range(L)
@@ -449,8 +461,7 @@ func _element_half_extent(el: Dictionary, L: Geo) -> Vector2:
 		# (square until the texture rasterizes, so the clamp is conservative).
 		var lh := float(el.get("size", 0.6)) * L.band_h
 		var lw := lh
-		var dd: Dictionary = el.get("design", {})
-		var key := _logo_key(dd)
+		var key := _decal_key(el)
 		if _logo_tex.has(key):
 			var ts: Vector2 = (_logo_tex[key] as Texture2D).get_size()
 			if ts.y > 0.0:
@@ -816,8 +827,9 @@ func _draw_logo_element(el: Dictionary, L: Geo, selected: bool) -> void:
 	# `size` sets the decal HEIGHT; width follows the trimmed logo's aspect so a
 	# narrow logo is actually narrow (and can slide left/right freely).
 	var h := float(el.get("size", 0.6)) * L.band_h
-	var design_dict: Dictionary = el.get("design", {})
-	var tex := _get_logo_texture(design_dict)
+	var tex: Texture2D = _logo_tex.get(_decal_key(el))
+	if tex == null and not el.has("award"):
+		tex = _get_logo_texture(el.get("design", {}))
 	if tex == null:
 		# Still rasterizing — show a square placeholder so it's visible & pickable.
 		var half := h * 0.5
@@ -840,6 +852,18 @@ func _draw_logo_element(el: Dictionary, L: Geo, selected: bool) -> void:
 			_draw_select_box(Vector2(cxs, ys), Vector2(w * fs, h), rot)
 		else:
 			_draw_select_rings(lr)
+
+## Cache key of a decal's picture. Awards are ready-made pictures, loaded right here.
+func _decal_key(el: Dictionary) -> String:
+	if not el.has("award"):
+		return _logo_key(el.get("design", {}))
+	var id := str(el["award"])
+	var key := "award:" + id
+	if not _logo_tex.has(key):
+		var tex := AwardArt.texture(id)
+		if tex != null:
+			_logo_tex[key] = tex
+	return key
 
 func _logo_key(design_dict: Dictionary) -> String:
 	return str(JSON.stringify(design_dict).hash())
@@ -987,7 +1011,8 @@ func _shape_rings(el: Dictionary, L: Geo) -> Array:
 	var ky := float(el.get("skew_y", 0.0))
 	var out: Array = []
 	var outline := bool(el.get("outline", false))
-	for poly: PackedVector2Array in LiveryShapeLibrary.draw_polygons(str(el.get("shape", "circle")), outline):
+	var shape := str(el.get("shape", "circle"))
+	for poly: PackedVector2Array in LiveryShapeLibrary.draw_polygons(shape, outline or LiveryAwardStamps.has_silhouette(shape)):
 		var ring := PackedVector2Array()
 		for p in poly:
 			var sp := Vector2(p.x + kx * p.y, p.y + ky * p.x)
@@ -1001,8 +1026,7 @@ func _shape_rings(el: Dictionary, L: Geo) -> Array:
 
 ## A logo decal's outline on screen, traced once from its picture's transparency.
 func _logo_rings(el: Dictionary, L: Geo) -> Array:
-	var dd: Dictionary = el.get("design", {})
-	var key := _logo_key(dd)
+	var key := _decal_key(el)
 	if not _logo_tex.has(key):
 		return []
 	var tex: Texture2D = _logo_tex[key]

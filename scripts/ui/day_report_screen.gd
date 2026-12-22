@@ -88,7 +88,7 @@ func _build(report: Dictionary) -> void:
 	if wholesale > 0.0:
 		_stat_row(vbox, "🏅  Flagship distribution", "$%.2f" % wholesale, Color(0.5, 0.85, 0.95))
 	if fest_income > 0.0:
-		_stat_row(vbox, "🎪  FEST hosting (ticket gate)", "$%.2f" % fest_income, Color(1.0, 0.85, 0.4))
+		_stat_row(vbox, "🎪  FEST hosting (tickets, food + beer)", "$%.2f" % fest_income, Color(1.0, 0.85, 0.4))
 	if expenses > 0.0:
 		_stat_row(vbox, "🧾  Expenses", "-$%.2f" % expenses, Color(1.0, 0.7, 0.4))
 	_stat_row(vbox, "🏠  Rent", "-$%.2f" % rent, Color(1.0, 0.7, 0.4))

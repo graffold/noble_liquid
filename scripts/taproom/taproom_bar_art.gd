@@ -123,6 +123,17 @@ const SEAT_OFF := 34.0
 const CHAIR_FEET_DY := 24.0       # chair feet below the seat point (same as the stools)
 var _table_sprites: Array = []
 
+## FEST day in the taproom: the tables are put away (FestGate).
+var _tables_out := true
+func show_tables(on: bool) -> void:
+	_tables_out = on
+	for s in _table_sprites:
+		if is_instance_valid(s):
+			(s as CanvasItem).visible = on
+	var tp := find_child("TablePlants", true, false) as CanvasItem
+	if tp:
+		tp.visible = on
+
 func _apply_tables(style: String, taproom: Node) -> void:
 	for s in _table_sprites:
 		(s as Node).queue_free()
@@ -189,6 +200,7 @@ func _place(key: String, floor_pt: Vector2) -> void:
 	spr.offset = -_anchor(_meta.get(key, {}))
 	_upright(spr)
 	add_child(spr)
+	spr.visible = _tables_out
 	_table_sprites.append(spr)
 
 func _anchor(m: Dictionary) -> Vector2:

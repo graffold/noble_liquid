@@ -32,7 +32,7 @@ const SEED_HOSTS := {
 	"Irish FEST":           "Multiple of Sins",
 	"Pale FEST":            "Neon Bee Brewing",
 	"Lager FEST":           "Some Last Name Brewing",
-	"Kölsh FEST":           "Local Twist Brewing",
+	"Kölsch FEST":           "Local Twist Brewing",
 	"Hazy FEST":            "Neon Bee Brewing",
 	"Harvest FEST":         "Odd Chirping Brewing",
 	"Wet Hop FEST":         "Lonely Cloud Brewing Co",
@@ -49,7 +49,7 @@ const SEED_BEERS := {
 	"Irish FEST":           "Dry Irish Stout",
 	"Pale FEST":            "Compromise (Pale Ale)",
 	"Lager FEST":           "Light Lager — the upset over Leslie",
-	"Kölsh FEST":           "Kölsch",
+	"Kölsch FEST":           "Kölsch",
 	"Hazy FEST":            "Origami (Hazy IPA)",
 	"Harvest FEST":         "Rye and Grind (Rye Saison)",
 	"Wet Hop FEST":         "Wet-Hopped IPA off his own bines",
@@ -66,7 +66,7 @@ const LEAN := {
 	"Irish FEST":           { "malt": 1.0, "hops": 0.4 },
 	"Pale FEST":            { "malt": 0.6, "hops": 1.0 },
 	"Lager FEST":           { "malt": 1.0, "hops": 0.6 },
-	"Kölsh FEST":           { "malt": 1.0, "hops": 0.5 },
+	"Kölsch FEST":           { "malt": 1.0, "hops": 0.5 },
 	"Hazy FEST":            { "malt": 0.5, "hops": 1.0 },
 	"Harvest FEST":         { "malt": 0.8, "hops": 0.5 },
 	"Wet Hop FEST":         { "malt": 0.5, "hops": 1.0 },
@@ -481,7 +481,7 @@ func _dethrone_fallout(prev_host: String, fest_name: String, notes: Array) -> vo
 	if who == "Taproom Ron":
 		_standing(who, RON_GRACIOUS)
 		notes.append("   Ron raises a glass: \"About time you beat me.\"")
-	elif who == "Leslie" and fest_name in ["Kölsh FEST", "OktoFEST", "Lager FEST", "Czech FEST"]:
+	elif who == "Leslie" and fest_name in ["Kölsch FEST", "OktoFEST", "Lager FEST", "Czech FEST"]:
 		_standing(who, -LESLIE_SWING)
 		notes.append("   Leslie smiles for the photos. Her eyes don't.")
 	else:

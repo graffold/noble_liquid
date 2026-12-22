@@ -108,6 +108,8 @@ func process_sale(pack_type: String, beer_name: String) -> float:
 	var em = get_node_or_null("/root/EconomyManager")
 	if em and em.has_method("add_money"):
 		em.add_money(revenue)
+		if em.has_method("note_taproom_income"):
+			em.note_taproom_income(revenue)
 	elif em:
 		em.money += revenue
 
