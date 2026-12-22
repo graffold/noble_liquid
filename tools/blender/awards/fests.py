@@ -384,12 +384,12 @@ def holly(x, y, s, h, rot=0):
     for dx, dy in ((-.12, .1), (.12, .1), (0, -.08)): ball((x + dx * s, y + dy * s, h + .12 * s), .13 * s, '#d8182c', 14, stand=True)
 @design('xmas_fest', 'a', 'Christmas tree', 'A decorated tree with a star on top and a mug of winter warmer.')
 def _():
-    tr = union([Polygon([(0, 1.05), (.42, .42), (-.42, .42)]), Polygon([(0, .75), (.62, -.08), (-.62, -.08)]), Polygon([(0, .35), (.84, -.68), (-.84, -.68)])]); tr = soften(tr, .03); tk = box(-.16, -.95, .16, -.6)
-    plate(union([tr, tk]).buffer(.06), -.14, 0, 'gold', .04); plate(tk, -.02, .06, '#7a4320/wood', .02)
-    for p, h in ((Polygon([(0, .35), (.84, -.68), (.42, -.6), (0, -.7), (-.42, -.6), (-.84, -.68)]), 0), (Polygon([(0, .75), (.62, -.08), (.3, -.02), (0, -.1), (-.3, -.02), (-.62, -.08)]), .06), (Polygon([(0, 1.05), (.42, .42), (.2, .46), (0, .4), (-.2, .46), (-.42, .42)]), .12)): puff(soften(p, .03), h, .1, '#1c7c40', step=.05, soft=.12)
+    tr = union([Polygon([(0, 1.05), (.42, .42), (-.42, .42)]), Polygon([(0, .75), (.62, -.08), (-.62, -.08)]), Polygon([(0, .35), (.84, -.68), (-.84, -.68)])]); tr = soften(tr, .03); tk = box(-.16, -.95, .16, -.6); st = mv(star(5, .27, .45), 0, 1.03)
+    plate(union([tr, tk, st]).buffer(.06), -.14, 0, 'gold', .04); plate(tk, -.02, .06, '#7a4320/wood', .02)
+    for p, h in ((Polygon([(0, .35), (.84, -.68), (.42, -.6), (0, -.7), (-.42, -.6), (-.84, -.68)]), 0), (Polygon([(0, .75), (.62, -.08), (.3, -.02), (0, -.1), (-.3, -.02), (-.62, -.08)]), .06), (Polygon([(0, 1.05), (.42, .42), (.2, .46), (0, .4), (-.2, .46), (-.42, .42)]), .12)): puff(soften(p, .03), h, .1, '#1c7c40', step=.05, soft=.12); plate(soften(p, .03), -.02, h + .012, '#1c7c40', .01)      # solid down to the metal
     for y, w, h in ((.2, .5, .2), (-.38, .72, .13)): tube([(x, y - .13 * (1 - (x / w) ** 2) + .1 * x, h + .02) for x in np.linspace(-w * .85, w * .85, 12)], .02, 'gold', stand=True)
     for x, y, c, h in ((-.2, .55, '#e8283c', .23), (.12, .32, '#ffd23a', .2), (-.4, .08, '#4ab0e8', .15), (.36, .02, '#e8283c', .16), (.62, -.5, '#ffd23a', .09), (-.62, -.52, '#e8283c', .09), (.36, -.4 - .1, '#4ab0e8', .12)): ball((x, y, h), .075, c, 14, stand=True)
-    pint(-.06, -.42, .44, .12, '#8f2f12', 'mug'); puff(mv(star(5, .27, .45), 0, 1.03), .1, .14, 'whitegold', step=.03); hang_neck(1.22, PLAID(), 'gold')
+    pint(-.06, -.42, .44, .12, '#8f2f12', 'mug'); puff(st, .1, .14, 'whitegold', step=.03); plate(st, -.02, .112, 'whitegold', .01); hang_neck(1.34, PLAID(), 'gold')
 @design('xmas_fest', 'b', 'Holly wreath', 'An evergreen wreath with berries, a red bow and gold lettering.')
 def _():
     plate(circ(.72), -.12, 0, 'gold', .03); plate(circ(.68), 0, .015, '#b5172a', .004); plate(ring(1.02, .6), -.12, -.0, '#14532d', .04)

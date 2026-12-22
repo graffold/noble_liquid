@@ -234,9 +234,10 @@ static func fit(rows: Array, ls: Array, font: Font) -> Dictionary:
 					if r[0] <= y - lh * 0.12 and r[0] >= y - lh * 0.88:
 						a = maxf(a, r[1])
 						b = minf(b, r[2])
-				if b - a < wide[k] * sz or a < -8.0:
+				var half := minf(-a, b)                      # every line sits on the medal's middle
+				if half * 2.0 < wide[k] * sz or a < -8.0:
 					break
-				out.append({"text": ls[k][0], "size": ls[k][1] * sz, "x": (a + b) * 0.5, "y": y - lh * 0.5})
+				out.append({"text": ls[k][0], "size": ls[k][1] * sz, "x": 0.0, "y": y - lh * 0.5})
 				y -= lh
 			if out.size() == ls.size():
 				found = {"size": sz, "lines": out}
