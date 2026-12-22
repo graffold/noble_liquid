@@ -38,6 +38,11 @@ static func dist_to_player(from: Node2D) -> float:
 		return INF
 	return from.global_position.distance_to(pp)
 
+## Only plants near the player shimmer / bounce; the rest look the same every frame,
+## so they don't need redrawing (there are 250+ of them in the forest).
+static func animates(from: Node2D) -> bool:
+	return dist_to_player(from) <= MID_RANGE + TILE
+
 ## Draw the three cue layers around an interactive plant at local origin.
 static func draw_cues(ci: CanvasItem, dist: float, t: float, seed_i: int, bounce: float = 0.0) -> void:
 	if ci == null:

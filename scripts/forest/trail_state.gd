@@ -656,7 +656,8 @@ var wear_dir: Dictionary = {}        # "cx,cy" → walk angle (degrees) — gras
 var surface: Dictionary = {}         # "cx,cy" → "gravel" | "boardwalk"
 var last_walked: Dictionary = {}     # "cx,cy" → the last day anyone walked it (you or hikers)
 var snow_prints: Array = []          # [x, y, angle_deg]
-signal wear_changed
+signal wear_changed                 # any of the worn ground may have changed
+signal wear_changed_at(p: Vector2)   # just the ground right here (a step)
 
 ## Gravel connector from the forest door to a trail's trailhead.
 static func connector_points(t: String) -> Array:
@@ -744,13 +745,14 @@ func walk(p: Vector2, dir: Vector2, carrying: bool = false) -> void:
 	if dir.length() > 0.01:
 		wear_dir[k] = int(round(rad_to_deg(dir.angle())))
 	if stage_at_cell(c) != before:
-		wear_changed.emit()
+		wear_changed_at.emit(p)
 
 func add_snow_print(p: Vector2, dir: Vector2) -> void:
 	snow_prints.append([p.x, p.y, int(round(rad_to_deg(dir.angle())))])
 	if snow_prints.size() > SNOW_PRINTS_MAX:
-		snow_prints.pop_front()
-	wear_changed.emit()
+		var old: Array = snow_prints.pop_front()
+		wear_changed_at.emit(Vector2(float(old[0]), float(old[1])))
+	wear_changed_at.emit(p)
 
 ## The connected run of dirt track (stage 3, not surfaced) under `p`, 8-way.
 func track_cells(p: Vector2) -> Array:
