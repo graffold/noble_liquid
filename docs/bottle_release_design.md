@@ -27,6 +27,10 @@ The path needs open floor, and can be changed during the day as it gets busier o
   when busy, small moments (line cutter, brewer friends, collectors trading), saved
   layouts, and a recap that sets the next release's hype.
 
+## Trying it out
+New Game → Detailed, and name the brewery **Test Release**: today is a release day with the
+table, two small pallets, a keg and an employee ready (`scripts/core/test_setup.gd`).
+
 ## Build order
 1. **Done** — pallet + folding table selling real beer. `folding_table.gd`,
    `release_day.gd`, `release_guest.gd` in `scripts/taproom/`; test in
