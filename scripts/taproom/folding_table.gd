@@ -266,7 +266,7 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 			first = _button(box, "Start selling", func():
 				close_menu()
 				var no := rd.open_sales()
-				_toast(no if no != "" else "The table is open! Stand behind it and press E to sell to each person."))
+				_toast(no if no != "" else "The table is open! Press [E] behind it to sell to each person, or in front of it for this menu."))
 			first.disabled = why != ""
 		if why != "":
 			_text(box, why, 12)
@@ -405,6 +405,21 @@ func _stepper(box: Node, label: Callable, change: Callable) -> void:
 		row.add_child(b)
 		if d < 0:
 			row.add_child(l)
+	# D-pad: left/right stays on this row, up/down keeps to the same side. Left to
+	# itself, "right" from − jumps to the wide button underneath.
+	var minus := row.get_child(0) as Button
+	var plus := row.get_child(2) as Button
+	for b: Button in [minus, plus]:
+		b.focus_neighbor_left = b.get_path_to(minus)
+		b.focus_neighbor_right = b.get_path_to(plus)
+	var above = box.get_meta("stepper") if box.has_meta("stepper") else null
+	if above != null:
+		for i in [0, 2]:
+			var up := (above as Node).get_child(i) as Button
+			var here := row.get_child(i) as Button
+			here.focus_neighbor_top = here.get_path_to(up)
+			up.focus_neighbor_bottom = up.get_path_to(here)
+	box.set_meta("stepper", row)
 
 # ── Art ──────────────────────────────────────────────────────────────────────
 

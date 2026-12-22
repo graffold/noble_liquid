@@ -93,7 +93,7 @@ static func _apply_release(tree: SceneTree) -> void:
 	StaffRoster.hire(e)
 	var gm := root.get_node_or_null("GameManager")
 	if gm != null:
-		gm.show_toast("TEST RELEASE: walk to the folding table and press E, then pick \"Open the taproom\".", 8.0)
+		gm.show_toast("TEST RELEASE: walk to the folding table and press [E], then pick \"Open the taproom\".", 8.0)
 
 static func _release_pallet(ksm: Node, pos: Vector2, pname: String, cases: int) -> void:
 	var pal: Pallet = ksm._spawn_pallet_node(pos, pname)
