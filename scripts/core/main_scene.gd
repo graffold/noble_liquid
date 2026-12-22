@@ -136,6 +136,15 @@ func _spawn_heat_exchanger() -> void:
 	# (FixtureMover.apply_layout() then restores a player-moved HX).
 	hx.call_deferred("_settle_default")
 
+## The bottle-release folding table: out while a release is booked, else folded away.
+func _ensure_folding_table() -> void:
+	var had := get_node_or_null("World/Brewery/FoldingTable") != null
+	var t := FoldingTable.ensure(self)
+	if t != null and not had:
+		var fm = get_node_or_null("/root/FixtureMover")
+		if fm:
+			fm.apply_saved_spot(t)   # back where the player had it last time
+
 func _ready() -> void:
 	# Re-enable the day/night cycle now that we're in gameplay
 	DayNightCycle.enabled = true
@@ -151,6 +160,10 @@ func _ready() -> void:
 	_spawn_cip_pump()
 	_spawn_water_station()
 	_spawn_heat_exchanger()
+	_ensure_folding_table()
+	var tes_r := get_node_or_null("/root/TaproomEventsState")
+	if tes_r and not tes_r.events_changed.is_connected(_ensure_folding_table):
+		tes_r.events_changed.connect(_ensure_folding_table)
 	TaproomBarArt.ensure(self)   # 3D bar counter + stools in the chosen style
 	TaproomBackWall.ensure(self) # back wall face (open view) — posters, signs, chalkboard hang here
 	CaveTaproomDecorView.ensure(self)  # cave slate / marble / quartz / copper taproom pieces
@@ -346,6 +359,16 @@ func _open_taproom_systems() -> void:
 		prail.name = "PatioPintRail"
 		_room_session().add_child(prail)
 
+	# Bottle release today → the sales side of the folding table.
+	var tes = get_node_or_null("/root/TaproomEventsState")
+	if tes and tes.bottle_release_today() != "":
+		var rd := ReleaseDay.new()
+		rd.name = "ReleaseDay"
+		rd.door = entrance
+		rd.table = FoldingTable.ensure(self)
+		_taproom_systems.add_child(rd)
+		GameManager.show_toast("🍾 Release day! Open sales at the folding table when you're ready.", 5.0)
+
 	# Order-ticket HUD (top-left) — who's waiting, what they want, how patient.
 	var tickets_script = load("res://scripts/taproom/order_tickets_hud.gd")
 	if tickets_script:
@@ -368,6 +391,9 @@ func _close_taproom_systems() -> void:
 	if _spawner and is_instance_valid(_spawner) and _spawner.has_method("on_taproom_closed"):
 		_spawner.on_taproom_closed()
 	if _taproom_systems and is_instance_valid(_taproom_systems):
+		var rd := _taproom_systems.get_node_or_null("ReleaseDay") as ReleaseDay
+		if rd:
+			rd.close_sales("The taproom closed.")
 		_taproom_systems.queue_free()   # frees spawner + its customer children + togo + seats
 	var rs := get_node_or_null("World/Taproom/TaproomSession")
 	if rs:
@@ -580,15 +606,18 @@ func _apply_mode_lighting(taproom_open: bool) -> void:
 			n.visible = false
 	for p in _dim_pieces["taproom"]:
 		if is_instance_valid(p): p.visible = not taproom_open   # dim taproom while brewing
+	# Bottle release: the line and the sales table are out in the brewery — lights stay on.
+	var tes = get_node_or_null("/root/TaproomEventsState")
+	var release: bool = tes != null and tes.bottle_release_today() != ""
 	for p in _dim_pieces["brewery"]:
-		if is_instance_valid(p): p.visible = taproom_open       # dim brewery while serving
+		if is_instance_valid(p): p.visible = taproom_open and not release   # dim brewery while serving
 	for p in _glow_pieces["taproom"]:
 		if is_instance_valid(p): p.visible = false              # (open-hours light = TaproomLights pools)
 	var tl := TaproomLights.ensure(self)   # dim evening base + warm pools at tables / bar / taps
 	if tl:
 		tl.set_open(taproom_open)
 	for p in _glow_pieces["brewery"]:
-		if is_instance_valid(p): p.visible = not taproom_open   # light brewery while brewing
+		if is_instance_valid(p): p.visible = not taproom_open or release   # light brewery while brewing
 	if is_instance_valid(_cold_light):
 		_cold_light.visible = true                              # cooler lights: always on
 	# Bench lamps: lit in brewery mode, dark while the taproom is open (the

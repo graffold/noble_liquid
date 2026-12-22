@@ -714,6 +714,10 @@ func _build_bottle_release_card(tes) -> void:
 		var style: String = str(tes.bottle_release.get("style", ""))
 		_line("🍾 Bottle release: %s on %s" % [_style_label(style), _date_label(day)],
 			13, COL_HEADER)
+		if tes.bottle_release.has("sold"):
+			_line("Sold %d for $%.0f." % [int(tes.bottle_release["sold"]), float(tes.bottle_release.get("revenue", 0.0))], 12, COL_DIM)
+		else:
+			_line("The folding table is out in the brewery. Put it in front of a pallet of full cases (bottles or cans), set your price, and start selling once the taproom is open.", 12, COL_DIM)
 		return
 
 	if not tes.can_schedule_bottle_release():
