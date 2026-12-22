@@ -208,6 +208,18 @@ func try_start_for_npc(npc: String, npc_node: Node = null) -> bool:
 			return true
 	return false
 
+## The player is standing in a Wild Yeast Cavern they've found: start a lesson
+## that waits for that ("trigger": "cavern"), if one is ready. Returns true if
+## one started.
+func try_start_cavern_lesson() -> bool:
+	if is_running():
+		return false
+	for id in LessonDatabase.ids():
+		if String(LessonDatabase.get_lesson(id).get("trigger", "")) == "cavern" and _lesson_ready(id, true):
+			start_lesson(id)
+			return true
+	return false
+
 func start_lesson(id: String, npc_node: Node = null) -> void:
 	var lesson: Dictionary = LessonDatabase.get_lesson(id)
 	if lesson.is_empty() or is_running():
@@ -734,7 +746,7 @@ func _grade(grader: String, data: Dictionary) -> String:
 # Helpers
 # ═════════════════════════════════════════════════════════════════════════════
 
-func _lesson_ready(id: String) -> bool:
+func _lesson_ready(id: String, in_cavern: bool = false) -> bool:
 	if completed.has(id):
 		return false
 	var l: Dictionary = LessonDatabase.get_lesson(id)
@@ -767,6 +779,8 @@ func _lesson_ready(id: String) -> bool:
 			return true     # only the header gates above
 		"tank_ready":
 			return _ready_tank() != null
+		"cavern":
+			return in_cavern  # only when the player stands in a found cavern (CaveDigController)
 	return false
 
 ## A fermentor whose beer is READY to transfer (null if none).

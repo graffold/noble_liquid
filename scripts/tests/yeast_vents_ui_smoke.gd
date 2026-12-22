@@ -96,10 +96,10 @@ func _run() -> void:
 	ci.add("cave_battery", 5)
 
 	# ── gates ────────────────────────────────────────────────────────────
-	_check(not lr._lesson_ready(LESSON), "not before Brad + Theo's cave trip")
-	lr.completed["brad_theo_cave"] = true
-	lr.completed_day["brad_theo_cave"] = tm.total_day_count()
-	_check(not lr._lesson_ready(LESSON), "not before a cavern is found")
+	# (user 12-22: any day, any hour, no cave trip first — as soon as you
+	# stand in a cavern you've found)
+	tm.hour = 3
+	_check(not lr.completed.has("brad_theo_cave") and not lr._lesson_ready(LESSON, true), "not before a cavern is found")
 	var caverns: Array = _dig_floor1_caverns()
 	if not _check(caverns.size() >= 2, "seed 1000 has two floor-1 caverns dug out (%d)" % caverns.size()):
 		quit(1)
@@ -107,14 +107,24 @@ func _run() -> void:
 	var a: Dictionary = caverns[0]
 	var b: Dictionary = caverns[1]
 	cs.check_discovery(a.inside.x, a.inside.y, a.inside.z)
-	_check(lr._lesson_ready(LESSON), "ready once the first cavern is found")
+	_check(lr._lesson_ready(LESSON, true), "ready once the first cavern is found — at 3 AM, with no cave trip yet")
+	_check(not lr._lesson_ready(LESSON) and lr.visitor_due() != "Brad", "…only in the cavern: Brad doesn't come by the brewery for it")
 	_check(LessonDatabase.get_lesson(LESSON).get("guests", []).has("Wren"), "Wren is a guest co-teacher")
 
 	# ── the lesson ───────────────────────────────────────────────────────
 	var wren_before: float = rel.get_rapport("Wren")
 	var brad_before: float = rel.get_rapport("Brad")
-	lr.start_lesson(LESSON)
-	_check(lr.is_running(), "the lesson starts")
+	var dummy_c := Node.new()
+	root.add_child(dummy_c)
+	current_scene = dummy_c
+	change_scene_to_file("res://scenes/cave.tscn")
+	for i in 30:
+		await process_frame
+	var ctrl0 = get_first_node_in_group("pad_right_stick_camera")
+	_check(ctrl0 != null and ctrl0.get("_vent_prompt") == null, "in the cave, before stepping into the cavern: nothing yet")
+	ctrl0._check_yeast_vent_prompt(cs, a.inside)          # the player stands in cavern A
+	_check(lr.is_running() and lr._running == LESSON, "standing in the cavern starts Brad + Wren's tutorial right there")
+	_check(ctrl0.get("_vent_prompt") == null, "…the pipe prompt waits until they've explained it")
 	var reached_task := await _wait(func(): return lr.has_flag("yeast_vents_unlocked") and not lr._tasks.is_empty(), 3000)
 	_check(reached_task, "dialogue runs to the pipe task, with the cavern prompt unlocked")
 	# Lay cavern A's pipe the way the prompt would.

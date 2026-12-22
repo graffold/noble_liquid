@@ -2,8 +2,11 @@
 # Design: Cave_Yeast_Pipework_Design.md §1 (user 12-21). Copies the Brad
 # template ([[lesson-brad-yeast-harvest]]).
 #
-# When: the first Wild Yeast Cavern has been found (after Brad + Theo's cave
-# trip). Brad comes by the brewery with Wren. Brad tells the story: he was the
+# When: the moment the player stands in a Wild Yeast Cavern they've found, any
+# day (user 12-22: "have the tutorial work anytime the player gets to the wild
+# yeast caverns" — it used to wait for Brad + Theo's cave trip and the next
+# morning). Brad comes down the stairs with Wren (trigger "cavern": started by
+# CaveDigController, never by a brewery visit). Brad tells the story: he was the
 # OG's wild-yeast buddy and got him hooked on the cave air. Wren helped the OG
 # DESIGN the vents and explains how each vessel drinks the air. She's a GUEST
 # ("guests"), not a first meeting — that's at her own brewery later (#28) —
@@ -24,15 +27,13 @@ static func data() -> Dictionary:
 		"npc": "Brad",
 		"co_teachers": ["Wren"],
 		"guests": ["Wren"],
-		"trigger": "day",
-		"after": "brad_theo_cave",
+		"trigger": "cavern",
 		"if": "cs:has_discovered_cavern",
-		"min_hour": 7,
 		"teaches": "The OG's yeast vents: piping cavern air to the Sour Warehouse, blending with percent valves, how coolship/foeder/barrel/packaging pick it up, what a coolship is, and how the cave air lets it run in summer",
 		"steps": [
 			# 1 — Brad arrives, with company
 			{"type": "say", "lines": [
-				"You found one. You FOUND one! Theo told me. I haven't slept.",
+				"There you are! You found one. You FOUND one! I saw it go green on the cave map and ran down the stairs.",
 				"Okay. I brought someone. Don't be weird. I mean, be a little weird, she likes that."]},
 			{"type": "say", "npc": "Wren", "lines": [
 				"Wren. I brew wild beer up at Vista Point.",
@@ -82,7 +83,7 @@ static func data() -> Dictionary:
 				"Sealed line, separate building, separate gear. Never the clean brewhouse. Not one hose. That's what got him."]},
 			# 7 — the line
 			{"type": "say", "lines": [
-				"Okay! Go lay his pipe. Walk into your cavern and it'll offer to run the pipe back for you, through the tunnels you've already dug. One pipe a square. Corners are free.",
+				"Okay! Lay his pipe. You're standing in the cavern, so it'll offer to run the pipe back for you, through the tunnels you've already dug. One pipe a square. Corners are free.",
 				"Take the shortest way, or walk it yourself and the pipe follows your footsteps. Click any pipe after to swap in a T, a cross or a valve."]},
 			{"type": "reward", "flags": ["yeast_vents_unlocked"]},
 			{"type": "task",
