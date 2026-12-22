@@ -2190,9 +2190,9 @@ func _journal_staff(j: PackedStringArray) -> void:
 # once barrel aging provides it; until then it's the barrel's cave-air notes.
 
 const BARREL_SPOTS := [
-	{"name": "beside the air intake", "pos": Vector2(800, 260)},   # intake moved to (645, 250) 12-07
-	{"name": "middle of the room", "pos": Vector2(850, 650)},       # clear of the foeders (y 470)
-	{"name": "far corner", "pos": Vector2(1400, 180)},
+	{"name": "beside the air intake", "pos": Vector2(1080, 340)},  # intake at (1080, 230) since 12-21
+	{"name": "middle of the room", "pos": Vector2(650, 860)},       # clear of the foeders (y 640)
+	{"name": "far west wall", "pos": Vector2(200, 560)},            # farthest from the intake
 ]
 const BARREL_BREWHOUSE_BBL := 15
 
@@ -2221,6 +2221,10 @@ func _program_barrels() -> void:
 		bm.refresh_tank_lists()
 		_check(bm.size_bbl == BARREL_BREWHOUSE_BBL, "brewhouse is now %d BBL" % bm.size_bbl)
 		_act("set up a %d BBL brewhouse for a barrel-sized batch" % bm.size_bbl)
+		# …and a coolship + foeder big enough for its batch (user 12-21)
+		for kind in ["coolship", "foeder"]:
+			var why: String = SourVesselSpec.build(tree, kind, BARREL_BREWHOUSE_BBL)
+			_check(why == "", "built a %d BBL %s%s" % [BARREL_BREWHOUSE_BBL, kind, "" if why == "" else ": " + why])
 
 	_stage = "cave"
 	if not _sour_cave():

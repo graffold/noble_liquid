@@ -151,6 +151,15 @@ var _legend_panel: PanelContainer
 var _loop_panel: PanelContainer
 var _loop_list_vbox: VBoxContainer
 var _pending_pipe_role: String = ""
+var _valve_panel: PanelContainer   # percent-valve slider (user 12-21), builder mode only
+var _valve_cell: Vector3i = Vector3i(-99999, -99999, -99999)
+var _valve_slider: HSlider
+var _valve_title: Label
+var _valve_readout: Label
+# Yeast-vent pending routes (user 12-21): ghosts of half-laid pipe routes.
+const _ROUTE_NONE := Vector3i(-99999, -99999, -99999)
+var _route_mat_ok: StandardMaterial3D
+var _route_mat_short: StandardMaterial3D
 var _grey_visuals: Array = []    # cleared-rock cubes (player-dug, non-cavern)
 var _cavern_visuals: Array = []  # discovered Wild Yeast Cavern cubes
 var _beam_visuals: Array = []    # placed boards/beams — thin planks near the cell ceiling
@@ -668,6 +677,7 @@ func exit_builder_mode() -> void:
 	_is_panning = false
 	_selected_source = {}
 	_editing_cell = {}
+	close_valve_panel()
 	_clear_ghost()
 	_clear_cell_indicators()
 	_set_builder_visual_mode(false)
@@ -1176,6 +1186,7 @@ func _rebuild_path_highlight() -> void:
 	var cs = get_node_or_null("/root/CaveState")
 	if cs == null or _scene_root == null:
 		return
+	_draw_pending_vent_routes(cs)
 	var cid := _active_cavern_id_for_path()
 	if cid < 0 or cs.is_cavern_piped(cid):
 		return
@@ -1315,6 +1326,163 @@ func _edge_position(cell: Vector3i, dir: Vector3i, cs) -> Vector3:
 	var offset := Vector3(float(dir.x), -float(dir.y), float(dir.z)) * cell_size * 0.35
 	return base + offset
 
+# ─── Yeast-vent route ghosts (user 12-21, Cave_Yeast_Pipework_Design.md §2) ──
+# A half-laid route (not enough pipe yet) shows as a grey ghost in the pipe
+# builder. Routes themselves are chosen in the walk-around cave: "Shortest
+# path" or "Walk it" (cave_dig_controller.gd).
+func _ensure_route_mats() -> void:
+	if _route_mat_ok != null:
+		return
+	_route_mat_ok = StandardMaterial3D.new()
+	_route_mat_ok.albedo_color = Color(CavePipeRoles.COLOR_YEAST, 0.85)
+	_route_mat_ok.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_route_mat_ok.emission_enabled = true
+	_route_mat_ok.emission = CavePipeRoles.COLOR_YEAST
+	_route_mat_ok.emission_energy_multiplier = 1.2
+	_route_mat_short = StandardMaterial3D.new()
+	_route_mat_short.albedo_color = Color(0.75, 0.75, 0.8, 0.35)
+	_route_mat_short.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+## A chain of cells as dots + joining segments (route ghosts).
+func _draw_cell_chain(cs, start: Vector3i, cells: Array, mat_for: Callable) -> void:
+	var prev: Vector3i = start
+	for i in cells.size():
+		var c: Vector3i = cells[i]
+		var mat: StandardMaterial3D = mat_for.call(i)
+		var mi := MeshInstance3D.new()
+		mi.mesh = _path_point_mesh
+		mi.material_override = mat
+		mi.position = _normalized(c, cs)
+		_scene_root.add_child(mi)
+		_path_visuals.append(mi)
+		if prev != _ROUTE_NONE:
+			_path_visuals.append(_make_path_segment(_normalized(prev, cs), _normalized(c, cs), mat))
+		prev = c
+
+## Half-laid routes waiting for more pipe show as a faint ghost.
+func _draw_pending_vent_routes(cs) -> void:
+	if not cs.has_method("pending_yeast_routes"):
+		return
+	_ensure_route_mats()
+	for r in cs.pending_yeast_routes():
+		var cells: Array = []
+		for e in r["cells"]:
+			cells.append(e["cell"])
+		_draw_cell_chain(cs, r["attach"], cells, func(_i: int) -> StandardMaterial3D: return _route_mat_short)
+
+# ─── Percent valve panel (user 12-21) ─────────────────────────────────────
+# Every cave valve is a 0–100% flow valve (CaveState.set_valve_percent). The
+# slider commits as it moves, so the readout shows the yeast vents' real
+# blend live, e.g. "Yeast vents get: 25% White Grape · 75% Citrus".
+func open_valve_panel(cell: Vector3i) -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	_valve_cell = cell
+	if _valve_panel == null or not is_instance_valid(_valve_panel):
+		_build_valve_panel()
+	_valve_slider.set_value_no_signal(cs.valve_percent(cell.x, cell.y, cell.z))
+	_update_valve_readout()
+	_valve_panel.visible = true
+
+func close_valve_panel() -> void:
+	if _valve_panel and is_instance_valid(_valve_panel):
+		_valve_panel.visible = false
+	_valve_cell = Vector3i(-99999, -99999, -99999)
+
+func _build_valve_panel() -> void:
+	_valve_panel = PanelContainer.new()
+	_valve_panel.name = "ValvePanel"
+	_valve_panel.anchor_left = 0.5
+	_valve_panel.anchor_right = 0.5
+	_valve_panel.anchor_top = 1.0
+	_valve_panel.anchor_bottom = 1.0
+	_valve_panel.offset_left = -170
+	_valve_panel.offset_right = 170
+	_valve_panel.offset_bottom = -20
+	_valve_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	add_child(_valve_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	_valve_panel.add_child(vb)
+	_valve_title = Label.new()
+	_valve_title.add_theme_font_size_override("font_size", 15)
+	_valve_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_valve_title)
+	_valve_slider = HSlider.new()
+	_valve_slider.min_value = 0
+	_valve_slider.max_value = 100
+	_valve_slider.step = CaveState.VALVE_STEP
+	_valve_slider.tick_count = 5
+	_valve_slider.ticks_on_borders = true
+	_valve_slider.custom_minimum_size = Vector2(300, 24)
+	_valve_slider.value_changed.connect(_on_valve_slider_changed)
+	vb.add_child(_valve_slider)
+	_valve_readout = Label.new()
+	_valve_readout.add_theme_font_size_override("font_size", 11)
+	_valve_readout.add_theme_color_override("font_color", Color(0.85, 0.9, 0.75))
+	_valve_readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_valve_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_valve_readout.custom_minimum_size = Vector2(300, 0)
+	vb.add_child(_valve_readout)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	vb.add_child(row)
+	var swap := Button.new()
+	swap.text = "Swap part"
+	swap.pressed.connect(func():
+		var c := _valve_cell
+		close_valve_panel()
+		_begin_edit_cell(c))
+	row.add_child(swap)
+	var done := Button.new()
+	done.text = "Done"
+	done.pressed.connect(close_valve_panel)
+	row.add_child(done)
+
+func _on_valve_slider_changed(v: float) -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null or _valve_cell.x <= -99999:
+		return
+	cs.set_valve_percent(_valve_cell.x, _valve_cell.y, _valve_cell.z, int(v))
+	_update_valve_readout()
+
+func _update_valve_readout() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null or _valve_title == null:
+		return
+	var pct: int = cs.valve_percent(_valve_cell.x, _valve_cell.y, _valve_cell.z)
+	_valve_title.text = "Valve — %d%%%s" % [pct, " (closed)" if pct == 0 else ""]
+	var b: Dictionary = cs.current_blend()
+	var mix: Dictionary = b.get("mix", {})
+	if mix.is_empty():
+		_valve_readout.text = "Yeast vents get: no cavern air."
+	else:
+		var t := "Yeast vents get: %s" % YeastBlend.blend_text(mix)
+		if float(b.get("strength", 1.0)) < 0.995:
+			t += "\nLine strength %d%%" % int(round(float(b.get("strength", 1.0)) * 100.0))
+		_valve_readout.text = t
+
+## Enter "edit this part" mode on an already-placed cell (pick a replacement
+## from the palette) — shared by clicking a part and the valve panel's Swap.
+func _begin_edit_cell(cell: Vector3i) -> void:
+	_selected_source = {}
+	_editing_cell = {"cell": cell}
+	_pending_builder_part = -1
+	if _builder_status_label:
+		_builder_status_label.text = "Editing this part — pick a replacement below."
+		_builder_status_label.visible = true
+	if _part_preview:
+		_part_preview.part = -1
+		_part_preview.rotation_steps = 0
+		_part_preview.queue_redraw()
+	if _part_preview_label:
+		_part_preview_label.text = "Pick a part below to preview it here."
+	_clear_ghost()
+	_rebuild_cell_indicators()
+	_populate_palette()
+
 func _on_cell_indicator_clicked(indicator: CaveCellIndicator3D) -> void:
 	var cs = get_node_or_null("/root/CaveState")
 	if cs == null or controller == null or not is_instance_valid(controller):
@@ -1322,31 +1490,17 @@ func _on_cell_indicator_clicked(indicator: CaveCellIndicator3D) -> void:
 	var cell: Vector3i = indicator.cell
 
 	if indicator.dir == Vector3i.ZERO:
-		# A whole-cell VALVE marker always toggles immediately, regardless of
-		# any pending selection — no palette step needed for that.
+		# A whole-cell VALVE marker opens its percent slider (user 12-21) —
+		# no palette step needed; the panel's "Swap part" enters edit mode.
 		if cs.pipe_part_at(cell.x, cell.y, cell.z) == 3:   # VALVE
-			controller._try_toggle_pipe_valve(cell)
+			open_valve_panel(cell)
 			return
 		# Any other already-placed part: clicking it again while already
 		# editing that same cell cancels; otherwise enter edit mode.
 		if _editing_cell.has("cell") and _editing_cell["cell"] == cell:
 			_cancel_selection()
 			return
-		_selected_source = {}
-		_editing_cell = {"cell": cell}
-		_pending_builder_part = -1
-		if _builder_status_label:
-			_builder_status_label.text = "Editing this part — pick a replacement below."
-			_builder_status_label.visible = true
-		if _part_preview:
-			_part_preview.part = -1
-			_part_preview.rotation_steps = 0
-			_part_preview.queue_redraw()
-		if _part_preview_label:
-			_part_preview_label.text = "Pick a part below to preview it here."
-		_clear_ghost()
-		_rebuild_cell_indicators()
-		_populate_palette()
+		_begin_edit_cell(cell)
 		return
 
 	if _selected_source.has("cell") and _selected_source["cell"] == cell and _selected_source["dir"] == indicator.dir:

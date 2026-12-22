@@ -98,12 +98,25 @@ static func _today() -> int:
 	var tm = ml.root.get_node_or_null("/root/TimeManager") if ml else null
 	return tm.total_day_count() if tm else 0
 
-static func _air_on(day: int) -> float:
+## The Sour Warehouse's air on a day (user 12-21): the weather outside, unless
+## cave air is being pumped in (CaveAirline.warehouse_temp_f).
+static func warehouse_f(day: int) -> float:
 	var ml := Engine.get_main_loop() as SceneTree
+	var al = ml.root.get_node_or_null("/root/CaveAirline") if ml else null
+	if al and al.has_method("warehouse_temp_f"):
+		return float(al.warehouse_temp_f(day))
 	var wm = ml.root.get_node_or_null("/root/WeatherManager") if ml else null
 	if wm and wm.has_method("air_temp_on_day"):
 		return float(wm.air_temp_on_day(day))
 	return 60.0
+
+static func _air_on(day: int) -> float:
+	return warehouse_f(day)
+
+static func _airline_rev() -> int:
+	var ml := Engine.get_main_loop() as SceneTree
+	var al = ml.root.get_node_or_null("/root/CaveAirline") if ml else null
+	return int(al.revision) if al and "revision" in al else 0
 
 static var _sick_cache: Dictionary = {}
 
@@ -112,8 +125,9 @@ static var _sick_cache: Dictionary = {}
 static func sick_window(start_day: int) -> Vector2i:
 	if start_day <= 0:
 		return Vector2i.ZERO
-	if _sick_cache.has(start_day):
-		return _sick_cache[start_day]
+	var ck := "%d|%d" % [start_day, _airline_rev()]   # the vents cool (or warm) the room
+	if _sick_cache.has(ck):
+		return _sick_cache[ck]
 	var from := start_day + SICK_LATEST
 	var run := 0
 	for d in range(start_day + SICK_EARLIEST, start_day + SICK_LATEST):
@@ -122,7 +136,7 @@ static func sick_window(start_day: int) -> Vector2i:
 			from = d - SICK_WARM_RUN + 1
 			break
 	var w := Vector2i(from, from + SICK_DAYS)
-	_sick_cache[start_day] = w
+	_sick_cache[ck] = w
 	return w
 
 static func is_sick_on(start_day: int, today: int) -> bool:

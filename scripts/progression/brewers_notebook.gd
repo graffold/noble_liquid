@@ -227,6 +227,50 @@ func _register_entries() -> void:
 		"ORE: copper and quartz near the top; iron, nickel and limestone deeper.\n\n" +
 		"Cave yeast NEVER comes into the brewhouse. It infects clean beer.\n\n" +
 		"Be out by taproom time.")
+	_add_entry("cave_yeast_vents", "The OG's Yeast Vents", "Cave",
+		"The OG's dream: pipe the cave's yeasty air up into the Sour " +
+		"Warehouse. The Cave Entrance Manifold and the warehouse's Air Intake " +
+		"Manifold are his. The pipes between are yours to lay.\n\n" +
+		"LAYING PIPE: walk into a Wild Yeast Cavern and it offers to pipe it " +
+		"back to your network through tunnels you've dug. 1 pipe a square; " +
+		"corners, T's and the cavern's own valve are free. Short on pipe? It " +
+		"lays what it can and finishes next visit.\n\n" +
+		"BLENDING: every piped cavern blows at once. Each cavern's valve sets " +
+		"its share (0-100%), so 25% White Grape + 75% Citrus is a choice, not " +
+		"an accident. A valve on the main line turns the whole air down.\n\n" +
+		"WHO DRINKS IT: the coolship most (one night does most of it), " +
+		"foeders slowly over a season, barrels a little, and packaging day a " +
+		"last light touch.\n\n" +
+		"THE COOLSHIP: a wide, shallow pan. Hot wort goes in at the end of " +
+		"brew day and sits open overnight. It cools by itself while wild " +
+		"yeast and bacteria fall in from the air. Rack it to a foeder the " +
+		"next day. Three nights or more in the pan turns it to vinegar.\n\n" +
+		"SIZES: one coolship batch fills one foeder, so both come in the " +
+		"brewhouse sizes (5 to 250 BBL). Build bigger ones at the computer " +
+		"(Equipment → Sour Warehouse). A batch too big for the coolship " +
+		"waits at the transfer panel until it has room. The blending tank " +
+		"starts at 15 BBL; build it bigger too, to blend a whole big foeder.\n\n" +
+		"SUMMER COOLSHIPPING: the old rule is cold nights only (62°F or " +
+		"below over the pan). Cave air is cold all year: 56°F on the Main " +
+		"Entrance Floor and half a degree colder each floor down. With " +
+		"several caverns open, the air is a mix, weighted by each valve's " +
+		"flow. While the vents blow, the warehouse stays cool at night even " +
+		"in summer. Shallow air takes the edge off a heat wave; deep air " +
+		"beats it. " +
+		"The coolship menu tells you tonight's temperature over the pan.\n\n" +
+		"THE ROOM: inside the Sour Warehouse it's as hot or cold as outside, " +
+		"unless the vents are blowing: then it's pulled toward the cave " +
+		"air. It never freezes in there, though. That sets how fast " +
+		"barrels sour and bottles condition.\n\n" +
+		"COLD AIR PULLS OAK: wood breathes. Each time the room warms, beer " +
+		"soaks into the staves; each time it cools, it's pushed back out. " +
+		"Every day you switch the vents on or off (or blend in warmer or " +
+		"colder air) swings the room, and every foeder and barrel pulls more " +
+		"wood. Deeper, colder air swings it harder. A steady line doesn't " +
+		"swing it at all. Brewing a new coolship beer is a swing for " +
+		"everything already aging, plus that day's wild yeast. No two beers " +
+		"age quite alike.\n\n" +
+		"Switch the vents on at either manifold (1 battery = 3 days).")
 	_add_entry("forest_basics", "The Forest", "Forest",
 		"OAK: time your swing; a clean hit beats wild ones. Trees regrow " +
 		"slowly. Take a little, often; overcutting thins the canopy.\n\n" +

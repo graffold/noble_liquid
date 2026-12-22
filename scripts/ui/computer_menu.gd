@@ -4191,6 +4191,15 @@ func _refresh_equipment_catalog() -> void:
 			if any_auto else "Needs a packaging line with an auto pallet cell (50 BBL tier).",
 	}, em)
 
+	# Section: Sour Warehouse — bigger coolships + foeders (user 12-21)
+	var sour_header := Label.new()
+	sour_header.text = "── Sour Warehouse ──"
+	sour_header.add_theme_font_size_override("font_size", 16)
+	sour_header.add_theme_color_override("font_color", Color(0.85, 0.72, 0.45))
+	equipment_list_container.add_child(sour_header)
+	for item in SourVesselSpec.get_catalog(get_tree()):
+		_add_equipment_row(item, em)
+
 	# Section: Fermentors
 	var fv_header := Label.new()
 	fv_header.text = "── Fermentors ──"
@@ -4446,6 +4455,19 @@ func _buy_equipment(item: Dictionary) -> void:
 				if is_instance_valid(line):
 					vmm_pl.start_move(line))
 		_equip_toast("Place your new %s." % PackagingLineSpec.get_tier(lt, new_tier)["name"])
+		return
+
+	# ── Build a bigger coolship / foeder for the Sour Warehouse ──
+	if item.get("type") == "sour_vessel":
+		var why := SourVesselSpec.block_reason(get_tree(), String(item["kind"]), int(item["size_bbl"]))
+		if why != "":
+			_equip_toast(why)
+			return
+		em.spend_money(item["price"])
+		SourVesselSpec.build(get_tree(), String(item["kind"]), int(item["size_bbl"]))
+		_refresh_equipment_balance()
+		_refresh_equipment_catalog()
+		_equip_toast("Your %d BBL %s is built in the Sour Warehouse." % [int(item["size_bbl"]), String(item["kind"]).replace("blend_tank", "blending tank")])
 		return
 
 	# ── Buy a NEW brewhouse — ADDITIVE (you keep the ones you already own) ──

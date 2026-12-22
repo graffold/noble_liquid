@@ -300,6 +300,9 @@ func _quiz(step: Dictionary) -> void:
 	var c: Dictionary = _find(choices, picked)
 	if bool(c.get("correct", false)) and step.has("xp"):
 		_practice(step["xp"])
+	# A choice may carry a standing "delta" for whoever's asking (a guest
+	# co-teacher's quiz is how they warm up to you without a personality ask).
+	_add_delta(float(c.get("delta", 0.0)))
 	await _say(c.get("reply", []))
 
 func _questions(step: Dictionary) -> void:
@@ -413,6 +416,18 @@ func _action(action_name: String, _step: Dictionary) -> void:
 			for ksm in get_tree().get_nodes_in_group("keg_storage_manager"):
 				if ksm.has_method("restyle_starter_kegs"):
 					ksm.restyle_starter_kegs(style)
+		"plan_coolship_collab":
+			# (user 12-21) Wren's coolship collab: "soon" (tomorrow), "week"
+			# (once the vents have filled the room) or "cold" (the old way:
+			# wait for a cold night outside, however long that takes).
+			var when: String = String(_step.get("when", "soon"))
+			flags["coolship_collab_when"] = when
+			flags["coolship_collab_due"] = _today() + (7 if when == "week" else 1)
+		"tag_coolship_collab":
+			# The wort in the coolship is the collab beer (brewed with Wren).
+			for c in get_tree().get_nodes_in_group("coolships"):
+				if is_instance_valid(c) and not (c.current_batch as Dictionary).is_empty():
+					c.current_batch["collab_with"] = String(_step.get("with", "Wren"))
 		"theo_still_kit":
 			# Theo's starter kit for the first run (once): the hookup pipe (set aside for
 			# the still — MoonshineState.theo_pipe_ready, not the inventory, user 11-27),
@@ -528,6 +543,17 @@ func _poll(cond: String) -> bool:
 			for fmt in get_tree().get_nodes_in_group("fermentor_tanks"):
 				if is_instance_valid(fmt) and "biotrans_dry_hop_oz" in fmt and float(fmt.biotrans_dry_hop_oz) > 0.0:
 					return true
+		"vents_on":
+			var al = get_node_or_null("/root/CaveAirline")
+			return al != null and al.is_active()
+		"sour_wort_waiting":
+			# Wort knocked out to the Sour Warehouse, waiting at the coolship (or already in it).
+			var st = get_node_or_null("/root/SourTransfer")
+			if st and st.has_pending():
+				return true
+			for c in get_tree().get_nodes_in_group("coolships"):
+				if is_instance_valid(c) and not (c.current_batch as Dictionary).is_empty():
+					return true
 		"charring_started":
 			var cp = get_node_or_null("/root/CharringPitState")
 			return cp != null and (cp.is_busy() or cp.is_ready())
@@ -619,7 +645,7 @@ func _cond(c: String) -> bool:
 		# "pick:<lesson>:<ask id>=<choice id>" — what the player chose in an ask.
 		var kv: PackedStringArray = c.substr(5).split("=")
 		return kv.size() == 2 and String(flags.get(kv[0], "")) == kv[1]
-	if c.begins_with("scene:") or c.begins_with("ms:"):
+	if c.begins_with("scene:") or c.begins_with("ms:") or c.begins_with("cs:"):
 		return _poll(c)
 	match c:
 		"already_harvested": return bool(_ctx.get("already_harvested", false))
@@ -637,6 +663,12 @@ func _cond(c: String) -> bool:
 		"tank_ready": return _ready_tank() != null
 		"has_staff": return _counter("more:staff") > 0.0
 		"bbt_has_beer": return _poll("bbt_has_beer")
+		"coolship_collab_due":
+			if not flags.has("coolship_collab_when") or _today() < int(flags.get("coolship_collab_due", 0)):
+				return false
+			if String(flags["coolship_collab_when"]) == "cold":
+				return _outside_night_f(_today()) <= SourTimeline.COOLSHIP_WARM_F
+			return true
 	push_warning("[LessonRunner] unknown condition: %s" % c)
 	return true
 
@@ -722,6 +754,9 @@ func _lesson_ready(id: String) -> bool:
 	if bool(l.get("friday", false)) and not (tm and tm.is_friday()):
 		return false
 	if bool(l.get("taproom_open", false)) and not _taproom_open():
+		return false
+	# Any condition _cond() understands, e.g. "cs:has_discovered_cavern".
+	if l.has("if") and not _cond(String(l["if"])):
 		return false
 	match String(l.get("trigger", "")):
 		"new_game":
@@ -851,10 +886,14 @@ func _finish_lesson(id: String, lesson: Dictionary) -> void:
 	for who in lesson.get("co_teachers", []):
 		if not deltas.has(who):
 			deltas[who] = 0.0
+	# "guests": co-teachers who tag along without it counting as meeting them
+	# (user 12-21: Wren comes with Brad; her real first meeting is at her own
+	# brewery) — their standing still moves.
+	var guests: Array = lesson.get("guests", [])
 	if rel:
 		for who in deltas.keys():
 			var meets: bool = (who == lead and lesson.get("first_meeting", false)) or \
-				(who != lead and not rel.has_met(String(who)))
+				(who != lead and not guests.has(who) and not rel.has_met(String(who)))
 			if meets and rel.has_method("apply_first_meeting"):
 				rel.apply_first_meeting(String(who), float(deltas[who]), false)
 			elif rel.has_method("adjust_standing"):
@@ -869,6 +908,12 @@ func _finish_lesson(id: String, lesson: Dictionary) -> void:
 func _today() -> int:
 	var tm = get_node_or_null("/root/TimeManager")
 	return tm.total_day_count() if tm and tm.has_method("total_day_count") else 0
+
+## Tonight's air outside (°F), the same way the coolship reckons it.
+func _outside_night_f(day: int) -> float:
+	var wm = get_node_or_null("/root/WeatherManager")
+	var air: float = float(wm.air_temp_on_day(day)) if wm and wm.has_method("air_temp_on_day") else 50.0
+	return air - 15.0
 
 ## Texts arrive on their day, as a bark + an optional background task.
 func _deliver_due_texts() -> void:
