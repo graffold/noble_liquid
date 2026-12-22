@@ -2464,7 +2464,7 @@ func _open_label_editor(recipe: Dictionary) -> void:
 		seed_design["beer_srm"] = srm_txt.to_float()
 	var editor: CanvasLayer = CanvasLayer.new()
 	editor.set_script(editor_script)
-	editor.setup(1, seed_design)   # 1 = Mode.LABEL
+	editor.setup(1, seed_design, str(recipe.get("name", "")))   # 1 = Mode.LABEL
 	editor.design_saved.connect(func(d: Dictionary):
 		recipe["livery"] = d
 	)

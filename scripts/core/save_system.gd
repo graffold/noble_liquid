@@ -55,6 +55,25 @@ var save_label: String = ""
 ## a boiled Pale Ale at the WHIRLPOOL step.
 var ko_test_pending: bool = false
 
+## Names that changed after players may already have saved them. Applied to a save's
+## text as it is read, so past awards, unlocked stamps and finished labels all follow.
+const RENAMED := {
+	"Kölsh FEST": "Kölsch FEST",
+	"award_kolsh_fest": "award_kolsch_fest",
+	"Dark Arts Cup": "Midnight Malt Cup",
+	"award_dark_arts_cup_": "award_midnight_malt_cup_",
+	# "GABC" is short enough to be somebody's beer name, so only award and calendar records match.
+	"\"event\":\"GABC\"": "\"event\":\"Stars & Steins Cup\"",
+	"\"title\":\"GABC\"": "\"title\":\"Stars & Steins Cup\"",   # calendar notes
+	":GABC\":": ":Stars & Steins Cup\":",
+	"award_gabc_": "award_stars_and_steins_cup_",
+}
+
+static func update_old_names(text: String) -> String:
+	for old in RENAMED:
+		text = text.replace(old, RENAMED[old])
+	return text
+
 # ─── Path helpers ───────────────────────────────────────────────────────────
 func _slot_path(slot: int) -> String:
 	return SAVE_DIR + SAVE_PREFIX + str(slot) + ".json"
@@ -100,7 +119,7 @@ func read_active_save_data() -> Dictionary:
 		return {}
 	var text := file.get_as_text()
 	file.close()
-	var data = JSON.parse_string(text)
+	var data = JSON.parse_string(update_old_names(text))
 	return data if data is Dictionary else {}
 
 # ─── Save ───────────────────────────────────────────────────────────────────
@@ -122,11 +141,13 @@ func save_game() -> void:
 		data["hour"]  = tm.hour
 	if em:
 		data["money"] = em.money
+		data["saturday_sales"] = em.saturday_sales.duplicate()
 	if gm:
 		data["player_name"]      = gm.player_name
 		data["brewery_name"]     = gm.brewery_name
 		data["farm_name"]        = gm.farm_name
 		data["brewery_logo"]     = gm.brewery_logo
+		data["fest_look"]        = gm.fest_look
 		data["brand_color"]      = gm.brand_color.to_html()
 		data["bar_style"]        = gm.bar_style
 		data["taproom_wall_decor"] = gm.taproom_wall_decor
@@ -630,7 +651,7 @@ func load_game() -> bool:
 		return false
 	var text = file.get_as_text()
 	file.close()
-	var data = JSON.parse_string(text)
+	var data = JSON.parse_string(update_old_names(text))
 	if data == null:
 		return false
 	if data is Dictionary:
@@ -660,11 +681,16 @@ func load_game() -> bool:
 		tm._day_timer = (tm.hour / 24.0) * tm.REAL_SECONDS_PER_DAY
 	if em:
 		em.money = data.get("money", 1_000_000.0)  # TEMP: testing fallback (was 5000)
+		em.saturday_sales = {}
+		var sats: Dictionary = data.get("saturday_sales", {})
+		for d in sats:                    # (saved as text keys)
+			em.saturday_sales[int(d)] = float(sats[d])
 	if gm:
 		gm.player_name = data.get("player_name", "Brewer")
 		gm.brewery_name = data.get("brewery_name", "Liquid Bliss")
 		gm.farm_name = data.get("farm_name", "")
 		gm.brewery_logo = data.get("brewery_logo", {})
+		gm.fest_look = data.get("fest_look", {})
 		gm.brand_color = Color.from_string(str(data.get("brand_color", "")), gm.brand_color)
 		gm.bar_style = str(data.get("bar_style", "rustic"))
 		var wd = data.get("taproom_wall_decor", [])

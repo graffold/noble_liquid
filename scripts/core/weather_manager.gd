@@ -145,7 +145,23 @@ func _rebuild_forecast() -> void:
 func _condition_for_day(total_day: int, season: int) -> int:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash("%d:%d" % [world_seed, total_day])
-	return _pick_condition(season, r.randf())
+	var c := _pick_condition(season, r.randf())
+	return Condition.CLEAR if c == Condition.RAINY and is_fest_day(total_day) else c
+
+static var _fest_dates := {}
+## It never rains on a FEST (yours or anyone else's), and the forecast knows it.
+func is_fest_day(total_day: int) -> bool:
+	if _fest_dates.is_empty():
+		for f in CupsFestsDatabase.all_fests():
+			_fest_dates[Vector2i(f.month, f.day)] = true
+	var tm = _tm()
+	var dpm: int = tm.DAYS_PER_MONTH if tm else 28
+	var mpy: int = tm.MONTHS_PER_YEAR if tm else 13
+	var d := maxi(total_day, 1) - 1
+	return _fest_dates.has(Vector2i((d / dpm) % mpy + 1, d % dpm + 1))
+
+func fest_today() -> bool:
+	return is_fest_day(_total_day())
 
 func _pick_condition(season: int, roll: float) -> int:
 	match season:
@@ -311,4 +327,6 @@ func load_save_data(data: Dictionary) -> void:
 	air_warmth     = float(data.get("air_warmth", 0.5))
 	ground_water_f = float(data.get("ground_water_f", 55.0))
 	_initialized   = true   # don't re-seed from scratch
+	if condition == Condition.RAINY and fest_today():      # saved before FEST days were always dry
+		condition = Condition.CLEAR
 	_rebuild_forecast()

@@ -654,6 +654,8 @@ func _show_day_report() -> void:
 	var screen := DayReportScreen.new()
 	get_tree().root.add_child(screen)
 	screen.show_report(report)
+	var cup_res: Dictionary = report.get("cups", {})
+	AwardWinScreen.celebrate(screen, str(cup_res.get("cup", "")) if bool(cup_res.get("grand", false)) else "")
 	await screen.closed
 
 func _start_sleep() -> void:

@@ -177,7 +177,7 @@ func _run() -> void:
 	bs.note_sale("Haze", "Taproom", "maple_meadows", 0.5)
 	bs.note_sale("Haze", "The Tap List", "the_heights", 1.0)
 	bs.note_sale("Haze", "Campus Pub", "the_heights", 1.5)
-	bs.note_award("Haze", "GABC", 91.0, "Gold")
+	bs.note_award("Haze", "Stars & Steins Cup", 91.0, "Gold")
 	var tr: Array = bs.taproom_rating("Haze")
 	var onl: Array = bs.online_rating("Haze")
 	_check(int(tr[1]) == 2 and is_equal_approx(float(tr[0]), 4.0), "taproom rating = all serves (4.5★ + 3.5★ → %.1f★ from %d)" % [tr[0], tr[1]])

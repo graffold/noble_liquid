@@ -128,6 +128,9 @@ func can_open_taproom() -> String:
 	var plan := today_plan()
 	if not bool(TYPE_INFO[plan].taproom) and not has_bartender():
 		return "Double Brew day — the taproom stays closed today. (Hire a bartender to open it on brew days.)"
+	var fd = get_node_or_null("/root/FestDay")
+	if fd and fd.in_your_taproom():
+		return "Your FEST is in the taproom today, so the tables are put away. Walk in under the arch to join it!"
 	return ""
 
 func note_taproom_opened() -> void:

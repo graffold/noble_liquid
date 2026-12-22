@@ -19,6 +19,7 @@ uniform vec2 rect_size = vec2(4000.0, 2300.0);
 uniform float max_tier = 4.0;
 uniform float tier_m = 1.6;          // visual metres per elevation tier
 uniform float px_per_m = 54.7;
+uniform float snow : hint_range(0.0, 1.0) = 0.0;   // 1 = it is snowing today
 uniform float relief = 4.0;          // hillshade exaggeration so gentle slopes still read
 
 // sin-free hash (Dave Hoskins): stays smooth at large world coords, where the
@@ -103,6 +104,15 @@ void fragment() {
 
 	// hillshade
 	col *= clamp(0.55 + 0.45 * shade, 0.62, 1.28);
+
+	// a blanket of snow: blue in the hollows and drift shadows, grass tips poking through
+	if (snow > 0.0) {
+		vec3 white = mix(vec3(0.80, 0.86, 0.93), vec3(0.96, 0.97, 0.98), clamp(big * 0.7 + mid * 0.6, 0.0, 1.0));
+		white *= clamp(0.72 + 0.28 * shade, 0.75, 1.03);
+		white += (speck - 0.5) * 0.03;
+		float tips = smoothstep(0.60, 0.80, mid) * smoothstep(0.55, 0.85, blades);
+		col = mix(col, mix(white, vec3(0.52, 0.56, 0.38), tips * 0.75), snow);
+	}
 
 	// trenches: muddy channels
 	col = mix(col, vec3(0.30, 0.24, 0.15) * clamp(shade, 0.7, 1.1), smoothstep(0.42, 0.6, f.b) * 0.75);

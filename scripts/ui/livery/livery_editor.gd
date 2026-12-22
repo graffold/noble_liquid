@@ -17,10 +17,12 @@ extends CanvasLayer
 signal design_saved(design_dict: Dictionary)
 signal canceled
 
-enum Mode { LOGO, LABEL }
+enum Mode { LOGO, LABEL, CLOTH }
 
 var mode: int = Mode.LABEL
 var design: LiveryDesign
+var beer: String = ""
+var cloth: String = ""          # Mode.CLOTH: the FestLook piece (tent / flag / arch / stage)
 var canvas: LiveryCanvas
 
 # Last font size and family the player placed — the "same as last used" behavior.
@@ -50,9 +52,16 @@ var _shape_grid_host: VBoxContainer
 var _shape_cat_row: HFlowContainer
 
 # ─── Public API (call before add_child) ──────────────────────────────────────
-func setup(p_mode: int, existing: Dictionary = {}) -> void:
+## `p_beer`: whose label this is — the awards that beer won can go on it.
+func setup(p_mode: int, existing: Dictionary = {}, p_beer: String = "") -> void:
 	mode = p_mode
+	beer = p_beer
 	design = LiveryDesign.from_dict(existing)
+
+## Something for your FEST: a tent, banner, gate sign or stage curtain (FestLook.PIECES).
+func setup_cloth(piece: String, existing: Dictionary) -> void:
+	setup(Mode.CLOTH, existing)
+	cloth = piece
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -85,7 +94,9 @@ func _build() -> void:
 
 	# Create the canvas first (panels reference it) but place it in the center.
 	canvas = LiveryCanvas.new()
-	canvas.flat_mode = mode == Mode.LOGO
+	canvas.flat_mode = mode != Mode.LABEL
+	if mode == Mode.CLOTH:
+		canvas.flat_size = FestLook.PIECES[cloth]["size"]
 	canvas.set_design(design)
 	canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -95,7 +106,7 @@ func _build() -> void:
 	var left_panel := _make_column(root, 300)
 
 	_title_label = Label.new()
-	_title_label.text = "Design Your Brewery Logo" if mode == Mode.LOGO else "Design Your Label"
+	_title_label.text = "Design Your Brewery Logo" if mode == Mode.LOGO else ("Design Your FEST: %s" % FestLook.PIECES[cloth]["title"] if mode == Mode.CLOTH else "Design Your Label")
 	_title_label.add_theme_font_size_override("font_size", 20)
 	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left_panel.add_child(_title_label)
@@ -129,7 +140,17 @@ func _build() -> void:
 	actions.add_child(save)
 
 	# ── CENTER: preview ──
-	root.add_child(canvas)
+	if mode == Mode.CLOTH:                  # the real thing underneath, wearing the design
+		var mid := VBoxContainer.new()
+		mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		root.add_child(mid)
+		mid.add_child(canvas)
+		var pv := FestLookPreview.new()
+		pv.piece = cloth
+		pv.design = design
+		mid.add_child(pv)
+	else:
+		root.add_child(canvas)
 
 	# ── RIGHT column: container / colors + the "add things" palette ──
 	var right_panel := _make_column(root, 320)
@@ -139,9 +160,16 @@ func _build() -> void:
 	right_panel.add_child(add_lbl)
 	if mode == Mode.LOGO:
 		_build_logo_section(right_panel)
+	elif mode == Mode.CLOTH:
+		_header(right_panel, "CLOTH")
+		_palette_hint(right_panel)
+		_color_row(right_panel, "Cloth Color", design.base_color, func(c):
+			design.base_color = c
+			canvas.queue_redraw())
 	else:
 		_build_container_section(right_panel)
 		_build_color_section(right_panel)
+		_build_award_section(right_panel)
 	_build_shape_section(right_panel)
 	_build_text_section(right_panel)
 	_build_logos_section(right_panel)
@@ -375,6 +403,43 @@ func _open_color_dialog(initial: Color, on_apply: Callable) -> void:
 	d.changed.connect(func(c: Color): on_apply.call(c))     # live preview
 	d.applied.connect(func(c: Color): on_apply.call(c))
 	d.cancelled.connect(func(): on_apply.call(initial))     # revert
+
+## The trophies + medals THIS beer has won, in full colour.
+func _build_award_section(parent: Control) -> void:
+	if beer == "":
+		return
+	_header(parent, "AWARDS THIS BEER WON")
+	var won := AwardArt.won(beer)
+	var seen := {}
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	for a in won:
+		var id := str(a["art"])
+		var tex := AwardArt.texture(id)
+		if tex == null or seen.has(id):
+			continue
+		seen[id] = true
+		var nm := AwardArt.display_name(str(a["event"]), str(a["medal"]))
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(0, 84)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.icon = tex
+		b.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.tooltip_text = "%s, Year %d" % [nm, int(a["year"])]
+		b.pressed.connect(func(): _add_element(LiveryDesign.new_award(nm, id)))
+		grid.add_child(b)
+	var hint := Label.new()
+	hint.text = "None yet. Win a CUP medal or a FEST and the prize shows up here." if seen.is_empty() \
+			else "Click one to put it on the label. One-color versions are under Competition Unlocks."
+	hint.add_theme_font_size_override("font_size", 11)
+	hint.add_theme_color_override("font_color", Color(0.6, 0.56, 0.45))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(hint)
+	parent.add_child(grid)
 
 func _build_shape_section(parent: Control) -> void:
 	LiveryAwardStamps.reconcile()
@@ -629,6 +694,8 @@ func _element_label(el: Dictionary) -> String:
 	if t == "text":
 		var txt := str(el.get("text", ""))
 		return "✎  " + (txt if txt != "" else "(text)")
+	if el.has("award"):
+		return "🏆  " + str(el.get("logo_name", "Award"))
 	if t == "logo":
 		return "▣  " + str(el.get("logo_name", "Logo"))
 	return "◆  " + LiveryShapeLibrary.display_name(str(el.get("shape", "shape")))
@@ -712,7 +779,9 @@ func _on_selection_changed(index: int) -> void:
 	_header(_sel_box, "SELECTED")
 
 	var etype := str(el.get("type", "shape"))
-	if etype == "logo":
+	if el.has("award"):
+		pass      # a full-colour picture: nothing to tint
+	elif etype == "logo":
 		_build_logo_colors(el)
 	else:
 		_color_row(_sel_box, "Color", Color.from_string(str(el.get("color", "ffffffff")), Color.WHITE), func(c):

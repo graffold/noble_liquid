@@ -37,6 +37,8 @@ const SHADOW_ALPHA := 0.34
 
 ## Testing hook: >= 0 forces the night glow strength (0 = day, 1 = full night).
 var night_override: float = -1.0
+## Off when the building is a backdrop (your FEST): that place looks after its own camera.
+var drive_camera := true
 
 var _world_day: World3D
 var _world_night: World3D
@@ -231,7 +233,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _process(_dt: float) -> void:
-	if kind == "brewery":
+	if kind == "brewery" and drive_camera:
 		_drive_outside_zoom(_dt)
 	if _render_frames > 0:
 		_render_frames -= 1
