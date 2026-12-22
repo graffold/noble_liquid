@@ -245,6 +245,11 @@ func _register_entries() -> void:
 		"brew day and sits open overnight. It cools by itself while wild " +
 		"yeast and bacteria fall in from the air. Rack it to a foeder the " +
 		"next day. Three nights or more in the pan turns it to vinegar.\n\n" +
+		"SIZES: one coolship batch fills one foeder, so both come in the " +
+		"brewhouse sizes (5 to 250 BBL). Build bigger ones at the computer " +
+		"(Equipment → Sour Warehouse). A batch too big for the coolship " +
+		"waits at the transfer panel until it has room. The blending tank " +
+		"starts at 15 BBL; build it bigger too, to blend a whole big foeder.\n\n" +
 		"SUMMER COOLSHIPPING: the old rule is cold nights only (62°F or " +
 		"below over the pan). Cave air is cold all year: 56°F on the Main " +
 		"Entrance Floor and half a degree colder each floor down. With " +

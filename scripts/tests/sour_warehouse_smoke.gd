@@ -318,7 +318,8 @@ func _run() -> void:
 	# ── the Blending Tank ──────────────────────────────────────────────────────
 	var tanks: Array = get_nodes_in_group("sour_blend_tanks")
 	_check(tanks.size() == 1, "the warehouse has one Blending Tank")
-	var bt: SourBlendTank = tanks[0] if not tanks.is_empty() else null
+	var SourBlendTank = load("res://scripts/brewing/sour_blend_tank.gd")   # at run time (it needs the autoloads)
+	var bt = tanks[0] if not tanks.is_empty() else null
 	if bt:
 		_check(_art_on(bt) != null, "the Blending Tank wears its Blender art")
 		# the math on its own: faults dilute, sugar averages, the youngest sets the age
@@ -357,7 +358,7 @@ func _run() -> void:
 			_check(bt.pump_in(picks) == "", "pumped the blend into the tank")
 			_check(absf(bt.fill_gal() - take_f - take_b) < 0.2 and absf(f1 - fd.fill_bbl * 31.0 - take_f) < 0.2 and absf(b1 - cold_rack.available_gal(0) - take_b) < 0.2,
 				"%.1f gal in the tank, and the foeder + barrel dropped by what went in" % bt.fill_gal())
-			_check(bt.pump_in([{"src": s_f, "gal": SourBlendTank.CAPACITY_GAL}]) != "", "won't overfill the tank")
+			_check(bt.pump_in([{"src": s_f, "gal": bt.capacity_gal()}]) != "", "won't overfill the tank")
 			_check(not bt.is_settled() and bt.visual_state() == "active" and bt.pkg_ready(), "settling: agitator turning (%s)" % bt.pkg_display())
 			var rough: Dictionary = bt.pkg_batch()
 			_check(absf(float(rough.blend_score_mult) - (1.0 + float(bt.blend().bonus)) * SourBlendTank.UNSETTLED_MULT) < 0.001, "bottled right away it's a touch cloudy (x%.2f)" % float(rough.blend_score_mult))

@@ -9,9 +9,16 @@
 #   • Attach Hose    — drag a hose from the coolship valve to a foeder
 #   • Transfer to <Foeder> — push the batch (with all data + scoring) into a
 #     hose-connected foeder. No cooling step — it's already cool from the coolship.
+#
+# Size (user 12-21): the coolship is rated in BBL like the brewhouses (starts at
+# 5). A batch bigger than it waits at the transfer panel until a bigger coolship
+# is built at the computer (SourVesselSpec).
 extends Area2D
+class_name Coolship
 
 var current_batch: Dictionary = {}
+## Rated size (BBL). A batch only goes in if it fits (SourVesselSpec.fits).
+var capacity_bbl: float = SourVesselSpec.STARTER_BBL
 ## Absolute TimeManager day-count when hot wort landed in the pan (0 = none).
 ## The wort cools passively overnight — the player never chills it here.
 var cool_start_day: int = 0
@@ -85,8 +92,9 @@ func _ready() -> void:
 	# Auto-pull a batch that was knocked out to the sour program, so the player
 	# walks in to find the hot wort already in the pan (no "Receive" click needed).
 	if current_batch.is_empty():
-		_pull()
+		_pull(true)
 
+	set_capacity.call_deferred(capacity_bbl)
 	_refresh()
 
 ## Replace this Area2D's collision shape with one larger than the solid coolship
@@ -238,8 +246,9 @@ func _menu_status() -> String:
 		return "Cooling hot wort: %s  (%d/%d nights)" % [nm, nights_cooling(), nights_needed()]
 	var st = get_node_or_null("/root/SourTransfer")
 	if st and st.has_pending():
-		return "Batch waiting from the brewery"
-	return "Empty"
+		var big := pending_too_big_text()
+		return "Batch waiting from the brewery" + ("\n" + big if big != "" else "")
+	return "Empty · %.0f BBL coolship" % capacity_bbl
 
 
 # ─── Cooling ──────────────────────────────────────────────────────────────────
@@ -319,11 +328,27 @@ func current_flavor() -> Dictionary:
 	return FlavorProfile.merged(current_batch.get("flavor_profile", {}), [cave_notes()]) if not current_batch.is_empty() else {}
 
 # ─── Actions ─────────────────────────────────────────────────────────────────
-func _pull() -> void:
+## The waiting batch is too big for this coolship: "" if it fits (or none).
+func pending_too_big_text() -> String:
+	var st = get_node_or_null("/root/SourTransfer")
+	if st == null or not st.has_pending():
+		return ""
+	var bbl := float(st.peek_batch().get("bbl", 0.0))
+	if SourVesselSpec.fits(bbl, capacity_bbl):
+		return ""
+	return "The waiting batch is %.0f BBL, but this coolship holds %.0f BBL. Build a bigger coolship at the computer (Equipment → Sour Warehouse)." % [bbl, capacity_bbl]
+
+func _pull(quiet: bool = false) -> void:
 	if not current_batch.is_empty():
 		return
 	var st = get_node_or_null("/root/SourTransfer")
 	if st and st.has_pending():
+		var big := pending_too_big_text()
+		if big != "":
+			if not quiet:
+				GameManager.show_toast(big)
+			_refresh()
+			return
 		current_batch = st.take_batch()
 		# Hot wort just landed — start the overnight cool-down clock.
 		var tm = get_node_or_null("/root/TimeManager")
@@ -360,6 +385,10 @@ func _transfer_to(foeder) -> void:
 	if not is_cooled():
 		GameManager.show_toast("The wort is still hot — let it cool overnight first.")
 		return
+	var bbl := float(current_batch.get("bbl", 0.0))
+	if "capacity_bbl" in foeder and not SourVesselSpec.fits(bbl, float(foeder.capacity_bbl)):
+		GameManager.show_toast("This batch is %.0f BBL, but %s holds %.0f BBL. Hose it to a bigger foeder, or build one at the computer." % [bbl, foeder.get_display_name(), float(foeder.capacity_bbl)])
+		return
 	# Bake in whatever cave-air exposure the coolship picked up before handing
 	# off — the foeder starts its own fresh exposure window on top of this.
 	current_batch["cave_notes_prior"] = cave_notes()
@@ -383,6 +412,8 @@ func get_save_data() -> Dictionary:
 	var d: Dictionary = {
 		"current_batch": current_batch.duplicate(true),
 		"cool_start_day": cool_start_day,
+		"capacity_bbl": capacity_bbl,
+		"placed_for_bbl": placed_for_bbl,
 	}
 	var body := get_parent()
 	if body is Node2D:
@@ -393,10 +424,69 @@ func get_save_data() -> Dictionary:
 func load_save_data(data: Dictionary) -> void:
 	current_batch = data.get("current_batch", {})
 	cool_start_day = int(data.get("cool_start_day", 0))
+	capacity_bbl = saved_capacity(data)
+	placed_for_bbl = float(data.get("placed_for_bbl", capacity_bbl if data.has("position_x") else 0.0))
 	var body := get_parent()
 	if body is Node2D and data.has("position_x") and data.has("position_y"):
 		(body as Node2D).global_position = Vector2(float(data["position_x"]), float(data["position_y"]))
 	_refresh()
+
+## The size a saved coolship had. Saves from before sizes existed get 10 BBL
+## (what the foeders were then); a fresh game, the 5 BBL starter.
+static func saved_capacity(data: Dictionary) -> float:
+	if data.has("capacity_bbl"):
+		return float(data["capacity_bbl"])
+	return 10.0 if not data.is_empty() and (data.has("cool_start_day") or data.has("position_x")) else SourVesselSpec.STARTER_BBL
+
+## Rebuild at a new size (SourVesselSpec.build): bigger pan, same spot.
+func set_capacity(bbl: float) -> void:
+	capacity_bbl = bbl
+	apply_size_visual()
+	_keep_in_room()
+	_refresh()
+
+## A bigger pan has to fit: slide to the nearest clear spot on the floor.
+## Only when its size changed since it was last placed (so a player's layout
+## is never shuffled on load).
+var placed_for_bbl: float = 0.0
+func _keep_in_room() -> void:
+	var body := get_parent() as Node2D
+	if body == null or not body.is_inside_tree() or is_equal_approx(placed_for_bbl, capacity_bbl):
+		return
+	var c := SourVesselSpec.find_spot(body, SourVesselSpec.foot_px("coolship", capacity_bbl))
+	if c != Vector2.INF:
+		body.global_position = c
+		placed_for_bbl = capacity_bbl
+
+## Real size (SourVesselSpec.COOLSHIP_FT): its own Blender sprite set
+## ("coolship_15"…) and a footprint to match.
+func apply_size_visual() -> void:
+	var body := get_parent() as Node2D
+	if body == null:
+		return
+	var foot := SourVesselSpec.foot_px("coolship", capacity_bbl)
+	var half := foot / 2.0
+	var art := body.get_node_or_null("SourArt")
+	if art and art.has_method("set_kind"):
+		art.set_kind(SourEquipmentArt.sized_kind("coolship", SourVesselSpec.art_size(capacity_bbl)), half)
+	for c in [body.get_node_or_null("V"), _fill]:
+		if c is Control:
+			(c as Control).offset_left = -half.x; (c as Control).offset_top = -half.y
+			(c as Control).offset_right = half.x; (c as Control).offset_bottom = half.y
+	var col := body.get_node_or_null("C") as CollisionShape2D
+	if col:
+		var sh := RectangleShape2D.new()
+		sh.size = foot
+		col.shape = sh
+	var mine := get_node_or_null("C") as CollisionShape2D
+	if mine:
+		var ish := RectangleShape2D.new()
+		ish.size = foot + Vector2(260, 160)
+		mine.shape = ish
+	if _valve:
+		_valve.valve_offset = Vector2(0, half.y + 10.0)
+	if _status:
+		_status.position = Vector2(-200, -half.y - 40.0)
 
 func _refresh() -> void:
 	# Pan fill visual: hot amber while cooling, settled amber once cooled.
@@ -415,7 +505,9 @@ func _refresh() -> void:
 			_status.text = "Cooling overnight… (%d/%d nights)" % [nights_cooling(), nights_needed()]
 		return
 	var st = get_node_or_null("/root/SourTransfer")
-	if st and st.has_pending():
+	if st and st.has_pending() and pending_too_big_text() != "":
+		_status.text = "Batch waiting — too big for this %.0f BBL coolship" % capacity_bbl
+	elif st and st.has_pending():
 		_status.text = "[E] Batch waiting — receive it"
 	else:
 		_status.text = "empty — route a knockout here from the brewery"

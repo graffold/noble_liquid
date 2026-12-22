@@ -13,7 +13,10 @@ class_name Foeder
 const SOUR_BOUNDS := Rect2(120, 120, 1360, 880)
 
 @export var foeder_id: int = 1
-@export var capacity_bbl: float = 10.0
+## Rated size (BBL): a coolship batch fills one foeder, so they come in the
+## coolship's / brewhouse's sizes (5 to start; bigger built at the computer,
+## SourVesselSpec).
+@export var capacity_bbl: float = SourVesselSpec.STARTER_BBL
 var custom_name: String = ""
 var is_clean: bool = true
 ## The sour batch currently aging in this foeder (empty = no beer). Carries all
@@ -49,6 +52,7 @@ func _ready() -> void:
 		var d: Dictionary = ss.get_pending_foeder_data(foeder_id)
 		if not d.is_empty():
 			load_save_data(d)
+	set_capacity.call_deferred(capacity_bbl)   # after the warehouse adds its art
 
 func get_display_name() -> String:
 	return custom_name if custom_name != "" else "Foeder %d" % foeder_id
@@ -232,7 +236,7 @@ func _status_text() -> String:
 		if is_sour_ready():
 			return "Sour & ready: %s (%d days)\n%s — %s\n%s" % [name_str, d, st.name, st.tip, oak]
 		return "%s: %s (%d/%d days)\n%s\n%s" % [st.name, name_str, d, SOUR_READY_DAYS, st.tip, oak]
-	return "Clean — empty" if is_clean else "Dirty"
+	return ("Clean — empty" if is_clean else "Dirty") + " · %.0f BBL foeder" % capacity_bbl
 
 func _update_label() -> void:
 	var l = get_node_or_null("Label") as Label
@@ -242,7 +246,7 @@ func _update_label() -> void:
 		var tag: String = " ✓" if is_sour_ready() else ""
 		l.text = "%s\n%s%s\n%s" % [get_display_name(), str(batch_data.get("recipe_name", batch_data.get("name", "sour"))), tag, SourTimeline.stage_line(sour_age(), sour_start_day())]
 	else:
-		l.text = get_display_name()
+		l.text = "%s\n%.0f BBL" % [get_display_name(), capacity_bbl]
 
 # ─── Save / Load ─────────────────────────────────────────────────────────────
 func get_save_data() -> Dictionary:
@@ -254,6 +258,7 @@ func get_save_data() -> Dictionary:
 		"batch_data": batch_data.duplicate(true),
 		"souring_start_day": souring_start_day,
 		"fill_bbl": fill_bbl,
+		"placed_for_bbl": placed_for_bbl,
 		"position_x": global_position.x,
 		"position_y": global_position.y,
 	}
@@ -261,13 +266,58 @@ func get_save_data() -> Dictionary:
 func load_save_data(data: Dictionary) -> void:
 	is_clean          = bool(data.get("is_clean", true))
 	custom_name       = str(data.get("custom_name", ""))
-	capacity_bbl      = float(data.get("capacity_bbl", capacity_bbl))
+	capacity_bbl      = saved_capacity(data, capacity_bbl)
+	placed_for_bbl    = float(data.get("placed_for_bbl", capacity_bbl if data.has("position_x") else 0.0))
 	batch_data        = data.get("batch_data", {})
 	souring_start_day = int(data.get("souring_start_day", 0))
 	fill_bbl          = float(data.get("fill_bbl", 0.0))
 	if data.has("position_x") and data.has("position_y"):
 		global_position = Vector2(data["position_x"], data["position_y"])
 	_update_label()
+
+## The size a saved foeder had (old saves stored their 10 BBL already).
+static func saved_capacity(data: Dictionary, fallback: float = SourVesselSpec.STARTER_BBL) -> float:
+	return float(data.get("capacity_bbl", fallback))
+
+## Rebuild at a new size (SourVesselSpec.build): bigger tun, same spot.
+func set_capacity(bbl: float) -> void:
+	capacity_bbl = bbl
+	apply_size_visual()
+	# A bigger foeder has to fit: slide to the nearest clear spot (only when its
+	# size changed since it was placed, so a player's layout isn't shuffled).
+	if is_inside_tree() and not is_equal_approx(placed_for_bbl, bbl):
+		var c := SourVesselSpec.find_spot(self, SourVesselSpec.foot_px("foeder", bbl))
+		if c != Vector2.INF:
+			global_position = c
+			placed_for_bbl = bbl
+	_update_label()
+
+var placed_for_bbl: float = 0.0
+
+## Real size (SourVesselSpec.FOEDER_FT): its own Blender sprite set
+## ("foeder_15"…) and a footprint to match.
+func apply_size_visual() -> void:
+	if not is_inside_tree():
+		return
+	var foot := SourVesselSpec.foot_px("foeder", capacity_bbl)
+	var r := foot.x / 2.0
+	var art := get_node_or_null("SourArt")
+	if art and art.has_method("set_kind"):
+		art.set_kind(SourEquipmentArt.sized_kind("foeder", SourVesselSpec.art_size(capacity_bbl)), Vector2(r, r))
+	var vis := get_node_or_null("Visual") as Control
+	if vis:
+		vis.offset_left = -r; vis.offset_top = -r; vis.offset_right = r; vis.offset_bottom = r
+	var col := get_node_or_null("Col") as CollisionShape2D
+	if col:
+		var sh := CircleShape2D.new()
+		sh.radius = r
+		col.shape = sh
+	if _area and _area.get_child_count() > 0:
+		var ash := RectangleShape2D.new()
+		ash.size = Vector2(foot.x + 100.0, foot.x + 100.0)
+		(_area.get_child(0) as CollisionShape2D).shape = ash
+	if _valve:
+		_valve.valve_offset = Vector2(0, r + 8.0)
 
 # ─── Valve + proximity ───────────────────────────────────────────────────────
 func _spawn_valve() -> void:

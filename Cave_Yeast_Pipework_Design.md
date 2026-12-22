@@ -145,6 +145,28 @@ Wood breathes: when the room warms, beer soaks into the staves; when it cools, i
 - Example (test `cave_air_oak_smoke.gd`): same beer, 60 summer days. A steady line pulls 12% of the foeder's oak; pumping deep air in and out every 3 days pulls 60%.
 - So the same beer is hard to repeat: the blend, the pump-ins, and every new coolship brew (a swing for everything already aging, plus that day's wild yeast) all leave a mark.
 
+## 6. Coolship, foeder + blending tank sizes (user 12-21)
+
+A coolship batch fills one foeder, so both come in the brewhouse sizes: **5 / 15 / 30 / 50 / 100 / 250 BBL** (`SourVesselSpec`). You start with a 5 BBL coolship and three 5 BBL foeders (old saves: 10 BBL, what the foeders were).
+- **Building bigger:** at the computer, Equipment → Sour Warehouse, up to your largest brewhouse. The coolship is rebuilt in place (must be empty); a foeder upgrade rebuilds your smallest *empty* foeder. Works from the brewery (edits the saved warehouse) or with the warehouse loaded.
+- **The blending tank** ("will need bigger blending tank"): starts at 15 BBL (465 gal), and comes in 30 / 50 / 100 / 250 BBL (31 gal per BBL), so a whole big foeder plus barrels can go in one blend. $18k / 30k / 60k / 140k; rebuilt in place, must be empty. Real size like the brewery's bright tanks: 15 BBL 3.95 × 9.7 ft, 30 BBL 4.6 × 13.3, 50 BBL 5.3 × 16.2, 100 BBL 6.4 × 21.5, 250 BBL 9.9 × 23.2 ft (wide × tall).
+- **Fittings stay people-sized** (user 12-21: "manway doors stay the same size"): every foeder has the same ~18 × 13 in oval door and ~1 ft sight dome, and every blending tank the same top manway and agitator motor, whatever the vessel's size.
+- **Fitting:** a vessel takes a batch up to 10% over its size. A batch too big for the coolship waits at the transfer panel (nothing lost) and the coolship says so; a foeder too small refuses the transfer.
+- **Real sizes (ft)**, drawn with `tools/blender/build_sour_vessels.py` (one sprite set per size, house view, 1 ft = 16.7 px):
+
+| BBL | Foeder (wide × tall) | Coolship pan (long × deep) |
+|---|---|---|
+| 5 | 3.0 × 4.0 | 6.5 × 3.2 |
+| 15 | 4.2 × 5.5 | 11.3 × 5.5 |
+| 30 | 5.2 × 7.0 | 16.0 × 7.8 |
+| 50 | 6.0 × 8.5 | 20.6 × 10.0 |
+| 100 | 7.6 × 10.5 | 29.2 × 14.2 |
+| 250 | 10.2 × 14.0 | 46.2 × 22.4 |
+
+  For scale: a 5 BBL FV is 3.0 × 8.1 ft, a 50 BBL FV 4.8 × 21.9 ft; the 5 BBL brewhouse kettle 2.3 × 6.5 ft. The old foeder sprite was ~5.6 × 8.5 ft (a ~50 BBL foeder) and the old coolship ~14 × 6 ft (~20 BBL).
+- Foeders follow the original sprite's style: a shallow rim of broad stave tops just above the lid (the chime), throwing a thin shadow inside, light oak with thin dark seams, and a high, soft sun.
+- **Room for the biggest:** the default layout gives the coolship the whole north-west corner under the louvres (louvres now x 150–900). The air intake moved to (1080, 230) and the foeder row to y 640 (x 290 / 500 / 710), the blend tank to (1060, 720) and the forklift's parking spot to (200, 800). The 250 BBL pan (770 × 373 px) fits there with three 250 BBL foeders below it and the 250 BBL blending tank beside them (test `sour_room_fit_smoke.gd`). A vessel rebuilt bigger slides to the nearest clear spot on the floor (`SourVesselSpec.find_spot`), only when its size changed, so your own layout isn't shuffled.
+
 ## Build order
 
 1. Percent valves + blended airline (the core math, with save migration and tests).
