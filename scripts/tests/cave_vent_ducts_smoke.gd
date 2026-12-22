@@ -1,0 +1,105 @@
+# cave_vent_ducts_smoke.gd — the yeast vents drawn as air duct (user 12-22:
+# "it doenst go to the vent mainfold see how it stops instead of going up to
+# it", "make vents look like airvents", "the blower in the cave"). Checks:
+#   - a laid yeast line gets a feed duct through the cave mouth that ends in
+#     the square under the Cave Entrance Manifold, pointing up into it;
+#   - yeast squares draw as duct art, not the thin pipe;
+#   - the blower sits on the manifold, its plain box hidden, and runs with the vents.
+extends SceneTree
+
+var _fails := 0
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _ok(c: bool, what: String) -> void:
+	if not c:
+		_fails += 1
+		printerr("FAIL: ", what)
+	else:
+		print("ok: ", what)
+
+func _run() -> void:
+	await process_frame
+	var cs = root.get_node("/root/CaveState")
+	var lr = root.get_node("/root/LessonRunner")
+	var al = root.get_node("/root/CaveAirline")
+	var ci = root.get_node("/root/CraftingInventory")
+	cs.load_save_data({"seed": 1000, "layout": cs.LAYOUT_VERSION})
+	lr.flags["yeast_vents_unlocked"] = true
+	lr.completed["brad_wren_yeast_vents"] = true
+	var first := {}
+	for cid in cs.cavern_count():
+		if int(cs._cavern_defs()[cid]["row"]) != CaveState.ENTRY_ROW:
+			continue
+		var p: Array = cs.shortest_pathway_to_cavern(cid)
+		if p.is_empty():
+			continue
+		for c in p:
+			cs.force_hollow(c)
+		for off in CaveState.NEIGHBOR_OFFSETS:
+			var n: Vector3i = p[-1] + off
+			if cs.is_cavern_cell(n.x, n.y, n.z) and cs.cavern_id_at(n.x, n.y, n.z) == cid:
+				cs.force_hollow(n)
+				cs.check_discovery(n.x, n.y, n.z)
+				if first.is_empty():
+					first = {"cid": cid, "inside": n}
+				break
+	_ok(not first.is_empty(), "a floor-1 cavern to pipe")
+	ci.add("pipe", 200)
+	var plan: Dictionary = cs.plan_yeast_route(int(first.cid))
+	_ok(bool(plan.ok), "shortest route planned")
+	cs.lay_or_queue_yeast_route(plan, int(plan.cost))
+	var dummy := Node.new()
+	root.add_child(dummy)
+	current_scene = dummy
+	change_scene_to_file("res://scenes/cave.tscn")
+	for i in 30:
+		await process_frame
+	var ctrl = get_first_node_in_group("pad_right_stick_camera")
+	var mcell: Vector3i = ctrl.manifold_cell()
+	_ok(cs.is_entrance_pocket(mcell.x, mcell.y, mcell.z), "manifold square is in the cave mouth: %s" % mcell)
+	var feed: Dictionary = ctrl.vent_feed_cells()
+	var end: Vector3i = mcell + Vector3i(0, 0, -1)
+	_ok(feed.has(end) and (feed[end] as Array).has(Vector3i(0, 0, 1)), "feed duct ends under the manifold, pointing up into it")
+	_ok(feed.has(plan.attach), "feed duct starts where the yeast line meets the cave mouth: %s" % [plan.attach])
+	# every feed square joins its neighbours both ways (one unbroken duct)
+	var joined := true
+	for c in feed:
+		for d in feed[c]:
+			var n: Vector3i = c + d
+			if n == mcell:
+				continue
+			if feed.has(n):
+				joined = joined and (feed[n] as Array).has(-d)
+			else:
+				joined = joined and cs.pipe_part_at(n.x, n.y, n.z) != -1
+	_ok(joined, "feed duct is one unbroken run")
+	var feed_nodes: int = 0
+	for n in ctrl._vent_feed_visuals:
+		if is_instance_valid(n):
+			feed_nodes += 1
+	_ok(feed_nodes == feed.size(), "a duct drawn on every feed square (%d)" % feed_nodes)
+	# a yeast square on the route draws duct sprites
+	var sample: Vector3i = plan.cells[plan.cells.size() / 2]["cell"]
+	var uv: Vector2i = ctrl._uv_of(sample)
+	var mk = ctrl._pipe_visuals.get(uv)
+	var sprites := 0
+	if mk:
+		for ch in mk.get_children():
+			if ch is Sprite2D and ch.texture != null:
+				sprites += 1
+	_ok(sprites >= 1, "yeast square %s drawn as duct art (%d sprites)" % [sample, sprites])
+	var mf = current_scene.find_child("CaveEntranceManifold", true, false)
+	var bl = mf.get_node_or_null("VentBlower") if mf else null
+	_ok(bl != null, "blower on the Cave Entrance Manifold")
+	var vbox = mf.get_node_or_null("V") if mf else null
+	_ok(vbox == null or not vbox.visible, "the plain manifold box is hidden")
+	_ok(bl != null and not bl.running, "blower idle while the vents are off")
+	ci.add("cave_battery", 3)
+	_ok(al.turn_on(), "vents turn on")
+	for i in 5:
+		await process_frame
+	_ok(bl != null and bl.running, "blower runs with the vents")
+	print("cave_vent_ducts_smoke: %s" % ("PASS" if _fails == 0 else "%d FAIL" % _fails))
+	quit(0 if _fails == 0 else 1)

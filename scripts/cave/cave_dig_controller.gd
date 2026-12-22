@@ -543,6 +543,7 @@ func _paint_all() -> void:
 		_season_layer.queue_redraw()
 	if _ore_layer:
 		_ore_layer.queue_redraw()
+	_refresh_vent_feed()
 
 func _draw_ore_dots() -> void:
 	for uv in _ore_dots:
@@ -770,6 +771,8 @@ func _make_pipe_part_marker(part: int, open: bool, ports: Array, role: String = 
 	# the square's edge so neighbours join up, a dark outline makes it read on
 	# any rock, the hub shows the part (T / Cross bigger), and a valve shows
 	# its % — click it (or stand on it and press V) to change it.
+	if role == CavePipeRoles.ROLE_YEAST and VentArt.has_art():
+		return _make_vent_duct_marker(part, open, ports, pct)
 	var marker := Node2D.new()
 	marker.name = "PipeMarker"
 	var stub_color := CavePipeRoles.color_for_role(role) if role != "" else Color(0.62, 0.65, 0.7)
@@ -835,6 +838,175 @@ func _make_pipe_part_marker(part: int, open: bool, ports: Array, role: String = 
 			marker.add_child(lbl)
 		_:
 			marker.add_child(_pipe_disc(Vector2.ZERO, 5.0, stub_color))   # rounds the joint
+	return marker
+
+## The yeast vents as real air duct (user 12-22): Blender pieces from
+## CaveVentArt, put together per square from its ports. A valve keeps its
+## state light and % (click it, or stand on it and press V, to change it).
+const VentArt := preload("res://scripts/cave/cave_vent_art.gd")
+
+# ─── the duct across the cave mouth, up to the blower (user 12-22) ───────────
+# The whole entrance pocket counts as joined to the Cave Entrance Manifold, so
+# a yeast line is "on the vents" as soon as it reaches the pocket's edge — but
+# nothing showed between that edge and the manifold ("it stops instead of
+# going up to it"). Draw the feed: duct from every yeast line that enters the
+# pocket, through the pocket, up into the blower's outlet. Drawing only — the
+# air already flowed.
+var _vent_feed_visuals: Array = []
+var _blower: Node2D = null
+
+## The manifold's square (the blower sits on it and the square above; its
+## duct drops out into the square below).
+func manifold_cell() -> Vector3i:
+	var mf := get_tree().current_scene.find_child("CaveEntranceManifold", true, false) as Node2D if get_tree().current_scene else null
+	if mf == null:
+		return Vector3i(-99999, -99999, -99999)
+	var uv := world_to_uv(mf.global_position)
+	var c := _cell3(uv.x, uv.y)
+	var cs = get_node_or_null("/root/CaveState")
+	return Vector3i(c.x, cs.ENTRY_ROW if cs else c.y, c.z)
+
+## {cell: [ports]} for the feed duct through the pocket (empty if no yeast
+## line reaches it). The last square has a port into the manifold.
+func vent_feed_cells() -> Dictionary:
+	var cs = get_node_or_null("/root/CaveState")
+	var out: Dictionary = {}
+	if cs == null:
+		return out
+	var mcell := manifold_cell()
+	if not cs.is_entrance_pocket(mcell.x, mcell.y, mcell.z):
+		return out
+	var end := mcell + Vector3i(0, 0, -1)          # the square below the manifold on screen
+	if not cs.is_entrance_pocket(end.x, end.y, end.z):
+		return out
+	var flat := [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
+	var add_port := func(c: Vector3i, d: Vector3i) -> void:
+		if not out.has(c):
+			out[c] = []
+		if not (out[c] as Array).has(d):
+			(out[c] as Array).append(d)
+	for p in cs.entrance_pocket_cells():
+		if p == mcell:
+			continue
+		for d in flat:
+			var n: Vector3i = p + d
+			if cs.is_entrance_pocket(n.x, n.y, n.z) or cs.pipe_part_at(n.x, n.y, n.z) == -1:
+				continue
+			if CavePipeRoles.role_for_cell(cs, n) != CavePipeRoles.ROLE_YEAST or not (cs.ports_at(n.x, n.y, n.z) as Array).has(-d):
+				continue
+			# a yeast line enters the pocket at p: run it to `end`, inside the pocket
+			var path := _pocket_path(cs, p, end, mcell)
+			if path.is_empty():
+				continue
+			add_port.call(p, d)
+			for i in path.size():
+				var c: Vector3i = path[i]
+				if i > 0:
+					add_port.call(c, path[i - 1] - c)
+				if i < path.size() - 1:
+					add_port.call(c, path[i + 1] - c)
+	if not out.is_empty():
+		add_port.call(end, Vector3i(0, 0, 1))      # up into the blower's outlet
+	return out
+
+func _pocket_path(cs, from: Vector3i, to: Vector3i, avoid: Vector3i) -> Array:
+	var prev := {from: from}
+	var queue: Array = [from]
+	var qi := 0
+	var flat := [Vector3i(0, 0, 1), Vector3i(0, 0, -1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0)]
+	while qi < queue.size():
+		var cur: Vector3i = queue[qi]
+		qi += 1
+		if cur == to:
+			var path: Array = [cur]
+			while prev[cur] != cur:
+				cur = prev[cur]
+				path.push_front(cur)
+			return path
+		for d in flat:
+			var n: Vector3i = cur + d
+			if prev.has(n) or n == avoid or not cs.is_entrance_pocket(n.x, n.y, n.z):
+				continue
+			prev[n] = cur
+			queue.append(n)
+	return []
+
+func _refresh_vent_feed() -> void:
+	for n in _vent_feed_visuals:
+		if is_instance_valid(n):
+			n.queue_free()
+	_vent_feed_visuals.clear()
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null or _world == null or not VentArt.has_art():
+		return
+	_place_blower(cs)
+	if _floor != cs.ENTRY_ROW:
+		return
+	var feed := vent_feed_cells()
+	for c in feed:
+		var part := 1 if (feed[c] as Array).size() == 3 else (2 if (feed[c] as Array).size() >= 4 else 0)
+		var mark := _make_vent_duct_marker(part, true, feed[c], 100)
+		mark.name = "VentFeed"
+		_world.add_child(mark)
+		mark.position = uv_to_world_center(_uv_of(c))
+		_vent_feed_visuals.append(mark)
+
+## The blower + manifold header art on the Cave Entrance Manifold, in place
+## of its plain box: 2 × 2 squares, the manifold's square and the one above,
+## its duct dropping into the square below. The fan turns while the vents run.
+func _place_blower(cs) -> void:
+	var mf := get_tree().current_scene.find_child("CaveEntranceManifold", true, false) as Node2D if get_tree().current_scene else null
+	if mf == null:
+		return
+	if _blower == null or not is_instance_valid(_blower):
+		_blower = VentArt.Blower.new()
+		_blower.name = "VentBlower"
+		_blower.z_index = 3          # over the haulage way's rails
+		_blower.z_as_relative = false
+		mf.add_child(_blower)
+		mf.move_child(_blower, 0)
+		var box := mf.get_node_or_null("V") as CanvasItem
+		if box:
+			box.visible = false
+		var lbl := mf.get_node_or_null("L") as Control
+		if lbl:
+			lbl.position = Vector2(lbl.position.x, -112.0)
+	var uv := world_to_uv(mf.global_position)
+	var centre := uv_to_world_center(uv) + Vector2(0, -CELL_H / 2.0)   # bottom edge = the manifold square's bottom
+	_blower.position = centre - mf.global_position
+	var al = get_node_or_null("/root/CaveAirline")
+	_blower.running = al != null and al.is_active()
+
+func _make_vent_duct_marker(part: int, open: bool, ports: Array, pct: int) -> Node2D:
+	var edges: Array = []
+	var up := false
+	var down := false
+	for off in ports:
+		var screen: Vector2i = _port_dir_to_screen_offset(off)
+		if screen == _PORT_NOT_IN_VIEW:
+			if off.y > 0:
+				down = true
+			else:
+				up = true
+			continue
+		if not edges.has(screen):
+			edges.append(screen)
+	var marker := VentArt.make_duct(edges, up, down, part)
+	marker.name = "PipeMarker"
+	if part == 3:
+		var light := Color(0.8, 0.25, 0.2) if not open else (Color(0.25, 0.85, 0.4) if pct >= 100 else Color(0.95, 0.7, 0.2))
+		marker.add_child(_pipe_disc(Vector2(13, 13), 6.0, Color(0.05, 0.05, 0.05, 0.9)))
+		marker.add_child(_pipe_disc(Vector2(13, 13), 4.0, light))
+		var lbl := Label.new()
+		lbl.text = "%d%%" % pct
+		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+		lbl.add_theme_constant_override("outline_size", 4)
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.size = Vector2(48, 16)
+		lbl.position = Vector2(-24, -34)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		marker.add_child(lbl)
 	return marker
 
 func _pipe_disc(center: Vector2, rad: float, col: Color) -> Polygon2D:
@@ -913,6 +1085,8 @@ func _on_cell_changed(col: int, row: int, depth: int) -> void:
 		_paint_uv(uv.x, uv.y)
 	if _season_layer and cs and row == _floor and cs.is_haulage_cell(col, row, depth):
 		_season_layer.queue_redraw()   # a haulage-way cave-in cleared
+	if cs and row == cs.ENTRY_ROW:
+		_refresh_vent_feed()
 
 # ─── Input: dig, place support/pipe, switch view, air kegs (crack/place) ─────
 func _unhandled_input(event: InputEvent) -> void:
@@ -3261,7 +3435,11 @@ func _draw_gallery() -> void:
 ## light at each old lantern, "CAVE-IN" over rubble still to clear, and a sign
 ## at the drop to Lower Level 1. Up top, "what's above you" in the corner is the
 ## status label's job; here it's just the way.
+var _haulage_sign: Label = null
+
 func _draw_haulage_way(cs, font: Font) -> void:
+	if _haulage_sign and is_instance_valid(_haulage_sign):
+		_haulage_sign.visible = _floor == cs.ENTRY_ROW
 	if _floor != cs.ENTRY_ROW:
 		if _floor == cs.ENTRY_ROW + 1:
 			var dc := uv_to_world_center(_uv_of(Vector3i(cs.HAULAGE_DOWN.x, _floor, cs.HAULAGE_DOWN.z)))
@@ -3290,7 +3468,20 @@ func _draw_haulage_way(cs, font: Font) -> void:
 	var dn := uv_to_world_center(_uv_of(cs.HAULAGE_DOWN))
 	_season_layer.draw_string(font, dn + Vector2(-30, -36), "drop ▼ Lower Level 1", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.95, 0.85, 0.55))
 	var hw := uv_to_world_center(_uv_of(Vector3i(cs.F1X + 1, _floor, cs.HAULAGE_LO)))
-	_season_layer.draw_string(font, hw + Vector2(-20, 44), "HAULAGE WAY ▲", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.95, 0.85, 0.55))
+	# a Label over the vents' blower (it sits on the way's first squares), not drawn under it
+	if _haulage_sign == null or not is_instance_valid(_haulage_sign):
+		_haulage_sign = Label.new()
+		_haulage_sign.name = "HaulageSign"
+		_haulage_sign.text = "HAULAGE WAY ▲"
+		_haulage_sign.add_theme_font_size_override("font_size", 12)
+		_haulage_sign.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55))
+		_haulage_sign.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+		_haulage_sign.add_theme_constant_override("outline_size", 4)
+		_haulage_sign.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_haulage_sign.z_index = 4
+		_haulage_sign.z_as_relative = false
+		_world.add_child(_haulage_sign)
+	_haulage_sign.position = hw + Vector2(-20, 30)
 
 func _draw_seasons() -> void:
 	var cs = get_node_or_null("/root/CaveState")
