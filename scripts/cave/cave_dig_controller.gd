@@ -1783,10 +1783,17 @@ func _check_yeast_vent_prompt(cs, here3: Vector3i) -> void:
 	var cid: int = cs.cavern_id_at(here3.x, here3.y, here3.z)
 	if cid < 0 or not cs._cavern_discovered.has(cid) or cs.is_cavern_piped(cid) or cs.has_pending_route(cid):
 		return
-	if int(_vent_snoozed.get(cid, -1)) == _vent_today() or not yeast_vents_unlocked():
-		return
 	var ms = get_node_or_null("/root/MenuStack")
 	if ms and ms.is_open():
+		return
+	if not yeast_vents_unlocked():
+		# Brad + Wren's tutorial starts right here, any day (user 12-22); its
+		# dialogue unlocks the vents, and then this prompt opens on its own.
+		var lr = get_node_or_null("/root/LessonRunner")
+		if lr and lr.has_method("try_start_cavern_lesson"):
+			lr.try_start_cavern_lesson()
+		return
+	if int(_vent_snoozed.get(cid, -1)) == _vent_today():
 		return
 	show_yeast_vent_prompt(cid)
 
