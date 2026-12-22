@@ -1,11 +1,14 @@
 # release_midday_smoke.gd — bottle release step 4: moving the belts while people wait,
 # the "line ends here" sign, and swapping pallets.
-# Run:  Godot --headless --fixed-fps 10 --path . -s res://scripts/tests/release_midday_smoke.gd
+# Run:  Godot --headless --path . -s res://scripts/tests/release_midday_smoke.gd
 extends SceneTree
 
 var fail := 0
 
 func _init() -> void:
+	# Waits below count frames, so every frame is a tenth of a second of play.
+	Engine.max_fps = 60
+	Engine.time_scale = 6.0
 	_run.call_deferred()
 
 func _check(ok: bool, msg: String) -> void:

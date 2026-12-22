@@ -1,11 +1,14 @@
 # test_release_shortcut_smoke.gd — naming a new brewery "Test Release" sets up a release
 # day you can play straight away (TestSetup._apply_release).
-# Run:  Godot --headless --fixed-fps 10 --path . -s res://scripts/tests/test_release_shortcut_smoke.gd
+# Run:  Godot --headless --path . -s res://scripts/tests/test_release_shortcut_smoke.gd
 extends SceneTree
 
 var fail := 0
 
 func _init() -> void:
+	# Waits below count frames, so every frame is a tenth of a second of play.
+	Engine.max_fps = 60
+	Engine.time_scale = 6.0
 	_run.call_deferred()
 
 func _check(ok: bool, msg: String) -> void:

@@ -1,11 +1,14 @@
 # release_patience_smoke.gd — bottle release step 3: people run out of patience, and
 # the serving station (real keg beer), staff tours and the brewhouse win it back.
-# Run:  Godot --headless --fixed-fps 10 --path . -s res://scripts/tests/release_patience_smoke.gd
+# Run:  Godot --headless --path . -s res://scripts/tests/release_patience_smoke.gd
 extends SceneTree
 
 var fail := 0
 
 func _init() -> void:
+	# Waits below count frames, so every frame is a tenth of a second of play.
+	Engine.max_fps = 60
+	Engine.time_scale = 6.0
 	_run.call_deferred()
 
 func _check(ok: bool, msg: String) -> void:

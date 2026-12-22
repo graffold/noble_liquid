@@ -1,12 +1,15 @@
 # release_line_smoke.gd — belt barriers for the bottle release line: laying corners
 # by pointing, what's refused, undo, saving, guests following the belts round the
 # corners, the "waiting outside" overflow, a blocked entrance, and moving the table.
-# Run:  Godot --headless --fixed-fps 10 --path . -s res://scripts/tests/release_line_smoke.gd
+# Run:  Godot --headless --path . -s res://scripts/tests/release_line_smoke.gd
 extends SceneTree
 
 var fail := 0
 
 func _init() -> void:
+	# Waits below count frames, so every frame is a tenth of a second of play.
+	Engine.max_fps = 60
+	Engine.time_scale = 6.0
 	_run.call_deferred()
 
 func _check(ok: bool, msg: String) -> void:
