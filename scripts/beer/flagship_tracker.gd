@@ -120,7 +120,11 @@ var _habit_notes: Array = []
 var _brand_avg_cache: Dictionary = {}
 
 ## Base ticket-gate income for hosting a FEST (scaled by reputation at payout).
-const HOST_INCOME_BASE := 2500.0
+## Hosting a FEST takes this many times what a good Saturday in your taproom does.
+const HOST_SATURDAYS := 5.0
+## A busy Saturday before you've had one on record: guests at no / full reputation × $ each.
+const BUSY_SATURDAY_GUESTS := [70.0, 150.0]
+const BUSY_SATURDAY_SPEND := 8.5
 
 # ── Reputation-gated slots ────────────────────────────────────────────────────
 
@@ -529,7 +533,7 @@ func _check_fests_today(notes: Array) -> float:
 	var income := 0.0
 	if int(host_year.get(fest.event_name, -1)) == cur_year:
 		income = hosting_income()
-		notes.append("🎪 You're HOSTING %s at your brewery! Ticket gate: $%.0f." % [fest.event_name, income])
+		notes.append("🎪 You're HOSTING %s at your brewery! Tickets, food and beer brought in %s, about %d good Saturdays in one day." % [fest.event_name, dollars(income), int(HOST_SATURDAYS)])
 
 	# 2+3) Judge it — unless the awards already ran at the host brewery today.
 	if not _fest_judged(str(fest.event_name), cur_year):
@@ -603,7 +607,7 @@ func _judge_fest(fest, cur_year: int, notes: Array) -> void:
 		award_fest_flagship(win_style, str(fest.event_name), notes, entry_brand)
 		# 3) Winning earns the right to HOST it next year.
 		host_year[fest.event_name] = cur_year + 1
-		notes.append("📅 You'll host %s at your brewery next year (Year %d)." % [fest.event_name, cur_year + 1])
+		notes.append("📅 You'll host %s at your brewery next year (Year %d). At today's pace that's worth about %s!" % [fest.event_name, cur_year + 1, dollars(hosting_income())])
 		flagship_changed.emit()
 	if entry_q >= 0.0:
 		var place := -1
@@ -651,7 +655,22 @@ func _zone_entries_for_styles(styles: Array) -> Array:
 	return out
 
 func hosting_income() -> float:
-	return HOST_INCOME_BASE * (0.6 + _overall_rep() / 100.0)   # ~1500 at 0 rep → 4000 at 100
+	return roundf(HOST_SATURDAYS * good_saturday() / 50.0) * 50.0
+
+## Your best recent Saturday, or what a busy one would bring in at your reputation
+## (whichever is more, so a closed taproom doesn't spoil the year you host).
+func good_saturday() -> float:
+	var em = get_node_or_null("/root/EconomyManager")
+	var usual := lerpf(BUSY_SATURDAY_GUESTS[0], BUSY_SATURDAY_GUESTS[1], clampf(_overall_rep() / 100.0, 0.0, 1.0)) * BUSY_SATURDAY_SPEND
+	return maxf(usual, float(em.good_saturday()) if em else 0.0)
+
+static func dollars(v: float) -> String:
+	var s := str(int(roundf(v)))
+	var i := s.length() - 3
+	while i > 0:
+		s = s.insert(i, ",")
+		i -= 3
+	return "$" + s
 
 func set_category_skill(on: bool) -> void:
 	category_flagship_skill = on

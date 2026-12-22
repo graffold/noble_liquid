@@ -139,6 +139,7 @@ func save_game() -> void:
 		data["hour"]  = tm.hour
 	if em:
 		data["money"] = em.money
+		data["saturday_sales"] = em.saturday_sales.duplicate()
 	if gm:
 		data["player_name"]      = gm.player_name
 		data["brewery_name"]     = gm.brewery_name
@@ -677,6 +678,10 @@ func load_game() -> bool:
 		tm._day_timer = (tm.hour / 24.0) * tm.REAL_SECONDS_PER_DAY
 	if em:
 		em.money = data.get("money", 1_000_000.0)  # TEMP: testing fallback (was 5000)
+		em.saturday_sales = {}
+		var sats: Dictionary = data.get("saturday_sales", {})
+		for d in sats:                    # (saved as text keys)
+			em.saturday_sales[int(d)] = float(sats[d])
 	if gm:
 		gm.player_name = data.get("player_name", "Brewer")
 		gm.brewery_name = data.get("brewery_name", "Liquid Bliss")

@@ -68,6 +68,9 @@ func _build_prompt(ev: Dictionary) -> void:
 	if str(ev.get("host", "")) != "":
 		var host := str(ev["host"])
 		_text("Held at %s." % ("your brewery" if host == "player" else host), COL_HEAD)
+		var ft = get_node_or_null("/root/FlagshipTracker")
+		if host == "player" and kind == "FEST" and ft:
+			_text("💰 You're the host! Expect about %s in tickets, food and beer tonight." % ft.dollars(ft.hosting_income()), COL_HEAD)
 	var go_label := "Go to Fest" if kind == "FEST" else "Enter Cup"
 	_btn(go_label, func():
 		var fm = _fm()
