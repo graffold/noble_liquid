@@ -27,7 +27,7 @@ CUPS = [
     "Brew Town USA",
     "GABC",
     "Continental Beer Cup",
-    "Dark Arts Cup",
+    "Midnight Malt Cup",
     "Wood & Barrel-Aged Beer",
 ]
 
@@ -557,3 +557,11 @@ def test_award_stamps_lock_unlock_and_persist_across_save_load() -> None:
     roundtrip = AwardSave.from_save(loaded.to_save())
     assert roundtrip.is_unlocked(gabc_bronze)
     assert roundtrip.is_unlocked(irish_medal)
+
+
+def test_old_dark_arts_saves_follow_the_rename():
+    save = read("scripts/core/save_system.gd")
+    assert '"Dark Arts Cup": "Midnight Malt Cup"' in save
+    assert '"award_dark_arts_cup_": "award_midnight_malt_cup_"' in save
+    assert save.count("JSON.parse_string(update_old_names(text))") == 2
+    assert "Dark Arts" not in read("scripts/data/cups_fests_database.gd")

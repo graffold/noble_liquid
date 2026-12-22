@@ -217,15 +217,15 @@ def _():
     lathe([(.09, 2.76), (.12, 2.82), (.04, 2.88), (.0, 3.02)], 'gold')
     for i in range(4): a = pi / 4 + pi / 2 * i; tube([pol(.13, a, .76), pol(.6, a, .9), pol(1.0, a, 1.35), pol(1.04, a, 1.76)], .035, 'gold')
 
-# ───────── Dark Arts Cup: dark beers only ─────────
+# ───────── Midnight Malt Cup: dark beers only ─────────
 PURP = '#7b2fd0'
 def stout_top(r, z): lathe([(r, z), (r * .7, z + .015), (0, z + .02)], '#1a0c08', n=48, cap=False)
 def bubbles(r, z, n, mats, seed=2, big=.14):
     q = np.random.default_rng(seed)
     for i in range(n): a = q.uniform(0, tau); s = q.uniform(.4, 1) * big; d = q.uniform(0, r - s * .8); ball(pol(d, a, z + s * .45 + (r - d) * .25), s, mats[i % len(mats)], 16)
-@design('dark_arts_cup', 'a', 'Skull chalice', 'A silver skull brimming with stout, eyes glowing purple.')
+@design('midnight_malt_cup', 'a', 'Skull chalice', 'A silver skull brimming with stout, eyes glowing purple.')
 def _():
-    base('DARK ARTS CUP', '#17131d', 'silver', GOTH, w=1.2)
+    base('MIDNIGHT MALT CUP', '#17131d', 'silver', GOTH, w=1.4)
     lathe([(.62, 0), (.6, .06), (.32, .14), (.14, .32), (.13, .42), (.25, .52), (.13, .62), (.15, .8), (.3, .95)], 'black'); lathe([(.18, .46), (.27, .52), (.18, .58)], 'silver', cap=False)
     for i in range(6): ball(pol(.255, -pi / 2 + tau * i / 6, .52), .05, PURP, 12)
     def sk(X, Y, Z):
@@ -238,9 +238,9 @@ def _():
     for sx in (-1, 1): ball((sx * .25, -.44, 1.63), .12, '#b05cff/glow', 18)
     lathe([(.575, 2.1), (.62, 2.13), (.6, 2.17), (.54, 2.15)], 'gold', cap=False); T = [o for o in bpy.context.scene.objects][-1]; place(T, (0, .06, 0), s=(1, 1.12, 1)); foam(.52, 2.12, '#e0c196', n=10, big=.18); at([o for o in bpy.context.scene.objects if o.data.materials[0].name == '#e0c196'], 0, .06)
     tube([(-.42, -.32, 2.2), (-.47, -.44, 2.1), (-.46, -.47, 1.98)], [.07, .075, .06], '#e0c196'); ball((-.46, -.47, 1.96), .065, '#e0c196', 12)
-@design('dark_arts_cup', 'b', 'Serpent goblet', 'A black goblet with purple gems and a silver snake coiled around its stem.')
+@design('midnight_malt_cup', 'b', 'Serpent goblet', 'A black goblet with purple gems and a silver snake coiled around its stem.')
 def _():
-    base('DARK ARTS CUP', '#17131d', 'silver', GOTH, w=1.2)
+    base('MIDNIGHT MALT CUP', '#17131d', 'silver', GOTH, w=1.4)
     B = [(.6, 0), (.58, .07), (.3, .17), (.13, .4), (.11, .8), (.13, 1.1), (.3, 1.25), (.58, 1.5), (.7, 1.9), (.68, 2.3), (.72, 2.42), (.72, 2.46), (.64, 2.44), (.6, 2.36)]; lathe(B, 'black', cap=False); R = radius_at(B[:-2])
     for z, w in ((2.4, .05), (1.62, .03)): lathe([(R(z), z - w), (R(z) + .035, z), (R(z), z + w)], 'silver', cap=False)
     for i in range(8):
@@ -255,9 +255,9 @@ def _():
     for sx in (-1, 1): ball((hx + sx * .12, hy - .24, hz + .13), .05, '#b05cff/glow', 14)
     tube([(hx, hy - .43, hz), (hx, hy - .52, hz - .07)], .016, RED); [tube([(hx, hy - .52, hz - .07), (hx + k * .06, hy - .56, hz - .16)], .013, RED, smooth=False) for k in (-1, 1)]
     foam(.62, 2.42, '#e0c196', n=11, big=.18)
-@design('dark_arts_cup', 'c', "Witch's cauldron", 'A bubbling iron cauldron of black beer on claw feet, under a crescent moon.')
+@design('midnight_malt_cup', 'c', "Witch's cauldron", 'A bubbling iron cauldron of black beer on claw feet, under a crescent moon.')
 def _():
-    base('DARK ARTS CUP', '#2a1840', 'copper', SPOOK, w=1.1, size=.16)
+    base('MIDNIGHT MALT CUP', '#2a1840', 'copper', SPOOK, w=1.4, size=.16)
     for i, (c, r, s) in enumerate((('#5b2030', .2, 1.12), ('#22443c', -.15, 1.0))): o = flat(rnd(box(-.58 * s, -.42 * s, .58 * s, .42 * s), .03), i * .17, i * .17 + .16, c, .02); at(o, rz=r); o = flat(box(-.55 * s, -.44 * s, .59 * s, .4 * s), i * .17 + .025, i * .17 + .135, '#eadcb8/matte', .005); at(o, rz=r)
     B = [(.2, .56), (.5, .64), (.78, .9), (.84, 1.2), (.74, 1.5), (.66, 1.6), (.78, 1.7), (.8, 1.75), (.7, 1.75), (.62, 1.66)]; lathe(B, 'iron', cap=True); R = radius_at(B[:-2])
     for i in range(3): a = -pi / 2 + pi / 3 + tau * i / 3; tube([pol(.55, a, .78), pol(.68, a, .6), pol(.58, a, .42), pol(.66, a, .36)], [.12, .1, .07, .06], 'iron'); [ball(pol(.68, a + d, .37), (.06, .06, .035), 'copper', 12) for d in (-.12, 0, .12)]

@@ -55,6 +55,18 @@ var save_label: String = ""
 ## a boiled Pale Ale at the WHIRLPOOL step.
 var ko_test_pending: bool = false
 
+## Names that changed after players may already have saved them. Applied to a save's
+## text as it is read, so past awards, unlocked stamps and finished labels all follow.
+const RENAMED := {
+	"Dark Arts Cup": "Midnight Malt Cup",
+	"award_dark_arts_cup_": "award_midnight_malt_cup_",
+}
+
+static func update_old_names(text: String) -> String:
+	for old in RENAMED:
+		text = text.replace(old, RENAMED[old])
+	return text
+
 # ─── Path helpers ───────────────────────────────────────────────────────────
 func _slot_path(slot: int) -> String:
 	return SAVE_DIR + SAVE_PREFIX + str(slot) + ".json"
@@ -100,7 +112,7 @@ func read_active_save_data() -> Dictionary:
 		return {}
 	var text := file.get_as_text()
 	file.close()
-	var data = JSON.parse_string(text)
+	var data = JSON.parse_string(update_old_names(text))
 	return data if data is Dictionary else {}
 
 # ─── Save ───────────────────────────────────────────────────────────────────
@@ -630,7 +642,7 @@ func load_game() -> bool:
 		return false
 	var text = file.get_as_text()
 	file.close()
-	var data = JSON.parse_string(text)
+	var data = JSON.parse_string(update_old_names(text))
 	if data == null:
 		return false
 	if data is Dictionary:
