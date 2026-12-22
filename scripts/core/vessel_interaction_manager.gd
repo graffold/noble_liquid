@@ -156,6 +156,15 @@ func _input(event: InputEvent) -> void:
 
 	ranked.sort_custom(func(a, b): return a["dist"] < b["dist"])
 
+	# A bottle-release customer is waiting to pay at the folding table → sell first,
+	# even with the case pallet right behind you.
+	for r in ranked:
+		var tn = r["entry"]["node"]
+		if tn.has_method("claims_interact") and tn.claims_interact():
+			get_viewport().set_input_as_handled()
+			tn.interact_from_manager()
+			return
+
 	# Standing at a case pallet (closer than any tank / keg) → the case answers.
 	# Touching both a keg and a case stack (a fest pallet: kegs ride the front,
 	# cases the back — user 12-18) → whichever is nearer to you answers.

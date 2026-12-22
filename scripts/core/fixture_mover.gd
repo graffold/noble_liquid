@@ -9,7 +9,7 @@ extends Node
 
 ## Root node names of the movable fixtures (resolved by walking up from the
 ## interaction Area2D that calls open_menu).
-const FIXTURE_NAMES := ["GrainScale", "HopScale", "HopStagingArea", "MaltStagingArea", "BrewersDesk", "PartsSink", "OutsideTransferPanel", "WoodworkingBench", "MetalShop", "GlassStation", "CipPump", "GlassStorage", "Dishwasher", "WaterStation", "HeatExchanger"]
+const FIXTURE_NAMES := ["GrainScale", "HopScale", "HopStagingArea", "MaltStagingArea", "BrewersDesk", "PartsSink", "OutsideTransferPanel", "WoodworkingBench", "MetalShop", "GlassStation", "CipPump", "GlassStorage", "Dishwasher", "WaterStation", "HeatExchanger", "FoldingTable", "ReleaseStation"]
 
 ## Fixtures that must end up flush against an exterior wall when moved (they
 ## punch through to another building — see VesselMoveManager wall_only).
@@ -178,6 +178,18 @@ func apply_layout() -> void:
 		var r = scene.find_child(str(fname), true, false)
 		if r and r.has_method("set_facing"):
 			r.set_facing(str(_facings[fname]))
+
+## Re-apply one fixture's saved spot (for fixtures that come and go).
+func apply_saved_spot(n: Node2D) -> void:
+	var p: Array = _positions.get(str(n.name), [])
+	if p.size() >= 2:
+		var v := Vector2(float(p[0]), float(p[1]))
+		if _in_room(n):
+			n.position = v
+		else:
+			n.global_position = v
+	if _facings.has(str(n.name)) and n.has_method("set_facing"):
+		n.set_facing(str(_facings[str(n.name)]))
 
 # ── Save / Load ───────────────────────────────────────────────────────────────
 

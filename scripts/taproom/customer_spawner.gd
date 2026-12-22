@@ -823,6 +823,16 @@ func spawn_word_of_mouth_friend() -> void:
 	var type := _roll_party_type()   # social crowd, not the picky reviewer types
 	_spawn_specific(type)
 
+## Someone who missed the bottle release has a pint instead. False after last call.
+func welcome_from_release(type: int) -> bool:
+	if _last_call_done:
+		return false
+	if _active_customers.size() >= MAX_FLOOR_CUSTOMERS:
+		_queue_at_door(type)
+		return true
+	_spawn_specific(type)          # no clean seat → they wait at the door like anyone
+	return true
+
 func _spawn_specific(type: int, from_line: bool = false) -> bool:
 	if customer_scene == null:
 		push_warning("[CustomerSpawner] customer_scene not set.")

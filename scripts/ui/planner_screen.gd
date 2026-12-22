@@ -708,18 +708,39 @@ func _build_tap_takeover_row(tes, partners: Array) -> void:
 	row.add_child(btn)
 
 
+## How keen people are, and so how big a line to plan for.
+func _hype_line(tes) -> void:
+	_line("Release hype: %d of 100. %s." % [roundi(tes.release_hype), ReleaseHype.word(tes.release_hype)], 12, COL_DIM)
+
+
+func _last_release_line(tes) -> void:
+	var st: Dictionary = tes.last_release
+	if st.is_empty():
+		return
+	_line("Last release: %d %s of %s for $%.0f%s. Tip: %s" % [int(st.get("sold", 0)), str(st.get("units", "bottles")),
+		str(st.get("beer", "beer")), float(st.get("revenue", 0.0)), ", sold out" if bool(st.get("sold_out", false)) else "",
+		ReleaseHype.tip(st)], 12, COL_DIM)
+
+
 func _build_bottle_release_card(tes) -> void:
 	if not tes.bottle_release.is_empty():
 		var day: int = int(tes.bottle_release.get("day", 0))
 		var style: String = str(tes.bottle_release.get("style", ""))
 		_line("🍾 Bottle release: %s on %s" % [_style_label(style), _date_label(day)],
 			13, COL_HEADER)
+		_hype_line(tes)
+		if bool(tes.bottle_release.get("done", false)):
+			_last_release_line(tes)
+		else:
+			_line("The folding table and serving station are out in the brewery. Put it in front of a pallet of full cases (bottles or cans), set your price, and start selling once the taproom is open.", 12, COL_DIM)
 		return
 
 	if not tes.can_schedule_bottle_release():
 		return   # Beer Release Party not unlocked yet
 
 	_line("🍾 Plan a bottle release — needs to be booked well in advance.", 13, COL_HEADER)
+	_hype_line(tes)
+	_last_release_line(tes)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	_body.add_child(row)

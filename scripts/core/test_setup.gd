@@ -19,6 +19,10 @@
 # From there: click the boil kettle → Whirlpool, then connect a hose from the boil
 # kettle outlet to a fermentor → Knock Out. Skips the logo/livery editor.
 #
+# Naming it "Test Release" instead makes today a bottle release day: the folding table
+# with a pallet behind it, a spare pallet, a keg for the serving station and an employee
+# for tours. Flip the taproom sign to open, then start selling at the table.
+#
 # Called from brewery_naming_prompt.gd when the player confirms the name.
 class_name TestSetup
 
@@ -28,6 +32,9 @@ const VALID_SIZES := [5, 15, 30, 50, 100, 250]
 ## If `brewery_name` is a "Test KO" trigger, build the scenario and return true.
 ## Returns false for any normal name (the caller then runs the usual new-game flow).
 static func maybe_apply(tree: SceneTree, brewery_name: String) -> bool:
+	if brewery_name.strip_edges().to_lower() == "test release":
+		_apply_release(tree)
+		return true
 	var parsed := _parse_ko_name(brewery_name)
 	if parsed.is_empty():
 		return false
@@ -53,6 +60,44 @@ static func _parse_ko_name(name: String) -> Dictionary:
 		if s in VALID_SIZES:
 			size = s
 	return {"size": size}
+
+## Release table spot: open floor with room for a few rows of belts below it.
+const RELEASE_TABLE := Vector2(640, 470)
+
+static func _apply_release(tree: SceneTree) -> void:
+	var root := tree.root
+	var tes := root.get_node_or_null("TaproomEventsState")
+	var tm := root.get_node_or_null("TimeManager")
+	var ksm := tree.get_first_node_in_group("keg_storage_manager")
+	var scene := tree.current_scene
+	if tes == null or tm == null or ksm == null or scene == null:
+		push_warning("[TestSetup] Test Release: something's missing — aborting.")
+		return
+	tes.bottle_release = {"style": "stout", "day": tm.total_day_count()}
+	tes.events_changed.emit()                  # brings out the table and serving station
+	var table := scene.get_node_or_null("World/Brewery/FoldingTable") as Node2D
+	var station := scene.get_node_or_null("World/Brewery/ReleaseStation") as Node2D
+	if table == null or station == null:
+		return
+	table.global_position = RELEASE_TABLE
+	station.global_position = RELEASE_TABLE + Vector2(-85, 150)
+	# Few enough bottles that you'll have to count.
+	_release_pallet(ksm, RELEASE_TABLE + Vector2(0, -110), "TestReleaseA", 3)
+	_release_pallet(ksm, RELEASE_TABLE + Vector2(170, -110), "TestReleaseB", 1)
+	var keg = ksm._create_beer_keg(BeerKeg.KegSize.SIXTEL, station.global_position + Vector2(-50, 0), false)
+	keg.fill_with_beer({"recipe_name": "Test Lager", "target_style": "lager"}, 9999.0, tm.formatted_date(), 75.0, 75.0, true)
+	var e := Employee.new()
+	e.employee_name = "Sam"
+	StaffRoster.hire(e)
+	var gm := root.get_node_or_null("GameManager")
+	if gm != null:
+		gm.show_toast("TEST RELEASE: flip the taproom sign to open, then press E at the folding table.", 8.0)
+
+static func _release_pallet(ksm: Node, pos: Vector2, pname: String, cases: int) -> void:
+	var pal: Pallet = ksm._spawn_pallet_node(pos, pname)
+	pal.set_meta("packaged_beer_data", {"recipe_name": "Test Stout", "style": "stout", "target_style": "stout",
+			"total_score": 75.0, "cases_count": cases, "package_type": "bottle"})
+	pal.load_cargo("bottle_cases_full", cases)
 
 static func _apply(tree: SceneTree, size: int) -> void:
 	var scene := tree.current_scene

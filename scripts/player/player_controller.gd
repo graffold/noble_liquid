@@ -373,17 +373,7 @@ func _try_grab_case() -> bool:
 	var case_cargo := str(best.cargo_var)   # capture before we possibly empty it
 	var bd: Dictionary = (best.get_meta("packaged_beer_data") as Dictionary).duplicate(true) \
 			if best.has_meta("packaged_beer_data") else {}
-	best.cargo_qty = int(best.cargo_qty) - 1
-	if int(best.cargo_qty) <= 0:
-		best.cargo_qty = 0
-		best.cargo_var = ""   # pallet emptied
-		best.remove_meta("packaged_beer_data")   # an empty pallet isn't that beer any more (nor a comp entry)
-	elif best.has_meta("packaged_beer_data"):
-		var left: Dictionary = best.get_meta("packaged_beer_data")
-		left["cases_count"] = int(best.cargo_qty)
-		best.set_meta("packaged_beer_data", left)
-	if best.has_method("_refresh_label"):
-		best._refresh_label()
+	best.take_case()
 
 	carried_case = {
 		"cargo_var":           case_cargo,

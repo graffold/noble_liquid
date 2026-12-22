@@ -130,6 +130,22 @@ func unload_cargo(amount: int) -> int:
 	return removed
 
 
+## Lift one case of finished beer off (sold / carried away). An emptied pallet
+## isn't that beer any more. False when there's no case to take.
+func take_case() -> bool:
+	if cargo_qty <= 0:
+		return false
+	unload_cargo(1)
+	if cargo_qty <= 0:
+		remove_meta("packaged_beer_data")
+	elif has_meta("packaged_beer_data"):
+		var left: Dictionary = get_meta("packaged_beer_data")
+		left["cases_count"] = cargo_qty
+		set_meta("packaged_beer_data", left)
+	_refresh_label()
+	return true
+
+
 func is_empty() -> bool:
 	return cargo_var == "" or cargo_qty <= 0
 

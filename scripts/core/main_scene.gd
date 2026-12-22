@@ -136,6 +136,12 @@ func _spawn_heat_exchanger() -> void:
 	# (FixtureMover.apply_layout() then restores a player-moved HX).
 	hx.call_deferred("_settle_default")
 
+## Bottle-release gear: the folding table and serving station are out while a
+## release is booked, else put away.
+func _ensure_release_gear() -> void:
+	FoldingTable.ensure(self)
+	ReleaseFixture.ensure_out(self, "ReleaseStation", func(): return ReleaseStation.new())
+
 func _ready() -> void:
 	# Re-enable the day/night cycle now that we're in gameplay
 	DayNightCycle.enabled = true
@@ -151,6 +157,10 @@ func _ready() -> void:
 	_spawn_cip_pump()
 	_spawn_water_station()
 	_spawn_heat_exchanger()
+	_ensure_release_gear()
+	var tes_r := get_node_or_null("/root/TaproomEventsState")
+	if tes_r and not tes_r.events_changed.is_connected(_ensure_release_gear):
+		tes_r.events_changed.connect(_ensure_release_gear)
 	TaproomBarArt.ensure(self)   # 3D bar counter + stools in the chosen style
 	FestGate.ensure_indoors(self) # the way into your FEST when you hold it in the taproom (tables away)
 	TaproomBackWall.ensure(self) # back wall face (open view) — posters, signs, chalkboard hang here
@@ -347,6 +357,16 @@ func _open_taproom_systems() -> void:
 		prail.name = "PatioPintRail"
 		_room_session().add_child(prail)
 
+	# Bottle release today → the sales side of the folding table.
+	var tes = get_node_or_null("/root/TaproomEventsState")
+	if tes and tes.bottle_release_today() != "":
+		var rd := ReleaseDay.new()
+		rd.name = "ReleaseDay"
+		rd.table = FoldingTable.ensure(self)
+		_taproom_systems.add_child(rd)
+		rd.finished.connect(_show_release_recap)
+		GameManager.show_toast("🍾 Release day! Open sales at the folding table when you're ready.", 5.0)
+
 	# Order-ticket HUD (top-left) — who's waiting, what they want, how patient.
 	var tickets_script = load("res://scripts/taproom/order_tickets_hud.gd")
 	if tickets_script:
@@ -365,10 +385,23 @@ func _open_taproom_systems() -> void:
 
 	print("[MainScene] Taproom opened — %d bar + %d tables, customers incoming." % [bar_seats.size(), tables.size()])
 
+## How the bottle release went. A moment's pause first, so "SOLD OUT!" lands, and never
+## on top of another menu.
+func _show_release_recap() -> void:
+	await get_tree().create_timer(1.5, false).timeout
+	var ms = get_node_or_null("/root/MenuStack")
+	while is_inside_tree() and ms and ms.is_open():
+		await get_tree().process_frame
+	if is_inside_tree():
+		ReleaseRecap.open(self, TaproomEventsState.last_release)
+
 func _close_taproom_systems() -> void:
 	if _spawner and is_instance_valid(_spawner) and _spawner.has_method("on_taproom_closed"):
 		_spawner.on_taproom_closed()
 	if _taproom_systems and is_instance_valid(_taproom_systems):
+		var rd := _taproom_systems.get_node_or_null("ReleaseDay") as ReleaseDay
+		if rd:
+			rd.close_sales("The taproom closed.")
 		_taproom_systems.queue_free()   # frees spawner + its customer children + togo + seats
 	var rs := get_node_or_null("World/Taproom/TaproomSession")
 	if rs:
@@ -581,15 +614,18 @@ func _apply_mode_lighting(taproom_open: bool) -> void:
 			n.visible = false
 	for p in _dim_pieces["taproom"]:
 		if is_instance_valid(p): p.visible = not taproom_open   # dim taproom while brewing
+	# Bottle release: the line and the sales table are out in the brewery — lights stay on.
+	var tes = get_node_or_null("/root/TaproomEventsState")
+	var release: bool = tes != null and tes.bottle_release_today() != ""
 	for p in _dim_pieces["brewery"]:
-		if is_instance_valid(p): p.visible = taproom_open       # dim brewery while serving
+		if is_instance_valid(p): p.visible = taproom_open and not release   # dim brewery while serving
 	for p in _glow_pieces["taproom"]:
 		if is_instance_valid(p): p.visible = false              # (open-hours light = TaproomLights pools)
 	var tl := TaproomLights.ensure(self)   # dim evening base + warm pools at tables / bar / taps
 	if tl:
 		tl.set_open(taproom_open)
 	for p in _glow_pieces["brewery"]:
-		if is_instance_valid(p): p.visible = not taproom_open   # light brewery while brewing
+		if is_instance_valid(p): p.visible = not taproom_open or release   # light brewery while brewing
 	if is_instance_valid(_cold_light):
 		_cold_light.visible = true                              # cooler lights: always on
 	# Bench lamps: lit in brewery mode, dark while the taproom is open (the

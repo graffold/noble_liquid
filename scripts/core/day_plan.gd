@@ -107,6 +107,9 @@ func brews_left_today() -> int:
 ## "" if a new brew may start now, else the reason (shown to the player).
 func can_start_brew() -> String:
 	_roll()
+	var tes = get_node_or_null("/root/TaproomEventsState")
+	if tes and tes.release_blocks_brewing():
+		return "Today's bottle release line runs past the brewhouse. No brewing with people standing there."
 	var plan := today_plan()
 	if int(TYPE_INFO[plan].brews) == 0:
 		return "Today is an Errands day — no brewing. Change today's plan on the computer (Planner tab)."
