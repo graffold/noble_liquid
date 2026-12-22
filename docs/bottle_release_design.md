@@ -28,7 +28,7 @@ The path needs open floor, and can be changed during the day as it gets busier o
   layouts, and a recap that sets the next release's hype.
 
 ## Trying it out
-New Game → Detailed, and name the brewery **Test Release**: today is a release day with the
+New Game → Detailed → **Test Release** (under the save slots; nothing is saved): today is a release day with the
 table, two small pallets, a keg and an employee ready (`scripts/core/test_setup.gd`).
 
 ## Build order

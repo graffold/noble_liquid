@@ -38,12 +38,13 @@ func _focus_name() -> String:
 ## escapes to the title buttons behind it.
 func _walk_slots() -> void:
 	var seen: Dictionary = {}
-	for i in range(8):
+	for i in range(9):
 		await _pad(JOY_BUTTON_DPAD_DOWN)
 		var g = root.gui_get_focus_owner()
 		if g:
 			seen[str(g.name)] = true
 	_ok(seen.has("Slot5"), "D-pad reaches Slot 6 (seen %s)" % str(seen.keys()))
+	_ok(seen.has("TestRelease"), "D-pad reaches Test Release")
 	_ok(seen.has("BackButton"), "D-pad reaches Back")
 	_ok(not seen.has("NewGameButton") and not seen.has("LoadGameButton"),
 		"D-pad stays inside the slot page (never lands on the title buttons behind it)")

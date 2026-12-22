@@ -137,6 +137,13 @@ static func launch_new_game(tree: SceneTree, slot: int, tier: String) -> void:
 	preload("res://scripts/ui/nl_pour_loading.gd").go_to(tree, "res://scenes/main.tscn")
 
 
+## The slot page's "Test Release" button: straight into a bottle release day. Uses no
+## save slot, so it can't touch a real game.
+static func launch_test_release(tree: SceneTree) -> void:
+	apply_identity(TestSetup.RELEASE_NAME, STARTER_LOGO_PRESETS[0], STARTER_BREWER_PRESETS[0])
+	launch_new_game(tree, -1, TIER_MEDIUM)
+
+
 static func _game_manager() -> Node:
 	var loop := Engine.get_main_loop()
 	if loop is SceneTree:

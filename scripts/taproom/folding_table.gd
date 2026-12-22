@@ -184,6 +184,7 @@ func open_menu() -> void:
 		ms.push()
 	_menu = CanvasLayer.new()
 	_menu.name = "ReleaseTableMenu"
+	_menu.process_mode = Node.PROCESS_MODE_ALWAYS   # sits under the scene, which pauses
 	_menu.layer = 95
 	var bg := ColorRect.new()
 	bg.color = Color(0.05, 0.04, 0.03, 0.55)
@@ -201,6 +202,14 @@ func open_menu() -> void:
 	panel.add_child(box)
 	get_tree().current_scene.add_child(_menu)
 	_fill_menu(box, rd)
+
+const NEEDS_TAPROOM := "Open the taproom to start selling."
+
+## The same as walking over and flipping the taproom sign, questions and all.
+func open_taproom() -> void:
+	var sign_node := get_tree().current_scene.get_node_or_null("World/TaproomSign")
+	if sign_node != null:
+		sign_node._flip_sign()
 
 func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 	_text(box, "🍾 Bottle release table", 18)
@@ -249,11 +258,16 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 			rd.close_sales())
 	else:
 		var why: String = rd.open_block_reason() if rd != null else _not_yet_reason()
-		first = _button(box, "Start selling", func():
-			close_menu()
-			var no := rd.open_sales()
-			_toast(no if no != "" else "The table is open! Stand behind it and press E to sell to each person."))
-		first.disabled = why != ""
+		if rd == null and why == NEEDS_TAPROOM:
+			first = _button(box, "Open the taproom", func():
+				close_menu()
+				open_taproom())
+		else:
+			first = _button(box, "Start selling", func():
+				close_menu()
+				var no := rd.open_sales()
+				_toast(no if no != "" else "The table is open! Stand behind it and press E to sell to each person."))
+			first.disabled = why != ""
 		if why != "":
 			_text(box, why, 12)
 		queue.rebuild()
@@ -335,7 +349,7 @@ func _not_yet_reason() -> String:
 	var tes = get_node_or_null("/root/TaproomEventsState")
 	if tes == null or tes.bottle_release_today() == "":
 		return "Release day isn't here yet — you can set up early."
-	return "Open the taproom to start selling."
+	return NEEDS_TAPROOM
 
 func close_menu() -> void:
 	if _menu == null:

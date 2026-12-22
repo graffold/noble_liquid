@@ -209,6 +209,7 @@ func _ready() -> void:
 		var skip_overlays: bool = GameManager.skip_setup_overlays
 		GameManager.skip_setup_overlays = false
 		if skip_overlays:
+			TestSetup.maybe_apply.call_deferred(get_tree(), GameManager.brewery_name)
 			call_deferred("_save_started_game")
 		else:
 			var prompt_script: Script = load("res://scripts/ui/brewery_naming_prompt.gd")
