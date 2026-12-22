@@ -1,6 +1,6 @@
 # award_win_screen.gd
 # The big moment: one of your beers won a trophy or medal. Shows the prize on its own,
-# with turning light rays, confetti and the beer's can / bottle. Several prizes at once
+# spinning so you can read the back (Award3D), with turning light rays, confetti and the beer's can / bottle. Several prizes at once
 # are shown one at a time, best last.
 #
 # It opens ON TOP of whatever announced the result (the end-of-day report, or the awards
@@ -45,7 +45,7 @@ static func celebrate(host: Node, p_grand_cup := "") -> AwardWinScreen:
 	return s
 
 func _ready() -> void:
-	layer = 99
+	layer = 106                          # over the clock (100), which sat on the button
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	_show(0)
@@ -104,6 +104,8 @@ func _show(i: int) -> void:
 	var last := i == wins.size() - 1
 	_next.text = "Cheers!" if last else "Next prize  (%d of %d)" % [i + 1, wins.size()]
 	_stage.start(AwardArt.texture(str(w["art"])), GLOW.get(medal, Color.WHITE))
+	if DisplayServer.get_name() != "headless":
+		_stage.set_model(Award3D.make(event, medal, str(w["beer"]), int(w["year"])))
 	_load_container(i, str(w["beer"]))
 
 ## The beer's own can / bottle stands beside its prize (if it has a label).
@@ -142,6 +144,7 @@ func _input(ev: InputEvent) -> void:
 class Stage extends Control:
 	const CONFETTI := [Color("f2c14e"), Color("e4572e"), Color("4fa3a5"), Color("fff4d8"), Color("8fb356")]
 	var prize: Texture2D = null
+	var model: Award3D = null          # the same prize in 3D; without it the flat picture is shown
 	var container: Texture2D = null
 	var container_age := 0.0
 	var glow := Color.WHITE
@@ -159,14 +162,34 @@ class Stage extends Control:
 					"a": randf() * TAU, "w": randf_range(-4.0, 4.0), "c": CONFETTI[i % CONFETTI.size()]})
 		queue_redraw()
 
+	func set_model(m: Award3D) -> void:
+		if model:
+			model.queue_free()
+		model = m
+		if m:
+			add_child(m)
+			m.angle = spin(0.0)
+
+	## Whirls in, lands facing you, then keeps turning, slowest at the front and the back so
+	## both can be read.
+	const WHIRL := 1.5
+	const TURN_SEC := 6.5
+	static func spin(at: float) -> float:
+		if at < WHIRL:
+			return -TAU * 2.0 * pow(1.0 - at / WHIRL, 2.6)
+		var a := (at - WHIRL) * TAU / TURN_SEC
+		return a - 0.4 * sin(2.0 * a)
+
 	func _process(dt: float) -> void:
 		t += dt
+		if model:
+			model.angle = spin(t)
 		container_age += dt
 		queue_redraw()
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.09, 0.06, 0.045))
-		var c := Vector2(size.x * 0.5, size.y * 0.42)
+		var c := Vector2(size.x * 0.5, size.y * 0.435)
 		var reach := size.length()
 		for i in 14:                                   # slow turning rays, fading outwards
 			var a := TAU * i / 14.0 + t * 0.08
@@ -174,10 +197,11 @@ class Stage extends Control:
 					PackedColorArray([Color(glow, 0.3), Color(glow, 0.0), Color(glow, 0.0)]))
 		for i in 12:
 			draw_circle(c, size.y * (0.36 - i * 0.022), Color(glow, 0.03))
-		if prize:
+		var pic: Texture2D = model.get_texture() if model else prize
+		if pic:
 			var k := _pop(t / 0.55)
-			var h := size.y * 0.52 * k
-			var w := h * prize.get_width() / prize.get_height()
+			var h := size.y * (0.56 if model else 0.52) * k
+			var w := h * pic.get_width() / pic.get_height()
 			var at := c
 			if container:                              # make room: prize left, beer right
 				var ease_in := smoothstep(0.0, 0.35, container_age)
@@ -186,8 +210,8 @@ class Stage extends Control:
 				var cw := ch * container.get_width() / container.get_height()
 				draw_texture_rect(container, Rect2(c.x + size.x * 0.115 - cw * 0.5, c.y + size.y * 0.26 - ch, cw, ch), false, Color(1, 1, 1, ease_in))
 			var r := Rect2(at - Vector2(w, h) * 0.5, Vector2(w, h))
-			draw_texture_rect(prize, Rect2(r.position + Vector2(5, 8), r.size), false, Color(0, 0, 0, 0.35))
-			draw_texture_rect(prize, r, false)
+			draw_texture_rect(pic, Rect2(r.position + Vector2(5, 8), r.size), false, Color(0, 0, 0, 0.35))
+			draw_texture_rect(pic, r, false)
 		for b in bits:
 			var y: float = b["y"] + b["v"] * t
 			if y < -0.05 or y > 1.05:
