@@ -161,22 +161,27 @@ def dom(s=1):
     nave = Polygon([(-.16, -.75), (.16, -.75), (.16, 0), (0, .3), (-.16, 0)]); aisle = Polygon([(-.72, -.75), (.72, -.75), (.72, -.25), (.62, -.2), (-.62, -.2), (-.72, -.25)])
     tw = union([mv(t.union(pin), x) for x in (-.33, .33)]); win = union([mv(leaf(.42, .12), x, y) for x in (-.33, .33) for y in (-.5, -.02)] + [circ(.09, 0, -.1)] + [mv(leaf(.3, .1), x, -.6) for x in (-.6, .6)] + [mv(union([box(-.08, -.76, .08, -.5), circ(.08, 0, -.5)]), 0)])
     return A.scale(union([tw, nave, aisle]).difference(win), s, s, origin=(0, 0))
-def crown(s=1): return A.scale(union([Polygon([(-.5, 0), (.5, 0), (.62, .5), (.27, .22), (0, .62), (-.27, .22), (-.62, .5)]), circ(.08, .62, .52), circ(.09, 0, .66), circ(.08, -.62, .52), box(-.5, -.14, .5, -.05)]), s, s, origin=(0, 0))
 @design('kolsh_fest', 'a', 'Cologne Cathedral', "The cathedral's twin spires against a red sky.")
 def _():
     coin('#d6202f', 'silver', '#ffffff', 'Kölsch Fest', 'Köln am Rhein', letter='#b3131f', font=GERMAN, size=.14)
     m = circ(.71); puff(A.translate(dom(.72), 0, -.04).intersection(m), .0, .05, '#2a2430', step=.03, soft=.02); plate(A.translate(dom(.72), 0, -.04).intersection(m).buffer(-.012), .04, .09, 'silver', .008)
     for k in range(3): plate(line([(x, -.6 - k * .045 + .014 * sin(x * 16 + k * 2)) for x in np.linspace(-.7, .7, 40)], .02).intersection(m), 0, .05, '#8fd0ee', .005)
     hang_neck(1.05, KOELN(), 'silver')
-@design('kolsh_fest', 'b', 'Coat of arms', "Cologne's shield with three crowns, and a skinny Stange glass.")
+@design('kolsh_fest', 'b', 'Punch card', 'A beer coaster used as a punch card: a hole and a tally mark for every little glass.')
 def _():
-    s = soften(sym([(.86, 1.0), (.88, .1), (.72, -.45), (.4, -.85), (0, -1.12)]), .05); shaped(s, '#ffffff', 'gold', .06); q = s.buffer(-.055)
-    plate(q.intersection(box(-2, .34, 2, 2)), 0, .02, '#d6202f', .003); plate(box(-.83, .31, .83, .37).intersection(s), 0, .06, 'gold', .01)
-    for x in (-.5, 0, .5): puff(mv(crown(.32), x, .58), .02, .07, 'gold', step=.025)
-    fl = smooth_poly([(0, .15), (.07, .02), (.05, -.07), (0, -.1), (-.05, -.07), (-.07, .02)], 2)
-    for x, y in ((-.6, .1), (-.36, .1), (.36, .1), (.6, .1), (-.56, -.25), (-.34, -.25), (.34, -.25), (.56, -.25), (-.35, -.58), (.35, -.58)): plate(mv(fl, x, y), 0, .04, '#1e1a22', .006)
-    pint(0, -.36, .66, .02, '#ffd35a', 'stange')
-    hang_bar(.98, KOELN(), 'gold')
+    spot = [(.86 * sin(tau * i / 12), .86 * cos(tau * i / 12)) for i in range(12)]; punched = spot[1:9]
+    card = circ(1.0).difference(union([circ(.085, x, y) for x, y in punched]))
+    plate(card, -.12, 0, '#f3e4c1/matte', .015); plate(ring(1.07, .975), -.14, .06, 'gold', .03)
+    for x, y in punched: plate(A.translate(ring(.108, .078), x, y), -.13, .035, 'gold', .012)          # real holes with metal eyelets
+    for x, y in spot:
+        if (x, y) not in punched: plate(A.translate(ring(.085, .06), x, y), 0, .012, '#c8202f', .003); plate(mv(union([box(-.02, -.035, .02, .03), circ(.022, 0, .03)]), x, y), 0, .012, '#c8202f', .002)
+    plate(ring(.725, .705), 0, .015, '#c8202f', .003); plate(circ(.42), 0, .02, '#c8202f', .005); plate(ring(.44, .41), 0, .045, 'gold', .01)
+    plate(arc_text('KÖLSCH FEST', SLAB, .135, .515, maxspan=2.5), 0, .045, '#b3131f', .006); plate(arc_text('PROST!', SLAB, .115, .515, bottom=True, track=.03), 0, .045, '#b3131f', .006)
+    pint(0, -.03, .42, .02, '#ffd35a', 'stange')
+    for sx, n in ((-1, 5), (1, 3)):                                                              # the waiter's tally
+        for k in range(min(n, 4)): plate(line([(sx * .24 - .075 + k * .05, -.12), (sx * .24 - .067 + k * .05, .12)], .018), .018, .035, '#fff6e0', .003)
+        if n == 5: plate(line([(sx * .24 - .11, -.07), (sx * .24 + .11, .08)], .018), .02, .04, '#fff6e0', .003)
+    hang_bar(1.06, KOELN(), 'gold')
 @design('kolsh_fest', 'c', 'The Kranz', 'The round tray Cologne waiters carry, packed with little glasses.')
 def _():
     plate(circ(1.05), -.14, 0, 'silver', .04); plate(ring(1.06, .96), -.02, .1, 'silver', .03); plate(circ(.96), -.01, .01, '#b01c28', .002)
@@ -273,15 +278,16 @@ def _():
     hang_tails(1.08, HOPR(), 'copper', low=-.9)
 
 # ───────── OktoFEST ─────────
-BAV = lambda: rib_lozenge(); BLUE = '#1c8fd6'
-def lozenges(g, h, w=.26, tall=1.5):
-    H = w * tall; L = [Polygon([(i * w, j * H - H / 2), (i * w + w / 2, j * H), (i * w, j * H + H / 2), (i * w - w / 2, j * H)]) for i in range(-9, 10) for j in range(-7, 8)]
-    plate(union([l.buffer(-.004) for l in L]).intersection(g), h - .01, h + .014, BLUE, .003)
-@design('oktofest', 'a', 'Bavarian checks', 'Blue and white Bavarian diamonds behind a frothy one-litre Masskrug.')
+BLUE = '#1c8fd6'
+BAV = lambda w=36: rib_bands('#ffffff', BLUE, w=w)              # plain stripes, not the Bavarian state diamonds
+def checks(g, h, w=.2):
+    sq = [box(i * w, j * w, (i + 1) * w, (j + 1) * w).buffer(-.003) for i in range(-6, 6) for j in range(-6, 6) if (i + j) % 2]
+    plate(union(sq).intersection(g), h - .01, h + .014, BLUE, .003)
+@design('oktofest', 'a', 'Blue & white checks', 'A blue and white checkerboard behind a frothy one-litre Masskrug, on a striped ribbon.')
 def _():
-    coin('#ffffff', 'gold', '#1257a0', 'Oktofest', 'Ein Prosit', font=GERMAN, size=.15, letter='#ffffff'); lozenges(circ(.72), .012); pint(-.08, -.02, .92, .03, '#f0a02c', 'mug')
+    coin('#ffffff', 'gold', '#1257a0', 'Oktofest', 'Ein Prosit', font=GERMAN, size=.15, letter='#ffffff'); checks(circ(.72), .012); pint(-.08, -.02, .92, .03, '#f0a02c', 'mug')
     hang_neck(1.05, BAV(), 'gold')
-@design('oktofest', 'b', 'Giant pretzel', 'A shiny salted pretzel hanging from a blue and white ribbon.')
+@design('oktofest', 'b', 'Giant pretzel', 'A shiny salted pretzel hanging from a blue and white striped ribbon.')
 def _():
     ctl = [(0, -.72, .0), (-.45, -.74, 0), (-.95, -.3, .0), (-.98, .35, 0), (-.55, .78, 0), (-.1, .5, .02), (.12, .1, .16), (.3, -.25, .1), (.52, -.62, .16)]
     left = ctl; right = [(-x, y, h) for x, y, h in ctl]; right[6] = (-.12, .1, -.03); 
@@ -302,7 +308,7 @@ def _():
     for sx in (-1, 1): puff(mv(leaf(.22, .12), sx * .12, -.32, sx * -70), .08, .04, '#5aa33a', step=.03)
     fl = union(rays(mv(circ(.08), 0, .1), 6)); puff(mv(fl, 0, -.32), .08, .05, '#ffffff', step=.03); ball((0, -.32, .13), .05, '#ffcf3a', 12, stand=True)
     for sx in (-1, 1): ball((sx * .42, -.1, .08), (.04, .04, .03), '#ffcf3a', 10, stand=True)
-    tab(.6, 1.0, 'gold'); hang_tails(1.0, BAV(), 'gold', low=-.75)
+    tab(.6, 1.0, 'gold'); hang_tails(1.0, BAV(52), 'gold', low=-.75, bow=rib_stripes(*['#ffffff', 1, BLUE, 1] * 2, '#ffffff', 1))
 def smooth_line(p, n=3):
     P = np.array(p, float)
     for _ in range(n): P = np.vstack([P[:1], np.stack([P[:-1] * .75 + P[1:] * .25, P[:-1] * .25 + P[1:] * .75], 1).reshape(-1, 3), P[-1:]])

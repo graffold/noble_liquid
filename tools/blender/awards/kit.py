@@ -433,12 +433,11 @@ def rib_stripes(*cs):
     im = Image.new('RGB', (RW, RH)); d = ImageDraw.Draw(im); tot = sum(cs[1::2]); x = 0
     for c, w in zip(cs[::2], cs[1::2]): d.rectangle([x, 0, x + w / tot * RW + 1, RH], fill=c); x += w / tot * RW
     return im
-def rib_lozenge(a='#ffffff', b='#1c8fd6', n=4, tall=1.5, slant=0):
-    S = 2; im = Image.new('RGB', (RW * S, RH * S), a); d = ImageDraw.Draw(im); w = RW * S / n; h = w * tall
-    for i in range(-2, n + 3):
-        for j in range(-2, int(RH * S / h) + 3):
-            cx, cy = i * w, j * h; d.polygon([(cx, cy - h / 2), (cx + w / 2, cy), (cx, cy + h / 2), (cx - w / 2, cy)], fill=b)
-    return im.resize((RW, RH))
+def rib_bands(*cs, w=36):
+    """Stripes running straight across the ribbon, each w pixels tall."""
+    im = Image.new('RGB', (RW, RH)); d = ImageDraw.Draw(im)
+    for k in range(RH // w + 1): d.rectangle([0, k * w, RW, k * w + w - 1], fill=cs[k % len(cs)])
+    return im
 def rib_check(base, ov, n=4, edge=None):
     im = Image.new('RGB', (RW, RH), base); a = np.asarray(im, float); c = np.array([int(ov[i:i + 2], 16) for i in (1, 3, 5)]); w = RW / n / 2
     y, x = np.mgrid[:RH, :RW]; k = ((x // w) % 2 + (y // w) % 2) * .5; a = a * (1 - k[..., None]) + c * k[..., None]
@@ -508,9 +507,9 @@ def hang_bar(top, img, metal, w=.86, rise=1.1, orn=None):
     plate(rnd(box(-w / 2 - .1, Y - .07, w / 2 + .1, Y + .1), .06), -.12, .06, metal, .03)
     for sx in (-1, 1): ball((sx * (w / 2 + .12), Y + .015, -.03), .085, metal, stand=True)
     if orn: orn(0, Y + .02)
-def hang_tails(top, img, metal, w=.5, low=-1.0, length=.75, spread=.36, start=-.1):
+def hang_tails(top, img, metal, w=.5, low=-1.0, length=.75, spread=.36, start=-.1, bow=None):
     """Style C: a tied bow on top with swallowtails falling behind the medal."""
-    bail(top, metal); y0 = top + .27
+    bail(top, metal); y0 = top + .27; bow = bow or img     # bow = different cloth for the bow itself
     for k, sx in enumerate((-1, 1)):
         def tail(u, v, sx=sx):
             t = 1 - v; y = start + (low - length - start) * t; notch = .16 * (1 - abs(2 * u - 1)) * max(0, t * 6 - 5)
@@ -519,9 +518,9 @@ def hang_tails(top, img, metal, w=.5, low=-1.0, length=.75, spread=.36, start=-.
         def loop(u, v, sx=sx):
             a = v * tau; r = sin(v * pi); wid = w * (.32 + .55 * r)
             return (sx * (.62 * sin(v * pi) ** .9), y0 + (u - .5) * wid + .1 * r, -.04 + .16 * cos(v * pi) * (.35 + r))
-        strip(loop, img.rotate(0), f'loop{k}', vlen=.6)
+        strip(loop, bow, f'loop{k}', vlen=.6)
     def knot(u, v): return ((v - .5) * .24, y0 + (u - .5) * w * .5, .13 + .05 * cos((v - .5) * pi) + .03 * cos((u - .5) * pi))
-    strip(knot, img, 'knot', nv=8, vlen=.15)
+    strip(knot, bow, 'knot', nv=8, vlen=.15)
 
 # ───────────────────────── medal blanks ─────────────────────────
 def coin(field, metal='gold', band=None, top=None, bottom=None, font='alfa-slab-one', R=1.0, inner=.74, size=.13, edge=None, letter=None, beads=0, maxspan=2.6):
