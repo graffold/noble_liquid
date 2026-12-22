@@ -1,0 +1,202 @@
+name: Menu check
+
+# 1. check - the Menu Visibility Bot opens every menu and fails if any of them runs
+#            off the screen. No AI involved.
+# 2. fix   - if a menu doesn't fit, Claude fixes it on the pull request's own branch,
+#            following .claude/agents/menu-fixer.md. The fix is only pushed if the bot
+#            then passes, and nothing reaches main until a person merges.
+#
+# Step 2 needs the CLAUDE_CODE_OAUTH_TOKEN repository secret (`claude setup-token`).
+# Without it, step 2 does nothing and the check still works.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    paths:
+      - "scripts/**"
+      - "scenes/**"
+      - "data/**"
+      - "assets/**"
+      - "project.godot"
+      - "tools/menu_vis_bot.gd"
+      - "tools/ci_menu_check.sh"
+      - ".github/workflows/menu-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: menu-check-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.6.2-stable
+
+jobs:
+  check:
+    name: Menus fit the screen
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      menus: ${{ steps.bot.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot binary
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux
+
+      - name: Download Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot
+          curl -fsSL -o /tmp/godot.zip \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}_linux.x86_64 ~/godot/godot
+          chmod +x ~/godot/godot
+
+      - name: Cache imported assets
+        uses: actions/cache@v4
+        with:
+          path: .godot
+          key: godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('**/*.import', 'project.godot') }}
+          restore-keys: godot-import-${{ env.GODOT_VERSION }}-
+
+      - name: Import the game
+        run: timeout 1200 "$HOME/godot/godot" --headless --path . --import > /tmp/import.log 2>&1 || tail -30 /tmp/import.log
+
+      - name: Run the menu bot
+        id: bot
+        run: GODOT="$HOME/godot/godot" bash tools/ci_menu_check.sh
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: menu-report
+          path: bot_reports/
+          retention-days: 14
+
+  fix:
+    name: Claude fixes the menus
+    needs: check
+    # Only for a person's pull request from this repo: never forks, and never its own pushes.
+    if: >-
+      failure() && needs.check.outputs.menus == 'failure'
+      && github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && !endsWith(github.actor, '[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      BRANCH: ${{ github.head_ref }}
+      PR: ${{ github.event.pull_request.number }}
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Is Claude connected?
+        id: ready
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then echo "yes=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No CLAUDE_CODE_OAUTH_TOKEN secret, so Claude can't fix this one."; fi
+
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.yes
+        with:
+          ref: ${{ github.head_ref }}
+
+      - name: Cache Godot binary
+        id: godot-cache
+        if: steps.ready.outputs.yes
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux
+
+      - name: Cache imported assets
+        if: steps.ready.outputs.yes
+        uses: actions/cache@v4
+        with:
+          path: .godot
+          key: godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('**/*.import', 'project.godot') }}
+          restore-keys: godot-import-${{ env.GODOT_VERSION }}-
+
+      - name: Import the game and take the "before" pictures
+        if: steps.ready.outputs.yes
+        run: |
+          export GODOT="$HOME/godot/godot"
+          timeout 1200 "$GODOT" --headless --path . --import > /tmp/import.log 2>&1 || true
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri > /dev/null
+          xvfb-run -a -s "-screen 0 1280x720x24" bash tools/ci_menu_check.sh shots=before || true
+
+      - name: Claude fixes them
+        if: steps.ready.outputs.yes
+        uses: anthropics/claude-code-action@v1
+        env:
+          GODOT: /home/runner/godot/godot
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          prompt: |
+            The menu check failed on this pull request. Read .claude/agents/menu-fixer.md and follow it to fix
+            every offender in bot_reports/menu_vis_latest.md. Do not commit or push: the workflow does that
+            after it has checked your work.
+          claude_args: |
+            --max-turns 80
+            --allowedTools "Read,Edit,Glob,Grep,Bash(bash tools/ci_menu_check.sh:*)"
+
+      - name: Check the fix and take the "after" pictures
+        if: steps.ready.outputs.yes
+        run: |
+          # Only the game's own scripts and scenes may change: put anything else back first.
+          git checkout -- tools tests .github .claude
+          export GODOT="$HOME/godot/godot"
+          bash tools/ci_menu_check.sh
+          xvfb-run -a -s "-screen 0 1280x720x24" bash tools/ci_menu_check.sh shots=after || true
+
+      - name: Upload pictures
+        if: always() && steps.ready.outputs.yes
+        uses: actions/upload-artifact@v4
+        with:
+          name: menu-pictures
+          path: bot_reports/
+          retention-days: 30
+
+      - name: Add the fix to the pull request
+        if: steps.ready.outputs.yes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts scenes
+          if git diff --cached --quiet; then
+            echo "Nothing changed."; exit 0
+          fi
+          git commit -q -m "Make menus fit the screen (Claude menu fixer)"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          FILES=$(git diff --name-only HEAD~1 | sed 's/^/- /')
+          gh pr comment "$PR" --body "**Claude fixed the menus that ran off the screen.** The menu bot now passes.
+
+          Files changed:
+          $FILES
+
+          Before and after pictures: open [this run]($RUN_URL) and download **menu-pictures** at the bottom. Nothing goes into the game until you merge."
+          # A push made by a workflow doesn't start the other checks, so start them here.
+          gh workflow run menu-check.yml --ref "$BRANCH"
+          gh workflow run godot-tests.yml --ref "$BRANCH"
+
+      - name: Say so if it couldn't be fixed
+        if: failure() && steps.ready.outputs.yes
+        run: gh pr comment "$PR" --body "A menu runs off the screen and Claude couldn't fix it safely, so nothing was changed. Details are in [this run]($RUN_URL)."

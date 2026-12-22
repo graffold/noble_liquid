@@ -97,10 +97,16 @@ func _build() -> void:
 	cols.add_theme_constant_override("separation", 14)
 	root.add_child(cols)
 
+	# Scrolls: the help text is taller than the screen, and unscrolled it stretched the whole card off the bottom.
+	var left_scroll := ScrollContainer.new()
+	left_scroll.custom_minimum_size = Vector2(232, 0)
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_scroll.follow_focus = true
+	cols.add_child(left_scroll)
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(220, 0)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.add_theme_constant_override("separation", 4)
-	cols.add_child(left)
+	left_scroll.add_child(left)
 	for m in MODES:
 		var b := Button.new()
 		b.text = str(m[1])

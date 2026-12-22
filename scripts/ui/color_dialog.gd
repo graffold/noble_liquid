@@ -88,7 +88,7 @@ func _build() -> void:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var vp_h := get_viewport().get_visible_rect().size.y
-	sc.custom_minimum_size = Vector2(0, clampf(vp_h - 280.0, 220.0, 640.0))
+	sc.custom_minimum_size = Vector2(0, clampf(vp_h - 296.0, 220.0, 640.0))
 	sc.add_child(_cp)
 	vb.add_child(sc)
 	_cp.color_changed.connect(func(c: Color):

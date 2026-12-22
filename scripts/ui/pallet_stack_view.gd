@@ -1036,7 +1036,7 @@ func _build_hud() -> void:
 
 	var hint := Label.new()
 	hint.text = "pad: D-pad pick · A press, then A drops it in the outline (red = won't fit) · A on a piece = pick up / put down · B remove · X rotate · LB/RB orbit · LT zoom\nmouse: click to drop in the outline · drag to move · right-click = remove · wheel / two-finger swipe = turn view · Ctrl+wheel = zoom · R rotate"
-	hint.position = Vector2(24, 700)
+	hint.position = Vector2(24, 670)   # two lines: 700 put the mouse line off the bottom
 	hint.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
 	layer.add_child(hint)
 

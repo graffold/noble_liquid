@@ -39,7 +39,8 @@ Godot binary: `GODOT=<path to Godot 4.6.2 console build>`.
   - A test fails on a non-zero exit, a timeout, **or any `SCRIPT ERROR` / `Parse Error` in its log**. Tests often exit 0 while a script fails to compile, so read the log, not just the exit code.
 - Python: `python -m pytest tests -q`.
 - CI (`.github/workflows/`): `ci.yml` = pytest; `godot-tests.yml` = Health Bot in headless Godot on every PR. Its report is on the run's Summary page, and logs are in the `health-logs` artifact.
-- Other bots: `tools/capacity_bot.gd`, `tools/menu_vis_bot.gd`, `tools/road_vis_bot.gd`, `scripts/tests/brewery_bot.gd` (long playthrough).
+- **Menu bot** (`tools/menu_vis_bot.gd`): every menu must fit on the 1280x720 screen. `GODOT=... bash tools/ci_menu_check.sh [only=name]`, or `health_check.ps1 -Menus`. `menu-check.yml` runs it on every PR; `.claude/agents/menu-fixer.md` says how to fix what it finds.
+- Other bots: `tools/capacity_bot.gd`, `tools/road_vis_bot.gd`, `scripts/tests/brewery_bot.gd` (long playthrough).
 
 ### GDScript gotchas that have bitten us
 
