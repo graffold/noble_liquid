@@ -18,7 +18,7 @@ const FESTS := [
 	"Pumpkin FEST", "Czech FEST", "Xmas FEST",
 ]
 const CUPS := [
-	"Brew Town USA", "GABC", "Continental Beer Cup", "Midnight Malt Cup",
+	"Brew Town USA", "Stars & Steins Cup", "Continental Beer Cup", "Midnight Malt Cup",
 	"Wood & Barrel-Aged Beer",
 ]
 

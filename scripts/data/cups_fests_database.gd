@@ -51,7 +51,7 @@ static func _build() -> void:
 		# ── CUPs — prestige award shows. Enter any beer you've brewed; a couple
 		# are style-restricted. Spaced across the year, each on the LAST day (28).
 		_cup("Brew Town USA",           "Winter", 2),                  # Feb — open
-		_cup("GABC",                    "Spring", 5),                  # May — open
+		_cup("Stars & Steins Cup",      "Spring", 5),                  # May — open
 		_cup("Continental Beer Cup",    "Summer", 8),                  # Jul — open
 		_cup("Midnight Malt Cup",       "Fall",   11, "dark"),         # Oct — DARK only
 		_cup("Wood & Barrel-Aged Beer", "Winter", 13, "barrel_aged"),  # Dec — BARREL-AGED only

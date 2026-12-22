@@ -36,7 +36,7 @@ func _process(_dt: float) -> bool:
 		bs.note_sale("Haze Craze", "The Tap List", "the_heights", 2.5)
 		bs.note_sale("Haze Craze", "Campus Pub", "the_heights", 1.0)
 		bs.note_sale("Bluff Line Pilsner", "Stadium Beer Depot", "the_heights", 0.8)
-		bs.note_award("Haze Craze", "GABC", 91.0, "Gold")
+		bs.note_award("Haze Craze", "Stars & Steins Cup", 91.0, "Gold")
 		bs.note_award("Haze Craze", "Sol Hazy FEST", -1.0, "Won")
 		sku.last_score = 78.0
 		sku.good_streak = 2

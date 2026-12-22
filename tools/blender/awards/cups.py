@@ -95,12 +95,12 @@ def _():
         aw = [RED, NAVY, '#d8501f', '#2f6d4b', RED][k]
         for j in range(5): o = block((0, 0, 0), (w / 5, .13, .02), WHITE if j % 2 else aw, .003); place(o, (x - w / 2 + w * (j + .5) / 5, fy - .05, .285), (.5, 0, 0))
 
-# ───────── GABC: the great American beer cup ─────────
-@design('gabc', 'a', 'Eagle cup', 'A gold bald eagle spreading its wings over a tall cup marked GABC.')
+# ───────── Stars & Steins Cup: the big all-American show ─────────
+@design('stars_and_steins_cup', 'a', 'Eagle cup', 'A gold bald eagle spreading its wings over a tall silver cup with stars and stripes.')
 def _():
-    square_base('GREAT AMERICAN BEER CUP', '#5a1620', w=1.55, size=.1)
+    square_base('STARS & STEINS CUP', '#5a1620', w=1.55, size=.1)
     B = [(.6, 0), (.58, .06), (.25, .16), (.13, .35), (.22, .45), (.12, .55), (.18, .66), (.52, .86), (.62, 1.2), (.6, 1.6), (.68, 1.68), (.68, 1.73)]; lathe(B, 'silver'); R = radius_at(B)
-    ring_text('GABC', SLAB, .3, R, 1.28, .04, NAVY, 1.0)
+    ring_text('STARS', SLAB, .17, R, 1.47, .04, NAVY, .82); ring_text('& STEINS', SLAB, .17, R, 1.22, .04, NAVY, .82)
     for i in range(7): wrap(A.translate(star(5, .085, .42), 0, 1.02), R, .045, RED if i % 2 else NAVY, step=.04, turn=(i - 3) * .3)
     for i in range(24): wrap(Polygon([(-.03, .62), (.03, .62), (.075, .92), (-.075, .92)]), R, .012, RED if i % 2 else WHITE, step=.06, turn=tau * i / 24)
     lathe([(.68, 1.73), (.6, 1.78), (.3, 1.88), (.2, 1.92)], 'gold')
@@ -118,11 +118,11 @@ def _():
     for a in (-25, 0, 25): o = plate(mv(leaf(.42, .18), 0, 0, 180 + a), -.02, .02, 'whitegold', .015); at(o, 0, .18, 2.0)
     for sx in (-1, 1):
         for d in (-.05, 0, .05): tube([(sx * .1, -.08, 2.0), (sx * .1 + d, -.17, 1.93), (sx * .1 + d, -.2, 1.86)], .025, '#f5a51d')
-@design('gabc', 'b', 'Liberty torch', "Lady Liberty's green copper torch, with a flame in lager gold and amber.")
+@design('stars_and_steins_cup', 'b', 'Liberty torch', "Lady Liberty's green copper torch, with a flame in lager gold and amber.")
 def _():
     # star-shaped fort base, like Liberty Island
     flat(star(11, 1.0, .8), -.42, -.28, '#b9a98a/matte', .02); flat(circ(.76), -.3, -.02, '#d8c9a6/matte', .03); flat(circ(.66), -.03, .02, 'gold', .01)
-    ring_text('GABC', SLAB, .19, .76, -.15, .035, NAVY, .9)
+    ring_text('STARS & STEINS', SLAB, .13, .76, -.15, .035, NAVY, 1.25)
     H = [(.34, 0), (.34, .08), (.22, .16), (.17, .35), (.2, .8), (.25, 1.12), (.24, 1.18)]; lathe(H, 'patina', flute=lambda t, z: 1 + (.045 * cos(12 * t) if .18 < z < 1.1 else 0), n=96)
     for z in (.18, .64, 1.14): lathe([(.21 + z * .03, z - .04), (.27 + z * .03, z), (.21 + z * .03, z + .04)], 'gold', cap=False)
     lathe([(.24, 1.16), (.4, 1.26), (.62, 1.36), (.66, 1.44), (.62, 1.45)], 'patina')
@@ -141,9 +141,9 @@ def _():
         bm = bmesh.new(); bm.from_mesh(me); zz = lambda c: (c.z - 1.84) + .12 * sin(c.x * 11) + .1 * cos(c.y * 9); band = lambda c: 2 if zz(c) < .26 else 1 if zz(c) < .6 else 0
         bmesh.ops.delete(bm, geom=[q for q in bm.faces if band(q.calc_center_median()) != k], context='FACES'); bm.to_mesh(f.data); bm.free(); f.data.materials.clear(); f.data.materials.append(M(['#f5661a', '#ff9d22', '#ffd24a'][k])); bpy.context.collection.objects.link(f)
     bpy.data.objects.remove(o)
-@design('gabc', 'c', 'Barn star', 'A giant faceted American barn star with a copper hop, on red, white and blue rings.')
+@design('stars_and_steins_cup', 'c', 'Barn star', 'A giant faceted American barn star with a copper hop, on red, white and blue rings.')
 def _():
-    square_base('GREAT AMERICAN BEER CUP', '#3a2114/wood', w=1.55, size=.1); z = 0
+    square_base('STARS & STEINS CUP', '#3a2114/wood', w=1.55, size=.1); z = 0
     for r, h, c in ((.66, .2, NAVY), (.55, .2, WHITE), (.44, .2, RED)): lathe([(r, z), (r, z + h - .03), (r - .03, z + h)], c, smooth=1); lathe([(r + .015, z), (r + .015, z + .03)], 'gold', smooth=0); z += h
     lathe([(.3, .6), (.16, .7), (.13, .82), (.2, .9)], 'gold'); C = 1.88
     up_star(C, 1.12, RED, .15).data.materials[0] = M(RED); V = []
@@ -153,7 +153,7 @@ def _():
         tube([(r0 * sin(a0), 0, C + r0 * cos(a0)), (r1 * sin(a1), 0, C + r1 * cos(a1))], .035, 'gold', smooth=False)
     at(plate(circ(.44), .2, .36, 'gold', .03), 0, 0, C); at(plate(circ(.385), .35, .37, NAVY, .005), 0, 0, C); s0 = set(bpy.context.scene.objects); hop(0, -.06, .42, .37, 'copper', 'gold', rows=7)
     for o in set(bpy.context.scene.objects) - s0: at(o, 0, 0, C)
-    g = text('GABC', SLAB, .2, .8); at(plate(rnd(box(-.5, -.15, .5, .15), .04), .3, .42, 'gold', .02), 0, 0, 1.12); at(plate(g, .41, .47, NAVY, .01), 0, 0, 1.12)
+    g = text('STEINS', SLAB, .19, .84); at(plate(rnd(box(-.5, -.15, .5, .15), .04), .3, .42, 'gold', .02), 0, 0, 1.12); at(plate(g, .41, .47, NAVY, .01), 0, 0, 1.12)
 
 # ───────── Continental Beer Cup ─────────
 def on_globe(ps, R, c, mat, h=.03):

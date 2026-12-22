@@ -60,6 +60,11 @@ var ko_test_pending: bool = false
 const RENAMED := {
 	"Dark Arts Cup": "Midnight Malt Cup",
 	"award_dark_arts_cup_": "award_midnight_malt_cup_",
+	# "GABC" is short enough to be somebody's beer name, so only award and calendar records match.
+	"\"event\":\"GABC\"": "\"event\":\"Stars & Steins Cup\"",
+	"\"title\":\"GABC\"": "\"title\":\"Stars & Steins Cup\"",   # calendar notes
+	":GABC\":": ":Stars & Steins Cup\":",
+	"award_gabc_": "award_stars_and_steins_cup_",
 }
 
 static func update_old_names(text: String) -> String:
