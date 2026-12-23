@@ -1,9 +1,10 @@
-[gd_scene format=3 load_steps=14]
+[gd_scene format=3 load_steps=15]
 
 [ext_resource type="Script" path="res://scripts/player/door.gd" id="1_door"]
 [ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="2_player"]
 [ext_resource type="Script" path="res://scripts/brewing/qa_lab_line.gd" id="3_line"]
 [ext_resource type="Script" path="res://scripts/brewing/qa_lab_scene.gd" id="4_scene"]
+[ext_resource type="Script" path="res://scripts/malting/malt_machine_art.gd" id="9_art"]
 
 [sub_resource type="RectangleShape2D" id="RS_player"]
 size = Vector2(28, 56)
@@ -24,13 +25,13 @@ size = Vector2(110, 34)
 size = Vector2(210, 230)
 
 [sub_resource type="RectangleShape2D" id="RS_fridge"]
-size = Vector2(130, 200)
+size = Vector2(88, 40)
 
 [sub_resource type="RectangleShape2D" id="RS_bench"]
-size = Vector2(220, 120)
+size = Vector2(136, 44)
 
 [sub_resource type="RectangleShape2D" id="RS_scope"]
-size = Vector2(160, 120)
+size = Vector2(96, 44)
 
 [node name="QALab" type="Node2D"]
 script = ExtResource("4_scene")
@@ -42,14 +43,14 @@ offset_left = 100.0
 offset_top = 100.0
 offset_right = 1500.0
 offset_bottom = 1000.0
-color = Color(0.12, 0.16, 0.17, 1)
+color = Color(0.78, 0.79, 0.78, 1)
 
 [node name="Title" type="Label" parent="World"]
 offset_left = 500.0
 offset_top = 118.0
 offset_right = 1100.0
 offset_bottom = 148.0
-theme_override_colors/font_color = Color(0.6, 0.85, 0.85, 1)
+theme_override_colors/font_color = Color(0.1, 0.3, 0.34, 1)
 theme_override_font_sizes/font_size = 22
 text = "QA LAB"
 horizontal_alignment = 1
@@ -59,7 +60,7 @@ offset_left = 500.0
 offset_top = 150.0
 offset_right = 1100.0
 offset_bottom = 170.0
-theme_override_colors/font_color = Color(0.5, 0.62, 0.62, 1)
+theme_override_colors/font_color = Color(0.28, 0.38, 0.4, 1)
 theme_override_font_sizes/font_size = 11
 text = "Bank a slant · step it up the stir-plate ladder · check it under the scope"
 horizontal_alignment = 1
@@ -150,7 +151,7 @@ offset_left = 700.0
 offset_top = 948.0
 offset_right = 900.0
 offset_bottom = 966.0
-theme_override_colors/font_color = Color(0.4, 0.8, 0.8, 1)
+theme_override_colors/font_color = Color(0.08, 0.34, 0.38, 1)
 theme_override_font_sizes/font_size = 13
 text = "↓ BREWERY"
 horizontal_alignment = 1
@@ -191,20 +192,20 @@ shape = SubResource("RS_fridge")
 
 [node name="L" type="Label" parent="World/YeastBank"]
 offset_left = -80.0
-offset_top = 104.0
+offset_top = 28.0
 offset_right = 80.0
-offset_bottom = 122.0
-theme_override_colors/font_color = Color(0.85, 0.9, 0.92, 1)
+offset_bottom = 46.0
+theme_override_colors/font_color = Color(0.12, 0.22, 0.26, 1)
 theme_override_font_sizes/font_size = 12
 text = "1 · Yeast Bank"
 horizontal_alignment = 1
 
 [node name="Hint" type="Label" parent="World/YeastBank"]
 offset_left = -90.0
-offset_top = 124.0
+offset_top = 46.0
 offset_right = 90.0
-offset_bottom = 142.0
-theme_override_colors/font_color = Color(0.55, 0.82, 0.85, 1)
+offset_bottom = 64.0
+theme_override_colors/font_color = Color(0.08, 0.34, 0.38, 1)
 theme_override_font_sizes/font_size = 11
 text = "[E] Slants & cultures"
 horizontal_alignment = 1
@@ -220,12 +221,11 @@ shape = SubResource("RS_interact")
 position = Vector2(780, 600)
 
 [node name="Glow" type="ColorRect" parent="World/StirBench"]
-z_index = -1
 visible = false
-offset_left = -126.0
-offset_top = -76.0
-offset_right = 126.0
-offset_bottom = 76.0
+offset_left = -82.0
+offset_top = -34.0
+offset_right = 82.0
+offset_bottom = 34.0
 color = Color(0.3, 0.9, 0.45, 0.22)
 
 [node name="V" type="ColorRect" parent="World/StirBench"]
@@ -275,20 +275,20 @@ shape = SubResource("RS_bench")
 
 [node name="L" type="Label" parent="World/StirBench"]
 offset_left = -140.0
-offset_top = 64.0
+offset_top = 29.0
 offset_right = 140.0
-offset_bottom = 82.0
-theme_override_colors/font_color = Color(0.85, 0.9, 0.85, 1)
+offset_bottom = 47.0
+theme_override_colors/font_color = Color(0.14, 0.26, 0.18, 1)
 theme_override_font_sizes/font_size = 12
 text = "2 · Stir-Plate Bench — 250 mL → 5 L"
 horizontal_alignment = 1
 
 [node name="Hint" type="Label" parent="World/StirBench"]
 offset_left = -110.0
-offset_top = 84.0
+offset_top = 47.0
 offset_right = 110.0
-offset_bottom = 102.0
-theme_override_colors/font_color = Color(0.55, 0.82, 0.85, 1)
+offset_bottom = 65.0
+theme_override_colors/font_color = Color(0.08, 0.34, 0.38, 1)
 theme_override_font_sizes/font_size = 11
 text = "[E] Grow / monitor culture"
 horizontal_alignment = 1
@@ -343,20 +343,20 @@ shape = SubResource("RS_scope")
 
 [node name="L" type="Label" parent="World/Microscope"]
 offset_left = -100.0
-offset_top = 64.0
+offset_top = 29.0
 offset_right = 100.0
-offset_bottom = 82.0
-theme_override_colors/font_color = Color(0.9, 0.85, 0.75, 1)
+offset_bottom = 47.0
+theme_override_colors/font_color = Color(0.36, 0.26, 0.1, 1)
 theme_override_font_sizes/font_size = 12
 text = "3 · Microscope — count & plate"
 horizontal_alignment = 1
 
 [node name="Hint" type="Label" parent="World/Microscope"]
 offset_left = -100.0
-offset_top = 84.0
+offset_top = 47.0
 offset_right = 100.0
-offset_bottom = 102.0
-theme_override_colors/font_color = Color(0.55, 0.82, 0.85, 1)
+offset_bottom = 65.0
+theme_override_colors/font_color = Color(0.08, 0.34, 0.38, 1)
 theme_override_font_sizes/font_size = 11
 text = "[E] Cell count / contamination"
 horizontal_alignment = 1
@@ -373,7 +373,7 @@ offset_left = 500.0
 offset_top = 250.0
 offset_right = 1100.0
 offset_bottom = 286.0
-theme_override_colors/font_color = Color(0.55, 0.6, 0.62, 1)
+theme_override_colors/font_color = Color(0.3, 0.36, 0.38, 1)
 theme_override_font_sizes/font_size = 12
 text = "Withdrawn slurry goes to yeast storage — pitch it into a fermentor.
 (Cellar propagation & storage tanks + local delivery: coming next.)"
@@ -412,10 +412,10 @@ color = Color(0.78, 0.55, 0.2, 0.95)
 
 [node name="WortLbl" type="Label" parent="World/WortReserve"]
 offset_left = -90.0
-offset_top = 58.0
+offset_top = 21.0
 offset_right = 90.0
-offset_bottom = 76.0
-theme_override_colors/font_color = Color(0.8, 0.72, 0.5, 1)
+offset_bottom = 39.0
+theme_override_colors/font_color = Color(0.42, 0.3, 0.08, 1)
 theme_override_font_sizes/font_size = 11
 text = "Starter Wort: empty"
 horizontal_alignment = 1
@@ -443,3 +443,21 @@ theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
 theme_override_font_sizes/font_size = 10
 text = "You"
 horizontal_alignment = 1
+
+[node name="Art" type="Node2D" parent="World/YeastBank"]
+script = ExtResource("9_art")
+kind = "yeast_bank"
+art_dir = "qa_lab"
+meta_name = "qa_lab_meta.json"
+
+[node name="Art" type="Node2D" parent="World/StirBench"]
+script = ExtResource("9_art")
+kind = "stir_bench"
+art_dir = "qa_lab"
+meta_name = "qa_lab_meta.json"
+
+[node name="Art" type="Node2D" parent="World/Microscope"]
+script = ExtResource("9_art")
+kind = "microscope"
+art_dir = "qa_lab"
+meta_name = "qa_lab_meta.json"

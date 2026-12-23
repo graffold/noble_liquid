@@ -231,7 +231,8 @@ def gen_tree(mb, M, spec, stage, pos, rng):
             d = _rand_dir(rng, -0.1)
             if d.y > 0.4:            # favour the camera side and the sides of the crown
                 d.y = -d.y
-            p = cc + V((d.x * crown_r * 0.95, d.y * crown_r * 0.95, d.z * crown_h * 0.45 - crown_h * 0.05))
+            o = spec.get("fruit_out", 0.95)      # past 1 = clear of the leaves, easy to see
+            p = cc + V((d.x * crown_r * o, d.y * crown_r * o, d.z * crown_h * (0.45 if o < 1 else 0.6 * o) - crown_h * 0.05))
             if spec.get("fruit_cluster"):
                 add_cluster(mb, M, spec, stage, p, rng, n=spec["fruit_cluster"], spread=spec.get("cluster_spread", 0.03))
             else:
@@ -268,6 +269,8 @@ def gen_conifer(mb, M, spec, stage, pos, rng):
                                droop=0.1, nu=1, nv=3)
             if stage in ("fruiting", "ripe"):
                 bright = stage == "ripe"
+                if bright and "tips" in spec:       # the forest tree, part picked
+                    bright = rng.random() < spec["tips"]
                 C.add_leaf(mb, b1, out + V((0, 0, 0.3)), 0.07 if bright else 0.035, 0.03, tip_mat if bright else L,
                            (1, 1, 1), "ovate", fold=0.5, droop=0.0, nu=2, nv=4)
 
@@ -594,7 +597,8 @@ def gen_shrub(mb, M, spec, stage, pos, rng):
             d = _rand_dir(rng, 0.1)
             if d.y > 0.3:
                 d.y = -d.y
-            p = cc + V((d.x * W * 0.95, d.y * W * 0.95, d.z * H * 0.4))
+            o = spec.get("fruit_out", 0.95)
+            p = cc + V((d.x * W * o, d.y * W * o, d.z * H * (0.4 if o < 1 else 0.5 * o)))
             if spec.get("umbel"):
                 add_cluster(mb, M, spec, stage, p, rng, n=18, spread=0.05, cone=False)
             elif spec.get("fruit_cluster"):

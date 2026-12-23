@@ -54,6 +54,8 @@ func _build_ui() -> void:
 	_clock_label = Label.new()
 	_clock_label.add_theme_font_size_override("font_size", 14)
 	_clock_label.add_theme_color_override("font_color", Color(0.85, 0.80, 0.60))
+	_clock_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.06))
+	_clock_label.add_theme_constant_override("outline_size", 5)
 	_clock_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hbox.add_child(_clock_label)
 

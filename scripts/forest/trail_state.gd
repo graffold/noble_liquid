@@ -656,6 +656,7 @@ var wear_dir: Dictionary = {}        # "cx,cy" → walk angle (degrees) — gras
 var surface: Dictionary = {}         # "cx,cy" → "gravel" | "boardwalk"
 var last_walked: Dictionary = {}     # "cx,cy" → the last day anyone walked it (you or hikers)
 var snow_prints: Array = []          # [x, y, angle_deg]
+var yard_prints: Array = []          # the same, in the brewery yard (yard_season.gd)
 signal wear_changed                 # any of the worn ground may have changed
 signal wear_changed_at(p: Vector2)   # just the ground right here (a step)
 
@@ -753,6 +754,11 @@ func add_snow_print(p: Vector2, dir: Vector2) -> void:
 		var old: Array = snow_prints.pop_front()
 		wear_changed_at.emit(Vector2(float(old[0]), float(old[1])))
 	wear_changed_at.emit(p)
+
+func add_yard_print(p: Vector2, dir: Vector2) -> void:
+	yard_prints.append([p.x, p.y, int(round(rad_to_deg(dir.angle())))])
+	if yard_prints.size() > SNOW_PRINTS_MAX:
+		yard_prints.pop_front()
 
 ## The connected run of dirt track (stage 3, not surfaced) under `p`, 8-way.
 func track_cells(p: Vector2) -> Array:
@@ -891,6 +897,7 @@ func _wear_day() -> void:
 		msh.add_suspicion(SNOW_PRINT_SUSPICION, "footprints in the snow lead to the still")
 	if not is_snowing():
 		snow_prints.clear()
+		yard_prints.clear()
 	var today := _day()
 	# abandoned gravel / boardwalk is reclaimed — back to a dirt track
 	for k in surface.keys():
@@ -1201,7 +1208,7 @@ func get_save_data() -> Dictionary:
 			"piped": piped.duplicate(), "news": news.duplicate(),
 			"pumps": pumps.duplicate(true), "has_timer": has_timer, "wear": wear.duplicate(), "wear_dir": wear_dir.duplicate(), "surface": surface.duplicate(),
 			"last_walked": last_walked.duplicate(),
-			"snow_prints": snow_prints.duplicate(true)}
+			"snow_prints": snow_prints.duplicate(true), "yard_prints": yard_prints.duplicate(true)}
 
 func load_save_data(d: Dictionary) -> void:
 	connected = (d.get("connected", {}) as Dictionary).duplicate()
@@ -1218,6 +1225,7 @@ func load_save_data(d: Dictionary) -> void:
 	surface = (d.get("surface", {}) as Dictionary).duplicate()
 	last_walked = (d.get("last_walked", {}) as Dictionary).duplicate()
 	snow_prints = (d.get("snow_prints", []) as Array).duplicate(true)
+	yard_prints = (d.get("yard_prints", []) as Array).duplicate(true)
 	if d.get("paths") is Dictionary:
 		_stamp_legacy_paths(d["paths"])   # old button-built paths → gravel
 	news = (d.get("news", []) as Array).duplicate()
@@ -1239,6 +1247,7 @@ func reset() -> void:
 	surface = {}
 	last_walked = {}
 	snow_prints = []
+	yard_prints = []
 	changed.emit()
 	wear_changed.emit()
 
