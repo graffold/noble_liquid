@@ -33,6 +33,8 @@ var current_season: int = Season.SPRING
 
 var _day_timer: float = 0.0
 var _running: bool    = false
+var hold_min: float   = -1.0   ## >= 0: the clock waits at this minute of the day (FEST: stay as long as you like)
+var skip_rate: float  = 0.0    ## > 0 while time is being fast-forwarded (skip_to)
 var _prev_hour: int   = 0
 
 ## If start_hour is >= 0 it was set by SaveSystem before this call.
@@ -81,6 +83,8 @@ var _taproom_rate: float = 0.0           # >0 while a taproom shift sets the pac
 
 ## How much faster (>1) or slower (<1) than nominal the clock runs right now.
 func rate_mult() -> float:
+	if skip_rate > 0.0:
+		return skip_rate
 	if _taproom_rate > 0.0:
 		return _taproom_rate
 	if minute_of_day >= WORK_START_MIN and minute_of_day < TAPROOM_OPEN_MIN:
@@ -100,6 +104,14 @@ func begin_taproom_shift(shift_real_sec: float) -> void:
 		_taproom_rate = 1.0
 		return
 	_taproom_rate = (remain / 1440.0 * REAL_SECONDS_PER_DAY) / shift_real_sec
+
+## Fast-forward to a minute of today, over a few real seconds. Stop with end_skip().
+func skip_to(minute: float, real_sec: float) -> void:
+	hold_min = minute
+	skip_rate = maxf(1.0, (minute - minute_of_day) / 1440.0 * REAL_SECONDS_PER_DAY / maxf(real_sec * time_scale, 0.1))
+
+func end_skip() -> void:
+	skip_rate = 0.0
 
 func end_taproom_shift() -> void:
 	_taproom_rate = 0.0
@@ -153,9 +165,11 @@ func is_last_day_of_year() -> bool:
 	return month == MONTHS_PER_YEAR and day == DAYS_PER_MONTH
 
 func _process(delta: float) -> void:
-	if not _running:
+	if not _running or (hold_min >= 0.0 and minute_of_day >= hold_min):
 		return
 	_day_timer += delta * time_scale * rate_mult()
+	if hold_min >= 0.0:                              # (a fast clock mustn't shoot past it)
+		_day_timer = minf(_day_timer, hold_min / 1440.0 * REAL_SECONDS_PER_DAY + 0.001)
 	var progress = _day_timer / REAL_SECONDS_PER_DAY
 	hour        = int(progress * HOURS_PER_DAY) % HOURS_PER_DAY
 	minute_of_day = fmod(progress * 1440.0, 1440.0)

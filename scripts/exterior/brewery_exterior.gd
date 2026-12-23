@@ -394,6 +394,8 @@ func _rebuild() -> void:
 		b.build_outbuilding(day_geo, style, kind, base, false, id_flags)
 	else:
 		b.build(day_geo, style, nm, base, sq, false)
+	if BreweryVenue.snow_today(self) > 0.0:
+		_snow_on_roofs(day_geo)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = Color.html("#fff1dc")
 	sun.light_energy = 0.75
@@ -460,6 +462,14 @@ func _rebuild() -> void:
 		body.add_child(cs)
 		_bodies.add_child(body)
 		body.global_position = r.get_center()
+
+## A snow day: white on everything that faces up (roofs, sills, porch tops, shrubs).
+func _snow_on_roofs(geo: Node3D) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/roof_snow.gdshader")
+	for mi in geo.find_children("*", "MeshInstance3D", true, false):
+		if (mi as MeshInstance3D).layers & 1:      # not the ground-shadow mask
+			(mi as MeshInstance3D).material_overlay = m
 
 func _scaled_root(parent: Node3D) -> Node3D:
 	var root := Node3D.new()

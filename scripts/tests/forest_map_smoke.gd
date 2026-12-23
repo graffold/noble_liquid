@@ -23,6 +23,25 @@ func _check(ok: bool, msg: String) -> void:
 		push_error(msg)
 		fail += 1
 
+func _button(view, at: Vector2, b: int, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = b
+	e.pressed = down
+	e.position = at
+	view._on_canvas_input(e)
+
+func _wheel(view, at: Vector2, b: int) -> void:
+	_button(view, at, b, true)
+	_button(view, at, b, false)
+
+func _drag(view, from: Vector2, to: Vector2) -> void:
+	_button(view, from, MOUSE_BUTTON_LEFT, true)
+	var m := InputEventMouseMotion.new()
+	m.position = to
+	m.relative = to - from
+	view._on_canvas_input(m)
+	_button(view, to, MOUSE_BUTTON_LEFT, false)
+
 func _run() -> void:
 	for i in 3:
 		await process_frame
@@ -157,6 +176,28 @@ func _run() -> void:
 		view.set_close_up(true)
 		_check(view.view_rect().size.x < 9800.0 and view.view_rect().has_point(north), "close-up centres on you")
 		view.set_close_up(false)
+		# zoom where you point: the spot under the pointer stays put, step after step
+		var at := Vector2(600, 260)
+		var spot: Vector2 = view._m2w(at)
+		var held := true
+		for i in 5:
+			_wheel(view, at, MOUSE_BUTTON_WHEEL_UP)
+			held = held and view._w2m(spot).distance_to(at) < 1.0
+		_check(held and view.zoom > view.CLOSE_UP, "the wheel zooms in on the spot under the pointer (x%.1f)" % view.zoom)
+		var c0: Vector2 = view.view_rect().get_center()
+		_drag(view, at, at + Vector2(-120, -40))
+		var c1: Vector2 = view.view_rect().get_center()
+		_check(view.close_up and c1.x > c0.x and c1.y > c0.y, "dragging moves the map and is not taken for a click")
+		view._edge_pan(Vector2(5, 300), Vector2(-1, 0), 0.1)
+		_check(view.view_rect().get_center().x < c1.x, "pad: pushing the pointer against the edge moves the map")
+		view.pan(Vector2(99999, 99999))
+		_check(view.view_rect().position.is_equal_approx(view.VIEW.position), "the map stops at the forest's edge")
+		for i in 30:
+			_wheel(view, at, MOUSE_BUTTON_WHEEL_UP)
+		_check(is_equal_approx(view.zoom, view.MAX_ZOOM), "zoom stops at x%.0f" % view.MAX_ZOOM)
+		for i in 30:
+			_wheel(view, at, MOUSE_BUTTON_WHEEL_DOWN)
+		_check(not view.close_up and view.view_rect() == view.VIEW, "zooming out ends on the whole forest")
 		var ev := InputEventAction.new()
 		ev.action = "ui_cancel"
 		ev.pressed = true
