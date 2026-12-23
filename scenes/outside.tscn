@@ -1,4 +1,4 @@
-[gd_scene format=3 load_steps=38]
+[gd_scene format=3 load_steps=39]
 
 [ext_resource type="Script" path="res://scripts/farming/farm_grid.gd" id="1_fpn"]
 [ext_resource type="Script" path="res://scripts/forest/carrier_spot.gd" id="99_carrier"]
@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://scripts/exterior/brewery_exterior.gd" id="51_exterior"]
 [ext_resource type="Script" path="res://scripts/farming/nursery_exterior.gd" id="52_nurseryext"]
 [ext_resource type="Script" path="res://scripts/brewtown/fest_gate.gd" id="52_festgate"]
+[ext_resource type="Script" path="res://scripts/farming/yard_season.gd" id="53_yardseason"]
 
 [sub_resource type="RectangleShape2D" id="RS_sourdoor"]
 size = Vector2(140, 30)
@@ -117,6 +118,10 @@ script = ExtResource("4_water")
 
 [node name="WatershedEditor" type="Node2D" parent="World"]
 script = ExtResource("5_wsedit")
+
+[node name="YardSeason" type="Node2D" parent="World"]
+z_index = 2
+script = ExtResource("53_yardseason")
 
 [node name="Paved" type="ColorRect" parent="World"]
 offset_left = 220.0
@@ -1211,9 +1216,9 @@ text = "steep · germinate · dry · kiln"
 horizontal_alignment = 1
 
 [node name="Sidewalk" type="ColorRect" parent="World/MaltHouse"]
-offset_left = -199.0
+offset_left = 37.0
 offset_top = 152.0
-offset_right = -59.0
+offset_right = 177.0
 offset_bottom = 180.0
 color = Color(0.52, 0.52, 0.5, 1)
 
@@ -1225,9 +1230,9 @@ offset_bottom = 45.0
 color = Color(0.6, 0.45, 0.2, 1)
 
 [node name="EnterLbl" type="Label" parent="World/MaltHouse"]
-offset_left = -249.0
+offset_left = -13.0
 offset_top = 208.0
-offset_right = -9.0
+offset_right = 227.0
 offset_bottom = 224.0
 theme_override_colors/font_color = Color(0.95, 0.78, 0.35, 1)
 theme_override_font_sizes/font_size = 11
@@ -1235,10 +1240,10 @@ text = "MALT HOUSE  ·  grain → malt"
 horizontal_alignment = 1
 
 [node name="Entrance" type="Area2D" parent="World/MaltHouse"]
-position = Vector2(-129, 150)
+position = Vector2(107, 150)
 script = ExtResource("2_door")
 target_scene = "res://scenes/malt_house.tscn"
-spawn_position = Vector2(340, 935)
+spawn_position = Vector2(1185, 935)
 
 [node name="C" type="CollisionShape2D" parent="World/MaltHouse/Entrance"]
 shape = SubResource("RS_doorS")

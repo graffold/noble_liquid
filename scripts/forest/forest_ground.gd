@@ -22,7 +22,8 @@
 #     or fell a tree beside the creek and it comes down across it as a log
 #     (rots through after LOG_LIFE_DAYS).
 # Rain raises the water (flood_level 0-2, fixed for a visit); a cold snap in
-# winter freezes it over so you can walk across anywhere.
+# winter freezes Mill Creek and the pond so you can walk across. The brooks that run
+# from a brewery spring (Trails.SPRINGS) never freeze: the brewery needs that water.
 #
 # The forest scene builds ONE ForestGround node (creek art + the water and
 # bramble collision + the ground-art chunks); the static queries work without
@@ -123,17 +124,20 @@ const LOG_LIFE_DAYS := 45
 const THICKET_REGROW_DAYS := 30
 const CLEAR_MINUTES := 30.0
 const HINT_NEAR := 140.0
+const SPRING_REACH := 150.0       # a creek starting this close to a spring is fed by it
 
 # ── built once (static) ───────────────────────────────────────────────────────
 static var neutral := false        # tests of other systems: ground has no effect
 static var visit_flood := -1       # set when the forest scene builds (its collision is fixed for the visit)
 static var visit_frozen := false
+static var visit_snowy := false
 static var _built := false
 static var _grid := PackedByteArray()
 static var _zone := PackedByteArray()
 static var _wet_near := PackedByteArray()
 static var _water: Dictionary = {}          # Vector2i (WCELL) → DEEP | BROOK | SHALLOW
-static var _lines: Array = []               # {id, name, hw, code, pts: PackedVector2Array}
+static var _lines: Array = []               # {id, name, hw, code, pts: PackedVector2Array, spring: bool}
+static var _open_water: Dictionary = {}     # Vector2i (WCELL) → true: spring-fed brook, never freezes
 static var _shallows: Array = []            # {name, pos (on the creek), r, tan, hw}
 static var _crossings: Array = []
 static var _crossings_ready := false
@@ -181,9 +185,11 @@ static func _build_water() -> void:
 	_water.clear()
 	_lines.clear()
 	_shallows.clear()
+	_open_water.clear()
 	for c in CREEKS:
 		var pts := _chaikin(c.pts, 3)
-		_lines.append({"id": str(c.id), "name": str(c.name), "hw": float(c.hw), "code": int(c.code), "pts": pts})
+		_lines.append({"id": str(c.id), "name": str(c.name), "hw": float(c.hw), "code": int(c.code), "pts": pts,
+				"spring": _from_spring(pts[0])})
 		for i in pts.size() - 1:
 			_raster_seg(pts[i], pts[i + 1], float(c.hw), int(c.code))
 	var pc: Vector2 = POND.c
@@ -204,6 +210,9 @@ static func _build_water() -> void:
 				var k := Vector2i(cx, cy)
 				if int(_water.get(k, 0)) == DEEP and _wcenter(k).distance_to(sp) <= r:
 					_water[k] = SHALLOW
+	for k in _water:
+		if int(_water[k]) == BROOK and bool(nearest_creek(_wcenter(k)).get("spring", false)):
+			_open_water[k] = true
 	# which ground cells sit by the water (no brambles on the banks)
 	_wet_near.resize(COLS * ROWS)
 	_wet_near.fill(0)
@@ -465,7 +474,7 @@ static func nearest_creek(p: Vector2) -> Dictionary:
 			var d := c.distance_to(p)
 			if d < bd:
 				bd = d
-				best = {"name": l.name, "point": c, "dist": d, "tan": (pts[i + 1] - pts[i]).normalized(), "hw": l.hw, "code": l.code}
+				best = {"name": l.name, "point": c, "dist": d, "tan": (pts[i + 1] - pts[i]).normalized(), "hw": l.hw, "code": l.code, "spring": l.spring}
 	return best
 
 # ── floods + ice ─────────────────────────────────────────────────────────────
@@ -489,6 +498,31 @@ static func is_frozen() -> bool:
 	var cond: int = int(wm.condition) if wm and wm.get("condition") != null else 1
 	var streak: int = int(ts.grey_streak) if ts and ts.get("grey_streak") != null else 0
 	return _season() == 0 and (cond == 4 or streak >= 2)
+
+## Does this creek start at one of the springs the brewery can pipe from?
+static func _from_spring(head: Vector2) -> bool:
+	for w in Trails.SPRINGS:
+		if (Trails.SPRINGS[w].pos as Vector2).distance_to(head) < SPRING_REACH:
+			return true
+	return false
+
+static func is_spring_fed(creek_name: String) -> bool:
+	for l in lines():
+		if str(l.name) == creek_name:
+			return bool(l.spring)
+	return false
+
+## Is the water here ice today?
+static func ice_at(p: Vector2) -> bool:
+	return frozen_now() and water_code(p) != 0 and not _open_water.has(_wkey(p))
+
+## Is there snow on the ground?
+static func is_snowy() -> bool:
+	var wm = _node("/root/WeatherManager")
+	return wm != null and wm.get("condition") != null and int(wm.condition) == 4
+
+static func snowy_now() -> bool:
+	return visit_snowy if visit_flood >= 0 else is_snowy()
 
 static func level_now() -> int:
 	return visit_flood if visit_flood >= 0 else flood_level()
@@ -565,7 +599,7 @@ static func crossing_near(p: Vector2, r: float) -> Dictionary:
 	return best
 
 static func _passable_code(p: Vector2, code: int, level: int, frozen: bool, xs: Array) -> bool:
-	if code == 0 or frozen:
+	if code == 0 or (frozen and not _open_water.has(_wkey(p))):
 		return true
 	for c in xs:
 		if is_open(c, level) and _covers(c, p):
@@ -588,7 +622,7 @@ static func water_speed(p: Vector2) -> float:
 	var code := water_code(p)
 	if code == 0:
 		return 0.0
-	if frozen_now():
+	if ice_at(p):
 		return ICE_SPEED
 	var best := 0.0
 	var lvl := level_now()
@@ -643,7 +677,12 @@ static func hint_at(p: Vector2) -> String:
 		return ""
 	var lvl := level_now()
 	if frozen_now():
-		return "Frozen over. You can walk right across the ice." if water_near(p, 70.0) else ""
+		if not water_near(p, 70.0):
+			return ""
+		var nc := nearest_creek(p)
+		if bool(nc.spring) and float(nc.dist) < float(nc.hw) + 70.0:
+			return "%s: spring water, still running. It never freezes." % str(nc.name)
+		return "Frozen over. You can walk right across the ice."
 	for c in crossings():
 		if (c.pos as Vector2).distance_to(p) < HINT_NEAR and not is_open(c, lvl):
 			return "%s: under fast brown water today. Too deep to cross." % str(c.name)
@@ -812,6 +851,7 @@ func setup(world: Node2D, floor_index: int) -> void:
 	ensure_built()
 	visit_flood = flood_level()
 	visit_frozen = is_frozen()
+	visit_snowy = is_snowy()
 	refresh_crossings()
 	_season_now = _season()
 	art_load()
@@ -871,7 +911,7 @@ static func _water_textures() -> void:
 		im.fill(Color.WHITE)
 		_white_tex = ImageTexture.create_from_image(im)
 
-func _water_mat(code: int, width: float, pond: bool) -> ShaderMaterial:
+func _water_mat(code: int, width: float, pond: bool, ice: bool) -> ShaderMaterial:
 	var lvl: int = maxi(visit_flood, 0)
 	var m := ShaderMaterial.new()
 	m.shader = load(WATER_SHADER)
@@ -895,7 +935,7 @@ func _water_mat(code: int, width: float, pond: bool) -> ShaderMaterial:
 	m.set_shader_parameter("flow", flow)
 	m.set_shader_parameter("foam", foam)
 	m.set_shader_parameter("width_px", width)
-	m.set_shader_parameter("frozen", 1.0 if visit_frozen else 0.0)
+	m.set_shader_parameter("frozen", 1.0 if ice else 0.0)
 	m.set_shader_parameter("pond", 1.0 if pond else 0.0)
 	return m
 
@@ -943,11 +983,13 @@ func _build_water_fx() -> void:
 	pw.polygon = poly
 	pw.texture = _white_tex
 	pw.uv = uv
-	var pm := _water_mat(DEEP, rx * 2.0, true)
+	var pm := _water_mat(DEEP, rx * 2.0, true, visit_frozen)
 	pm.set_shader_parameter("pond_size", Vector2(rx * 2.0, ry * 2.0))
 	pw.material = pm
 	_water_fx.add_child(pw)
-	for l in _lines:
+	# on ice days the running brooks go first, so they slip in under the river's ice
+	var order: Array = _lines.filter(func(l): return bool(l.spring)) + _lines.filter(func(l): return not bool(l.spring)) if visit_frozen else _lines
+	for l in order:
 		var code: int = l.code
 		var hw2: float = float(l.hw) + (widen if code == DEEP else widen * 0.6)
 		var wl := Line2D.new()
@@ -960,7 +1002,7 @@ func _build_water_fx() -> void:
 		wl.joint_mode = Line2D.LINE_JOINT_ROUND
 		wl.begin_cap_mode = Line2D.LINE_CAP_ROUND
 		wl.end_cap_mode = Line2D.LINE_CAP_ROUND
-		wl.material = _water_mat(code, hw2 * 2.0, false)
+		wl.material = _water_mat(code, hw2 * 2.0, false, visit_frozen and not bool(l.spring))
 		_water_fx.add_child(wl)
 
 # ── Blender-baked floors (12-02: "each one have a unique floor under it ... more natural") ──
@@ -1048,6 +1090,8 @@ func _apply_floor_tints() -> void:
 		if k == "mud" and visit_flood >= 1:
 			t = Vector4(t.x * 0.8, t.y * 0.8, t.z * 0.82, t.w)   # soaked
 		_floor_mat.set_shader_parameter("t_" + str(k), t)
+	_floor_mat.set_shader_parameter("snow", 1.0 if visit_snowy else 0.0)
+	_floor_mat.set_shader_parameter("frost", 1.0 if _season_now == 0 else 0.0)
 
 func _on_ground_changed() -> void:
 	if _type_tex:
@@ -1407,7 +1451,7 @@ func _draw() -> void:
 	for s in _shallows:
 		_draw_shallows(s, lvl, frz, rng)
 	for c in crossings():
-		_draw_crossing(c, lvl, frz)
+		_draw_crossing(c, lvl, frz and not is_spring_fed(str(c.creek)))
 
 ## Baked stones along the creek edges and reeds round the pond (art only).
 func _draw_banks(lvl: int, frz: bool, widen: float) -> void:

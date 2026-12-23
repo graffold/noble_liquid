@@ -226,13 +226,11 @@ def test_interactive_plant_visual_cue_hooks_are_present() -> None:
     assert "CLOSE_TILES := 1.75" in cues
     assert "CLOSE_RANGE := TILE * CLOSE_TILES" in cues
     assert "func mute_bg" in cues
-    assert "func pop_color" in cues
     assert "func draw_cues" in cues
-    assert "_draw_pollen" in cues
-    assert "_draw_hand_sickle" in cues
-    assert "PlantReadability.draw_cues" in patch
-    assert "PlantReadability.OUTLINE" in patch
-    assert "PlantReadability.pop_color" in patch
-    assert "PlantReadability.draw_cues" in forage
-    assert "PlantReadability.pop_color" in forage
+    assert "func edge_strength" in cues          # gold edge = you can pick it now
+    assert "icon_pick_ripe" in cues and "icon_dig_ripe" in cues
+    for art in (patch, forage):
+        assert "PlantReadability.draw_cues" in art
+        assert "PlantReadability.edge_strength" in art
+        assert "PlantReadability.set_hover" in art
     assert "PlantReadability.mute_bg" in ground
