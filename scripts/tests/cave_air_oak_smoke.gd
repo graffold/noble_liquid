@@ -16,6 +16,9 @@ var fail := 0
 var tm
 var al
 var cs
+# Loaded at run time: naming these classes here would compile them before the autoloads exist.
+var FoederScript
+var Timeline
 
 func _init() -> void:
 	_run.call_deferred()
@@ -66,6 +69,9 @@ func _run_days(days: int, pump_every: int, air_f: float) -> void:
 			al.deactivate()
 
 func _run() -> void:
+	await process_frame
+	FoederScript = load("res://scripts/brewing/foeder.gd")
+	Timeline = load("res://scripts/brewing/sour_timeline.gd")
 	tm = root.get_node("/root/TimeManager")
 	al = root.get_node("/root/CaveAirline")
 	cs = root.get_node("/root/CaveState")
@@ -91,7 +97,7 @@ func _run() -> void:
 	_check(absf(al.warehouse_temp_f(summer) - (float(wm.air_temp_on_day(summer)) + dp)) < 0.01, "vents on: the warehouse is the weather pulled toward the cave air (%.0f°F)" % al.warehouse_temp_f(summer))
 	al.deactivate()
 	_check(al.room_shift_f(summer + 3) == 0.0, "vents off: no shift")
-	_check(al.warehouse_temp_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)) and SourTimeline.warehouse_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)),
+	_check(al.warehouse_temp_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)) and Timeline.warehouse_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)),
 		"vents off: inside the warehouse is the weather outside (%.0f°F)" % al.warehouse_temp_f(summer + 3))
 
 	# ── the building never freezes ───────────────────────────────────────────
@@ -106,14 +112,14 @@ func _run() -> void:
 	change_scene_to_file(SCENE)
 	for i in 8:
 		await process_frame
-	var foeders: Array = _find("oak_extraction").filter(func(n): return n is Foeder)
+	var foeders: Array = _find("oak_extraction").filter(func(n): return is_instance_of(n, FoederScript))
 	var racks: Array = get_nodes_in_group("barrel_pallets")
 	if not _check(foeders.size() >= 2 and racks.size() >= 1, "warehouse has foeders and barrel racks"):
 		quit(1)
 		return
 
 	# ── same beer, same room: a steady line vs pumping cold air in again and again
-	var steady: Foeder = foeders[0]
+	var steady = foeders[0]
 	_set_day(summer)
 	_vents_on(shallow)
 	steady.receive_batch(_wort())
@@ -124,7 +130,7 @@ func _run() -> void:
 	print("[OAKAIR]      steady line, 60 days: %.0f°F of swing (%.0f from the vents, %d pump-ins) → oak %.0f%%" % [float(st_c.swing_f), float(st_c.vent_swing_f), int(st_c.vent_events), st_oak * 100.0])
 	_check(int(st_c.vent_events) == 0, "a steady line isn't pumping cold air in and out")
 
-	var pumped: Foeder = foeders[1]
+	var pumped = foeders[1]
 	_set_day(summer + 364)   # the same 60 days a year later
 	al.deactivate()
 	pumped.receive_batch(_wort())
