@@ -1,8 +1,9 @@
 # release_station.gd — the serving station for bottle-release lines.
 #
 # A small draft cart the player stands beside the line with a full keg next to it.
-# Everyone who passes is poured real beer out of that keg if they fancy one: they
-# wait happier, and a drink in hand sells a few more bottles. ReleaseDay calls
+# The player (E) or a member of staff (ReleaseServer) pours trays of pints out of that
+# keg, and everyone who passes helps themselves if they fancy one: they wait happier,
+# and a drink in hand sells a few more bottles. No pints out, no perk. ReleaseDay calls
 # visit() for each person standing near it. (The taproom bar's ServingStation — the
 # rubber mat for poured pints — is a different thing.)
 extends ReleaseFixture
@@ -10,8 +11,8 @@ class_name ReleaseStation
 
 const REACH := 96.0               # cart → person in line
 const KEG_REACH := 70.0           # cart edge → keg
-const DRINK_CHANCE := 0.4         # …each time they're offered one; flippers never drink
-const OFFER_EVERY := 12.0         # seconds between offers to the same person
+const DRINK_CHANCE := 0.6         # …each time they're offered one; flippers never drink
+const OFFER_EVERY := 8.0          # seconds between offers to the same person
 const MAX_DRINKS := 4
 ## Chance a drink sells one more bottle: base × how easily they're tempted × less each time.
 const EXTRA_CHANCE := 0.12
@@ -23,7 +24,10 @@ const TEMPTED := {
 	CustomerBase.CustomerType.COLLECTOR: 0.8,
 	CustomerBase.CustomerType.WHALE: 0.8,
 }
+const TRAY_MAX := 6
 const FADE := [1.0, 0.5, 0.25, 0.0]
+
+var tray := 0                     # pints poured and waiting
 
 func _ready() -> void:
 	footprint_ns = Vector2(64, 28)
@@ -31,7 +35,29 @@ func _ready() -> void:
 	super()
 	add_to_group("release_station")
 
+## While the release is on, E pours. Tray full (or no keg) → the usual menu.
+func claims_interact() -> bool:
+	var rd = get_tree().get_first_node_in_group("release_day")
+	return rd != null and rd.selling and tray < TRAY_MAX and find_keg() != null
+
+## Fill the tray from the keg. Returns pints poured.
+func fill_tray() -> int:
+	var k = find_keg()
+	var n: int = mini(TRAY_MAX - tray, int(k.pints_in_keg)) if k != null else 0
+	if n <= 0:
+		return 0
+	k.pints_in_keg -= float(n)
+	if k.pints_in_keg < 1.0:
+		k.empty_keg()
+		_toast("The serving station's keg is empty! Stand a full one beside it.")
+	tray += n
+	_rebuild_art()
+	return n
+
 func interact_from_manager() -> void:
+	if claims_interact():
+		fill_tray()
+		return
 	var fm = get_node_or_null("/root/FixtureMover")
 	if fm:
 		fm.open_menu(self, "Serving station", func(): _toast(status()))
@@ -40,7 +66,7 @@ func status() -> String:
 	var k = find_keg()
 	if k == null:
 		return "No beer yet. Stand a full keg right beside the cart."
-	return "Pouring %s — %d pints left in the keg." % [str(k.batch_data.get("recipe_name", "beer")), int(k.pints_in_keg)]
+	return "%d pints poured. %s: %d pints left in the keg." % [tray, str(k.batch_data.get("recipe_name", "beer")), int(k.pints_in_keg)]
 
 ## The nearest full keg standing by the cart.
 func find_keg():
@@ -65,17 +91,16 @@ func near(p: Vector2) -> bool:
 func visit(g: ReleaseGuest, now: float) -> bool:
 	if now < g.next_offer:
 		return false
-	var k = find_keg()
-	if k == null:
+	if tray <= 0:
 		return false
 	g.next_offer = now + OFFER_EVERY
 	g.boost("station", ReleaseDay.STATION_BOOST)
 	if g.customer_type == CustomerBase.CustomerType.FLIPPER or g.drinks >= MAX_DRINKS or randf() > DRINK_CHANCE:
 		return false
-	k.pints_in_keg -= 1.0
-	if k.pints_in_keg < 1.0:
-		k.empty_keg()
-		_toast("The serving station's keg is empty!")
+	tray -= 1
+	_rebuild_art()
+	if tray == 0 and find_keg() != null:
+		_toast("🍺 The serving station's out of pints! Press [E] there to pour more.")
 	var om = get_node_or_null("/root/OrderManager")
 	var em = get_node_or_null("/root/EconomyManager")
 	var price: float = float(om._effective_pint_price()) if om else 7.0
@@ -110,6 +135,6 @@ func _draw_art(s: Vector2) -> void:
 	for x in [-7.0, 3.0]:
 		_rect(Rect2(x, front - s.y - 22, 4, 11), Color(0.75, 0.22, 0.18))
 		_rect(Rect2(x + 1, front - s.y - 7, 2, 4), Color(0.70, 0.72, 0.76))
-	for i in 3:                                                  # glasses
-		_rect(Rect2(l + 4 + i * 6, front - 14, 4, 8), Color(0.93, 0.70, 0.25))
-		_rect(Rect2(l + 4 + i * 6, front - 16, 4, 2.5), Color(1.0, 0.98, 0.92))
+	for i in tray:                                               # glasses
+		_rect(Rect2(l + 4 + i * 10, front - 14, 4, 8), Color(0.93, 0.70, 0.25))
+		_rect(Rect2(l + 4 + i * 10, front - 16, 4, 2.5), Color(1.0, 0.98, 0.92))

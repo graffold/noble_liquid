@@ -394,6 +394,15 @@ func sink_carried_glasses() -> Dictionary:
 		changed.emit()
 	return {"glasses": n, "beer_oz": oz}
 
+## A hired bartender collects every empty and washes the lot. Returns glasses washed.
+func staff_tidy_glasses() -> int:
+	for e in loose_glasses:
+		soil_glass(str((e.get("pint", {}) as Dictionary).get("glass_id", "shaker_pint")))
+		_live_pints.erase(int(e.get("id", 0)))
+	loose_glasses.clear()
+	glasses_changed.emit()
+	return clean_all_glasses()
+
 # ─── Save / Load ────────────────────────────────────────────────────────────
 func get_save_data() -> Dictionary:
 	return {

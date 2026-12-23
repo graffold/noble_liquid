@@ -659,7 +659,7 @@ func is_group_order() -> bool:
 const BLOWN_WRONG_FORGIVE: float = 0.6   # add back 60% of a wrong-glass penalty
 const BLOWN_RIGHT_BONUS: float   = 4.0   # extra satisfaction for the ideal blown pairing
 
-## Called when a delivered pint is handed over (OrderManager._complete_order).
+## Called when a delivered pint is handed over (OrderManager._deliver_pint).
 ## pint = { style, beer_quality, pour_tag, glass_id, pour_age_sec, keg_days_old }
 func receive_pint(pint: Dictionary) -> void:
 	has_been_served = true

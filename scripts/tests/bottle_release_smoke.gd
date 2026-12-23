@@ -110,13 +110,15 @@ func _run() -> void:
 	_check(t._menu == null and not paused, "menu closes and unpauses")
 	var b = _pallet("RelB", Vector2(990, 590), 1)     # next pallet, same beer
 	await _settle()
-	_check(rd.open_sales() == "", "sales open")
+	_check(rd.selling, "opening the taproom opened sales too")
+	rd.pace = 1000.0                                  # nobody buys until we say so
+	_check(rd.on_table() == 12 and a.cargo_qty == 1, "with the first case already on the table")
 	_check(rd.pallet == a, "sells from the nearest pallet")
 	_check(_units(rd) == 24, "2 cases of 12 = 24 bottles (%d)" % _units(rd))
 	_check(t.move_block_reason() != "", "table can't move mid-sale")
 
 	# The real E key, standing between the pallet and the table with someone waiting:
-	# it must sell to them, not pick a case up off the pallet.
+	# it must put a case out, not pick one up off the pallet.
 	var money0: float = em.money
 	var pl = get_first_node_in_group("player")
 	pl.global_position = Vector2(900, 657)
@@ -129,9 +131,24 @@ func _run() -> void:
 	ev.pressed = true
 	Input.parse_input_event(ev)
 	await _frames(3)
-	var served_e: int = int(tes.bottle_release.get("sold", 0))
-	_check(served_e > 0 and pl.carried_case.is_empty(), "E at the table sells to the front of the line (%d)" % served_e)
-	var served := served_e
+	_check(a.cargo_qty == 1 and pl.carried_case.is_empty(), "E does nothing while the table's well stocked")
+	tes.bottle_release["loose"] = 6
+	ev.pressed = false
+	Input.parse_input_event(ev)
+	await _frames(2)
+	ev = ev.duplicate()
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await _frames(3)
+	_check(a.cargo_qty == 0 and rd.on_table() == 18 and pl.carried_case.is_empty(), "E at a half-empty table puts out a case (%d on it)" % rd.on_table())
+	tes.bottle_release["loose"] = 0
+	var n0: int = rd.line.size()
+	rd.pace = 0.5
+	rd._serving = 0.5
+	await _frames(60)
+	_check(int(tes.bottle_release.get("sold", 0)) == 0 and rd.line.size() >= n0, "an empty table holds everybody up")
+	tes.bottle_release["loose"] = 24
+	var served := 0
 	var b_touched_early := false
 	var over_limit := false
 	var max_line := 0
@@ -146,12 +163,13 @@ func _run() -> void:
 		if i % 200 == 0:
 			print("[RELEASE]   t=%.0f line %d, %d still to come, %d sold, stock %d %s" % [rd._t, rd.line.size(), rd._arrivals.size(), served, rd.stock_units(), "" if rd.line.is_empty() else [rd.line[0].step, rd.line[0].wants, rd.line[0].global_position, rd.line[0]._path]])
 		max_line = maxi(max_line, rd.line.size())
-		if rd.can_serve() and rd._cooldown <= 0.0:
-			var n: int = rd.serve_next()
-			over_limit = over_limit or n > 3
-			served += n
-			if a.cargo_qty > 0 and b.cargo_qty < 1:
-				b_touched_early = true
+		var now := int(tes.bottle_release.get("sold", 0))
+		over_limit = over_limit or now - served > 3
+		served = now
+		if rd.on_table() < 3 and rd.case_behind():
+			b_touched_early = b_touched_early or a.cargo_qty > 0
+			rd.put_out_case()
+	served = int(tes.bottle_release.get("sold", 0))
 	print("[RELEASE] served %d, longest line %d, state %s" % [served, max_line, tes.bottle_release])
 	_check(not rd.selling and served == 36, "sold out all 36 bottles across both pallets (%d)" % served)
 	_check(not b_touched_early, "second pallet only opened once the first sold out")
@@ -179,8 +197,7 @@ func _run() -> void:
 	rd = get_first_node_in_group("release_day")
 	if rd != null:
 		rd.finished.disconnect(current_scene._show_release_recap)     # no recap card in the way
-	rd.open_sales()
-	_check(_units(rd) == 60, "10 flats of 24 cans = 60 four-packs (%d)" % _units(rd))
+	_check(rd.selling and _units(rd) == 60, "10 flats of 24 cans = 60 four-packs (%d)" % _units(rd))
 	await _frames(200)
 	rd.close_sales()
 	_check(rd.line.is_empty() and int(tes.bottle_release.get("missed", 0)) > 0, "ending early: %d went home empty-handed" % int(tes.bottle_release.get("missed", 0)))

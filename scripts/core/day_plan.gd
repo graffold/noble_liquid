@@ -87,7 +87,8 @@ func _has_role(role: int) -> bool:
 	return false
 
 func has_bartender() -> bool:
-	return _has_role(Employee.Role.BARTENDER)
+	var sr = get_node_or_null("/root/StaffRoster")
+	return sr != null and not sr.bartenders().is_empty()
 
 func has_brewer() -> bool:
 	return _has_role(Employee.Role.BREWER)

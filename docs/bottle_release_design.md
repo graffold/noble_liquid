@@ -16,11 +16,26 @@ the path people wait in. What the line passes decides how long people stay patie
 The path needs open floor, and can be changed during the day as it gets busier or quieter.
 
 ## Rules
-- The table sells **straight off the pallet**. The next pallet only comes in once the
+- **Opening the taproom starts the release.** (No pallet behind the table yet? People line
+  up anyway, and sales start once there is one.)
+- People buy **from what's on the table**, a few seconds each, so the line lasts most of the
+  shift. The player's job is quick trips between two spots, both one press of E: put out a
+  **case of bottles** (once the table's half empty), and pour a **tray of pints** at the
+  serving station. An empty table holds everybody up; an empty tray gives no patience.
+- The table is stocked **straight off the pallet**. The next pallet only comes in once the
   whole pallet has sold.
 - Near the end the player **counts** bottles left against people in line. (The game
   doesn't show the count for them.) Anyone who misses out goes home.
 - With the **"line ends here" sign** up, late arrivals go to the taproom instead.
+- The player **stays on the brewery side** until the release is over: the taproom is roped
+  off, so the view never turns. (The walk-in cooler stays open for kegs.)
+- **The taproom gets staff first.** A bartender (or, without one, the best of whoever's
+  hired) pours pints, washes glasses and changes empty kegs. Anyone else can give **tours**
+  or keep the **serving station** poured, one job each. So with one person hired, neither is
+  possible. With nobody hired, a **temp** has the taproom, slower, and keeps half the money.
+- A recipe can be marked **"Bottle release"** and/or **"Coolship"**. Ordinary or low-ABV beers
+  get a friendly "but you do you" note, never a block.
+- 22oz bottles can have a **dipped wax top** in any colour. 12oz bottles can't.
 - Bottles, or cans as **4-packs / 6-packs**. Cans are harder to hype.
 - Can also be held in the **sour warehouse**, where the line is more likely to go outside.
 - Also in: per-person limit, price choice, a test walk before opening, a second table
@@ -30,6 +45,11 @@ The path needs open floor, and can be changed during the day as it gets busier o
 ## Trying it out
 New Game → Detailed → **Test Release** (under the save slots; nothing is saved): today is a release day with the
 table, two small pallets, a keg and an employee ready (`scripts/core/test_setup.gd`).
+
+## Pace (measured with a stand-in player who restocks in time, 4-minute shift)
+About 25 people: 12-14 in line for 2 minutes, 3 cases and 8 trays to put out, average wait
+1:20. At full hype, about 43 people: 20-24 in line, 7 cases, 9 trays. With no serving station
+or tour, 3-7 people give up instead of 1-2; never restocking loses most of the line.
 
 ## Build order
 1. **Done** — pallet + folding table selling real beer. `folding_table.gd`,
