@@ -67,8 +67,9 @@ var _retrofit_btn: Button
 var _plot_hint: Label
 var _build_wall: String = "wood"    # material picked for the next room square
 var _build_floor: String = "concrete"
+var _build_style: String = ""       # finished floor's look ("" for concrete)
 var _wall_btn: Button
-var _floor_btn: Button
+var _floor_btn: OptionButton
 
 # Topographic color ramp, lowland → highland.
 const TOPO_COLORS := [
@@ -248,9 +249,13 @@ func _build_hud() -> void:
 	_wall_btn.custom_minimum_size = Vector2(150, 34)
 	_wall_btn.pressed.connect(_cycle_wall)
 	mrow.add_child(_wall_btn)
-	_floor_btn = Button.new()
+	_floor_btn = OptionButton.new()
 	_floor_btn.custom_minimum_size = Vector2(180, 34)
-	_floor_btn.pressed.connect(_cycle_floor)
+	for ch in ExpansionDefs.FLOOR_CHOICES:
+		var fc: float = ExpansionDefs.floor_cost(ch.floor)
+		_floor_btn.add_item("Floor: %s%s%s" % [ch.label, "" if fc == 0.0 else " +$%d" % int(fc),
+			"  (tanks OK)" if ch.floor == "epoxy" else ""])
+	_floor_btn.item_selected.connect(_pick_floor)
 	mrow.add_child(_floor_btn)
 	_refresh_material_btns()
 
@@ -319,7 +324,7 @@ func _select_tool(tool_id: String) -> void:
 	for id in _tool_buttons:
 		(_tool_buttons[id] as Button).button_pressed = (id == _tool)
 	if _tool == "build":
-		_toast("Build Room: set Wall + Floor in the palette's bottom row (Epoxy floor = tanks OK), then click a square next to a building.")
+		_toast("Build Room: set Wall + Floor in the palette's bottom row (epoxy or tile = tanks OK), then click a square next to a building.")
 	queue_redraw()
 
 func _cursor_cell() -> Vector2i:
@@ -427,10 +432,10 @@ func _paint_build() -> void:
 			var cost: float = 0.0 if free_square else base_cost * (1.0 - eff_pct / 100.0)
 			if not _charge(cost, _build_minutes()):
 				return
-			sg.claim_square(b, cell, _build_wall, _build_floor)
+			sg.claim_square(b, cell, _build_wall, _build_floor, _build_style)
 			_refresh_balance()
 			var msg := "Room added (%s walls, %s floor) to the %s." % [
-				ExpansionDefs.wall_label(_build_wall), ExpansionDefs.floor_label(_build_floor),
+				ExpansionDefs.wall_label(_build_wall), ExpansionDefs.FLOOR_STYLE_NAMES.get(_build_style, "Concrete"),
 				ExpansionDefs.def(b).get("label", b)]
 			if free_square:
 				msg += "  Free — nice build!"
@@ -439,7 +444,7 @@ func _paint_build() -> void:
 			if quantity_pct > 0.0 and randf() * 100.0 < quantity_pct:
 				var bonus_cell: Vector2i = cell + Vector2i(1, 0)
 				if sg.can_claim_square(b, bonus_cell):
-					sg.claim_square(b, bonus_cell, _build_wall, _build_floor)
+					sg.claim_square(b, bonus_cell, _build_wall, _build_floor, _build_style)
 					msg += "  Bonus square claimed free!"
 			_toast(msg)
 			return
@@ -470,19 +475,14 @@ func _cycle_wall() -> void:
 	_build_wall = order[(i + 1) % order.size()]
 	_refresh_material_btns()
 
-func _cycle_floor() -> void:
-	var i: int = ExpansionDefs.FLOOR_ORDER.find(_build_floor)
-	_build_floor = ExpansionDefs.FLOOR_ORDER[(i + 1) % ExpansionDefs.FLOOR_ORDER.size()]
-	_refresh_material_btns()
+func _pick_floor(i: int) -> void:
+	_build_floor = ExpansionDefs.FLOOR_CHOICES[i].floor
+	_build_style = ExpansionDefs.FLOOR_CHOICES[i].style
 
 func _refresh_material_btns() -> void:
 	if _wall_btn:
 		var wc: float = ExpansionDefs.wall_cost(_build_wall)
 		_wall_btn.text = "Wall: %s%s" % [ExpansionDefs.wall_label(_build_wall), "" if wc == 0.0 else " +$%d" % int(wc)]
-	if _floor_btn:
-		var fc: float = ExpansionDefs.floor_cost(_build_floor)
-		var tank := "  (tanks OK)" if _build_floor == "epoxy" else ""
-		_floor_btn.text = "Floor: %s%s%s" % [ExpansionDefs.floor_label(_build_floor), "" if fc == 0.0 else " +$%d" % int(fc), tank]
 
 ## Convert the 28px farm tile under the cursor into farmland, if it's clear of any
 ## building footprint and taproom seating.
@@ -712,7 +712,7 @@ func _prepare_hovered_plot() -> void:
 		return
 	if not _charge(sg.PREPARE_EXPANSION_COST, PREPARE_MIN):
 		return
-	if not sg.prepare_for_expansion(cell, _build_wall, _build_floor):
+	if not sg.prepare_for_expansion(cell, _build_wall, _build_floor, _build_style):
 		_toast("Couldn't prepare that plot.")
 		return
 	_refresh_balance()

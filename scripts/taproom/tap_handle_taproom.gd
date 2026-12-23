@@ -526,7 +526,44 @@ func _score_pour(oz: float, foam: float, overpour: bool) -> String:
 		return "flat"     # too much foam = poor head, beer feels smaller
 	return "perfect"
 
+## A hired bartender pours one: real beer, a real clean glass, no mini-game. Returns the
+## pint in their hand ({} = keg or glasses ran out).
+func staff_pour(tag: String) -> Dictionary:
+	var glasses := _glass_options_for(null, _current_beer_style())
+	var oz: float = PINT_OZ if tag == "perfect" else PINT_OZ - POUR_TOLERANCE_OZ - 0.5
+	if glasses.is_empty() or tap_slot == null or not tap_slot.draw_beer(oz):
+		return {}
+	var glass_id := str(glasses[0]["var"])
+	get_node("/root/FloorInventory").take_clean_glass(glass_id)
+	_last_look = {}
+	var pint := _describe_pint(oz, 0.15, tag, glass_id, PINT_OZ, false)
+	pint["poured_at"] = Time.get_ticks_msec() / 1000.0
+	_refresh_labels()
+	return pint
+
 func _stage_pre_pour(oz: float, foam: float, pour_tag: String = "", glass_id: String = "shaker_pint", nominal_oz: float = 16.0, has_foot: bool = false) -> void:
+	var pint := _describe_pint(oz, foam, pour_tag, glass_id, nominal_oz, has_foot)
+	_pre_poured.append({
+		"oz":           oz,
+		"foam_pct":     foam,
+		"beer_name":    pint["beer_name"],
+		"beer_style":   pint["style"],
+		"abv":          pint["abv"],
+		"ibu":          pint["ibu"],
+		"quality_score": pint["beer_quality"],
+		"true_to_brand": pint["true_to_brand"],
+		"label_color":  Color(pint["label_color"]),
+		"pour_quality": pint["pour_tag"],
+		"age_sec":      0.0,
+	})
+	var om := get_node_or_null("/root/OrderManager")
+	if om and om.has_method("stage_pint"):
+		om.stage_pint(pint)
+
+	print("[TapHandle] Pint staged (%d on bar)." % _pre_poured.size())
+
+## Everything the serve score needs to know about a pint from this tap.
+func _describe_pint(oz: float, foam: float, pour_tag: String, glass_id: String, nominal_oz: float, has_foot: bool) -> Dictionary:
 	var beer_name: String  = tap_slot.get_beer_name() if tap_slot else ""
 	var beer_style: String = ""
 	var abv: float        = 0.0
@@ -566,21 +603,6 @@ func _stage_pre_pour(oz: float, foam: float, pour_tag: String = "", glass_id: St
 
 	var pour_quality: String = pour_tag if pour_tag != "" else _score_pour(oz, foam, false)
 
-	_pre_poured.append({
-		"oz":           oz,
-		"foam_pct":     foam,
-		"beer_name":    beer_name,
-		"beer_style":   beer_style,
-		"abv":          abv,
-		"ibu":          ibu,
-		"quality_score": quality_score,
-		"true_to_brand": true_to_brand,
-		"label_color":  label_color,
-		"pour_quality": pour_quality,
-		"age_sec":      0.0,
-	})
-
-	# Notify OrderManager with the FULL pint description for the serve score.
 	var keg_days: float = 0.0
 	if tap_slot and tap_slot.connected_keg != null:
 		var k = tap_slot.connected_keg
@@ -591,30 +613,28 @@ func _stage_pre_pour(oz: float, foam: float, pour_tag: String = "", glass_id: St
 	var tls = get_node_or_null("/root/TapLineState")
 	if tls and tap_slot:
 		line = tls.on_pour(String(name), beer_name, beer_style, oz, tap_slot.get_capacity_oz())
-	var om := get_node_or_null("/root/OrderManager")
-	if om and om.has_method("stage_pint"):
-		om.stage_pint({
-			"beer_name":    beer_name,
-			"style":        beer_style,
-			"beer_quality": quality_score,
-			"pour_tag":     pour_quality,
-			"glass_id":     glass_id,        # the real glass pulled from storage
-			"keg_days_old": keg_days,
-			"abv":          abv,
-			"srm":          srm,             # beer colour for the on-bar pint
-			"foam_pct":     foam,            # head size at pour → foam cap height
-			"label_color":  label_color.to_html(),
-			"delivered_oz": oz,              # actual beer served (volume economics)
-			"nominal_oz":   nominal_oz,      # the glass type's expected volume
-			"has_foot":     has_foot,        # heavy foot masks a short pour
-			"undercarb":    undercarb,       # true if the batch itself was under-carbonated
-			"look":         _last_look,      # how it looked when poured — the bar draws it the same
-			"line_penalty": float(line.get("penalty", 0.0)),   # TapLineState: serve-score points off
-			"line_notes":   line.get("notes", []),             # "dirty" / "carry" / "cleaner"
-			"patio":        bb_container,    # waits on the patio bar's serving mat (BarPintRail)
-		})
-
-	print("[TapHandle] Pint staged (%d on bar)." % _pre_poured.size())
+	return {
+		"beer_name":    beer_name,
+		"style":        beer_style,
+		"beer_quality": quality_score,
+		"pour_tag":     pour_quality,
+		"glass_id":     glass_id,        # the real glass pulled from storage
+		"keg_days_old": keg_days,
+		"abv":          abv,
+		"ibu":          ibu,
+		"true_to_brand": true_to_brand,
+		"srm":          srm,             # beer colour for the on-bar pint
+		"foam_pct":     foam,            # head size at pour → foam cap height
+		"label_color":  label_color.to_html(),
+		"delivered_oz": oz,              # actual beer served (volume economics)
+		"nominal_oz":   nominal_oz,      # the glass type's expected volume
+		"has_foot":     has_foot,        # heavy foot masks a short pour
+		"undercarb":    undercarb,       # true if the batch itself was under-carbonated
+		"look":         _last_look,      # how it looked when poured — the bar draws it the same
+		"line_penalty": float(line.get("penalty", 0.0)),   # TapLineState: serve-score points off
+		"line_notes":   line.get("notes", []),             # "dirty" / "carry" / "cleaner"
+		"patio":        bb_container,    # waits on the patio bar's serving mat (BarPintRail)
+	}
 
 # ── Pre-pour freshness ────────────────────────────────────────────────────────
 

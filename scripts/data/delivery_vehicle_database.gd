@@ -26,6 +26,7 @@ const STEER_RESPONSE_PER_LEVEL : float = 0.12   # +12% steer response per level
 class VehicleType:
 	var display_name  : String  = ""
 	var inspired_by   : String  = ""
+	var blurb         : String  = ""             # one friendly line for the car picker
 	var drivetrain    : String  = "RWD"          # "RWD" | "FWD" | "AWD"
 	var pallet_mount  : String  = "rear_bed"     # "rear_bed" | "front_trunk" | "trailer"
 	var pallet_slots  : int     = 1
@@ -69,6 +70,10 @@ class VehicleType:
 	# see-through tinted glass and softened window streaks — the ink outlines stay.
 	var paint_finish  : String = ""   # "" toon | "satin" | "gloss" | "glass" (toon paint + real see-through windows)
 
+	# What the player can repaint: [slot, what we call it, the model's material].
+	# "wheel…" slots only colour that material on the wheels. Colours: DeliveryRoutes.car_paint.
+	var paint_slots   : Array  = []
+
 	# Feel traits ------------------------------------------------------------
 	var engine_bias   : float = -0.25   # longitudinal engine weight: -1 nose .. +1 tail
 	var mount_offset  : float =  0.6     # where a pallet sits: -1 nose .. +1 tail (trailer >1)
@@ -100,6 +105,7 @@ static func _build() -> void:
 	#      hardtop chopped into a ute (remake of the old "Chevalier '55 Camino"; that name still
 	#      resolves via find() so older saves keep working)
 	v = _v("Velvet Bubble", "'57 Bel Air hardtop ute")
+	v.blurb = "Smooth, comfy and easy to love. A great first delivery car, with a gentle lean."
 	v.drivetrain = "RWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 1
 	v.redline_rpm = 5500.0; v.gears = 4; v.induction = ""                         # small-block V8, NA
 	v.empty_weight = 3400.0; v.base_power = 220.0; v.capacity = 2200.0
@@ -109,6 +115,7 @@ static func _build() -> void:
 	v.engine_bias = -0.30; v.mount_offset = 0.65; v.roll_stiffness = 1.0
 	v.traction_bias = 1.0;  v.sway = 0.0
 	v.mesh_path = "res://assets/vehicles/velvet_bubble.glb"   # art work/cars 3d/chevalier57.blend, scene "BEL"
+	v.paint_slots = [["body", "Body", "bel_paint_teal"], ["body2", "Roof", "bel_roof_black"], ["wheel", "Wheels", "bel_chrome"], ["wheel2", "Wheel centres", "bel_gold"]]
 	v.mesh_yaw_deg = 90.0   # Blender nose = +X → forward (-Z)
 	v.body_color = Color(0.05, 0.55, 0.52)   # teal — fallback only (GLB carries its own)
 	v.pallet_view_z = 1.65  # pallet centre sits 1.65 m behind the model origin (Blender x -1.65)
@@ -121,6 +128,7 @@ static func _build() -> void:
 	#      box flares, Sport-quattro slatted grille + hood slots, deep aggressive front bumper. AWD: the load over
 	#      the rear axle plants all four wheels; nose-heavy engine out front.
 	v = _v("Gale Force-AWD", "'85 Sport quattro coupe ute")
+	v.blurb = "A boxy little rally car. Grips hard with all four wheels, packs a snug pallet."
 	v.drivetrain = "AWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 1
 	v.redline_rpm = 7000.0; v.gears = 5; v.induction = "turbo"; v.max_boost_psi = 20.0   # turbo 5-pot
 	v.empty_weight = 2900.0; v.base_power = 290.0; v.capacity = 1600.0
@@ -130,6 +138,7 @@ static func _build() -> void:
 	v.engine_bias = -0.45; v.mount_offset = 0.60; v.roll_stiffness = 1.05
 	v.traction_bias = 0.8;  v.sway = 0.0
 	v.mesh_path = "res://assets/vehicles/gale_force_awd.glb"   # art work/cars 3d/quattro_satin.blend, scene "QUATTRO" (export_quattro.py)
+	v.paint_slots = [["body", "Body", "qtr_paint_red"], ["wheel", "Wheels", "qtr_wheel_silver"]]
 	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
 	v.bed_height_m = 0.40    # rear load floor (Blender z 0.40)
 	v.pallet_view_z = 1.26   # pallet centre 1.26 m behind the origin; ~16 cm left behind it so overhanging kegs clear the doors
@@ -143,6 +152,7 @@ static func _build() -> void:
 	#      with lime harnesses. Roof gone behind the front seats + tailgate off: the pallet sits on the long flat
 	#      wagon floor with lots of room around it. AWD like the car it's copying; long wheelbase = calm and planted.
 	v = _v("Sky-Wagon", "240 wagon w/ an R34 GT-R face")
+	v.blurb = "The big family wagon with a wild face. Room for TWO pallets and calm on the road."
 	v.drivetrain = "AWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 2   # TWO pallets (flat load-in, long wagon floor)
 	v.redline_rpm = 7500.0; v.gears = 5; v.induction = "turbo"; v.max_boost_psi = 18.0   # GT-R-faced, twin-turbo six
 	v.empty_weight = 3300.0; v.base_power = 280.0; v.capacity = 2000.0      # per pallet → max load 4000 lb with both
@@ -152,6 +162,7 @@ static func _build() -> void:
 	v.engine_bias = -0.35; v.mount_offset = 0.60; v.roll_stiffness = 1.0
 	v.traction_bias = 0.8;  v.sway = 0.0
 	v.mesh_path = "res://assets/vehicles/sky_wagon.glb"   # art work/cars 3d/volvo_satin.blend, scene "VOLVO" (export_volvo.py)
+	v.paint_slots = [["body", "Body", "vlv_paint_silver"], ["body2", "Side graphics", "vlv_vinyl_blue"], ["wheel", "Wheels", "vlv_wheel_lime"]]
 	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
 	v.bed_height_m = 0.46    # flat wagon load floor (Blender z 0.46)
 	v.pallet_view_z = 1.45   # ONE pallet: centre 1.45 m behind the origin (Blender x -1.45): ~40 cm clear to the hoop and the sill
@@ -168,6 +179,7 @@ static func _build() -> void:
 	#      butterflies open on the gas (EngValve_*). Rear window + trunk gone, pallet slides in from the open back
 	#      between the flying-buttress sails. Heavy, soft, lots of shove; the load over the rear axle helps it hook up.
 	v = _v("Grand Outlaw", "'70 Charger x '67 GTO, blown")
+	v.blurb = "Loud, heavy and full of shove. The load helps its back tires hook up."
 	v.drivetrain = "RWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 1
 	v.redline_rpm = 6000.0; v.gears = 4; v.induction = "blower"; v.max_boost_psi = 12.0  # chrome roots blower
 	v.empty_weight = 3700.0; v.base_power = 330.0; v.capacity = 2000.0
@@ -177,6 +189,7 @@ static func _build() -> void:
 	v.engine_bias = -0.40; v.mount_offset = 0.60; v.roll_stiffness = 0.90
 	v.traction_bias = 0.9;  v.sway = 0.0
 	v.mesh_path = "res://assets/vehicles/grand_outlaw.glb"   # art work/cars 3d/charger_satin.blend, scene "CHARGER" (export_charger.py)
+	v.paint_slots = [["body", "Body", "chg_paint_grey"], ["wheel", "Wheels", "chg_wheel_silver"]]
 	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
 	v.bed_height_m = 0.452   # load floor at the pallet (0.42 + the launch-stance lift there)
 	v.pallet_view_z = 2.087  # pallet centre 2.087 m behind the origin: its FRONT edge sits dead over the rear axle
@@ -189,6 +202,7 @@ static func _build() -> void:
 	#      stamped tailgate; tall tyres, 4WD. Pallet rides in a real bed against the cab. First car with the
 	#      real SATIN paint + see-through glass look (paint_finish).
 	v = _v("All Purpose", "'90s XJ-style 2-seat pickup")
+	v.blurb = "A stubby little pickup with a real bed. Goes anywhere, but leans with a tall load."
 	v.drivetrain = "AWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 1
 	v.redline_rpm = 5200.0; v.gears = 5; v.induction = ""                         # 4.0 straight six, NA
 	v.empty_weight = 3200.0; v.base_power = 210.0; v.capacity = 1800.0
@@ -198,6 +212,7 @@ static func _build() -> void:
 	v.engine_bias = -0.35; v.mount_offset = 0.60; v.roll_stiffness = 0.80   # tall + lifted: leans with a high load
 	v.traction_bias = 0.7;  v.sway = 0.0
 	v.mesh_path = "res://assets/vehicles/all_purpose.glb"   # art work/cars 3d/jeep_satin_army.blend, scene "JEEP" (export_jeep.py)
+	v.paint_slots = [["body", "Body", "jp_paint_green"], ["wheel", "Wheels", "jp_wheel_silver"]]
 	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
 	v.bed_height_m = 0.82    # bed floor (Blender z 0.82)
 	v.pallet_view_z = 1.099  # pallet centre sits 1.099 m behind the model origin (Blender x -1.099), nose on the cab back
@@ -208,6 +223,7 @@ static func _build() -> void:
 	# 6 ── Scoobaru STu — AWD widebody rally sedan chopped into a 2-seat ute; pallet
 	#      rides in the open bed between chrome cage side-rails, under the spoiler
 	v = _v("Scoobaru STu", "WRX STI ute (Blender import)")
+	v.blurb = "Quick, planted and happy in the corners. Rally car up front, truck in the back."
 	v.drivetrain = "AWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 1
 	v.redline_rpm = 7000.0; v.gears = 6; v.induction = "turbo"; v.max_boost_psi = 18.0   # turbo boxer
 	v.empty_weight = 3300.0; v.base_power = 280.0; v.capacity = 1800.0
@@ -217,6 +233,7 @@ static func _build() -> void:
 	v.engine_bias = -0.30; v.mount_offset = 0.95; v.roll_stiffness = 1.10
 	v.traction_bias = 0.6;  v.sway = 0.0
 	v.mesh_path = "res://assets/vehicles/scoobaru_stu.glb"   # art work/cars 3d/wrx.blend, scene "WRX"
+	v.paint_slots = [["body", "Body", "wrx_paint_blue"], ["wheel", "Wheels", "wrx_rim_gold"]]
 	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
 	v.bed_height_m = 0.45    # bed floor (Blender z 0.45); full 1.23 m load tops out 4 cm under the spoiler
 	v.pallet_view_z = 1.41   # pallet centre sits 1.41 m behind the model origin (Blender x -1.41)
@@ -229,6 +246,7 @@ static func _build() -> void:
 	#      HATCHBACK profile (Mk8-GTI reference): raked curved hatch pillars on the tail lights, big quarter glass, spoiler tips.
 	#      FWD: the load sits over the REAR wheels, lifting weight off the driven fronts (comedy starter).
 	v = _v("Zeta-GRM", "Mk3 Golf GTI hatch ute")
+	v.blurb = "A cheerful hatchback. The beer sits over the back, so the front tires can spin."
 	v.drivetrain = "FWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 1
 	v.redline_rpm = 6500.0; v.gears = 5; v.induction = ""                         # 16v four, NA
 	v.empty_weight = 3000.0; v.base_power = 200.0; v.capacity = 1500.0
@@ -238,6 +256,7 @@ static func _build() -> void:
 	v.engine_bias = -0.45; v.mount_offset = 0.60; v.roll_stiffness = 1.0
 	v.traction_bias = -1.0; v.sway = 0.0
 	v.mesh_path = "res://assets/vehicles/zeta_grm.glb"   # art work/cars 3d/golf_gti_satin.blend, scene "GTI" (export_gti.py)
+	v.paint_slots = [["body", "Body", "gti_paint_blue"], ["wheel", "Wheels", "gti_wheel_silver"]]
 	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
 	v.bed_height_m = 0.40    # rear load floor (Blender z 0.40)
 	v.pallet_view_z = 1.10   # pallet centre sits 1.10 m behind the model origin (Blender x -1.10)
@@ -249,6 +268,7 @@ static func _build() -> void:
 static func _build_rally_truck() -> void:
 	# 8 ── Mid-Knight Hauler (was "Rally Truck") — '86 bullnose pickup, "2BZ" turbo six in the bed over the rear axle (RWD), pallet up front
 	var v = _v("Mid-Knight Hauler", "'86 bullnose, rear turbo six")
+	v.blurb = "Backwards on purpose: engine in the bed, pallet up front where you can see it."
 	v.drivetrain = "RWD"; v.pallet_mount = "front_trunk"; v.pallet_slots = 1
 	v.redline_rpm = 6000.0; v.gears = 5; v.induction = "turbo"; v.max_boost_psi = 22.0   # the turbo six in the bed
 	v.empty_weight = 3000.0; v.base_power = 210.0; v.capacity = 1800.0
@@ -258,6 +278,7 @@ static func _build_rally_truck() -> void:
 	v.engine_bias = 0.55; v.mount_offset = -0.98; v.roll_stiffness = 0.95
 	v.traction_bias = -0.30; v.sway = 0.0
 	v.mesh_path = "res://assets/vehicles/mid_knight_hauler.glb"   # art work/cars 3d/f150_satin.blend, scene "F150" (export_f150.py)
+	v.paint_slots = [["body", "Body", "f15_paint_red"], ["body2", "Lower body", "f15_paint_white"], ["wheel", "Wheels", "f15_wheel_white"]]
 	v.mesh_yaw_deg = 90.0    # model nose faces +X → rotate to forward (-Z)
 	v.bed_height_m = 0.62    # front cargo deck floor (Blender z 0.62)
 	v.pallet_view_z = -1.60  # pallet centre sits 1.60 m AHEAD of the model origin (Blender x +1.60)
@@ -271,6 +292,7 @@ static func _build_vector_aero() -> void:
 	#      gone: the pallet rides FLAT on the rear spoiler + two flat-topped buttresses, over the open engine.
 	#      Quick and light, but the load sits high on the tail.
 	var v = _v("Vector Aero", "'97 NSX mid-engine wedge")
+	v.blurb = "The fastest of the bunch. The pallet rides up on the spoiler, so pack it low."
 	v.drivetrain = "RWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 1
 	v.redline_rpm = 8000.0; v.gears = 6; v.induction = ""                         # screaming V6, NA
 	v.empty_weight = 2950.0; v.base_power = 290.0; v.capacity = 1600.0
@@ -280,6 +302,7 @@ static func _build_vector_aero() -> void:
 	v.engine_bias = 0.35; v.mount_offset = 0.85; v.roll_stiffness = 1.15   # mid-engine weight just ahead of the rear axle
 	v.traction_bias = 0.8; v.sway = 0.0                                        # load over the driven rear wheels helps grip
 	v.mesh_path = "res://assets/vehicles/vector_aero.glb"   # art work/cars 3d/nsx.blend, scene "NSX" (export_nsx.py)
+	v.paint_slots = [["body", "Body", "nsx_paint_white"], ["body2", "Roof", "nsx_roof_black"], ["wheel", "Wheels", "nsx_wheel_silver"]]
 	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
 	v.bed_height_m = 1.00    # pallet floor = flat top of the spoiler + buttresses (Blender z 1.00)
 	v.pallet_view_z = 1.50   # pallet centre sits 1.50 m behind the model origin (Blender x -1.50)
@@ -293,6 +316,7 @@ static func _build_tsunami_turbo() -> void:
 	#       rack bolted to the hoop right behind the seats and hangs out past the stubby widebody tail.
 	#       Light and eager, but a whole pallet up high on a tiny car makes it tippy.
 	var v = _v("Tsunami Turbo", "NB Miata turbo roadster")
+	v.blurb = "Tiny, light and eager. A full pallet up high makes it tippy, so take it easy."
 	v.drivetrain = "RWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 1
 	v.redline_rpm = 7200.0; v.gears = 5; v.induction = "turbo"; v.max_boost_psi = 15.0   # headlight turbo
 	v.empty_weight = 2450.0; v.base_power = 230.0; v.capacity = 1200.0
@@ -302,6 +326,7 @@ static func _build_tsunami_turbo() -> void:
 	v.engine_bias = -0.25; v.mount_offset = 0.70; v.roll_stiffness = 0.85   # front-mid engine; tall load on a small car rolls
 	v.traction_bias = 0.7; v.sway = 0.0                                        # load sits over the driven rear wheels
 	v.mesh_path = "res://assets/vehicles/tsunami_turbo.glb"   # art work/cars 3d/miata.blend, scene "MIATA" (export_miata.py)
+	v.paint_slots = [["body", "Body", "mia_paint_red"], ["wheel", "Wheels", "mia_wheel_silver"]]
 	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
 	v.bed_height_m = 0.94    # pallet floor = tops of the roll-cage rack (Blender z 0.94)
 	v.pallet_view_z = 1.227  # pallet centre sits 1.227 m behind the model origin (Blender x -1.227), front edge at the hoop
@@ -316,6 +341,7 @@ static func _build_grc_gettr() -> void:
 	#       B-pillars + tailgate off like the Sky-Wagon: TWO pallets on the long flat floor (#2 hangs ~0.3 m out the back).
 	#       Big, heavy and torquey — the load over the rear axle plants it, and RWD lets it swing wide.
 	var v = _v("GRC-GETTR", "'05 Magnum SRT-8 wagon")
+	v.blurb = "The heavyweight: big V8, TWO pallets, and a tail that likes to swing wide."
 	v.drivetrain = "RWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 2   # TWO pallets (like the Sky-Wagon)
 	v.redline_rpm = 6000.0; v.gears = 5; v.induction = ""                         # 6.1 Hemi V8, NA
 	v.empty_weight = 4250.0; v.base_power = 425.0; v.capacity = 2000.0      # per pallet → max load 4000 lb with both
@@ -325,6 +351,7 @@ static func _build_grc_gettr() -> void:
 	v.engine_bias = -0.35; v.mount_offset = 0.60; v.roll_stiffness = 0.95   # big V8 up front; long + low = steady
 	v.traction_bias = 0.8; v.sway = 0.0                                         # load over the driven rear wheels helps grip
 	v.mesh_path = "res://assets/vehicles/grc_gettr.glb"   # art work/cars 3d/magnum_satin.blend, scene "MAGNUM" (make_magnum.py → export_magnum.py)
+	v.paint_slots = [["body", "Body", "mag_paint_black"], ["wheel", "Wheels", "mag_wheel_gunmetal"], ["wheel2", "Wheel lips", "mag_wheel_lip"]]
 	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
 	v.bed_height_m = 0.52    # flat load floor (Blender z 0.52)
 	v.pallet_view_z = 1.50   # ONE pallet: centre 1.50 m behind the origin (Blender x -1.50)

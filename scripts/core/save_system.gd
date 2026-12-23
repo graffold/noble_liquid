@@ -1168,6 +1168,8 @@ func _restore_brewhouse_mgr(bm, mdata: Dictionary) -> void:
 			var vtype = Vessel.ContentsType.WORT
 			if vkey == "mash_tun" and bm.grain_out_pending:
 				vtype = Vessel.ContentsType.SPENT_GRAIN
+			elif vkey == "mash_tun" and bm.is_souring():
+				vtype = Vessel.ContentsType.MASH
 			bm.set_vessel_contents(vkey, vc[vkey], vtype)
 
 ## Called by TaproomFurnitureManager.load_placed_furniture() to get saved layout.

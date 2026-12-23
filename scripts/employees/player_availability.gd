@@ -48,6 +48,8 @@ static func current(tree: SceneTree) -> Dictionary:
 	var bm = _brewhouse(tree)
 	if bm == null or not bool(bm.get("is_brewing")):
 		return {"state": State.FREE, "reason": ""}
+	if bm.is_souring():   # a covered mash looks after itself
+		return {"state": State.FREE, "reason": ""}
 
 	var step: int = int(bm.get("current_step"))
 	var state: int = int(STEP_STATE.get(step, State.FREE))

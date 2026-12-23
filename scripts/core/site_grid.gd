@@ -509,10 +509,10 @@ func plot_actions_for(cell: Vector2i) -> Array:
 	return ["Dig", "Level Ground"]
 
 ## Immediately add a brewery-adjacent square to the building (standard expansion).
-func prepare_for_expansion(cell: Vector2i, wall: String = "wood", floor: String = "concrete") -> bool:
+func prepare_for_expansion(cell: Vector2i, wall: String = "wood", floor: String = "concrete", style: String = "") -> bool:
 	if not can_claim_square("brewery", cell):
 		return false
-	return claim_square("brewery", cell, wall, floor)
+	return claim_square("brewery", cell, wall, floor, style)
 
 func is_heavy_prep(cell: Vector2i) -> bool:
 	return heavy_prep.has(_bkey(cell))
@@ -644,12 +644,16 @@ func _interior_touches_room_edge(building: String, cell: Vector2i) -> bool:
 		return true
 	return false
 
-func claim_square(building: String, cell: Vector2i, wall: String = "wood", floor: String = "concrete") -> bool:
+## `style` is the finished floor's look (FLOOR_STYLES); "" leaves the default flake.
+func claim_square(building: String, cell: Vector2i, wall: String = "wood", floor: String = "concrete", style: String = "") -> bool:
 	if not can_claim_square(building, cell):
 		return false
 	if not room_squares.has(building):
 		room_squares[building] = {}
-	room_squares[building][_bkey(cell)] = {"wall": wall, "floor": floor}
+	var data := {"wall": wall, "floor": floor}
+	if style in FLOOR_STYLES:
+		data["style"] = style
+	room_squares[building][_bkey(cell)] = data
 	changed.emit()
 	return true
 
@@ -665,8 +669,30 @@ func square_floor(building: String, cell: Vector2i) -> String:
 
 func set_square_material(building: String, cell: Vector2i, wall: String, floor: String) -> void:
 	if is_claimed_square(building, cell):
-		room_squares[building][_bkey(cell)] = {"wall": wall, "floor": floor}
+		var data := _square_data(building, cell).duplicate()   # keeps the floor's style + colour
+		data["wall"] = wall
+		data["floor"] = floor
+		room_squares[building][_bkey(cell)] = data
 		changed.emit()
+
+## An expansion square's finished-floor look ("flake" unless set otherwise).
+func square_floor_style(building: String, cell: Vector2i) -> String:
+	return String(_square_data(building, cell).get("style", "flake"))
+
+## An expansion square's floor colour as html-hex, or "" (the default floor teal).
+func square_floor_color_str(building: String, cell: Vector2i) -> String:
+	return String(_square_data(building, cell).get("color", ""))
+
+## Finish an expansion square's floor, or restyle one that's already finished.
+func set_square_finish(building: String, cell: Vector2i, style: String, color_hex: String) -> void:
+	if not is_claimed_square(building, cell) or not (style in FLOOR_STYLES):
+		return
+	var data := _square_data(building, cell).duplicate()
+	data["floor"] = "epoxy"
+	data["style"] = style
+	data["color"] = color_hex
+	room_squares[building][_bkey(cell)] = data
+	changed.emit()
 
 func claimed_squares(building: String) -> Array:
 	var out: Array = []
@@ -860,11 +886,13 @@ func expansion_square_at(building: String, world_pos: Vector2):
 ## room → that room cell's surface; on an expansion square → the floor the square was
 ## built with (or later epoxied). Tanks need this to be true under their feet.
 func is_epoxy_at(building: String, world_pos: Vector2) -> bool:
-	var cell: Vector2i = ifloor_cell_at(building, world_pos)
-	if _in_room(building, cell):
-		return ifloor_is_epoxy(building, cell)
+	# Expansion first: the room's last row/column of cells overhangs the room by 20 px,
+	# onto the squares built south/east of it.
 	var sq = expansion_square_at(building, world_pos)
-	return sq != null and square_floor(building, sq) == "epoxy"
+	if sq != null:
+		return square_floor(building, sq) == "epoxy"
+	var cell: Vector2i = ifloor_cell_at(building, world_pos)
+	return _in_room(building, cell) and ifloor_is_epoxy(building, cell)
 
 ## Set a cell's surface. For epoxy, an optional `color_hex` stores that square's own
 ## epoxy color (so the player can color new expansion floor differently); "" leaves it
@@ -902,7 +930,8 @@ func set_ifloor_style(building: String, cell: Vector2i, style: String, color_hex
 		interior_floor_color[building][_ifkey(cell)] = color_hex
 	changed.emit()
 
-## Restyle every finished square in this building at once (colour + finish).
+## Restyle every finished square in this building at once (colour + finish),
+## expansion squares included.
 func set_all_epoxy_style(building: String, style: String, color_hex: String) -> void:
 	if not (style in FLOOR_STYLES):
 		return
@@ -914,6 +943,12 @@ func set_all_epoxy_style(building: String, style: String, color_hex: String) -> 
 		if String(interior_floor[building][k]) == "epoxy":
 			interior_floor_style[building][k] = style
 			interior_floor_color[building][k] = color_hex
+	for cell in claimed_squares(building):
+		if square_floor(building, cell) == "epoxy":
+			var data := _square_data(building, cell).duplicate()
+			data["style"] = style
+			data["color"] = color_hex
+			room_squares[building][_bkey(cell)] = data
 	changed.emit()
 
 ## Repaint every epoxy cell in this building's interior to one color in a single

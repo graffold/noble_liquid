@@ -7,6 +7,8 @@
 #
 #   • CONNECT a trail: build a connector path from the brewery's forest exit to
 #     the trailhead (wood + gravel/stone, a couple of hours).
+#   • BUILD A PATH anywhere (T menu, 12-23): to a water source, a trail, or from a
+#     marker to where you stand. It finds its own way round the trees (path_router.gd).
 #   • HIKERS per day = base × season × weather × weekend.
 #   • OFF-GRID SPOTS (fixed spots along a connected trail): a hidden solar glass-
 #     door fridge, stump seats, CANS ONLY. Free beer; hikers leave money in a jar
@@ -23,7 +25,7 @@
 #   • CANS come from the brewery's case pallets: packed on the brewer's computer
 #     (Trails tab) and carried out on foot (2 cases max). Off the books — never
 #     on the delivery truck.
-#   • SPRINGS on trails: lay a pipe back → WaterState.connect_source().
+#   • SPRINGS: build a path to one, lay a pipe back along it → WaterState.connect_source().
 #
 # Later (designed, not built): the legal Trail Stop (tapbox, fence, permit,
 # employee, kegs on the delivery manifest), the other borough trails, an ATV,
@@ -275,8 +277,9 @@ static func trail_name(t: String) -> String:
 static func spot_name(s: String) -> String:
 	return str((SPOTS.get(s, {}) as Dictionary).get("name", s))
 
+## Can you get to this trail from the brewery on paths: its own connector, or any path you built?
 func is_connected_trail(t: String) -> bool:
-	return bool(connected.get(t, false))
+	return bool(connected.get(t, false)) or bool(reached.get(t, false))
 
 func _tm():
 	return get_node_or_null("/root/TimeManager")
@@ -327,6 +330,7 @@ func connect_trail(t: String) -> String:
 	for k in c:
 		inv.remove(str(k), int(c[k]))
 	connected[t] = true
+	_add_path(_route_to_network(TRAILS[t].trailhead), "trail", t)
 	_spend_minutes(float(TRAILS[t].connect_minutes))
 	_note("Built a path to the %s." % trail_name(t))
 	changed.emit()
@@ -704,9 +708,9 @@ func on_route(p: Vector2, slack: float = 30.0) -> bool:
 	for t in TRAIL_ORDER:
 		if _closest_on(p, TRAILS[t].path).distance_to(p) < slack:
 			return true
-		if is_connected_trail(t) and _closest_on(p, connector_points(t)).distance_to(p) < slack:
+		if bool(connected.get(t, false)) and trail_path(t).is_empty() and _closest_on(p, connector_points(t)).distance_to(p) < slack:
 			return true
-	return false
+	return built_path_near(p, slack) != Vector2.INF
 
 func is_muddy() -> bool:
 	var wm = get_node_or_null("/root/WeatherManager")
@@ -938,6 +942,313 @@ func _stamp_legacy_paths(old: Dictionary) -> void:
 				surface[lk] = "gravel"
 				last_walked[lk] = _day()
 
+# ── Paths you build anywhere (user 12-23) ────────────────────────────────────
+# From the T menu, wherever you stand: straight to a water source or a trail, or from
+# a marker you've put down to where you are now. path_router.gd finds the way round
+# trees and rocks; a footbridge goes in at each creek. A path to a water source starts
+# from the nearest path of yours that already reaches the brewery, or the forest door.
+# The pipe from a spring runs along those paths, all the way back.
+const PATH_STEP := 40.0                   # px of path one gravel covers
+const PATH_MINUTES_PER_STEP := 1.0
+const BRIDGE_WOOD := 8                    # oak per footbridge on the way
+const BRIDGE_MINUTES := 30.0
+const PATH_JOIN := 46.0                   # paths this close run into each other
+const SPRING_FOOT := Vector2(0, 62)       # where a path meets the water
+const SPRING_NEAR := 110.0
+const PATH_MIN := 60.0
+## The paint on each water's pipe and signs (tools/blender/forest_water/build.py PAINT).
+const PIPE_PAINT := {"round": Color("#8a4fd0"), "soft": Color("#2f9be8"), "gypsum": Color("#f0b81e")}
+const ROUTER := "res://scripts/forest/path_router.gd"
+
+var built_paths: Array = []          # [{kind: "water" | "trail" | "free", to, pts: [x, y, x, y …]}]
+var pipe_routes: Dictionary = {}     # water → [x, y, …] from the spring to the brewery
+var cave_piped: Dictionary = {}      # water → true: this pipe runs up through the cave
+var reached: Dictionary = {}         # trail → true: a path of yours runs into it (worked out, not saved)
+var path_marker: Vector2 = Vector2.INF
+var _paths_from_before := false      # a save from before paths bent round trees
+var _path_cells: Dictionary = {}     # wear cell → [points of built paths in it]
+var _net: AStar2D = null             # every path + trail, joined up; point 0 = the forest door
+var _net_spring: Dictionary = {}     # water → its point in _net (-1 = no path there)
+
+static func pack_points(pts: PackedVector2Array) -> Array:
+	var out: Array = []
+	for p in pts:
+		out.append(int(round(p.x)))
+		out.append(int(round(p.y)))
+	return out
+
+static func unpack_points(a: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in range(0, a.size() - 1, 2):
+		out.append(Vector2(float(a[i]), float(a[i + 1])))
+	return out
+
+## The built path that connects trail `t` (empty = none).
+func trail_path(t: String) -> PackedVector2Array:
+	for b in built_paths:
+		if str(b.kind) == "trail" and str(b.to) == t:
+			return unpack_points(b.pts)
+	return PackedVector2Array()
+
+## The closest point of a built path within `r` of `p`, or INF.
+func built_path_near(p: Vector2, r: float) -> Vector2:
+	var best := Vector2.INF
+	var bd := r
+	var c0 := cell_of(p)
+	var n := int(ceil(r / WEAR_CELL))
+	for dx in range(-n, n + 1):
+		for dy in range(-n, n + 1):
+			for q in _path_cells.get(c0 + Vector2i(dx, dy), []):
+				if p.distance_to(q) < bd:
+					bd = p.distance_to(q)
+					best = q
+	return best
+
+func _paths_changed() -> void:
+	load(ROUTER).forget()
+	ForestGround._crossings_ready = false
+	_path_cells.clear()
+	for b in built_paths:
+		for p in load(ROUTER).resample(unpack_points(b.pts), 15.0):
+			var c := cell_of(p)
+			if not _path_cells.has(c):
+				_path_cells[c] = []
+			_path_cells[c].append(p)
+	_build_network()
+
+func _build_network() -> void:
+	_net = AStar2D.new()
+	_net.add_point(0, FOREST_EXIT)
+	var lines: Array = []
+	for b in built_paths:
+		lines.append({"pts": unpack_points(b.pts), "w": 1.0})
+	for t in TRAIL_ORDER:
+		lines.append({"pts": PackedVector2Array(TRAILS[t].path), "w": 2.0, "trail": t})
+		if bool(connected.get(t, false)) and trail_path(t).is_empty():
+			lines.append({"pts": PackedVector2Array(connector_points(t)), "w": 1.0})
+	var id := 1
+	var cells: Dictionary = {cell_of(FOREST_EXIT): [[0, -1]]}   # wear cell → [[point, line]]
+	var trail_ids: Dictionary = {}
+	for li in lines.size():
+		var pts: PackedVector2Array = load(ROUTER).resample(lines[li].pts, 30.0)
+		for i in pts.size():
+			_net.add_point(id, pts[i], lines[li].w)
+			if i > 0:
+				_net.connect_points(id - 1, id)
+			var c := cell_of(pts[i])
+			for dx in range(-2, 3):
+				for dy in range(-2, 3):
+					for o in cells.get(c + Vector2i(dx, dy), []):
+						if int(o[1]) != li and _net.get_point_position(int(o[0])).distance_to(pts[i]) < PATH_JOIN:
+							_net.connect_points(int(o[0]), id)
+			if not cells.has(c):
+				cells[c] = []
+			cells[c].append([id, li])
+			if lines[li].has("trail"):
+				trail_ids[lines[li].trail] = id
+			id += 1
+	reached = {}
+	for t in trail_ids:
+		if not _net.get_id_path(0, int(trail_ids[t])).is_empty():
+			reached[t] = true
+	_net_spring = {}
+	for w in SPRINGS:
+		var at: Vector2 = (SPRINGS[w].pos as Vector2) + SPRING_FOOT
+		var near := _net.get_closest_point(at)
+		_net_spring[w] = near if _net.get_point_position(near).distance_to(at) < SPRING_NEAR else -1
+
+## Paths join the brewery to this spring?
+func spring_linked(w: String) -> bool:
+	return not network_route(w).is_empty()
+
+## Along your paths from the spring back to the forest door (empty = no path there yet).
+func network_route(w: String) -> PackedVector2Array:
+	var id: int = int(_net_spring.get(w, -1)) if _net else -1
+	if id < 0:
+		return PackedVector2Array()
+	return _net.get_point_path(id, 0)
+
+## The new path needed to join `at` up with the brewery: from a path of yours that
+## already gets there (or the forest door) to `at`. Empty = no way through.
+func _route_to_network(at: Vector2) -> PackedVector2Array:
+	var pts: PackedVector2Array = load(ROUTER).route(at, FOREST_EXIT)
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(p)
+		var q := built_path_near(p, 24.0)
+		if q != Vector2.INF and _reaches_door(q):
+			out.append(q)
+			break
+	out.reverse()
+	if out.size() > 2 and out[0].distance_to(FOREST_EXIT) < PATH_JOIN:
+		out[0] = FOREST_EXIT
+	return out
+
+func _reaches_door(p: Vector2) -> bool:
+	return _net != null and not _net.get_id_path(_net.get_closest_point(p), 0).is_empty()
+
+## What a path would take: {pts, kind, to, gravel, wood, minutes, bridges, why}.
+func _plan(pts: PackedVector2Array, kind: String, to: String) -> Dictionary:
+	var length := polyline_length(Array(pts))
+	var bridges: int = ForestGround.new_bridges(pts)
+	var steps := tiles_for_length(length)
+	var plan := {"pts": pts, "kind": kind, "to": to, "gravel": steps, "wood": bridges * BRIDGE_WOOD, "bridges": bridges,
+			"minutes": steps * PATH_MINUTES_PER_STEP + bridges * BRIDGE_MINUTES, "why": ""}
+	var inv = get_node_or_null("/root/CraftingInventory")
+	if pts.is_empty():
+		plan.why = "No way through from here. Try somewhere more open."
+	elif inv == null or int(inv.get_count("gravel")) < steps or int(inv.get_count("oak_wood")) < int(plan.wood):
+		plan.why = "Need %s." % path_cost_text(plan)
+	return plan
+
+static func path_cost_text(plan: Dictionary) -> String:
+	var t := "%d gravel" % int(plan.gravel)
+	if int(plan.wood) > 0:
+		t += ", %d oak wood for %s" % [int(plan.wood), "a footbridge" if int(plan.bridges) == 1 else "%d footbridges" % int(plan.bridges)]
+	return t
+
+static func minutes_text(m: float) -> String:
+	return "%d min" % int(m) if m < 90.0 else "%.1f h" % (m / 60.0)
+
+func plan_path_to_spring(w: String) -> Dictionary:
+	if spring_linked(w):
+		return {"why": "Your path already reaches it."}
+	return _plan(_route_to_network((SPRINGS[w].pos as Vector2) + SPRING_FOOT), "water", w)
+
+## From the marker to `to`. The ends run into a path, trail, spring or the door close by.
+func plan_path_from_marker(to: Vector2) -> Dictionary:
+	if path_marker == Vector2.INF:
+		return {"why": "Put a marker down first."}
+	if path_marker.distance_to(to) < PATH_MIN:
+		return {"why": "Walk to where the path should end."}
+	var a := _snap_end(path_marker)
+	var b := _snap_end(to)
+	var pts: PackedVector2Array = load(ROUTER).route(a, b)
+	if not pts.is_empty():
+		if pts[0].distance_to(a) < PATH_JOIN and a != path_marker:
+			pts.insert(0, a)
+		if pts[pts.size() - 1].distance_to(b) < PATH_JOIN and b != to:
+			pts.append(b)
+	return _plan(pts, "free", "")
+
+func _snap_end(p: Vector2) -> Vector2:
+	if p.distance_to(FOREST_EXIT) < 120.0:
+		return FOREST_EXIT
+	for w in SPRINGS:
+		if p.distance_to(SPRINGS[w].pos) < 170.0:
+			return (SPRINGS[w].pos as Vector2) + SPRING_FOOT
+	var q := built_path_near(p, 70.0)
+	if q != Vector2.INF:
+		return q
+	for t in TRAIL_ORDER:
+		var c := _closest_on(p, TRAILS[t].path)
+		if c.distance_to(p) < 70.0:
+			return c
+	return p
+
+func set_path_marker(p: Vector2) -> void:
+	path_marker = p
+	changed.emit()
+
+func _add_path(pts: PackedVector2Array, kind: String, to: String) -> void:
+	if pts.size() >= 2:
+		built_paths.append({"kind": kind, "to": to, "pts": pack_points(pts)})
+	_paths_changed()
+
+## Pay for a plan (plan_path_to_spring / plan_path_from_marker) and build it.
+func build_path(plan: Dictionary) -> String:
+	if str(plan.why) != "":
+		return str(plan.why)
+	var inv = get_node_or_null("/root/CraftingInventory")
+	inv.remove("gravel", int(plan.gravel))
+	if int(plan.wood) > 0:
+		inv.remove("oak_wood", int(plan.wood))
+	var before := reached.duplicate()
+	_add_path(plan.pts, str(plan.kind), str(plan.to))
+	if str(plan.kind) == "free":
+		path_marker = Vector2.INF
+	_spend_minutes(float(plan.minutes))
+	_note("Built a path to the %s." % str(SPRINGS[plan.to].name) if str(plan.kind) == "water" else "Built a path through the forest.")
+	for t in reached:
+		if not before.has(t):
+			_note("Your paths reach the %s now." % trail_name(str(t)))
+	changed.emit()
+	return ""
+
+func _path_at(p: Vector2) -> int:
+	for i in built_paths.size():
+		if _closest_on(p, Array(unpack_points(built_paths[i].pts))).distance_to(p) < 34.0:
+			return i
+	return -1
+
+func remove_path_block_reason(p: Vector2) -> String:
+	var i := _path_at(p)
+	if i < 0:
+		return "No path of yours here."
+	if str(built_paths[i].kind) == "trail":
+		return "The way to the %s stays." % trail_name(str(built_paths[i].to))
+	var others: Array = []
+	for j in built_paths.size():
+		if j != i:
+			others.append(Array(unpack_points(built_paths[j].pts)))
+	var alone: Array = []   # the stretch of it no other path shares
+	for q in unpack_points(built_paths[i].pts):
+		if not others.any(func(o): return _closest_on(q, o).distance_to(q) < 30.0):
+			alone.append(q)
+	for w in pipe_routes:
+		var line := Array(unpack_points(pipe_routes[w]))
+		var along := 0   # a pipe that only crosses it touches a point or two
+		for q in alone:
+			if line.size() > 1 and _closest_on(q, line).distance_to(q) < 12.0:
+				along += 1
+		if along >= 3:
+			return "%s's pipe runs along this path." % Waters.water_name(str(w))
+	return ""
+
+## Take up the whole path you're standing on. The gravel comes back.
+func remove_path(p: Vector2) -> String:
+	var why := remove_path_block_reason(p)
+	if why != "":
+		return why
+	var i := _path_at(p)
+	var back := tiles_for_length(polyline_length(Array(unpack_points(built_paths[i].pts))))
+	built_paths.remove_at(i)
+	get_node_or_null("/root/CraftingInventory").add("gravel", back)
+	_paths_changed()
+	_spend_minutes(back * PATH_MINUTES_PER_STEP)
+	changed.emit()
+	return ""
+
+## Saves from before 12-23 had straight connectors and pipes that cut through trees: lay
+## them again round the trees, free. The forest scene calls this once its trees stand.
+func reroute_old_paths() -> void:
+	if not _paths_from_before:
+		return
+	_paths_from_before = false
+	for t in TRAIL_ORDER:
+		if bool(connected.get(t, false)) and trail_path(t).is_empty():
+			_add_path(_route_to_network(TRAILS[t].trailhead), "trail", t)
+	for w in SPRINGS:
+		if not bool(piped.get(w, false)):
+			continue
+		if not bool(connected.get(str(SPRINGS[w].trail), false)):
+			cave_piped[w] = true   # a forest pipe needed the trail's path: this one came up through the cave
+			continue
+		if not spring_linked(w):
+			_add_path(_route_to_network((SPRINGS[w].pos as Vector2) + SPRING_FOOT), "water", w)
+		pipe_routes[w] = pack_points(network_route(w))
+	changed.emit()
+
+## Which water's pipe runs here ("" = none)?
+func pipe_near(p: Vector2, r: float = 46.0) -> String:
+	if built_path_near(p, r + 40.0) == Vector2.INF:
+		return ""
+	for w in pipe_routes:
+		var line := Array(unpack_points(pipe_routes[w]))
+		if line.size() > 1 and _closest_on(p, line).distance_to(p) < r:
+			return str(w)
+	return ""
+
 # ── Springs → the brewery's Water Station ────────────────────────────────────
 
 func pipe_block_reason(w: String) -> String:
@@ -946,8 +1257,8 @@ func pipe_block_reason(w: String) -> String:
 	if bool(piped.get(w, false)):
 		return "Already piped to the brewery."
 	var sp: Dictionary = SPRINGS[w]
-	if not is_connected_trail(str(sp.trail)):
-		return "Build a path to the %s first." % trail_name(str(sp.trail))
+	if not spring_linked(w):
+		return "Build a path to the %s first." % str(sp.name)
 	var inv = get_node_or_null("/root/CraftingInventory")
 	if inv == null or int(inv.get_count("pipe")) < int(sp.pipe):
 		return "Need %d ft of pipe (metal shop)." % int(sp.pipe)
@@ -960,6 +1271,7 @@ func lay_pipe(w: String) -> String:
 	var sp: Dictionary = SPRINGS[w]
 	get_node_or_null("/root/CraftingInventory").remove("pipe", int(sp.pipe))
 	piped[w] = true
+	pipe_routes[w] = pack_points(network_route(w))
 	var ws = get_node_or_null("/root/WaterState")
 	if ws and ws.has_method("connect_source"):
 		ws.connect_source(w)
@@ -992,6 +1304,7 @@ func lay_cave_pipe(w: String) -> String:
 		return why
 	get_node_or_null("/root/CraftingInventory").remove("pipe", int(CAVE_PIPE[w].pipe))
 	piped[w] = true
+	cave_piped[w] = true
 	var ws = get_node_or_null("/root/WaterState")
 	if ws and ws.has_method("connect_source"):
 		ws.connect_source(w)
@@ -1208,6 +1521,8 @@ func get_save_data() -> Dictionary:
 			"piped": piped.duplicate(), "news": news.duplicate(),
 			"pumps": pumps.duplicate(true), "has_timer": has_timer, "wear": wear.duplicate(), "wear_dir": wear_dir.duplicate(), "surface": surface.duplicate(),
 			"last_walked": last_walked.duplicate(),
+			"built_paths": built_paths.duplicate(true), "pipe_routes": pipe_routes.duplicate(true), "cave_piped": cave_piped.duplicate(),
+			"path_marker": [] if path_marker == Vector2.INF else [path_marker.x, path_marker.y],
 			"snow_prints": snow_prints.duplicate(true), "yard_prints": yard_prints.duplicate(true)}
 
 func load_save_data(d: Dictionary) -> void:
@@ -1226,6 +1541,13 @@ func load_save_data(d: Dictionary) -> void:
 	last_walked = (d.get("last_walked", {}) as Dictionary).duplicate()
 	snow_prints = (d.get("snow_prints", []) as Array).duplicate(true)
 	yard_prints = (d.get("yard_prints", []) as Array).duplicate(true)
+	built_paths = (d.get("built_paths", []) as Array).duplicate(true)
+	pipe_routes = (d.get("pipe_routes", {}) as Dictionary).duplicate(true)
+	cave_piped = (d.get("cave_piped", {}) as Dictionary).duplicate()
+	var pm: Array = d.get("path_marker", [])
+	path_marker = Vector2(float(pm[0]), float(pm[1])) if pm.size() == 2 else Vector2.INF
+	_paths_from_before = not d.has("built_paths")
+	_paths_changed()
 	if d.get("paths") is Dictionary:
 		_stamp_legacy_paths(d["paths"])   # old button-built paths → gravel
 	news = (d.get("news", []) as Array).duplicate()
@@ -1239,6 +1561,12 @@ func reset() -> void:
 	ranger_warnings = 0
 	grey_streak = 0
 	piped = {}
+	built_paths = []
+	pipe_routes = {}
+	cave_piped = {}
+	path_marker = Vector2.INF
+	_paths_from_before = false
+	_paths_changed()
 	news = []
 	pumps = {}
 	has_timer = false

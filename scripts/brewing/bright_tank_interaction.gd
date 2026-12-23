@@ -1333,6 +1333,12 @@ func _open_tank_reads_popup() -> void:
 	# Gravity
 	_add_reads_row(vbox, "OG", "%.1f°P" % bd.get("og_plato", 0.0))
 	_add_reads_row(vbox, "FG", "%.1f°P" % bd.get("final_plato", bd.get("fg_plato", 0.0)))
+	if bd.has("beer_ph"):
+		_add_reads_row(vbox, "pH", "%.1f" % float(bd["beer_ph"]))
+	var fruit_p: float = SourBeer.fruit_aim(bd)
+	if fruit_p >= 0.0:
+		var fg_now: float = float(bd.get("final_plato", 0.0))
+		_add_reads_row_colored(vbox, "FG vs fruit (aim %.1f°P)" % fruit_p, SourBeer.match_text(fg_now, fruit_p), SourBeer.match_color(fg_now, fruit_p))
 
 	vbox.add_child(HSeparator.new())
 
@@ -1395,6 +1401,10 @@ func _open_tank_reads_popup() -> void:
 		var ja: float = float(bd.get("judge_flavor_adj", 0.0))
 		_add_reads_row_colored(vbox, "Flavor", "%+.1f  (judges %+.1f)" % [fa, ja],
 			Color(0.4, 0.85, 0.4) if fa >= 0.0 else Color(0.85, 0.45, 0.35))
+	if _tank.quality_result != null:
+		for adj in [["Sourness", _tank.quality_result.acid_adj], ["Fruit match", _tank.quality_result.fruit_adj]]:
+			if absf(adj[1]) >= 0.05:
+				_add_reads_row_colored(vbox, adj[0], "%+.1f" % adj[1], Color(0.4, 0.85, 0.4) if adj[1] > 0.0 else Color(0.85, 0.45, 0.35))
 	# Brewing water: right / wrong for the style (WaterState → beer score)
 	var wstyle: String = str(bd.get("target_style", bd.get("style_name", "")))
 	if wstyle != "":

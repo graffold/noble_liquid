@@ -43,6 +43,7 @@ func _run() -> void:
 	_section_a_save_migration()
 	if has_method("_section_b_auto_layer"):
 		call("_section_b_auto_layer")
+	_section_c_old_save_vents()
 
 	print("[VENTS] %s — %d failure(s)" % ["PASS" if fail == 0 else "FAIL", fail])
 	quit(1 if fail > 0 else 0)
@@ -294,9 +295,9 @@ func _section_b_auto_layer() -> void:
 	_check(cs.has_pending_route(b_id) and cs.pending_route_cells().size() == cells.size() - 3, "the rest is remembered as a pending route")
 	_check(not cs.is_cavern_piped(b_id), "the cavern isn't on the vents until the line reaches it")
 	var att: Vector3i = plan.attach
-	if cs.is_piped(att.x, att.y, att.z):
-		var part: int = cs.pipe_part_at(att.x, att.y, att.z)
-		_check(part == CaveState.PipePartType.T_JUNCTION or part == CaveState.PipePartType.CROSS_JUNCTION or (cs.ports_at(att.x, att.y, att.z) as Array).has(cells[0].cell - att),
+	if cs.is_piped(att.x, att.y, att.z, cs.LAYER_VENT):
+		var part: int = cs.pipe_part_at(att.x, att.y, att.z, cs.LAYER_VENT)
+		_check(part == CaveState.PipePartType.T_JUNCTION or part == CaveState.PipePartType.CROSS_JUNCTION or (cs.ports_at(att.x, att.y, att.z, cs.LAYER_VENT) as Array).has(cells[0].cell - att),
 			"branching off existing pipe swaps that square for a T/Cross (part %d)" % part)
 	else:
 		_check(cs.is_entrance_pocket(att.x, att.y, att.z), "the route starts at the entrance pocket")
@@ -318,7 +319,7 @@ func _section_b_auto_layer() -> void:
 	_check(bl.mix.size() == 2 or a_note == b_note, "both caverns blow at once (%s)" % str(bl))
 	var bv: Vector3i = cells[-1].cell
 	var flows_before: Array = cs.piped_cavern_flows()
-	cs.set_valve_percent(bv.x, bv.y, bv.z, 25)
+	cs.set_valve_percent(bv.x, bv.y, bv.z, 25, cs.LAYER_VENT)
 	var fa := 0.0
 	var fb := 0.0
 	for f in cs.piped_cavern_flows():
@@ -332,11 +333,11 @@ func _section_b_auto_layer() -> void:
 		_check(_near(float(bl.mix[b_note]), fb / (fa + fb)), "blend share = flow / total flow (%s)" % YeastBlend.blend_text(bl.mix))
 		# Each cavern's own valve (at its mouth) balances it against the rest,
 		# wherever its branch splits off: B at 35% makes A the bigger share.
-		cs.set_valve_percent(bv.x, bv.y, bv.z, 35)
+		cs.set_valve_percent(bv.x, bv.y, bv.z, 35, cs.LAYER_VENT)
 		bl = cs.current_blend()
 		print("[VENTS]      B's own valve at 35%%: %s (strength %.2f)" % [YeastBlend.blend_text(bl.mix), float(bl.strength)])
 		_check(float(bl.mix[a_note]) > float(bl.mix[b_note]), "turning B's own valve down makes A the bigger share")
-		cs.set_valve_percent(bv.x, bv.y, bv.z, 100)
+		cs.set_valve_percent(bv.x, bv.y, bv.z, 100, cs.LAYER_VENT)
 	_check(flows_before.size() == 2, "two piped caverns listed for the manifolds")
 	_branch_t_check()
 	_swap_options_check()
@@ -378,13 +379,13 @@ func _walk_check(cid: int, plan: Dictionary) -> void:
 ## Clicking a pipe to swap its part: a straight in a line can become a T
 ## facing any of 4 ways, a Cross 2 ways, a valve 1 — all keeping the line.
 func _swap_options_check() -> void:
-	for c in cs.piped_cells():
-		if cs.pipe_part_at(c.x, c.y, c.z) != CaveState.PipePartType.STRAIGHT or (cs.linked_ports(c) as Array).size() != 2:
+	for c in cs.piped_cells(cs.LAYER_VENT):
+		if cs.pipe_part_at(c.x, c.y, c.z, cs.LAYER_VENT) != CaveState.PipePartType.STRAIGHT or (cs.linked_ports(c, cs.LAYER_VENT) as Array).size() != 2:
 			continue
-		var linked: Array = cs.linked_ports(c)
-		var t: Array = cs.swap_port_options(c, CaveState.PipePartType.T_JUNCTION)
-		var x: Array = cs.swap_port_options(c, CaveState.PipePartType.CROSS_JUNCTION)
-		var v: Array = cs.swap_port_options(c, CaveState.PipePartType.VALVE)
+		var linked: Array = cs.linked_ports(c, cs.LAYER_VENT)
+		var t: Array = cs.swap_port_options(c, CaveState.PipePartType.T_JUNCTION, cs.LAYER_VENT)
+		var x: Array = cs.swap_port_options(c, CaveState.PipePartType.CROSS_JUNCTION, cs.LAYER_VENT)
+		var v: Array = cs.swap_port_options(c, CaveState.PipePartType.VALVE, cs.LAYER_VENT)
 		var keeps := func(opts: Array) -> bool:
 			for o in opts:
 				if not (o.has(linked[0]) and o.has(linked[1])):
@@ -399,20 +400,20 @@ func _swap_options_check() -> void:
 ## Branching off the middle of an existing straight pipe makes it a T, and the
 ## new spur carries yeast air.
 func _branch_t_check() -> void:
-	for c in cs.piped_cells():
-		if cs.pipe_part_at(c.x, c.y, c.z) != CaveState.PipePartType.STRAIGHT or not cs.is_yeast_attach_cell(c):
+	for c in cs.piped_cells(cs.LAYER_VENT):
+		if cs.pipe_part_at(c.x, c.y, c.z, cs.LAYER_VENT) != CaveState.PipePartType.STRAIGHT or not cs.is_yeast_attach_cell(c):
 			continue
-		var ports: Array = cs.ports_at(c.x, c.y, c.z)
+		var ports: Array = cs.ports_at(c.x, c.y, c.z, cs.LAYER_VENT)
 		for off in CaveState.NEIGHBOR_OFFSETS:
 			if off in ports or off.y != 0:
 				continue
 			var n: Vector3i = c + off
-			if cs.is_hollow(n.x, n.y, n.z) or cs.is_piped(n.x, n.y, n.z) or cs.is_cavern_cell(n.x, n.y, n.z) or cs.is_entrance_pocket(n.x, n.y, n.z):
+			if cs.is_hollow(n.x, n.y, n.z) or cs.is_piped(n.x, n.y, n.z, cs.LAYER_VENT) or cs.is_cavern_cell(n.x, n.y, n.z) or cs.is_entrance_pocket(n.x, n.y, n.z):
 				continue
 			cs.force_hollow(n)
 			var laid: int = cs.lay_yeast_route(c, [{"cell": n, "part": CaveState.PipePartType.STRAIGHT, "ports": [-off, off]}], 1)
-			_check(laid == 1 and cs.pipe_part_at(c.x, c.y, c.z) == CaveState.PipePartType.T_JUNCTION, "branching off a straight pipe swaps it for a T, free")
-			_check(cs.is_exhaust_cell(n), "the new branch carries yeast air")
+			_check(laid == 1 and cs.pipe_part_at(c.x, c.y, c.z, cs.LAYER_VENT) == CaveState.PipePartType.T_JUNCTION, "branching off a straight pipe swaps it for a T, free")
+			_check(cs.is_vent_flowing(n), "the new branch carries yeast air")
 			return
 	print("[VENTS]      (no straight pipe with room beside it — T check skipped)")
 
@@ -433,7 +434,7 @@ func _waypoint_lane_check(cid: int, cells: Array) -> void:
 			var lane := [a + perp, b + perp, c + perp]
 			var clear := true
 			for l in lane:
-				if cs.is_hollow(l.x, l.y, l.z) or cs.is_piped(l.x, l.y, l.z) or cs.is_cavern_cell(l.x, l.y, l.z) or cs.is_entrance_pocket(l.x, l.y, l.z):
+				if cs.is_hollow(l.x, l.y, l.z) or cs.is_piped(l.x, l.y, l.z, cs.LAYER_VENT) or cs.is_cavern_cell(l.x, l.y, l.z) or cs.is_entrance_pocket(l.x, l.y, l.z):
 					clear = false
 			if not clear:
 				continue
@@ -450,3 +451,35 @@ func _waypoint_lane_check(cid: int, cells: Array) -> void:
 			_check(int(wp.get("cost", 0)) >= cells.size(), "the detour is never cheaper than the shortest route (%d vs %d)" % [int(wp.get("cost", 0)), cells.size()])
 			return
 	print("[VENTS]      (no straight run to dig a side lane beside — waypoint bend skipped)")
+
+
+# ─── C: saves from before the yeast vents had their own layer (user 12-23) ──
+## Old saves kept the yeast line in the one pipe layer. Loading one moves it
+## to the vent layer, so an air pipe can share its squares.
+func _section_c_old_save_vents() -> void:
+	var data: Dictionary = cs.get_save_data()
+	var vents: Dictionary = data.get("vent_pipes", {})
+	if not _check(not vents.is_empty(), "there are yeast vents to save"):
+		return
+	var old: Dictionary = data.duplicate(true)
+	var pipes: Dictionary = old.get("pipes", {})
+	for k in vents:
+		var e: Dictionary = (vents[k] as Dictionary).duplicate(true)
+		e.erase("role")   # the oldest saves had no roles at all
+		pipes[k] = e
+	old["pipes"] = pipes
+	old.erase("vent_pipes")
+	var piped_before: Array = []
+	for f in cs.piped_cavern_flows():
+		piped_before.append(int(f.cavern_id))
+	cs.load_save_data(old)
+	var moved := 0
+	for k in vents:
+		var p: PackedStringArray = String(k).split(",")
+		var c := Vector3i(int(p[0]), int(p[1]), int(p[2]))
+		if cs.pipe_part_at(c.x, c.y, c.z, cs.LAYER_VENT) != -1 and not cs.is_piped(c.x, c.y, c.z):
+			moved += 1
+	_check(moved == vents.size(), "an old save's yeast line loads as yeast vents (%d of %d)" % [moved, vents.size()])
+	for cid in piped_before:
+		_check(cs.is_cavern_piped(cid), "cavern %d still blows after the old save loads" % cid)
+	_check(not cs.get_save_data().get("vent_pipes", {}).is_empty(), "saving again writes the vents in their own layer")

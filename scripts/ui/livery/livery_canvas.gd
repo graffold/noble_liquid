@@ -387,7 +387,9 @@ func _draw_rendered_body(L: Geo) -> void:
 		var lab := LiveryContainerArt.label(c)
 		if lab != null:
 			draw_texture_rect(lab, L.img, false, design.base_color)
-		var crown := LiveryContainerArt.metal(c)
+		var crown := LiveryContainerArt.metal(c) if not design.has_wax() else null
+		if design.has_wax():
+			draw_texture_rect(LiveryContainerArt.wax(c), L.img, false, design.wax_color)
 		if crown != null:
 			draw_texture_rect(crown, L.img, false, design.crown_color)
 	else:
@@ -430,7 +432,8 @@ func _draw_glare_into(target: CanvasItem) -> void:
 	var L := _layout()
 	if not L.rendered:
 		return
-	var g := LiveryContainerArt.glare(design.container, design.finish)
+	var g := LiveryContainerArt.glare(design.container, design.finish) if not design.has_wax() \
+			else LiveryContainerArt.wax_glare(design.container)
 	if g != null:
 		target.draw_texture_rect(g, L.img, false)
 

@@ -8,6 +8,8 @@
 #   Ingredient Grade 20 pts (hop age, yeast generation, homegrown bonus)
 #   Flavor          ±10 pts on top (public appeal of the flavor profile — see
 #                   FlavorAppealCalculator). Judges read their own ±10 instead.
+#   Sourness        −6…+5   (is a sour beer really sour? — SourBeer.acid_adj)
+#   Fruit match      0…+8   (final gravity = the fruit's sugar, or half for very sweet fruit — SourBeer.fruit_adj)
 #   Malt, hops, water: a few more points each.
 # All of that together stops at CEILING (95), and gets harder to earn above KNEE. The last
 # 5 points are the perfect dose of the right salt (BrewSalts), in a beer that's drunk at
@@ -65,6 +67,12 @@ class FinishedBatch:
 	var water_type: String = "city"              # WaterState water it was brewed with
 	var salts = {}                               # BrewSalts added to that water: salt → ppm
 	var mastery_bridges: Dictionary = {}         # FlavorKnowledge.bridge_set()
+	# ── Sours + fruit (SourBeer) ──
+	var beer_ph: float = -1.0                    # -1 = never measured
+	var kettle_share: float = 0.0                # 1 = soured in the mash, 0 = lactic acid
+	var final_plato: float = -1.0
+	var fruit_aim: float = -1.0                 # -1 = no fruit
+	var fruit_rate: float = 0.0                  # lb per bbl
 
 class BeerQualityResult:
 	var style_match_score: float = 0.0
@@ -75,6 +83,8 @@ class BeerQualityResult:
 	var malt_adj: float = 0.0            # malt grade vs bought 3★ (in total_score)
 	var hop_adj: float = 0.0             # hop grade vs bought 3★ (in total_score)
 	var water_adj: float = 0.0           # right / wrong brewing water for the style (in total_score)
+	var acid_adj: float = 0.0            # sour enough / too sour for the style (in total_score)
+	var fruit_adj: float = 0.0           # final gravity matches the fruit (in total_score)
 	var salt_adj: float = 0.0            # the salt dose, at its peak (in total_score × peak)
 	var peak: float = 1.0                # PeakFreshness: how much of salt_adj counts today
 	var judge_total: float = -1.0        # what a judge gives it (see judge_score())
@@ -100,7 +110,7 @@ const CEILING := 95.0      # the most a beer can score without the right salt do
 const KNEE := 90.0         # up to here points count in full…
 const RAW_BEST := 118.0    # …and from here to CEILING it takes the best of everything
 
-## Style, brewing, freshness, ingredients, flavour and water added up → the score they earn.
+## Style, brewing, freshness, ingredients, flavour, water, sourness and fruit added up → the score they earn.
 static func ceiling(raw: float) -> float:
 	if raw <= KNEE:
 		return maxf(raw, 0.0)
@@ -162,6 +172,11 @@ static func batch_from_data(d: Dictionary) -> FinishedBatch:
 	batch.flavor_profile = d.get("flavor_profile", {})
 	batch.water_type = str(d.get("water", "city"))
 	batch.salts = d.get("salts", {})
+	batch.beer_ph = float(d.get("beer_ph", -1.0))
+	batch.kettle_share = float(d.get("kettle_share", 0.0))
+	batch.final_plato = float(d.get("final_plato", -1.0))
+	batch.fruit_aim = SourBeer.fruit_aim(d)
+	batch.fruit_rate = float(d.get("fruit_rate", 0.0))
 	return batch
 
 ## Worst single off-flavor (0 clean … 1 strong) — what FlavorAppealCalculator docks.
@@ -178,10 +193,13 @@ static func score(batch: FinishedBatch) -> BeerQualityResult:
 	result.malt_adj          = malt_quality_adj(batch.malt_quality)
 	result.hop_adj           = malt_quality_adj(batch.hop_quality)   # same ±4 scale
 	result.water_adj         = Waters.quality_adj(batch.water_type, batch.target_style)
+	result.acid_adj          = SourBeer.acid_adj(batch.beer_ph, batch.kettle_share, batch.target_style)
+	result.fruit_adj         = SourBeer.fruit_adj(batch.final_plato, batch.fruit_aim, batch.fruit_rate)
 	result.salt_adj          = BrewSalts.quality_adj(batch.salts, batch.target_style, batch.water_type, batch.actual_srm)
 	result.peak              = PeakFreshness.at(batch.target_style, batch.days_since_packaged)
 	var raw: float = result.style_match_score + result.process_score + result.freshness_score \
-		+ result.ingredient_score + result.malt_adj + result.hop_adj + result.water_adj
+		+ result.ingredient_score + result.malt_adj + result.hop_adj + result.water_adj \
+		+ result.acid_adj + result.fruit_adj
 	var finish: float = result.salt_adj * (result.peak if result.salt_adj > 0.0 else 1.0)
 	result.total_score = clampf(ceiling(raw + result.flavor_adj) + finish, 0.0, 100.0)
 	result.judge_total = clampf(ceiling(raw + result.judge_flavor_adj) + finish, 0.0, 100.0)

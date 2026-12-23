@@ -277,7 +277,8 @@ func _register_entries() -> void:
 		"starts at 15 BBL; build it bigger too, to blend a whole big foeder.\n\n" +
 		"SUMMER COOLSHIPPING: the old rule is cold nights only (62°F or " +
 		"below over the pan). Cave air is cold all year: 56°F on the Main " +
-		"Entrance Floor and half a degree colder each floor down. With " +
+		"Entrance Floor, 1°F colder each floor down (33°F at the bottom) " +
+		"and 3°F warmer each floor up. With " +
 		"several caverns open, the air is a mix, weighted by each valve's " +
 		"flow. While the vents blow, the warehouse stays cool at night even " +
 		"in summer. Shallow air takes the edge off a heat wave; deep air " +

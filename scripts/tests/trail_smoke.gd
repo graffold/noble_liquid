@@ -128,6 +128,9 @@ func _run() -> void:
 	_check(not ts.news.is_empty(), "trail news logged")
 
 	# ── spring → Water Station ──────────────────────────────────────────────
+	_check(ts.lay_pipe("round").find("Build a path to the Haze Hollow falls") >= 0, "a path to the trail isn't a path to the water")
+	inv.add("gravel", 200)
+	_check(ts.build_path(ts.plan_path_to_spring("round")) == "" and ts.spring_linked("round"), "path built to the falls")
 	_check(ts.lay_pipe("round").find("pipe") >= 0, "need pipe to pipe the spring back")
 	inv.add("pipe", 30)
 	_check(ts.lay_pipe("round") == "" and ws.is_piped("round"), "Haze Hollow falls piped → Water Station inlet open")
@@ -166,6 +169,9 @@ func _run() -> void:
 	inv.add("oak_wood", 20)
 	inv.add("large_stone", 6)
 	ts.connect_trail("national")
+	inv.add("gravel", 400)
+	inv.add("oak_wood", 40)
+	ts.build_path(ts.plan_path_to_spring("soft"))
 	inv.add("pipe", 45)
 	_check(ts.lay_pipe("soft") == "" and ts.install_pump("soft", "solar") == "", "sandstone well piped + solar pump ($900)")
 	_check(ts.pump_running("soft") and ts.is_flowing("soft"), "solar pump is always ready")
@@ -323,10 +329,11 @@ func _run() -> void:
 	var conn := 0
 	var pipes := 0
 	for c in world.get_node("ConnectorPaths").get_children():
+		if str(c.name).begins_with("Connector_"):
+			conn += 1
+	for c in world.get_node("WaterPipes").get_children():
 		if str(c.name).begins_with("Pipe_"):
 			pipes += 1
-		elif str(c.name).begins_with("Connector_"):
-			conn += 1
 	_check(conn == 2 and pipes == 2, "connector paths (%d) + spring pipes (%d) drawn" % [conn, pipes])
 	_check(world.get_node_or_null("WearLayer") is WearLayer, "worn ground is drawn in the forest")
 	var ev := InputEventAction.new()

@@ -1,0 +1,13 @@
+{
+ "piece_px": 128,
+ "duct_width_px": 22,
+ "blower": {
+  "cells": [
+   2,
+   2
+  ],
+  "frames": 8,
+  "outlet_x": 0.0
+ },
+ "air_width_px": 10
+}

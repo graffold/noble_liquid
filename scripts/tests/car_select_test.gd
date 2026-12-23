@@ -1,0 +1,234 @@
+# car_select_test.gd — headless: pick a delivery car, then pack with that car around the pallet.
+# The car door's "Load the pallet" opens the picker first; the pick is remembered; Back changes
+# nothing; the packer parks the picked car (see-through) so the load sits where the drive draws it.
+# Run: godot --headless --path <project> --script scripts/tests/car_select_test.gd
+extends SceneTree
+
+var _fails := 0
+
+func _check(cond: bool, msg: String) -> void:
+	print(("  ok   " if cond else "  FAIL ") + msg)
+	if not cond:
+		_fails += 1
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _press(action: String) -> void:
+	for down in [true, false]:
+		var e := InputEventAction.new()
+		e.action = action
+		e.pressed = down
+		Input.parse_input_event(e)
+		await process_frame
+	await process_frame
+
+func _child(parent: Node, file: String) -> Node:
+	for c in parent.get_children():
+		if not c.is_queued_for_deletion() and c.get_script() and str(c.get_script().resource_path).ends_with(file):
+			return c
+	return null
+
+func _run() -> void:
+	await process_frame
+	var vdb = load("res://scripts/data/delivery_vehicle_database.gd")
+	var display = load("res://scripts/logistics/car_display.gd")
+	var dr = root.get_node("DeliveryRoutes")
+	var ms = root.get_node("MenuStack")
+	dr.van_vehicle = 0
+	dr.van_pallets = []
+	dr.van_loose = { "Haze Craze": { "keg_half_full": 14 } }
+	var door = load("res://scripts/logistics/car_door.gd").new()
+	root.add_child(door)
+
+	print("— the picker —")
+	door._pick_and_load(true)
+	await process_frame
+	var cs = _child(door, "car_select_screen.gd")
+	_check(cs != null and cs.index == 0, "the picker opens on the car you used last")
+	_check(vdb.all_types().all(func(v): return v.blurb != ""), "every car has a description")
+	var yaw: float = cs._table.rotation.y
+	await process_frame
+	await process_frame
+	_check(cs._table.rotation.y > yaw, "the car turns")
+	await _press("ui_right")
+	_check(cs.index == 1, "right = next car (%d)" % cs.index)
+	await _press("ui_left")
+	await _press("ui_left")
+	_check(cs.index == vdb.all_types().size() - 1, "left from the first car wraps to the last (%d)" % cs.index)
+	await _press("ui_cancel")
+	_check(dr.van_vehicle == 0 and _child(door, "car_select_screen.gd") == null, "B keeps the old car and goes one step back")
+	_check(ms._depth == 1 and paused, "the picker closed, the step before it is open and the game stays paused")
+	_clear(door)
+
+	print("— pick, then pack —")
+	door._pick_and_load(true)
+	await process_frame
+	cs = _child(door, "car_select_screen.gd")
+	_check(cs._take.text == "Next: load this car", "the button says loading comes next")
+	cs._show_car(2)                               # the Sky-Wagon: two pallets
+	await _press("ui_accept")
+	_check(dr.van_vehicle == 2, "A takes the car on show")
+	var ov = _child(door, "pallet_pack_overlay.gd")
+	_check(ov != null and ov._view.vehicle_name == "Sky-Wagon", "the packer opens for that car")
+	_check(paused and ms._depth == 1, "the game stays paused into the packer")
+	var view = ov._view
+	view.close_tutorial()
+
+	print("— the car around the pallet —")
+	var car = view._car
+	_check(car != null, "the car is parked in the packer")
+	var solid := 0
+	for m in car.find_children("*", "MeshInstance3D", true, false):
+		for s in (m.mesh.get_surface_count() if m.mesh else 0):
+			if m.get_active_material(s).transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+				solid += 1
+	_check(solid == 0, "every part of it is see-through (%d solid)" % solid)
+	view._cur_brand = "Haze Craze"
+	view._cur_cargo = "keg_half_full"
+	var keg = view._place(Vector2(10, 10))
+	await process_frame
+	_check(_same_spot(view, car, keg, 0), "first pallet: kegs sit where the drive draws them")
+	view._confirm_new()
+	_check(view._pallets.is_empty() and view._note.contains("Fill pallet 1 first"), "no second pallet while kegs still fit on the first")
+	_check(view._hint_node != null, "the open spot glows")
+	_fill(view)
+	_check(view._hint_node == null, "the glow goes once the pallet changes")
+	print("       full at %d kegs, %d left" % [view.stack.items.size(), view._avail("Haze Craze", "keg_half_full")])
+	_check(view.stack.all_valid() and view.stack.items.size() >= 5, "filled with pieces that really fit")
+	view._confirm_new()
+	_check(view._pallets.size() == 1, "a full pallet lets you start the second")
+	keg = view._place(Vector2(12, 28))
+	await process_frame
+	_check(car._cargo_holders.size() == 1, "the finished pallet rides on the car while you pack the second")
+	_check(_same_spot(view, car, keg, 1), "second pallet: kegs sit where the drive draws them")
+	ov._on_cancel()
+	await process_frame
+	cs = _child(door, "car_select_screen.gd")
+	_check(cs != null and cs.index == 2 and paused, "Back from loading = the picker again, on the same car")
+	_clear(door)
+	await process_frame
+
+	print("— orders decide what still has to fit —")
+	var pv = load("res://scripts/ui/pallet_stack_view.gd").new()
+	pv.only_available_brands = true
+	pv.available = { "Haze Craze": { "keg_half_full": 14, "can_case_full": 20 } }
+	pv.order_tickets = [{ "no": 1, "name": "Pub", "beer": "Haze Craze", "need": { "keg_half_full": 12 } }]
+	root.add_child(pv)
+	_fill(pv)
+	_check(pv._still_to_load() == [["Haze Craze", "keg_half_full"]], "only kegs are still owed")
+	_check(pv.stack.find_spot("can_case_full") != null, "cans would still fit on top…")
+	pv._confirm_new()
+	_check(pv._pallets.size() == 1, "…but nobody ordered cans, so the second pallet opens")
+	pv.queue_free()
+
+	print("— a smaller car —")
+	var one := PalletStack.new()
+	one.add_dropped("keg_half_full", Vector2(12, 12), "up", false, "Haze Craze")
+	dr.van_pallets = [one.to_dict(), one.to_dict()]
+	dr.van_loose = {}
+	dr.set_van_vehicle(0)
+	_check(dr.van_pallets.size() == 1, "a one-pallet car keeps one pallet")
+	_check(int(dr.van_loose.get("Haze Craze", {}).get("keg_half_full", 0)) == 1, "the other pallet's keg is loose, not lost")
+
+	print("— paint —")
+	door.queue_free()                             # its menu is still up and would take the button presses
+	await process_frame
+	dr.car_paint = {}
+	cs = load("res://scripts/ui/car_select_screen.gd").new()
+	root.add_child(cs)
+	cs.open(0)
+	for i in vdb.all_types().size():
+		cs._show_car(i)
+		var v = vdb.at(i)
+		_check(v.paint_slots.size() >= 2 and v.paint_slots.all(func(s): return cs._cars[i]._paint_parts.has(s[0])),
+			"%s: every paint slot is on the model (%s)" % [v.display_name, ", ".join(v.paint_slots.map(func(s): return s[1]))])
+	cs._show_car(0)                               # the Velvet Bubble: two-tone, chrome wheels
+	var bubble = cs._cars[0]
+	var chrome = _paint_of(bubble, "wheel")
+	cs._paint_btn.grab_focus()
+	await _press("ui_accept")
+	_check(cs._paint_card != null and not cs._card.visible, "Paint this car opens the colours")
+	await _press("ui_right")
+	_check(cs.index == 0, "left / right no longer flips cars")
+	var sw = root.gui_get_focus_owner()
+	await _press("ui_accept")
+	_check(sw.is_open(), "A on a part opens the colour dialog")
+	sw._dialog.changed.emit(Color("#ff8800"))
+	_check(_paint_of(bubble, "body").albedo_color.is_equal_approx(Color("#ff8800")), "the car changes while you choose")
+	await _press("ui_cancel")
+	_check(dr.car_paint.is_empty() and cs._paint_card != null, "B in the dialog puts the old colour back")
+	cs._paint("body", Color("#ff8800"))
+	cs._paint("body2", Color("#224466"))
+	cs._paint("wheel", Color("#33cc55"))
+	_check(_paint_of(bubble, "body2").albedo_color.is_equal_approx(Color("#224466")), "a two-tone car takes both colours")
+	_check(_paint_of(bubble, "wheel").metallic < 0.9, "painted chrome shows its colour")
+	for i in 3:
+		await _press("ui_down")                   # past roof, wheels and wheel centres…
+	await _press("ui_down")                       # …to the body finish
+	var fb = root.gui_get_focus_owner()
+	_check(fb.has_meta("key") and fb.get_meta("key") == "finish", "down reaches the finish")
+	await _press("ui_right")
+	_check(_paint_of(bubble, "body").roughness > 0.9 and _paint_of(bubble, "body2").roughness > 0.9, "right: matte, on both body colours")
+	_check(_paint_of(bubble, "body").albedo_color.is_equal_approx(Color("#ff8800")), "the colour stays")
+	_check(_paint_of(bubble, "wheel").roughness < 0.9, "the wheels have their own finish")
+	await _press("ui_left")
+	await _press("ui_left")
+	_check(root.gui_get_focus_owner() == fb and fb.get_meta("id") == "toon", "left goes back round")
+	await _press("ui_accept")
+	_check(not dr.car_paint["Velvet Bubble"].has("finish"), "A steps on to the factory finish")
+	cs._remember("finish", "chrome")
+	await _press("ui_cancel")
+	_check(cs._paint_card == null and cs._card.visible, "B goes back to the stats")
+	var save: Dictionary = JSON.parse_string(JSON.stringify(dr.get_save_data()))
+	dr.car_paint = {}
+	dr.load_save_data(save)
+	var again = display.make(root, "Velvet Bubble")
+	_check(_paint_of(again, "wheel").albedo_color.is_equal_approx(Color("#33cc55")), "after save and load the car still wears its paint")
+	_check(_paint_of(again, "body").next_pass != null, "…and its finish (chrome shines)")
+	var other = display.make(root, "Sky-Wagon")
+	_check(_paint_of(other, "body") == other._paint_parts["body"][0]["factory"], "other cars keep theirs")
+	for slot in ["body", "body2", "wheel"]:
+		cs._paint(slot, bubble.factory_color(slot))
+	cs._remember("finish", "")
+	_check(dr.car_paint.is_empty() and _paint_of(bubble, "wheel") == chrome, "factory look brings the chrome back")
+	cs._close()
+	again.queue_free()
+	other.queue_free()
+
+	print("— any car name —")
+	_check(display.make(root, "Test Car") == null, "no such car: the packer just shows the pallet")
+	paused = false
+	print("=== car select: %d fail(s)" % _fails)
+	quit(1 if _fails > 0 else 0)
+
+## Close whatever step the car door is on (delivery_path_test walks between them).
+func _clear(door: Node) -> void:
+	for c in door.get_children():
+		c.queue_free()
+	door._layer = null
+
+## The material a painted part wears right now.
+func _paint_of(car, slot: String) -> Material:
+	var part: Dictionary = car._paint_parts[slot][0]
+	return part["mesh"].get_surface_override_material(part["surface"])
+
+## Keep adding whatever still fits, where it fits, until nothing does.
+func _fill(view) -> void:
+	var it = view._next_that_fits()
+	while it != null:
+		view.stack.items.append(it)
+		view._dec_avail(it.brand_id, it.cargo_var)
+		it = view._next_that_fits()
+	view._render()
+
+## A keg on the packer's deck vs. the same keg drawn on the car by render_cargo (the drive).
+func _same_spot(view, car, item, slot: int) -> bool:
+	var ps := PalletStack.new()
+	ps.items.append(item)
+	car.render_cargo(ps, {}, slot)
+	var pivot: Node3D = car._cargo_holders.back().get_child(0)
+	var there: Vector3 = pivot.global_position
+	car._cargo_holders.pop_back().free()
+	var here := Vector3(item.pos.x * 0.0254 - view._wm * 0.5, item.z * 0.0254, item.pos.y * 0.0254 - view._dm * 0.5)
+	return here.distance_to(there) < 0.03

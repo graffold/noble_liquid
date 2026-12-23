@@ -1,19 +1,26 @@
-# car_door.gd — the parking-lot delivery van: walk into it and pick WHERE to drive.
+# car_door.gd — the parking-lot delivery van: walk into it to do today's deliveries, or drive somewhere else.
+#
+# Deliveries are one path, each screen leading to the next (Back = one step back):
+#   1 orders (TicketViewer) → 2 route (RouteOrderOverlay) → 3 car (CarSelectScreen)
+#   → 4 load (PalletPackOverlay) → 5 drive (this menu's big button, once the car is loaded)
 # Opens a small destination menu (controller/keyboard navigable) instead of jumping straight to one scene.
 # Cancel closes it; the menu won't reopen until you step away from the van and walk back in.
 extends Area2D
 
+const NH_SCENE := "res://scenes/heights2.tscn"             # The Heights 2.0: the daily delivery route
+const HEIGHTS_SCENE := "res://scenes/heights_campus.tscn"  # the older Heights deliveries
 const DESTINATIONS := [
 	["Test Track", "res://scenes/delivery_test_track_3d.tscn"],
-	["Heights Campus  ·  Bluffside College", "res://scenes/heights_campus.tscn"],
+	["Heights Campus  ·  Bluffside College", HEIGHTS_SCENE],
 	["🚚 New Heights  ·  daily deliveries (older layout)", "res://scenes/new_heights.tscn"],
-	["🚚 The Heights 2.0  ·  daily deliveries", "res://scenes/heights2.tscn"],
+	["🚚 The Heights 2.0  ·  daily deliveries", NH_SCENE],
 ]
 
 const VDB := preload("res://scripts/data/delivery_vehicle_database.gd")
 
 var _layer : CanvasLayer = null
 var _armed : bool = true
+var _planned := false           # the route was picked on this trip down the path: show it again on the way back
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS          # so the menu still hears Cancel while the game is paused
@@ -35,11 +42,20 @@ func _on_body_exited(body: Node2D) -> void:
 	if _is_player(body) and _layer == null:
 		_armed = true
 
-func _open_menu() -> void:
+## An empty menu layer. It counts as an open menu (paused, pad drives it) until it's freed.
+func _new_layer() -> void:
 	_layer = CanvasLayer.new()
 	_layer.layer = 60   # above outside-map HUDs (watershed buttons sit at 55)
 	_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	var ms = get_node_or_null("/root/MenuStack")
+	if ms:
+		ms.push()
+		_layer.tree_exited.connect(ms.pop)
 	add_child(_layer)
+
+func _open_menu() -> void:
+	_planned = false
+	_new_layer()
 	get_tree().paused = true
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.55)
@@ -80,62 +96,54 @@ func _open_menu() -> void:
 			fb.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
 			fb.pressed.connect(_visit_fest)
 			first = fb
-	# Today's loaded delivery stops in The Heights → drive the route (stop markers at the curbs).
-	var dests : Array = DESTINATIONS.duplicate()
-	# Friends' DEMO build (export feature "demo"): only The New Heights 2.0 Remake is reachable.
-	if OS.has_feature("demo"):
-		dests = dests.filter(func(d): return str(d[1]).ends_with("heights2.tscn"))
-	var focus_drive := false     # the pallet is packed → the drive is the next step
+	# Today's deliveries: one button that walks you down the path, or drives once the car is loaded.
+	var dests : Array = _destinations()
+	var on_path := false
+	var next : Button = null
 	var dr = get_node_or_null("/root/DeliveryRoutes")
-	# THE HEIGHTS 2.0 daily route (user 12-13: "nothing comes up to load the car or the notebook"):
-	# read today's tickets, load the pallet (beer leaves the cold room), plan the route, drive.
-	if dr and dr.has_method("ensure_nh_today"):
-		var nh_today: Array = dr.todays_book_stops(true)
-		if not nh_today.is_empty():
-			var open_n: int = nh_today.filter(func(s): return s["status"] in ["pending", "loaded"]).size()
-			var on_p := 0
-			for d in dr.van_pallets:
-				on_p += (d.get("items", []) as Array).size()
-			var head := Label.new()
-			head.text = "The Heights 2.0 — %d stop%s today (%d to go)\nRead the tickets  →  load the pallet  →  drive" % [
-				nh_today.size(), "" if nh_today.size() == 1 else "s", open_n]
-			head.add_theme_font_size_override("font_size", 16)
-			head.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
-			head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			box.add_child(head)
-			var tb2 := _button("① 📒 Read today's tickets  (%d)" % nh_today.size(), box)
-			tb2.pressed.connect(_open_tickets.bind(true))
-			first = tb2
-			if open_n > 0:
-				var lb2 := _button("② 📦 Load the pallet%s" % ("  (✔ %d packed)" % on_p if on_p > 0 else " + plan the route"), box)
-				lb2.pressed.connect(_open_packer.bind(true))
-				if on_p == 0:
-					first = lb2          # the next thing to do
-				dests = dests.filter(func(d): return not str(d[1]).ends_with("heights2.tscn"))
-				focus_drive = on_p > 0
-				dests.push_front(["③ 🚚 Drive the route  (%d stop%s)" % [open_n, "" if open_n == 1 else "s"], "res://scenes/heights2.tscn"])
-	if dr and dr.has_method("loaded_stops") and not OS.has_feature("demo"):   # old Heights deliveries: not in the demo
-		var n : int = dr.drivable_stops("the_heights").size()
-		if n > 0:
-			# before you drive: read the tickets and pack the pallet right here at the car
-			var tb := _button("📒 Look at today's tickets  (%d)" % n, box)
-			tb.pressed.connect(_open_tickets)
-			first = tb
-			var on_pallet := 0
-			for d in dr.van_pallets:
-				on_pallet += (d.get("items", []) as Array).size()
-			var lb := _button("📦 Load the pallet%s" % ("  (%d pieces on it)" % on_pallet if on_pallet > 0 else ""), box)
-			lb.pressed.connect(_open_packer)
-			dests.push_front(["🚚 Deliveries · The Heights  (%d stop%s)" % [n, "" if n == 1 else "s"],
-				"res://scenes/heights_campus.tscn"])
-	for d in dests:
-		var b := _button(d[0], box)
-		var path : String = d[1]
-		b.pressed.connect(func(): _go(path))
-		if first == null or (focus_drive and str(d[0]).begins_with("③")):
-			first = b
-	if not OS.has_feature("demo"):
-		_button("🍺 Visit a brewery…", box).pressed.connect(_open_brewery_list)
+	if dr:
+		for nh in [true, false]:       # The Heights 2.0's daily route; the older Heights (not in the demo)
+			if not nh and OS.has_feature("demo"):
+				continue
+			if nh:
+				dr.ensure_nh_today()
+			var open_n: int = dr.plan_stops(nh).size()
+			if open_n == 0:
+				if nh and not dr.todays_book_stops(true).is_empty():
+					_note(box, "Today's deliveries are all done. Nice work!")
+				continue
+			var path: String = NH_SCENE if nh else HEIGHTS_SCENE
+			var where: String = "The Heights 2.0" if nh else "The Heights"
+			var stops_text: String = "%d stop%s to go" % [open_n, "" if open_n == 1 else "s"]
+			var b: Button = null
+			if _packed_pieces(dr) > 0:
+				_note(box, "%s — %s\nYour car is loaded and ready." % [where, stops_text])
+				b = _button("🚚 Drive the route", box)
+				b.pressed.connect(_go.bind(path))
+				_button("Change the route, car or load", box).pressed.connect(_open_tickets.bind(nh, true))
+			elif _beer_to_load(dr, nh):
+				_note(box, "%s — %s\nOrders  →  Route  →  Car  →  Load  →  Drive" % [where, stops_text])
+				b = _button("📒 Start today's deliveries", box)
+				b.pressed.connect(_open_tickets.bind(nh, true))
+			else:
+				_note(box, "%s — %s\nNo packaged beer to load yet: fill some kegs or cases first." % [where, stops_text])
+				b = _button("📒 Look at today's orders", box)
+				b.pressed.connect(_open_tickets.bind(nh))
+			if _packed_pieces(dr) > 0 or _beer_to_load(dr, nh):
+				dests = dests.filter(func(d): return d[1] != path)     # the big button goes there
+			on_path = true
+			if next == null:
+				next = b
+	if on_path:
+		title.text = "Today's deliveries"
+		if first == null:
+			first = next
+		if not dests.is_empty():
+			_button("Somewhere else…", box).pressed.connect(_open_elsewhere.bind(dests))
+	else:
+		var there := _add_destinations(dests, box)
+		if first == null:
+			first = there
 	_button("Cancel", box).pressed.connect(_close)
 	var hint := Label.new()
 	hint.text = "A / Enter to choose   ·   B / Esc to cancel"
@@ -149,6 +157,52 @@ func _open_menu() -> void:
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	panel.position = ((vp - ms) * 0.5).max(Vector2(0, 8))
 	first.grab_focus()
+
+## Every place you can drive to. The friends' DEMO build (export feature "demo") only has The Heights 2.0.
+func _destinations() -> Array:
+	return DESTINATIONS.filter(func(d): return d[1] == NH_SCENE or not OS.has_feature("demo"))
+
+func _add_destinations(dests: Array, box: Control) -> Button:
+	var first : Button = null
+	for d in dests:
+		var b := _button(d[0], box)
+		b.pressed.connect(_go.bind(d[1]))
+		if first == null:
+			first = b
+	if not OS.has_feature("demo"):
+		_button("🍺 Visit a brewery…", box).pressed.connect(_open_brewery_list)
+	return first
+
+## Not delivering: the test track, other maps, other breweries.
+func _open_elsewhere(dests: Array) -> void:
+	_hide_menu()
+	_new_layer()
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_layer.add_child(dim)
+	var panel := PanelContainer.new()
+	_layer.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "Where do you want to drive?"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	box.add_child(title)
+	var first := _add_destinations(dests, box)
+	_button("← Back", box).pressed.connect(func(): _hide_menu(); _open_menu())
+	panel.position = ((get_viewport().get_visible_rect().size - panel.get_combined_minimum_size()) * 0.5).max(Vector2(0, 8))
+	first.grab_focus()
+
+func _note(box: Control, text: String) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 16)
+	l.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(l)
 
 func _button(text: String, box: Control) -> Button:
 	var b := Button.new()
@@ -174,10 +228,7 @@ func _close() -> void:
 ## The 19 rival breweries (NpcBreweryCatalog), grouped by borough, scrolling.
 func _open_brewery_list() -> void:
 	_hide_menu()
-	_layer = CanvasLayer.new()
-	_layer.layer = 60
-	_layer.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_layer)
+	_new_layer()
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -259,17 +310,74 @@ func _hide_menu() -> void:
 		_layer.queue_free()
 		_layer = null
 
-func _open_tickets(nh: bool = false) -> void:
+## Step 1: today's orders. `path` = on the way to a delivery, so Next goes on to the route.
+func _open_tickets(nh: bool = false, path: bool = false) -> void:
 	_hide_menu()
+	get_tree().paused = true
 	var tv := TicketViewer.new()
 	tv.nh = nh
+	var dr = get_node_or_null("/root/DeliveryRoutes")
+	if path and dr:
+		tv.next_text = "Next: plan the route" if dr.plan_stops(nh).size() > 1 else "Next: pick your car"
 	add_child(tv)
+	tv.next.connect(_plan_route.bind(nh))
 	tv.closed.connect(func():
 		get_tree().paused = false
 		_open_menu())
 
+## Step 2: the drop-off order, on the borough map. The tickets are renumbered to match.
+## Free — no game time. One stop = nothing to plan. `back` = you came back from picking the car.
+func _plan_route(nh: bool = false, back: bool = false) -> void:
+	var dr = get_node_or_null("/root/DeliveryRoutes")
+	var stops: Array = dr.plan_stops(nh) if dr else []
+	if stops.size() < 2:
+		if back:
+			_open_tickets(nh, true)
+		else:
+			_pick_and_load(nh)
+		return
+	var ro := RouteOrderOverlay.new()
+	add_child(ro)
+	ro.open(stops, nh, _planned)
+	ro.finished.connect(func(order: Array):
+		dr.set_route_order(order, nh)
+		_planned = true
+		_pick_and_load(nh))
+	ro.skipped.connect(_open_tickets.bind(nh, true))
+
+## Steps 3 and 4: pick the car, then load THAT car (it's parked around the pallet, so you
+## see where the kegs go). Back from loading = pick again.
+func _pick_and_load(nh: bool = false) -> void:
+	_hide_menu()
+	var dr = get_node_or_null("/root/DeliveryRoutes")
+	if dr == null:
+		get_tree().paused = false
+		return
+	var cs := CarSelectScreen.new()
+	add_child(cs)
+	cs.picked.connect(func(i: int):
+		get_tree().paused = true         # closing the picker un-pauses; the next screen is about to open
+		dr.set_van_vehicle(i)
+		_open_packer(nh))
+	cs.cancelled.connect(_plan_route.bind(nh, true))
+	cs.open(int(dr.van_vehicle), (dr.van_pallets as Array).size(), "Next: load this car")
+
+static func _packed_pieces(dr) -> int:
+	var n := 0
+	for d in dr.van_pallets:
+		n += (d.get("items", []) as Array).size()
+	return n
+
+## Is there any beer you could put on the car?
+func _beer_to_load(dr, nh: bool) -> bool:
+	var stock: Array = [dr.van_loose, dr.pieces_for_today(nh)]
+	var va = get_node_or_null("/root/VenueAccounts")
+	if nh and va and va.has_method("floor_pieces"):
+		stock.append(va.floor_pieces())
+	return stock.any(func(s): return s.values().any(func(pieces): return pieces.values().any(func(n): return int(n) > 0)))
+
 ## Pack today's orders onto the car's pallet here; the load rides into the drive
-## (DeliveryRoutes.van_pallets). Packs for the car you last delivered in (DeliveryRoutes.van_vehicle).
+## (DeliveryRoutes.van_pallets). Packs for the car you picked (DeliveryRoutes.van_vehicle).
 func _open_packer(nh: bool = false) -> void:
 	_hide_menu()
 	var dr = get_node_or_null("/root/DeliveryRoutes")
@@ -303,8 +411,8 @@ func _open_packer(nh: bool = false) -> void:
 	ov.finished.connect(func(p: Array, left: Dictionary, _moved: int, _brands: Dictionary):
 		dr.van_pallets = p.map(func(s): return s.to_dict())
 		dr.van_loose = left
-		_open_route_planner(nh))
-	ov.cancelled.connect(func(): _open_menu())
+		_open_menu())
+	ov.cancelled.connect(_pick_and_load.bind(nh))
 
 ## Recipe label colours by beer name (the packer's beer buttons + cargo).
 func _brand_colors() -> Dictionary:
@@ -392,27 +500,11 @@ func _open_floor_packer(dr, pallets: Array) -> void:
 		var gm = get_node_or_null("/root/GameManager")
 		if gm and gm.has_method("show_toast") and not parts.is_empty():
 			gm.show_toast("Out of the cold room and strapped down: " + ", ".join(parts), 6.0)
-		_open_route_planner(true))
-	ov.cancelled.connect(func(): _open_menu())
+		_open_menu())
+	ov.cancelled.connect(_pick_and_load.bind(true))
 
 const _PIECE_NAME := { "can_case_full": "can cases of", "bottle_case_full": "bottle cases of",
 	"keg_half_full": "× 1/2 bbl", "keg_sixth_full": "× 1/6 bbl" }
-
-## Pallet strapped down → pick the drop-off order on the borough map; the
-## tickets are renumbered to match. Free — no game time.
-func _open_route_planner(nh: bool = false) -> void:
-	var dr = get_node_or_null("/root/DeliveryRoutes")
-	var stops: Array = dr.open_book_stops(nh) if dr and dr.has_method("open_book_stops") else []
-	if stops.size() < 2:
-		_open_menu()
-		return
-	var ro := RouteOrderOverlay.new()
-	add_child(ro)
-	ro.open(stops, nh)
-	ro.finished.connect(func(order: Array):
-		dr.set_route_order(order, nh)
-		_open_menu())
-	ro.skipped.connect(func(): _open_menu())
 
 ## Pieces already on the pallet(s) + loose in the cab, by beer + package.
 static func _count_on(pallets: Array, loose: Dictionary) -> Dictionary:

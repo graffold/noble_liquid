@@ -123,7 +123,7 @@ After the vents go on, Brad + Wren go with you to the Sour Warehouse. Wren shows
 That sets up `wren_coolship_collab.gd`: brew → knock out to the warehouse → Receive Batch → one night → rack to a foeder. The batch is tagged `collab_with: "Wren"`.
 
 ### Cave air temperature by depth
-- **Each floor has its own air temperature, colder the deeper you go** (`CaveState.floor_air_f`): 56°F on the Main Entrance Floor, half a degree colder each floor down (Floor 20 ≈ 46.5°F), never below 33°F. The upper floors are 2°F warmer each.
+- **Each floor has its own air temperature, colder the deeper you go** (`CaveState.floor_air_f`): 56°F on the Main Entrance Floor, 1°F colder each floor down (Lower Level 10 = 46°F), never below 33°F (reached at Lower Level 23). The upper floors are 3°F warmer each (59°F, 62°F).
 - **Several caverns blowing at once:** the air's temperature is each cavern's floor temperature **weighted by its share of the flow** (`CaveState.blend_air_f`). E.g. 25% from a 56°F cavern + 75% from a 46°F cavern = 48.5°F.
 - The airline remembers each segment's air temperature (`air_f`), like its mix and strength.
 

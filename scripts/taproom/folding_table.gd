@@ -47,6 +47,10 @@ func _on_vessel_moved(n: Node2D) -> void:
 static func ensure(main: Node) -> FoldingTable:
 	return ensure_out(main, "FoldingTable", func(): return FoldingTable.new()) as FoldingTable
 
+## Clear of the taproom, which is out of bounds to the player while a release is on.
+func on_brewery_side() -> bool:
+	return global_position.x + footprint().x * 0.5 < ReleaseRope.X - 60.0
+
 func move_block_reason() -> String:
 	var rd := _release()
 	return "People are lining up — end the release before moving the table." if rd != null and rd.selling else ""
@@ -156,20 +160,22 @@ func toggle_pack() -> void:
 
 # ── E at the table ───────────────────────────────────────────────────────────
 
-## VesselInteractionManager: while someone's waiting to pay, E here sells — even
-## with the case pallet right behind you.
+## VesselInteractionManager: during the release, E here puts out a case — even with the
+## case pallet right behind you.
 func claims_interact() -> bool:
 	var rd := _release()
-	return rd != null and rd.can_serve() and _player_behind()
+	return rd != null and rd.selling and rd.case_behind() and _player_behind()
 
-## You sell from the pallet side. From the customers' side, E opens the menu.
+## You restock from the pallet side. From the customers' side, E opens the menu.
 func _player_behind() -> bool:
 	var pl := get_tree().get_first_node_in_group("player") as Node2D
 	return pl == null or (pl.global_position - global_position).dot(front_vec()) < footprint_ns.y * 0.5
 
 func interact_from_manager() -> void:
 	if claims_interact():
-		_release().serve_next()
+		var no := _release().put_out_case()
+		if no != "":
+			_toast(no)
 		return
 	open_menu()
 
@@ -203,7 +209,7 @@ func open_menu() -> void:
 	get_tree().current_scene.add_child(_menu)
 	_fill_menu(box, rd)
 
-const NEEDS_TAPROOM := "Open the taproom to start selling."
+const NEEDS_TAPROOM := "That starts the release too."
 
 ## The same as walking over and flipping the taproom sign, questions and all.
 func open_taproom() -> void:
@@ -242,6 +248,7 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 		_button(box, "Move the belts", func():
 			close_menu()
 			queue.start_editing(true))
+		_staff_row(box)
 		if rd.sign_up():
 			_button(box, "Take the \"line ends here\" sign down", func():
 				close_menu()
@@ -258,16 +265,10 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 			rd.close_sales())
 	else:
 		var why: String = rd.open_block_reason() if rd != null else _not_yet_reason()
-		if rd == null and why == NEEDS_TAPROOM:
+		if rd == null and why == NEEDS_TAPROOM:      # (once it's open, sales start by themselves)
 			first = _button(box, "Open the taproom", func():
 				close_menu()
 				open_taproom())
-		else:
-			first = _button(box, "Start selling", func():
-				close_menu()
-				var no := rd.open_sales()
-				_toast(no if no != "" else "The table is open! Stand behind it and press E to sell to each person."))
-			first.disabled = why != ""
 		if why != "":
 			_text(box, why, 12)
 		queue.rebuild()
@@ -277,29 +278,35 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 		elif queue.blocked:
 			fits = "The belts block the way in from the door."
 		_text(box, fits, 12)
-		_button(box, "Change the line" if queue.has_belts() else "Set up the line", func():
+		var line_row := _row(box)
+		_button(line_row, "Change the line" if queue.has_belts() else "Set up the line", func():
 			close_menu()
-			queue.start_editing())
+			queue.start_editing(rd != null and not rd.line.is_empty()))
 		if not queue.has_belts() and queue.has_layout():
-			_button(box, "Use last time's line", func():
+			_button(line_row, "Use last time's line", func():
 				if not queue.use_layout():
 					_toast("Something's in the way now, so only part of the line fits. Finish it with \"Change the line\".")
 				close_menu()
 				open_menu())
 		if queue.has_belts():
-			_button(box, "Put the belts away", func():
+			_button(line_row, "Put the belts away", func():
 				queue.clear_belts()
 				close_menu()
 				open_menu())
-		_button(box, "Tour guide: %s" % guide_name(), func():
-			if not next_guide():
-				_toast("Hire someone first. Your staff can show the line around.")
-			close_menu()
-			open_menu())
-		_button(box, "Test walk", func():
+		_staff_row(box)
+		if rd == null:
+			var far := get_tree().get_nodes_in_group("pallets").filter(func(q): return q != p and FoldingTable.is_sellable(q) \
+					and str(beer_of(q).get("recipe_name", "")) == sold_beer and not ReleaseRope.reachable(get_tree(), q.global_position)).size()
+			if p != null and far > 0:
+				_text(box, "%d more on the taproom side. Bring them over first: the taproom's roped off during the release." % far, 12)
+		var tender := StaffBartender.pick(get_tree())
+		_text(box, "%s has the taproom." % tender.employee_name if tender != null
+				else "Nobody's hired: a temp will run the taproom and keep half the money.", 12)
+		var last_row := _row(box)
+		_button(last_row, "Test walk", func():
 			close_menu()
 			test_walk())
-		_button(box, "Move table", func():
+		_button(last_row, "Move table", func():
 			close_menu()
 			var vmm = get_node_or_null("/root/VesselMoveManager")
 			if vmm:
@@ -307,24 +314,53 @@ func _fill_menu(box: VBoxContainer, rd: ReleaseDay) -> void:
 	var close := _button(box, "Close", close_menu)
 	(close if first == null or first.disabled or selling else first).grab_focus()
 
-## Who's giving tours to the line today (an Employee, or null).
+## Who's on this job in the line today: "guide" (tours) or "server" (serving station).
+## Whoever has the taproom can't be, so with one person hired it's always null.
+func helper(job: String) -> Employee:
+	var sr = get_node_or_null("/root/StaffRoster")
+	var e: Employee = sr.get_employee(str(_state().get(job, ""))) if sr else null
+	return e if e != null and e != StaffBartender.pick(get_tree()) else null
+
 func guide() -> Employee:
-	var sr = get_node_or_null("/root/StaffRoster")
-	return sr.get_employee(str(_state().get("guide", ""))) if sr else null
+	return helper("guide")
 
-func guide_name() -> String:
-	var e := guide()
-	return e.employee_name if e != null else "nobody"
+func _helper_name(job: String) -> String:
+	var e := helper(job)
+	return e.employee_name.get_slice(" ", 0) if e != null else "nobody"
 
-## Step to the next employee (then back to nobody). False when there's no staff.
-func next_guide() -> bool:
+## Step to the next person the taproom can spare (then back to nobody), taking them off
+## the other job if they're on it. False when there's nobody to spare.
+func next_helper(job: String) -> bool:
 	var sr = get_node_or_null("/root/StaffRoster")
-	var ids: Array = sr.employees.keys() if sr else []
+	var bar := StaffBartender.pick(get_tree())
+	var ids: Array = sr.employees.keys().filter(func(id): return bar == null or str(id) != bar.id) if sr else []
 	if ids.is_empty():
+		_state()[job] = ""
 		return false
-	var i := ids.find(str(_state().get("guide", ""))) + 1
-	_state()["guide"] = str(ids[i]) if i < ids.size() else ""
+	var i := ids.find(str(_state().get(job, ""))) + 1
+	_state()[job] = str(ids[i]) if i < ids.size() else ""
+	var other := "server" if job == "guide" else "guide"
+	if i < ids.size() and str(_state().get(other, "")) == str(ids[i]):
+		_state()[other] = ""
 	return true
+
+func next_guide() -> bool:
+	return next_helper("guide")
+
+func _staff_row(box: Node) -> void:
+	var row := _row(box)
+	for job in ["guide", "server"]:
+		var b := _button(row, ("Tour guide: %s" if job == "guide" else "Pint pourer: %s") % _helper_name(job), func():
+			if not next_helper(job):
+				var bar := StaffBartender.pick(get_tree())
+				_toast("Hire someone first. The first person runs the taproom, the next can help here." if bar == null
+						else "%s is needed in the taproom. Hire one more person to help here." % bar.employee_name)
+			var rd := _release()
+			if rd != null:
+				rd._staff_the_line()
+			close_menu()
+			open_menu())
+		b.clip_text = true
 
 ## Send one friend through the line, door to table, so the player sees the route.
 func test_walk() -> void:
@@ -380,10 +416,18 @@ func _text(box: Node, t: String, size: int) -> Label:
 	box.add_child(l)
 	return l
 
+## Two buttons side by side, so the menu fits the screen.
+func _row(box: Node) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 8)
+	box.add_child(r)
+	return r
+
 func _button(box: Node, t: String, act: Callable) -> Button:
 	var b := Button.new()
 	b.text = t
 	b.custom_minimum_size = Vector2(0, 38)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.pressed.connect(act)
 	box.add_child(b)
 	return b
@@ -405,6 +449,21 @@ func _stepper(box: Node, label: Callable, change: Callable) -> void:
 		row.add_child(b)
 		if d < 0:
 			row.add_child(l)
+	# D-pad: left/right stays on this row, up/down keeps to the same side. Left to
+	# itself, "right" from − jumps to the wide button underneath.
+	var minus := row.get_child(0) as Button
+	var plus := row.get_child(2) as Button
+	for b: Button in [minus, plus]:
+		b.focus_neighbor_left = b.get_path_to(minus)
+		b.focus_neighbor_right = b.get_path_to(plus)
+	var above = box.get_meta("stepper") if box.has_meta("stepper") else null
+	if above != null:
+		for i in [0, 2]:
+			var up := (above as Node).get_child(i) as Button
+			var here := row.get_child(i) as Button
+			here.focus_neighbor_top = here.get_path_to(up)
+			up.focus_neighbor_bottom = up.get_path_to(here)
+	box.set_meta("stepper", row)
 
 # ── Art ──────────────────────────────────────────────────────────────────────
 

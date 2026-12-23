@@ -1,6 +1,6 @@
 # tools/_nh_delivery_flow_check.gd — NEW game → the Heights 2.0 flow at the car door:
-# menu → today's tickets → Load the pallet (beer leaves the cold room) → plan the route
-# on the Heights 2.0 map → drop-offs off a real pallet pay money.
+# menu → today's orders → plan the route on the Heights 2.0 map → load the car
+# (beer leaves the cold room) → drop-offs off a real pallet pay money.
 # Windowed:  godot --path . res://tools/_nh_delivery_flow_check.tscn -- <out_dir>
 extends Node
 
@@ -62,13 +62,12 @@ func _ready() -> void:
 	for b in door._layer.find_children("*", "Button", true, false):
 		texts.append((b as Button).text)
 	print("menu: ", texts)
-	_ok(texts.any(func(t): return t.contains("Read today's tickets")), "menu: ① read today's tickets")
-	_ok(texts.any(func(t): return t.contains("Load the pallet")), "menu: Load the pallet + plan the route")
-	_ok(texts.any(func(t): return t.contains("Drive the route")), "menu: ③ drive the route")
+	_ok(texts.any(func(t): return t.contains("Start today's deliveries")), "menu: start today's deliveries")
+	_ok(not texts.any(func(t): return t.contains("Drive the route")), "menu: no Drive until the car is loaded")
 	await _shot("nh_car_menu.png")
 
 	# 2) the tickets
-	door._open_tickets(true)
+	door._open_tickets(true, true)
 	await tree.process_frame
 	var tv: TicketViewer = door.find_children("*", "TicketViewer", false, false)[0] if not door.find_children("*", "TicketViewer", false, false).is_empty() else null
 	_ok(tv != null and tv._book.pages.size() == today.size() if tv and tv._book.get("pages") != null else tv != null, "ticket book opens with today's stops")
@@ -76,7 +75,28 @@ func _ready() -> void:
 	if tv:
 		tv.queue_free()
 
-	# 3) Load the pallet (12-14 flow): the packer offers the cold room; nothing leaves
+	# 3) the route planner on the Heights 2.0 map
+	door._plan_route(true)
+	await tree.process_frame
+	var ro = door.find_children("*", "RouteOrderOverlay", false, false)
+	_ok(today.size() < 2 or not ro.is_empty(), "the route planner opened")
+	if not ro.is_empty():
+		var r = ro[0]
+		_ok(r._nh and not r._md.get("roads", []).is_empty(), "it draws the Heights 2.0 roads (%d segments)" % r._md.get("roads", []).size())
+		await _shot("nh_route_map.png")
+		var rev: Array = []
+		for i in range(r._stops.size() - 1, -1, -1):
+			r._toggle(i)
+		r._finish()
+		await tree.process_frame
+		var order: Array = dr.plan_stops(true).map(func(s): return s["name"])
+		print("route order: ", order)
+		_ok(order[0] == today.back()["name"] if today.size() > 1 else true, "the tickets follow the picked order")
+	for c in door.find_children("*", "CarSelectScreen", false, false):
+		await _shot("nh_car.png")
+		c._close()
+
+	# 4) Load the pallet (12-14 flow): the packer offers the cold room; nothing leaves
 	#    stock until the pallet is strapped down, then exactly what was packed does
 	var before := _stock()
 	door._open_packer(true)
@@ -119,21 +139,7 @@ func _ready() -> void:
 	_ok(dr.todays_book_stops(true).all(func(s): return s["status"] == "loaded"), "every stop is loaded")
 	_ok(dr.van_pallets.size() == 1, "the pallet rides on DeliveryRoutes.van_pallets")
 
-	# 4) the route planner on the Heights 2.0 map
-	var ro = door.find_children("*", "RouteOrderOverlay", false, false)
-	_ok(today.size() < 2 or not ro.is_empty(), "the route planner opened")
-	if not ro.is_empty():
-		var r = ro[0]
-		_ok(r._nh and not r._md.get("roads", []).is_empty(), "it draws the Heights 2.0 roads (%d segments)" % r._md.get("roads", []).size())
-		await _shot("nh_route_map.png")
-		var rev: Array = []
-		for i in range(r._stops.size() - 1, -1, -1):
-			r._toggle(i)
-		r._finish()
-		await tree.process_frame
-		var order: Array = dr.open_book_stops(true).map(func(s): return s["name"])
-		print("route order: ", order)
-		_ok(order[0] == today.back()["name"] if today.size() > 1 else true, "the tickets follow the picked order")
+	await _shot("nh_car_menu_loaded.png")
 	if door._layer:
 		door._close()
 
