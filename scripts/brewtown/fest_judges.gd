@@ -8,7 +8,7 @@
 # the beer on their own (FestTalk.rate), so the two can disagree.
 #
 # `beer` = FestDay.beer_info(): { brand, style, quality (drinkers'), ibu, srm, abv, body,
-# profile, water, salts, flaws }. Every note carries a RecipeAdvice fix.
+# profile, water, salts, flaws, age }. Every note carries a RecipeAdvice fix.
 class_name FestJudges
 extends RefCounted
 
@@ -145,10 +145,17 @@ static func _craft(beer: Dictionary, official: float) -> Dictionary:
 		return _say("I'm tasting %s. That's %s." % [str(Taster.FAULTS[worst]["plain"]).to_lower(), Taster.FAULTS[worst]["cause"]], "flaw:" + worst, -3.0)
 	var style := str(beer.get("style", ""))
 	var water := str(beer.get("water", ""))
-	if water != "" and Waters.quality_adj(water, style) + BrewSalts.quality_adj(beer.get("salts", []), style, water) <= 0.0:
-		for s in BrewSalts.ORDER:
-			if BrewSalts.match_for(s, style, water) > 0 and not s in beer.get("salts", []):
-				return _say("Cleanly brewed, but the water isn't helping. A little %s would%s" % [BrewSalts.salt_name(s).get_slice(" (", 0).to_lower(), ". It lifts the mash pH." if s == "baking_soda" else "."], "salt:" + str(s), -1.0)
+	var c := BrewSalts.check(beer.get("salts", {}), style, water, float(beer.get("srm", 0.0)))
+	if c["say"] == "wrong":
+		return _say("There's a salt in here that doesn't suit %s." % style, "salt:" + str(c["salt"]), -2.0)
+	if beer.get("age", "") == "old":
+		return _say("It's past its best. This was a better beer a few weeks ago.", "fresh:old", -1.5)
+	if beer.get("age", "") == "young":
+		return _say("Good beer, opened too soon. Give the next one time.", "fresh:young", -1.0)
+	if water != "" and c["salt"] != "" and float(c["added"]) <= 0.0:
+		return _say("Cleanly brewed, but the water isn't doing much. A little %s would%s" % [BrewSalts.salt_name(c["salt"]).get_slice(" (", 0).to_lower(), " help. It lifts the mash pH." if c["salt"] == "baking_soda" else " help."], "salt:" + str(c["salt"]), -1.0)
+	if c["say"] in ["low", "high"]:
+		return _say("Well brewed. %s" % BrewSalts.clue(c), ("saltmore:" if c["say"] == "low" else "saltless:") + str(c["salt"]), -0.5)
 	if official < 80.0:
 		return _say("No faults. Better malt and hops would lift it.", "ingredients", -0.5)
 	return _say("Spotless. I can't find anything wrong with how it was brewed.", "none", 2.0)

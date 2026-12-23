@@ -135,9 +135,19 @@ func _register_entries() -> void:
 		"• CALCIUM CHLORIDE: soft and round. Hazy IPAs, wheat beers, ambers.\n" +
 		"• SODIUM BICARBONATE (BAKING SODA): raises the mash pH. Dark malt makes a mash sour, so " +
 		"stouts and porters on town water like it. Pale beers don't.\n\n" +
-		"A salt is worth less than the right spring water, but it can rescue a " +
-		"beer when that spring isn't piped in. If hard water already fixed the " +
-		"mash pH, you don't need the sodium bicarbonate.")
+		"THE PERFECT DOSE: without salt the best a beer can score is 95. Each " +
+		"style has a safe range in ppm, and the beer's color (SRM) decides where " +
+		"in that range is perfect. Your water may already hold some. Too much " +
+		"costs points. Taste each batch, and your notes narrow it down.")
+	_add_entry("peak_freshness", "Peak Freshness", "Packaging",
+		"Every beer has a best time to drink it, counted from the day it goes " +
+		"into the bright tank. Only a beer at its peak gets all the points over 95.\n\n" +
+		"• Hazy and wet-hopped IPAs: the first 14 days\n" +
+		"• Other IPAs, pale ales and wheat beers: the first 21 days\n" +
+		"• Lagers, ambers, stouts and porters: the first 42 days\n" +
+		"• Barleywines, old ales and strong Belgians: day 28 to day 168\n\n" +
+		"Cases in a cold box age at half speed. Count back from the FEST to pick " +
+		"your brew day.")
 
 	# ── Recipes ──
 	_add_entry("recipe_basics", "Building a Recipe", "Recipes",
@@ -435,6 +445,35 @@ func dismiss_tutorial(key: String) -> void:
 	dismissed_tutorials[key] = true
 
 
+const SALT_NOTES := 12           # per style
+var salt_log: Dictionary = {}     # style → [{ ppm, srm, salt, say, pts }], oldest first
+var _salt_page := ""              # the salts page without your doses
+
+## What a dose did to a beer (`c` = BrewSalts.check). Brews without salt teach nothing.
+func note_salts(style: String, srm: float, c: Dictionary) -> void:
+	if not str(c["say"]) in ["low", "high", "right"]:
+		return
+	var list: Array = salt_log.get(style, [])
+	list.append({"ppm": c["ppm"], "srm": srm, "salt": c["salt"], "say": c["say"], "pts": c["pts"]})
+	salt_log[style] = list.slice(-SALT_NOTES)
+	unlock_entry("brewing_salts")
+	_write_salt_page()
+
+func _write_salt_page() -> void:
+	var e: NotebookEntry = entries.get("brewing_salts")
+	if e == null:
+		return
+	if _salt_page == "":
+		_salt_page = e.body
+	var t := _salt_page
+	if not salt_log.is_empty():
+		t += "\n\nYOUR DOSES"
+	for style in salt_log:
+		t += "\n\n%s" % style
+		for n in salt_log[style]:
+			t += "\n• SRM %.0f, %s %d ppm: %s" % [float(n["srm"]), BrewSalts.salt_name(str(n["salt"])).get_slice(" (", 0), int(n["ppm"]), BrewSalts.clue(n)]
+	e.body = t
+
 ## Count unread unlocked entries (for badge/notification).
 func unread_count() -> int:
 	var count: int = 0
@@ -478,12 +517,15 @@ func get_save_data() -> Dictionary:
 		"dismissed_tutorials": dismissed_tutorials.duplicate(),
 		"provenance": provenance,
 		"dynamic": dynamic,
+		"salt_log": salt_log.duplicate(true),
 	}
 
 func load_save_data(data: Dictionary) -> void:
 	var unlocked: Array = data.get("unlocked", [])
 	var read_list: Array = data.get("read", [])
 	dismissed_tutorials = data.get("dismissed_tutorials", {})
+	salt_log = data.get("salt_log", {})
+	_write_salt_page()
 
 	# Rebuild research-created entries before applying flags to them.
 	for key in (data.get("dynamic", {}) as Dictionary):

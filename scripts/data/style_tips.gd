@@ -33,6 +33,7 @@ const TIPS: Dictionary = {
 	"American Porter": ["Chocolate malt over roasted barley. Hard water keeps the roast smooth. You want cocoa, not char.", "mash_chemistry"],
 	"English Porter": ["Brown bread and cocoa. Soft roast, English yeast, hard water. Don't let any one malt shout.", "mash_chemistry"],
 	"American Brown Ale": ["Toast and caramel first, a little chocolate malt for colour. If it tastes like a stout, you went too far.", "mash_chemistry"],
+	"Irish Red Ale": ["The red comes from a tiny pinch of roasted barley, about one percent. Toffee in the middle, dry at the end, Goldings in the boil.", "mash_chemistry"],
 	"American Amber Ale": ["Caramel malt is the star, but stop before it's sticky. Rounder water with some chloride suits it.", "mash_chemistry"],
 
 	# ── Big + strong ─────────────────────────────────────────────────────────
@@ -52,6 +53,7 @@ const TIPS: Dictionary = {
 	"Pilsner (German)": ["Mash cool so it finishes dry. Soft water, noble hops in the boil, and a proper diacetyl rest before you chill it.", "fermentation"],
 	"Czech Pale Lager": ["Very soft water and Saaz in the boil. That's how you get a lot of bitterness that never feels harsh.", "fermentation"],
 	"Czech Amber Lager": ["Vienna and Munich malt for the bread crust, Saaz in the boil to balance. Rounder water suits it.", "mash_chemistry"],
+	"Irish Amber Lager": ["Lager yeast, a little caramel malt, and patience. Let it finish clean and dry so you want another.", "fermentation"],
 	"Czech Dark Lager": ["Colour without the burn. Lean on Munich, keep the black malt tiny, and give it hard water.", "mash_chemistry"],
 	"Märzen": ["Toasty Vienna malt and a clean, dry finish. Brew it early and let the cold do the polishing.", "fermentation"],
 

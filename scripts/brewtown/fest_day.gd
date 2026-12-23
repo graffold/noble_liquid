@@ -838,13 +838,13 @@ func my_entry() -> Dictionary:
 	return _mine
 
 ## An entry as drinkers and judges meet it: { brand, style, quality (the drinkers' score),
-## ibu, srm, abv, body, profile, water, salts, flaws }.
+## ibu, srm, abv, body, profile, water, salts, flaws, age }.
 func beer_info(entry: Dictionary) -> Dictionary:
 	if entry.is_empty():
 		return {}
 	var e := {"brand": str(entry["brand"]), "style": str(entry["style"]), "quality": float(entry.get("crowd", entry["quality"])),
 		"ibu": 0.0, "srm": 0.0, "abv": 0.0, "body": -1.0, "profile": {},
-		"water": str(entry.get("water", "")), "salts": entry.get("salts", []), "flaws": entry.get("flaws", {})}
+		"water": str(entry.get("water", "")), "salts": entry.get("salts", {}), "flaws": entry.get("flaws", {}), "age": str(entry.get("age", ""))}
 	var bl = get_node_or_null("/root/BrewLog")
 	for b in (bl.all_brews if bl else []):
 		if str(b.get("beer_name", "")) == e["brand"]:      # the latest batch

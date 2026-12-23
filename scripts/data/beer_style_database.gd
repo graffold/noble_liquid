@@ -116,6 +116,7 @@ static func _build():
 		_make("English IPA",PC,5.0,7.0,35,60,6,14,0.15,0.40,6,6,5,10,7,"Dank; earthy; low citrus"),
 		_make("English Porter",PC,4.0,5.4,18,35,20,30,0.30,0.55,7,5,5,10,7,"Classic porter; earthy hops"),
 		_make("Oatmeal Stout",PC,4.2,5.9,25,40,22,40,0.40,0.70,6,5,5,10,8,"Smooth; roast-forward"),
+		_make("Irish Red Ale",PC,3.8,5.0,18,28,9,14,0.25,0.50,7,4,7,9,6,"Toffee; toast; a dry hint of roast"),
 		_make("Dry Irish Stout",PC,4.0,5.0,25,45,25,40,0.10,0.30,6,4,5,9,7,"Roasty; coffee; dry finish"),
 		_make("English Barleywine",PC,8.0,12.0,35,70,8,22,0.35,0.65,5,6,3,10,9,"Dark fruit; mild citrus"),
 		_make("Old Ale",PC,6.0,9.0,30,60,10,22,0.35,0.70,6,5,4,10,8,"Oxidized fruit; mild hops"),
@@ -132,6 +133,7 @@ static func _build():
 		_make("Gose",OC,4.0,5.5,5,12,3,6,0.10,0.35,6,9,4,6,7,"Tart; citrus; saline"),
 		_make("Czech Pale Lager",OC,3.0,4.1,20,35,3,6,0.15,0.40,6,4,8,7,5,"Noble hops; bready; crisp"),
 		_make("Czech Amber Lager",OC,4.4,5.8,20,35,10,16,0.30,0.55,7,4,8,8,6,"Bready malt; noble hops; caramel"),
+		_make("Irish Amber Lager",OC,4.2,5.4,16,26,9,15,0.25,0.50,7,4,8,8,5,"Light toast; caramel; clean finish"),
 		_make("Czech Dark Lager",OC,4.4,5.8,18,34,17,35,0.35,0.65,7,4,7,9,6,"Rich malt; toast; noble hops"),
 
 		# ── Bavarian Wheat (German Wheat Ale) ────────────────────────────────
@@ -178,6 +180,8 @@ static func _build_turbidity_data() -> void:
 	_set_turbidity("Märzen",                  0.00, 0.08)
 	_set_turbidity("Czech Pale Lager",        0.00, 0.05)
 	_set_turbidity("Czech Amber Lager",       0.00, 0.08)
+	_set_turbidity("Irish Amber Lager",       0.00, 0.08)
+	_set_turbidity("Irish Red Ale",           0.03, 0.12)
 	_set_turbidity("Czech Dark Lager",        0.00, 0.08)
 
 	# ── Clean ales — clear to slight haze ────────────────────────────────
@@ -310,6 +314,8 @@ static func _build_carb_data() -> void:
 	_set_carb("Gose",                           2.6, 3.0)
 	_set_carb("Czech Pale Lager",               2.4, 2.7)
 	_set_carb("Czech Amber Lager",              2.3, 2.6)
+	_set_carb("Irish Amber Lager",              2.3, 2.6)
+	_set_carb("Irish Red Ale",                  2.1, 2.5)
 	_set_carb("Czech Dark Lager",               2.2, 2.5)
 
 	# ── Bavarian Wheat (German Wheat Ale) ────────────────────────────────
@@ -402,6 +408,8 @@ static func _build_mash_data() -> void:
 	# ── Czech Styles ─────────────────────────────────────────────────────
 	_mash_data["Czech Pale Lager"]           = _mash(149.0, 1.88)  # crisp, thin
 	_mash_data["Czech Amber Lager"]          = _mash(152.0, 1.63)  # balanced, med-thin
+	_mash_data["Irish Amber Lager"]          = _mash(152.0, 1.63)  # balanced, med-thin
+	_mash_data["Irish Red Ale"]              = _mash(152.0, 1.38)  # medium body, dry finish
 	_mash_data["Czech Dark Lager"]           = _mash(154.0, 1.50)  # fuller body, medium
 
 	# ── Belgian Styles ───────────────────────────────────────────────────
@@ -534,6 +542,8 @@ static func _build_yeast_subs() -> void:
 	_yeast_subs["Gose"]                       = [_sub(PH, 0.15)]
 	# Czech Pale Lager — no subs
 	_yeast_subs["Czech Amber Lager"]          = [_sub(CR, 0.20)]
+	_yeast_subs["Irish Amber Lager"]          = [_sub(CR, 0.20)]
+	_yeast_subs["Irish Red Ale"]              = [_sub(CR, 0.10)]
 	_yeast_subs["Czech Dark Lager"]           = [_sub(CR, 0.20)]
 
 	# ── Bavarian Wheat styles ────────────────────────────────────────────

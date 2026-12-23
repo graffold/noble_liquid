@@ -27,7 +27,7 @@ class Event:
 static var _events: Array = []
 
 ## Styles a fest treats as one: players read "Any amber style", whichever they brew.
-const AMBERS := ["American Amber Ale", "Czech Amber Lager"]
+const AMBERS := ["Irish Amber Lager", "American Amber Ale", "Czech Amber Lager"]
 const GROUPED := {"Irish FEST": {"label": "Any amber style", "styles": AMBERS}}
 
 ## A fest's styles as players read them: [{label, styles}].
@@ -87,13 +87,14 @@ static func _build() -> void:
 		_fest("Sweetheart Sour FEST", "Winter", 2, ["Fruited Sour"]),
 		# Mar — St. Patrick's: Irish styles.
 		_fest("Irish FEST", "Spring", 3, [
-			"Dry Irish Stout", "American Amber Ale", "Czech Amber Lager"]),
+			"Dry Irish Stout", "Irish Red Ale", "Irish Amber Lager",
+			"American Amber Ale", "Czech Amber Lager"]),
 		# Apr — National Beer Day: pale ale.
 		_fest("Pale FEST", "Spring", 4, ["American Pale Ale"]),
 		# May — Cinco de Mayo: any lager.
 		_fest("Lager FEST", "Spring", 5, [
 			"American Light Lager", "American Lager", "Helles Lager",
-			"Pilsner (German)", "Märzen",
+			"Pilsner (German)", "Märzen", "Irish Amber Lager",
 			"Czech Pale Lager", "Czech Amber Lager", "Czech Dark Lager"]),
 		# Jun — start of summer: Kölsch.
 		_fest("Kölsch FEST", "Summer", 6, ["Kölsch"]),

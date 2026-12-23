@@ -150,6 +150,7 @@ func _on_day_changed(_day: int, _month: int = 0, _year: int = 0) -> void:
 	if state != KegState.FULL:
 		return
 	days_in_keg += 1   # calendar age (even when cooled) — serve freshness factor
+	quality_score = BeerQualityCalculator.aged(quality_score, batch_data, days_in_keg)      # peak freshness
 	# A keg mounted on a tap sits in the bar's cold line — always refrigerated,
 	# never accrues warm nights.
 	if is_on_tap:

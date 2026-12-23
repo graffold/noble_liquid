@@ -286,6 +286,17 @@ static func _build() -> void:
 		# Classic dry stout: pale base, ~10% roasted barley for the coffee/dry
 		# roast and black colour, flaked wheat standing in for flaked barley
 		# (creamy body + head), a touch of chocolate to round the roast.
+		"Irish Red Ale": {
+			"base_malt": "Pale Ale Malt",
+			"specialty": [
+				{ "name": "C-40", "pct": 6.0 },
+				{ "name": "Victory Malt", "pct": 3.0 },
+				{ "name": "Roasted Barley", "pct": 1.0 },
+			],
+			"hops": ["East Kent Goldings", "Fuggle"],
+			"dry_hops": [],
+			"dry_hop_lb_per_bbl": 0.0,
+		},
 		"Dry Irish Stout": {
 			"base_malt": "Pale Ale Malt",
 			"specialty": [
@@ -448,6 +459,17 @@ static func _build() -> void:
 				{ "name": "Melanoidin Malt", "pct": 3.0 },
 			],
 			"hops": ["Saaz"],
+			"dry_hops": [],
+			"dry_hop_lb_per_bbl": 0.0,
+		},
+		"Irish Amber Lager": {
+			"base_malt": "Pale Ale Malt",
+			"specialty": [
+				{ "name": "Munich Light", "pct": 10.0 },
+				{ "name": "C-60", "pct": 9.0 },
+				{ "name": "Melanoidin Malt", "pct": 3.0 },
+			],
+			"hops": ["East Kent Goldings"],
 			"dry_hops": [],
 			"dry_hop_lb_per_bbl": 0.0,
 		},

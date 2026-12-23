@@ -1761,8 +1761,7 @@ func _stamp_beer_data(pallet: Pallet) -> void:
 				if gm and gm.has_method("show_toast") and not _run.has_meta("sour_warned"):
 					_run.set_meta("sour_warned", true)
 					gm.show_toast("Sour bottled: %s (quality x%.2f)." % [", ".join(pm.reasons), mult], 4.0)
-		data["flavor_adj"]       = sr.flavor_adj
-		data["judge_flavor_adj"] = sr.judge_flavor_adj
+		BeerQualityCalculator.stamp(data, sr)
 		print("[PackagingLine] Scored sour at packaging: %s" % sr)
 		if bool(data.get("blended", false)) and not data.has("conditioning"):
 			var tmc = get_node_or_null("/root/TimeManager")

@@ -1,6 +1,7 @@
 # brew_salts_popup.gd — "Add brewing salts?" asked before a brew, after the water
 # check and before the yeast (nothing is used up yet, so Cancel just backs out).
-# Only shows when you have enough of at least one salt (BrewSalts) for this brew.
+# Only shows when you have some of at least one salt (BrewSalts). A slider sets each dose;
+# the range shown narrows as your notebook fills up (BrewSalts.known_range).
 # Usage: BrewSaltsPopup.ask_then(scene_node, recipe, func(): start the brew)
 # — writes the picks to recipe["salts"]; calls `go` straight away with no salts.
 class_name BrewSaltsPopup
@@ -8,7 +9,10 @@ extends CanvasLayer
 
 var recipe: Dictionary = {}
 var go: Callable
-var picked: Array = []
+var picked: Dictionary = {}      # salt → ppm to add
+var _amount: Dictionary = {}     # salt → its "120 ppm" label
+var _bbl := 5.0
+var _srm := 0.0
 var _water := "city"
 var _style := ""
 var _sum: Label
@@ -16,10 +20,9 @@ var _sum: Label
 static func ask_then(host: Node, recipe_data: Dictionary, then: Callable) -> void:
 	recipe_data.erase("salts")
 	var inv = host.get_node_or_null("/root/CraftingInventory")
-	var need := BrewSalts.dose_lbs(float(recipe_data.get("brewhouse_size", 5)))
 	var any := false
 	for s in BrewSalts.ORDER:
-		if inv and inv.get_count(str(s)) >= need:
+		if inv and inv.get_count(str(s)) >= 1:
 			any = true
 	if not any:
 		then.call()
@@ -36,11 +39,11 @@ func _ready() -> void:
 	if ms:
 		ms.push()
 	_style = str(recipe.get("style", ""))
-	var bbl := float(recipe.get("brewhouse_size", 5))
+	_bbl = float(recipe.get("brewhouse_size", 5))
+	_srm = load("res://scripts/brewing/fermentor_tank.gd").recipe_srm(recipe)      # loaded here: tests compile this file before the autoloads
 	var ws = get_node_or_null("/root/WaterState")
 	if ws:
-		_water = ws.brew_water_now(float(recipe.get("water_bbl", bbl)))
-	var need := BrewSalts.dose_lbs(bbl)
+		_water = ws.brew_water_now(float(recipe.get("water_bbl", _bbl)))
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.7)
 	dim.anchor_right = 1.0; dim.anchor_bottom = 1.0
@@ -53,21 +56,38 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
 	v.add_child(_lbl("Add brewing salts?", 20, Color(0.75, 0.88, 1.0)))
-	v.add_child(_lbl("%s, brewed with %s. Each salt uses %d lb." % [_style, Waters.water_name(_water), need],
+	v.add_child(_lbl("%s, SRM %.0f, brewed with %s." % [_style, _srm, Waters.water_name(_water)],
 			13, Color(0.88, 0.85, 0.78)))
 	var inv = get_node_or_null("/root/CraftingInventory")
+	var nb = get_node_or_null("/root/BrewersNotebook")
+	var log: Array = nb.salt_log.get(_style, []) if nb else []
 	for s in BrewSalts.ORDER:
 		var key := str(s)
 		var have: int = inv.get_count(key) if inv else 0
-		var cb := CheckBox.new()
-		cb.text = "%s  (%d lb on hand)" % [BrewSalts.salt_name(key), have]
-		cb.disabled = have < need
-		cb.custom_minimum_size = Vector2(0, 30)
-		cb.toggled.connect(func(on: bool): _pick(key, on))
-		v.add_child(cb)
-		var m := BrewSalts.match_for(key, _style, _water)
-		v.add_child(_lbl(BrewSalts.effect_line(key, _style, _water), 12,
-				Color(0.55, 0.85, 0.55) if m > 0 else (Color(0.95, 0.6, 0.45) if m < 0 else Color(0.7, 0.7, 0.66))))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		v.add_child(row)
+		var nm := _lbl("%s (%d lb)" % [BrewSalts.salt_name(key).get_slice(" (", 0), have], 14, Color(0.92, 0.9, 0.84))
+		nm.custom_minimum_size = Vector2(200, 0)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.add_child(nm)
+		var sl := HSlider.new()
+		sl.name = "Dose_" + key
+		sl.max_value = maxi(BrewSalts.max_ppm(have, _bbl), BrewSalts.STEP_PPM)
+		sl.step = BrewSalts.STEP_PPM
+		sl.editable = have > 0
+		sl.focus_mode = Control.FOCUS_ALL if have > 0 else Control.FOCUS_NONE
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sl.value_changed.connect(func(x: float): _pick(key, x))
+		row.add_child(sl)
+		var amt := _lbl("", 14, Color(1.0, 0.9, 0.6))
+		amt.custom_minimum_size = Vector2(120, 0)
+		row.add_child(amt)
+		_amount[key] = amt
+		var good := key == BrewSalts.best_for(_style)
+		v.add_child(_lbl(BrewSalts.effect_line(key, _style, _water, _srm, log), 12,
+				Color(0.55, 0.85, 0.55) if good else (Color(0.95, 0.6, 0.45) if BrewSalts.match_for(key, _style, _water) < 0 else Color(0.7, 0.7, 0.66))))
 	_sum = _lbl("", 13, Color(1.0, 0.9, 0.6))
 	v.add_child(_sum)
 	v.add_child(_btn("Brew", _continue))
@@ -76,17 +96,23 @@ func _ready() -> void:
 	if ms and ms.has_method("focus_first_control"):
 		ms.focus_first_control(v)
 
-func _pick(key: String, on: bool) -> void:
+func _pick(key: String, ppm: float) -> void:
 	picked.erase(key)
-	if on:
-		picked.append(key)
+	if ppm > 0.0:
+		picked[key] = ppm
 	_update()
 
 func _update() -> void:
-	var ph := BrewSalts.mash_ph(_style, _water, picked.has("baking_soda"))
-	var ph_txt := "Mash pH about %.1f (best is 5.3 to 5.6).  " % ph if ph > 0.0 else ""
-	var pts := int(BrewSalts.quality_adj(picked, _style, _water))
-	_sum.text = ph_txt + ("No salts picked." if picked.is_empty() else "Salts: %+d to the beer's score." % pts)
+	for key in _amount:
+		var ppm := float(picked.get(key, 0.0))
+		_amount[key].text = "none" if ppm <= 0.0 else "+%d ppm (%d lb)" % [int(ppm), BrewSalts.lbs_for(ppm, _bbl)]
+	var ph := BrewSalts.mash_ph(_style, _water, float(picked.get("baking_soda", 0.0)))
+	var txt := "Mash pH about %.1f (best is 5.3 to 5.6)." % ph if ph > 0.0 else ""
+	var salt := BrewSalts.best_for(_style)
+	var own := BrewSalts.water_ppm(salt, _water)
+	if picked.has(salt) and own > 0.0:
+		txt += "  %s in the beer: %d ppm." % [BrewSalts.salt_name(salt).get_slice(" (", 0), int(own + picked[salt])]
+	_sum.text = txt + ("" if not picked.is_empty() else "  No salts: the best this beer can score is 95.")
 
 func _cancel() -> void:
 	_leave()

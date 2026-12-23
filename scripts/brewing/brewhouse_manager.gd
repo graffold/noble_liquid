@@ -408,13 +408,13 @@ func _draw_brew_water() -> void:
 
 ## The salts picked before the brew (BrewSaltsPopup) come out of stock now.
 func _use_brew_salts() -> void:
-	var want: Array = active_recipe.get("salts", [])
+	var want := BrewSalts.doses(active_recipe.get("salts", {}))
 	if want.is_empty():
 		return
 	active_recipe["salts"] = BrewSalts.use_up(want, float(active_recipe.get("brewhouse_size", 5)),
 			get_node_or_null("/root/CraftingInventory"))
 	var nb = get_node_or_null("/root/BrewersNotebook")
-	if nb and not (active_recipe["salts"] as Array).is_empty():
+	if nb and not (active_recipe["salts"] as Dictionary).is_empty():
 		nb.unlock_entry("brewing_salts")
 
 func start_auto_brew(recipe: Dictionary, employee_id: String) -> bool:

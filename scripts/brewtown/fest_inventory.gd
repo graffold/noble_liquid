@@ -59,17 +59,22 @@ static func _carry(from: Dictionary, to: Dictionary) -> void:
 static func _row(row: Dictionary, bd) -> Dictionary:
 	row["crowd"] = row["quality"]
 	if bd is Dictionary:
-		if float(row["quality"]) > 0.0:
-			row["quality"] = clampf(float(row["quality"]) - float(bd.get("flavor_adj", 0.0)) + float(bd.get("judge_flavor_adj", 0.0)), 0.0, 100.0)
+		row["quality"] = judged(float(row["quality"]), bd)
 		row.merge(batch_info(bd))
 	return row
 
+## Judges taste with their own palate: a stored score as a judge would give it.
+static func judged(score: float, bd: Dictionary) -> float:
+	if score <= 0.0:
+		return score      # unscored
+	return clampf(score + float(bd.get("judge_gap", float(bd.get("judge_flavor_adj", 0.0)) - float(bd.get("flavor_adj", 0.0)))), 0.0, 100.0)
+
 static func batch_info(bd: Dictionary) -> Dictionary:
-	return {"water": str(bd.get("water", "city")), "salts": (bd.get("salts", []) as Array).duplicate(),
+	return {"water": str(bd.get("water", "city")), "salts": BrewSalts.doses(bd.get("salts", {})).duplicate(), "age": str(bd.get("age_state", "")),
 		"flaws": {"diacetyl": float(bd.get("diacetyl_at_transfer", 0.0)), "acetaldehyde": float(bd.get("acetaldehyde_at_transfer", 0.0)),
 			"dms": float(bd.get("dms_level", 0.0))}}
 
-const EXTRAS := ["crowd", "water", "salts", "flaws"]       # these stay with the batch they came from
+const EXTRAS := ["crowd", "water", "salts", "flaws", "age"]       # these stay with the batch they came from
 
 ## Live brewery nodes + saved snapshot + packaged inventory, all areas.
 static func collect(tree: SceneTree) -> Array:

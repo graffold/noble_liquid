@@ -84,6 +84,8 @@ func _on_day_changed(_day: int = 0, _month: int = 0, _year: int = 0) -> void:
 		var whole: int = int(floor(carry))
 		bd["days_since_packaged"] = int(bd.get("days_since_packaged", 0)) + whole
 		bd["age_carry"] = carry - whole
+		if bd.has("total_score"):
+			bd["total_score"] = BeerQualityCalculator.aged(float(bd["total_score"]), bd, float(bd["days_since_packaged"]))
 		set_meta("packaged_beer_data", bd)
 
 

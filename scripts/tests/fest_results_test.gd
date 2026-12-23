@@ -36,6 +36,7 @@ func _shot(name: String) -> void:
 func _run() -> void:
 	var A = load("res://scripts/beer/recipe_advice.gd")
 	var J = load("res://scripts/brewtown/fest_judges.gd")
+	var NFS = load("res://scripts/ui/next_fest_strip.gd")
 	var FH = load("res://scripts/brewtown/fest_hosts.gd")
 	root.get_node("BreweryOpenings").open_all()
 	var tm = root.get_node("TimeManager")
@@ -83,7 +84,7 @@ func _run() -> void:
 		var rec: Dictionary = A.style_recipe(st.style_name)
 		var b: BeerRecipe = A.build(rec)
 		var beer := {"brand": "T", "style": st.style_name, "quality": 82.0, "ibu": float(rec["target_ibu"]), "srm": (st.srm_min + st.srm_max) / 2.0,
-			"abv": (st.abv_min + st.abv_max) / 2.0, "body": b.get_body_score(), "profile": FlavorResolver.resolve(b).to_dict(), "water": "city", "salts": [], "flaws": {}}
+			"abv": (st.abv_min + st.abv_max) / 2.0, "body": b.get_body_score(), "profile": FlavorResolver.resolve(b).to_dict(), "water": "city", "salts": {}, "flaws": {}}
 		for y in 6:
 			var js: Array = J.judge(beer, 84.0, "Test FEST", y, fd.judge_palate("Test FEST", y))
 			var texts := {}
@@ -112,14 +113,14 @@ func _run() -> void:
 	tm.day = 10
 	var nx: Dictionary = fh.upcoming()
 	_check(nx["name"] == "Irish FEST" and int(nx["days_until"]) == 10 and "Dry Irish Stout" in nx["styles"], "next FEST: %s in %d days, %s" % [nx["name"], nx["days_until"], nx["styles"]])
-	var strip = NextFestStrip.add_to(_box())
+	var strip = NFS.add_to(_box())
 	var lines: Array = strip.get_children().map(func(l): return l.text)
-	_check(lines.any(func(t): return t.contains("Any amber style")) and not lines.any(func(t): return t.contains("Czech")), "ambers are one line: %s" % [lines])
+	_check(lines.any(func(t): return t.contains("Any amber style")) and not lines.any(func(t): return t.contains("Czech")) and lines.any(func(t): return t.contains("Irish Red Ale")), "ambers are one line: %s" % [lines])
 	var chosen: Array = []
-	strip = NextFestStrip.add_to(_box(), func(st): chosen.append(st))
+	strip = NFS.add_to(_box(), func(st): chosen.append(st))
 	var amber: MenuButton = strip.find_children("*", "MenuButton", true, false)[0]
-	amber.get_popup().index_pressed.emit(1)
-	_check(chosen == ["Czech Amber Lager"], "the amber button lets you choose which one")
+	amber.get_popup().index_pressed.emit(0)
+	_check(chosen == ["Irish Amber Lager"], "the amber button lets you choose which one")
 	_check(CupsFestsDatabase.style_labels("Lager FEST", ["Czech Amber Lager"]) == ["Czech Amber Lager"], "other FESTs still name it")
 	tm.day = 20
 	_check(int(fh.upcoming()["days_until"]) == 0, "on the day it's today's")
@@ -128,7 +129,7 @@ func _run() -> void:
 	stout["flavor_profile"] = FlavorResolver.resolve(A.build(stout)).to_dict()
 	stout["flavor_body"] = A.build(stout).get_body_score()
 	rl.recipes = [stout]
-	ft.entry_cache = [{"brand": "Black Harbor", "style": "Dry Irish Stout", "quality": 72.0, "crowd": 81.0, "water": "city", "salts": []}]
+	ft.entry_cache = [{"brand": "Black Harbor", "style": "Dry Irish Stout", "quality": 72.0, "crowd": 81.0, "water": "city", "salts": {}}]
 	_check(fd.start_visit(), "at the fest")
 	fd.finish_tour()
 	_check(is_equal_approx(fd.my_entry()["quality"], 81.0), "drinkers taste their own score, not the judges'")

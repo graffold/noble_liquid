@@ -922,7 +922,7 @@ func _populate_easy_styles() -> void:
 ## Best water, and the salt that does a smaller version of the same job.
 func _water_hint(style_name: String) -> String:
 	var salt := BrewSalts.hint_for(style_name)
-	return Waters.hint_for(style_name) + ("" if salt == "" else "\n" + salt)
+	return Waters.hint_for(style_name) + ("" if salt == "" else "\n" + salt) + "\n" + PeakFreshness.line(style_name)
 
 func _on_easy_style_selected(_index: int) -> void:
 	var style_name = style_dropdown.get_item_text(style_dropdown.selected)

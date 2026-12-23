@@ -1401,12 +1401,17 @@ func _open_tank_reads_popup() -> void:
 		var wm: int = Waters.match_for(str(bd.get("water", "city")), wstyle)
 		_add_reads_row_colored(vbox, "Water", Waters.result_line(str(bd.get("water", "city")), wstyle),
 			Color(0.4, 0.85, 0.4) if wm > 0 else (Color(0.85, 0.45, 0.35) if wm < 0 else Color(0.75, 0.75, 0.7)))
-		var salts: Array = bd.get("salts", [])
+		var salts := BrewSalts.doses(bd.get("salts", {}))
 		if not salts.is_empty():
 			var sw: String = str(bd.get("water", "city"))
-			var sa: float = BrewSalts.quality_adj(salts, wstyle, sw)
-			_add_reads_row_colored(vbox, "Salts", BrewSalts.result_line(salts, wstyle, sw),
+			var sa: float = BrewSalts.quality_adj(salts, wstyle, sw, float(bd.get("actual_srm", 0.0)))
+			_add_reads_row_colored(vbox, "Salts", BrewSalts.result_line(salts, wstyle, sw, float(bd.get("actual_srm", 0.0))),
 				Color(0.4, 0.85, 0.4) if sa > 0.0 else (Color(0.85, 0.45, 0.35) if sa < 0.0 else Color(0.75, 0.75, 0.7)))
+			var said := BrewSalts.clue(BrewSalts.check(salts, wstyle, sw, float(bd.get("actual_srm", 0.0))))
+			if said != "":
+				_add_reads_row(vbox, "Taste", said)
+		_add_reads_row_colored(vbox, "Freshness", PeakFreshness.status(wstyle, float(_tank.days_since_packaged)),
+			Color(0.4, 0.85, 0.4) if PeakFreshness.state(wstyle, float(_tank.days_since_packaged)) == "peak" else Color(0.9, 0.7, 0.35))
 	var ttb: float = bd.get("true_to_brand", 0.0)
 	if ttb > 0.0:
 		_add_reads_row_colored(vbox, "True to Brand", "%.0f / 100" % ttb, _score_color(ttb))

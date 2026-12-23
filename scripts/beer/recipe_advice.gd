@@ -5,6 +5,7 @@
 #   more:<spoke> / less:<spoke>   a FlavorRadar spoke (bitter, roast, malt, sweet, …)
 #   stronger / weaker             the ABV
 #   darker / paler                the colour
+#   saltmore:<salt> / saltless:<salt>, fresh:old / fresh:young
 #   salt:<salt>                   a brewing salt (picked when the brew starts)
 #   flaw:<diacetyl|acetaldehyde|dms>, ingredients, simplify   brewing advice, not a recipe change
 #   none                          leave it alone
@@ -153,7 +154,11 @@ static func change_for(recipe: Dictionary, fix: String) -> Dictionary:
 		return _tip(r, TIPS[fix])
 	if fix.begins_with("salt:"):
 		var salt := fix.trim_prefix("salt:")
-		return _tip(r, "Say yes to %s when you start the brew. You can buy it on your computer." % BrewSalts.salt_name(salt))
+		return _tip(r, "Add %s when you start the brew. You can buy it on your computer." % BrewSalts.salt_name(salt))
+	if fix.begins_with("saltmore:") or fix.begins_with("saltless:"):
+		return _tip(r, "Use a little %s %s next brew." % ["more" if fix.begins_with("saltmore:") else "less", BrewSalts.salt_name(fix.get_slice(":", 1)).get_slice(" (", 0).to_lower()])
+	if fix.begins_with("fresh:"):
+		return _tip(r, PeakFreshness.line(str(r.get("style", ""))) + " Time your brew for the FEST.")
 	var style := str(r.get("style", ""))
 	if not fits(recipe, fix):
 		return _tip(r, "That's their own taste. It isn't what %s is about." % style)
