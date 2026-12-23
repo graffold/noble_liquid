@@ -202,7 +202,7 @@ func _run() -> void:
 	rd._staff_the_line()
 	st.tray = 0
 	await _frames(60)
-	_check(st.tray == st.TRAY_MAX and rd.get_children().any(func(n): return n is Node2D and n.get("_pour") != null), "Sam keeps the station poured")
+	_check(st.tray == st.TRAY_MAX and rd._helpers["server"].emp == e, "Sam keeps the station poured")
 	t.next_guide()
 	rd._staff_the_line()
 	rd.close_sales("")

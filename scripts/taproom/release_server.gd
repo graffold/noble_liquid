@@ -11,7 +11,7 @@ var _pour := POUR_SECS
 
 func setup(e: Employee) -> void:
 	emp = e
-	z_index = 1
+	get_parent().move_child(self, 0)          # drawn before the cart: they stand behind it
 	add_child(ReleaseGuide.body_for(e))
 	add_child(ReleaseGuide.name_tag(e.employee_name))
 	_process(0.0)
@@ -21,7 +21,8 @@ func _process(delta: float) -> void:
 	if day == null or not is_instance_valid(day) or not day.selling or st == null:
 		queue_free()
 		return
-	global_position = st.global_position + Vector2(0, -34)
+	global_position = st.global_position + Vector2(-21, -44)     # beside the taps
+	global_rotation = 0.0
 	if st.tray * 2 > st.TRAY_MAX:
 		return
 	_pour -= delta

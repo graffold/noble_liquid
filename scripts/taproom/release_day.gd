@@ -359,10 +359,11 @@ func _staff_the_line() -> void:
 				continue
 			n.queue_free()
 		_helpers.erase(job)
-		if e != null:
+		var st = get_tree().get_first_node_in_group("release_station")
+		if e != null and (job == "guide" or st != null):
 			var who: Node2D = ReleaseGuide.new() if job == "guide" else ReleaseServer.new()
 			who.day = self
-			add_child(who)
+			(self if job == "guide" else st).add_child(who)
 			who.setup(e)
 			_helpers[job] = who
 

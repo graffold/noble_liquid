@@ -79,8 +79,8 @@ func _run() -> void:
 				if p.name == "TestReleaseA":
 					p.global_position = Vector2(-3000, -3000)
 			far.global_position = t.global_position + Vector2(0, -110)
-		if rd.on_table() < 3:
-			rd.put_out_case()
+		if rd.case_behind():
+			rd.put_out_case()        # (only takes one once there's room)
 	var st: Dictionary = tes.last_release
 	_check(not rd.selling and int(st.get("sold", 0)) > 10, "release over: %s" % st)
 	_check(int(st["sold"]) == int(tes.bottle_release["sold"]) and bool(tes.bottle_release["done"]), "record kept")
