@@ -90,8 +90,10 @@ func _run() -> void:
 	var wm = root.get_node("/root/WeatherManager")
 	_check(absf(al.warehouse_temp_f(summer) - (float(wm.air_temp_on_day(summer)) + dp)) < 0.01, "vents on: the warehouse is the weather pulled toward the cave air (%.0f°F)" % al.warehouse_temp_f(summer))
 	al.deactivate()
+	# Loaded here, not named: it needs the autoloads, which aren't up when this file compiles.
+	var timeline = load("res://scripts/brewing/sour_timeline.gd")
 	_check(al.room_shift_f(summer + 3) == 0.0, "vents off: no shift")
-	_check(al.warehouse_temp_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)) and SourTimeline.warehouse_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)),
+	_check(al.warehouse_temp_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)) and timeline.warehouse_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)),
 		"vents off: inside the warehouse is the weather outside (%.0f°F)" % al.warehouse_temp_f(summer + 3))
 
 	# ── the building never freezes ───────────────────────────────────────────
