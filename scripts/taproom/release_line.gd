@@ -51,6 +51,8 @@ var _front: Node2D = null
 var _catcher: Node = null
 var _hint: CanvasLayer = null
 var _hint_lbl: Label = null
+var _undo_btn: Button = null
+var _done_btn: Button = null
 var _mouse := Vector2.INF         # floor point under the pointer
 var _why := ""
 var _live := false                # editing while people are in line: they stay on the old
@@ -391,9 +393,27 @@ func _open_tools() -> void:
 	_hint_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_hint_lbl.add_theme_constant_override("outline_size", 5)
 	_hint.add_child(_hint_lbl)
+	if editing:
+		_undo_btn = _tool_button("UndoRope", -122.0, undo_corner)
+		_done_btn = _tool_button("DoneRope", 122.0, stop_editing)
 	get_tree().root.add_child(_hint)
 	_mouse = Vector2.INF
+	_over_btn = null
 	_refresh_hint()
+
+func _tool_button(nm: String, x: float, act: Callable) -> Button:
+	var b := Button.new()
+	b.name = nm
+	b.focus_mode = Control.FOCUS_NONE      # A on a pad places corners; X undoes, B is done
+	b.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	b.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	b.offset_left = x
+	b.offset_right = x
+	b.offset_top = 122      # clear of the toast, which takes clicks
+	b.custom_minimum_size = Vector2(230, 40)
+	b.pressed.connect(act)
+	_hint.add_child(b)
+	return b
 
 func stop_editing() -> void:
 	if not editing:
@@ -414,6 +434,8 @@ func _close_tools() -> void:
 			n.queue_free()
 	_catcher = null
 	_hint = null
+	_undo_btn = null
+	_done_btn = null
 	_redraw()
 
 # ── Putting up the "line ends here" sign ─────────────────────────────────────
@@ -450,10 +472,24 @@ class _EditCatcher extends Node:
 		if line != null and is_instance_valid(line):
 			line._edit_input(event)
 
+var _over_btn: Button = null           # the "Undo last rope" / "Done" button under the pointer
+
 func _edit_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		point_to(_floor_at(event.position))
+		_over_btn = null
+		for b: Button in [_undo_btn, _done_btn]:
+			if b != null and b.get_global_rect().has_point(event.position):
+				_over_btn = b
+		point_to(Vector2.INF if _over_btn != null else _floor_at(event.position))
 		return
+	if _over_btn != null:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			return                                       # the button gets this click
+		if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A:
+			get_viewport().set_input_as_handled()
+			if not _over_btn.disabled:
+				_over_btn.pressed.emit()
+			return
 	var done := false
 	if placing_sign:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -558,10 +594,14 @@ func _refresh_hint() -> void:
 	var pad = get_node_or_null("/root/PadUI")
 	var on_pad: bool = pad != null and bool(pad.using_pad)
 	if placing_sign:
-		_hint_lbl.text = "Who's the last person getting a bottle? Count carefully!\n" + ("A: put the sign behind them  •  B: never mind" if on_pad else "Click them: the sign goes behind  •  Esc: never mind")
+		_hint_lbl.text = "Who's the last person getting a bottle? Count carefully!\n" + ("Right stick: pick someone  •  A: put the sign behind them  •  B: never mind" if on_pad else "Click them: the sign goes behind  •  Esc: never mind")
 		return
+	if _undo_btn != null:
+		_undo_btn.text = "Undo last rope  (%s)" % ("X" if on_pad else "Right-click")
+		_undo_btn.disabled = _edited().size() <= 1
+		_done_btn.text = "Done  (%s)" % ("B" if on_pad else "Esc")
 	_why = corner_problem(next_corner()) if _mouse != Vector2.INF else ""
-	var keys := "A: add a corner  •  X: undo  •  B: done" if on_pad else "Click: add a corner  •  Right-click: undo  •  Esc: done"
+	var keys := "Right stick: aim  •  A: add a corner  •  X: undo  •  B: done" if on_pad else "Click: add a corner  •  Right-click: undo  •  Esc: done"
 	_hint_lbl.text = "%s\n%s" % [keys, _why if _why != "" else "Belts hold %d people. %s" % [belt_capacity() if _edited().size() > 1 else 0,
 			"The line moves over when you're done." if _live else "Leave a way in from the door."]]
 

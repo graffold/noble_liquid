@@ -77,7 +77,31 @@ func _run() -> void:
 		_check(tbl.guide() != null, "clicking picks a tour guide")
 		await _click(_find("Set up the line"))
 		_check(tbl.queue.editing and not paused, "clicking starts the line editor")
-		tbl.queue.stop_editing()
+		var ql = tbl.queue
+		for off in [Vector2(0, 200), Vector2(96, 200)]:
+			ql.point_to(ql.front_spot() + off + Vector2(0, 28))
+			ql.add_corner()
+		var n: int = ql.corners().size()
+		await _click(_find("Undo last rope"))
+		_check(n == 3 and ql.corners().size() == 2, "clicking Undo takes back one rope and places none (%d → %d)" % [n, ql.corners().size()])
+		await _click(_find("Undo last rope"))
+		_check(ql.corners().size() == 1 and _find("Undo last rope").disabled, "again: none left, nothing to undo")
+		ql.stop_editing()
+		await _frames(2)
+		_check(_find("Undo last rope") == null, "the button goes away when you're done")
+		# Controller: the D-pad gets to every price and limit button.
+		tbl.open_menu()
+		await _frames(3)
+		_find("−").grab_focus()
+		for step in [["ui_right", "+", 0], ["ui_down", "+", 1], ["ui_left", "−", 1], ["ui_up", "−", 0]]:
+			for down in [true, false]:
+				var e := InputEventAction.new()
+				e.action = step[0]
+				e.pressed = down
+				Input.parse_input_event(e)
+				await _frames(1)
+			_check(root.gui_get_focus_owner() == _find(step[1], step[2]), "%s reaches %s" % [step[0], step[1]])
+		tbl.close_menu()
 		var insp = root.get_node("/root/InspectionState")
 		insp.schedule_visit(["health"], 1, 0)
 		await _frames(20)
@@ -137,7 +161,7 @@ func _run() -> void:
 	gm.enter_taproom()
 	await _frames(5)
 	var rd = get_first_node_in_group("release_day")
-	_check(rd != null and rd.open_sales() == "", "sales open")
+	_check(rd != null and rd.selling, "sales open with the taproom")
 	if rd != null:
 		for i in 400:
 			await process_frame

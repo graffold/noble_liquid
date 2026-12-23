@@ -457,7 +457,9 @@ func _run() -> void:
 				_advance(7)
 				waited_c += 7
 			var st_c: Dictionary = BC.state(cd, tm.total_day_count())
-			_check(not cases.is_conditioning() and waited_c >= 120 and waited_c <= 320 and absf(float(waited_c - est_c)) <= 7.0,
+			# within 14 days of the "~" label: the wait goes in 7-day steps, and the
+			# room follows the (random) weather the estimate can't know ahead
+			_check(not cases.is_conditioning() and waited_c >= 120 and waited_c <= 320 and absf(float(waited_c - est_c)) <= 14.0,
 				"conditioned after %d days at %.0f °F (room) — the label said ~%d" % [tm.total_day_count() - day_b, float(st_c.room_f), est_c])
 			var base_c := float(cd.get("total_score", 0.0))
 			var barn0 := float(cd.get("flavor_profile", {}).get("barnyard", 0.0))

@@ -106,9 +106,17 @@ func _run() -> void:
 	var e = load("res://scripts/employees/employee.gd").new()
 	e.employee_name = "Sam"
 	sr.hire(e)
+	_check(not t.next_guide() and t.guide() == null, "with one person hired, the taproom needs them")
+	var r = load("res://scripts/employees/employee.gd").new()
+	r.employee_name = "Robin"
+	r.role = r.Role.BARTENDER
+	sr.hire(r)
 	while t.guide() != e and t.next_guide():
 		pass
-	_check(t.guide() == e, "staff can be put on tours")
+	_check(t.guide() == e, "with two, one can give tours")
+	_check(t.next_helper("server") and t.helper("server") == e and t.guide() == null, "or pour in the line: one job each")
+	t.next_guide()
+	_check(t.guide() == e and t.helper("server") == null, "and back to tours")
 
 	# ── Run it, nobody serving ──
 	var p = load("res://scripts/logistics/pallet.gd").new()
@@ -125,8 +133,11 @@ func _run() -> void:
 	var rd = get_first_node_in_group("release_day")
 	if rd != null:
 		rd.finished.disconnect(current_scene._show_release_recap)     # no recap card in the way
-	var pints: float = keg.pints_in_keg
-	_check(rd.open_sales() == "", "sales open")
+	_check(rd.selling, "sales open with the taproom")
+	rd.pace = 1000.0
+	tes.bottle_release["loose"] = 0      # and nobody restocks the table
+	var pints: float = keg.pints_in_keg + st.tray
+	_check(st.tray == st.TRAY_MAX, "a tray of pints is ready")
 	var guides: Array = rd.get_children().filter(func(n): return n.get("guide_name") != null)
 	_check(guides.size() == 1 and guides[0].guide_name == "Sam", "Sam starts the tour")
 	var perks := {}
@@ -134,9 +145,14 @@ func _run() -> void:
 	var seen := {}
 	var flipper_drank := false
 	var i := 0
-	while i < 900 and rd.selling:
+	var ran_out := false
+	while i < 1000 and rd.selling:
 		await process_frame
 		i += 1
+		if st.tray == 0:
+			ran_out = true
+			if i > 400:
+				st.interact_from_manager()
 		for g in rd.line:
 			seen[g.get_instance_id()] = g.drinks
 			flipper_drank = flipper_drank or (g.customer_type == 5 and g.drinks > 0 and st.TEMPTED.get(5) == null)
@@ -146,7 +162,8 @@ func _run() -> void:
 		drinkers += d
 	var state: Dictionary = tes.bottle_release
 	_check(perks.has("station") and perks.has("tour"), "the line enjoyed both (%s)" % [perks.keys()])
-	_check(drinkers > 0 and is_equal_approx(pints - keg.pints_in_keg, float(drinkers)), "%d drinks came out of the real keg (%.0f → %.0f)" % [drinkers, pints, keg.pints_in_keg])
+	_check(drinkers > 0 and is_equal_approx(pints - keg.pints_in_keg - st.tray, float(drinkers)), "%d drinks came out of the real keg (%.0f → %.0f)" % [drinkers, pints, keg.pints_in_keg])
+	_check(ran_out and drinkers > st.TRAY_MAX, "the tray runs out, and E pours another")
 	var natural := int(state.get("gave_up", 0))
 	_check(natural > 0, "nobody serving: people start giving up on their own (%d)" % natural)
 	rd._arrivals.clear()             # nobody else is coming; wind the clock on
@@ -177,9 +194,17 @@ func _run() -> void:
 	_check(g.wants == t.limit(), "tempted into more, but the limit holds (%d)" % g.wants)
 	var pl = get_first_node_in_group("player")
 	pl.global_position = t.global_position + t.front_vec() * 45.0
-	_check(rd.can_serve() and not t.claims_interact(), "from the customers' side you don't sell")
+	_check(rd.can_serve() and not t.claims_interact(), "from the customers' side E is the menu")
 	pl.global_position = t.global_position - t.front_vec() * 45.0
-	_check(t.claims_interact(), "from behind the table you do")
+	_check(t.claims_interact(), "from behind the table you restock")
+	# ── Staff on the station keep it poured ──
+	t.next_helper("server")
+	rd._staff_the_line()
+	st.tray = 0
+	await _frames(60)
+	_check(st.tray == st.TRAY_MAX and rd._helpers["server"].emp == e, "Sam keeps the station poured")
+	t.next_guide()
+	rd._staff_the_line()
 	rd.close_sales("")
 	await _frames(3)
 	_check(rd.get_children().filter(func(n): return n.get("guide_name") != null).is_empty(), "tour ends with the release")

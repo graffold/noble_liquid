@@ -119,7 +119,18 @@ func try_deliver_to(customer: Node) -> bool:
 		return false
 
 	_staged_pints.erase(pint)
-	_complete_order(order, pint, true)   # auto-match = a hired bartender serving
+	_hand_over(order, pint, true)   # auto-match = a hired bartender serving
+	return true
+
+
+## A hired bartender hands over a pint they poured and carried themselves (StaffBartender).
+## False when this customer isn't waiting any more.
+## `cut` = the share of the price a temp keeps.
+func serve_by_staff(customer: Node, pint: Dictionary, cut: float = 0.0) -> bool:
+	var order = _order_for(customer)
+	if order == null:
+		return false
+	_hand_over(order, pint, true, cut)
 	return true
 
 
@@ -138,7 +149,12 @@ func try_deliver_style(customer: Node, style: String) -> bool:
 	if pint == null:
 		return false   # that style isn't on the bar anymore
 	_staged_pints.erase(pint)
+	_hand_over(order, pint, false)   # serve picker = the player is behind the bar
+	return true
 
+
+## One pint for this order: the next member of a group who's owed one, or the customer.
+func _hand_over(order: Dictionary, pint: Dictionary, by_staff: bool, cut: float = 0.0) -> void:
 	var party: Array = order.get("party_unserved", [])
 	if not party.is_empty():
 		# GROUP: hand this pint to the next member still owed a beer.
@@ -147,7 +163,7 @@ func try_deliver_style(customer: Node, style: String) -> bool:
 			var m = party.pop_front()
 			if is_instance_valid(m):
 				target = m
-		_deliver_pint(target, pint)
+		_deliver_pint(target, pint, by_staff, cut)
 		var orderer = order.get("customer")
 		if is_instance_valid(orderer) and orderer.has_method("set_party_remaining"):
 			orderer.set_party_remaining(party.size())
@@ -155,25 +171,25 @@ func try_deliver_style(customer: Node, style: String) -> bool:
 			order["fulfilled"] = true
 			order_fulfilled.emit(order)
 		orders_changed.emit()
-		return true
+		return
 
 	# SOLO: one pint completes the order.
-	_deliver_pint(customer, pint)
+	_deliver_pint(order.get("customer"), pint, by_staff, cut)
 	order["fulfilled"] = true
 	order_fulfilled.emit(order)
 	orders_changed.emit()
-	return true
 
 
 ## The house always gets the pint price. The TIP goes to whoever served it: the
 ## player's own pocket when they're behind the bar, the hired bartender's when
 ## staff served (tracked on EconomyManager, never added to the brewery's money).
-func _pay_for_pint(customer: Node, by_staff: bool) -> void:
+func _pay_for_pint(customer: Node, by_staff: bool, cut: float = 0.0) -> void:
 	var em := get_node_or_null("/root/EconomyManager")
 	if em == null or not em.has_method("add_money"):
 		return
 	var price := _effective_pint_price()
 	var tip: float = customer.calculate_tip(price) if customer.has_method("calculate_tip") else 0.0
+	price *= 1.0 - cut
 	if by_staff:
 		em.add_money(price)
 		if em.has_method("add_staff_tip"):
@@ -190,14 +206,14 @@ func _pay_for_pint(customer: Node, by_staff: bool) -> void:
 
 ## Hand ONE staged pint to `target`: runs their serve score + collects payment.
 ## Does NOT decide order fulfillment (the caller does). Shared by solo + party serves.
-func _deliver_pint(target: Node, pint: Dictionary) -> void:
+func _deliver_pint(target: Node, pint: Dictionary, by_staff: bool, cut: float = 0.0) -> void:
 	if target == null or not is_instance_valid(target):
 		return
 	var served := pint.duplicate()
 	served["pour_age_sec"] = (Time.get_ticks_msec() / 1000.0) - float(pint.get("poured_at", 0.0))
 	if target.has_method("receive_pint"):
 		target.receive_pint(served)
-	_pay_for_pint(target, false)   # serve picker = the player is behind the bar
+	_pay_for_pint(target, by_staff, cut)
 	# TaproomEvents: tally toward today's pre-sell minimum, if there is one.
 	var tes := get_node_or_null("/root/TaproomEventsState")
 	if tes and tes.has_method("record_pint_sold"):
@@ -345,21 +361,3 @@ func _best_pint_for(wanted_style: String):
 			best_pen = pen
 			best = p
 	return best
-
-
-func _complete_order(order: Dictionary, pint: Dictionary, by_staff: bool = false) -> void:
-	order["fulfilled"] = true
-
-	var customer: Node = order.get("customer")
-	if customer and is_instance_valid(customer):
-		# Stamp how long the pint sat before serving (the "time since poured" factor).
-		var served := pint.duplicate()
-		served["pour_age_sec"] = (Time.get_ticks_msec() / 1000.0) - float(pint.get("poured_at", 0.0))
-		if customer.has_method("receive_pint"):
-			customer.receive_pint(served)   # runs the full ServeScore
-
-		# Payment + satisfaction-based tip (to whoever served).
-		_pay_for_pint(customer, by_staff)
-
-	order_fulfilled.emit(order)
-	orders_changed.emit()

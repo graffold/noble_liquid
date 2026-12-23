@@ -44,11 +44,16 @@ var transparent_bg: bool = false
 # Body color. For a can this is the printed metal base (tinted through the
 # finish); for a bottle it is the paper LABEL colour (glass is `glass`).
 # Lid = can top, crown = bottle cap, wax = the
-# dipped wax top on a 22oz release (used later).
+# dipped wax top on a 22oz bottle (big bottles only: `waxed`, see has_wax).
 var base_color: Color = Color(0.83, 0.66, 0.20)   # warm golden default
 var lid_color: Color = Color(0.80, 0.80, 0.82)
 var crown_color: Color = Color(0.80, 0.80, 0.82)
 var wax_color: Color = Color(0.55, 0.10, 0.12)
+var waxed: bool = false
+
+## Is there wax on it? Only a big bottle gets dipped; a 12oz keeps its crown cap.
+func has_wax() -> bool:
+	return waxed and container == ContainerType.BOTTLE_22
 
 # Stack of element dictionaries (bottom of array = back layer). See _new_shape /
 # _new_text below for the schema.
@@ -136,6 +141,7 @@ func to_dict() -> Dictionary:
 		"lid_color": lid_color.to_html(),
 		"crown_color": crown_color.to_html(),
 		"wax_color": wax_color.to_html(),
+		"waxed": waxed,
 		"elements": elements.duplicate(true),
 	}
 
@@ -152,6 +158,7 @@ static func from_dict(d: Dictionary) -> LiveryDesign:
 	ld.lid_color = _col(d.get("lid_color", ""), ld.lid_color)
 	ld.crown_color = _col(d.get("crown_color", ""), ld.crown_color)
 	ld.wax_color = _col(d.get("wax_color", ""), ld.wax_color)
+	ld.waxed = bool(d.get("waxed", false))
 	var els: Variant = d.get("elements", [])
 	if els is Array:
 		ld.elements = (els as Array).duplicate(true)

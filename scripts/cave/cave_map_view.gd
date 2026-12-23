@@ -963,7 +963,12 @@ func _rebuild_pipe_visuals() -> void:
 	if cs == null or _scene_root == null:
 		return
 
-	var cells: Array = cs.piped_cells()
+	for layer in [cs.LAYER_AIR, cs.LAYER_VENT]:   # the air pipes, then the yeast vents (user 12-23)
+		_draw_pipe_layer(cs, layer)
+	_rebuild_loop_highlight()
+
+func _draw_pipe_layer(cs, layer: String) -> void:
+	var cells: Array = cs.piped_cells(layer)
 	var cell_set: Dictionary = {}
 	for c in cells:
 		cell_set[c] = true
@@ -989,14 +994,13 @@ func _rebuild_pipe_visuals() -> void:
 			if drawn.has(key):
 				continue
 			drawn[key] = true
-			var blocked: bool = not cs.is_valve_open(c.x, c.y, c.z) or not cs.is_valve_open(n.x, n.y, n.z)
-			var role: String = CavePipeRoles.role_for_cell(cs, c)
+			var blocked: bool = not cs.is_valve_open(c.x, c.y, c.z, layer) or not cs.is_valve_open(n.x, n.y, n.z, layer)
+			var role: String = CavePipeRoles.role_for_cell(cs, c, layer)
 			var a3 := _normalized(c, cs)
 			var b3 := _normalized(n, cs)
 			_pipe_visuals.append(_make_pipe_segment(a3, b3, blocked, role))
 			if builder_mode_active and not blocked:
 				_flow_arrows.append(_make_flow_arrow(a3, b3, role))
-	_rebuild_loop_highlight()
 
 func _edge_key(a: Vector3i, b: Vector3i) -> String:
 	var lo := a

@@ -330,6 +330,117 @@ func all_valid() -> bool:
 			return false
 	return true
 
+## Somewhere one more `cargo_var` would still fit, as an Item that is NOT on the pallet
+## (null = no room). Tries it upright, then kegs on their side / cases turned.
+func find_spot(cargo_var: String):
+	var s = _spec(cargo_var)
+	if s == null:
+		return null
+	var ways: Array = [["up", false], ["side", false], ["side", true]] if s.shape == "circle" else [["up", false], ["up", true]]
+	for way in ways:
+		var it := Item.new()
+		it.cargo_var = cargo_var
+		it.orient = way[0]
+		it.side_rot90 = way[1]
+		# measure every piece once: this looks at thousands of spots
+		var shapes: Array = items.map(func(o): return { "pos": o.pos, "ext": fp_ext(o), "round": is_circle(o),
+			"top": top(o), "holds": can_support(o, it), "side": _is_side(o) })
+		var cradle: Array = items.filter(func(o): return _is_side(o) and o.side_rot90 == it.side_rot90) if _is_side(it) else []
+		var ext := fp_ext(it)
+		var tall: float = item_height(it)
+		var is_round: bool = is_circle(it)
+		for p in _spots_to_try(it):
+			it.pos = p
+			if not _in_bounds(it):
+				continue
+			if (cradle.size() < 2 or _nest_z_at(it, cradle) == null) and _hopeless(p, ext, is_round, tall, shapes, _is_side(it)):
+				continue
+			it.z = drop_z(it)
+			if _valid_item(it):
+				return it
+	return null
+
+## Quick "no" for find_spot, before the slow support check: too tall here, or it would
+## run into a piece that can't hold it.
+func _hopeless(p: Vector2, ext: Vector2, is_round: bool, tall: float, shapes: Array, on_side: bool) -> bool:
+	var z := 0.0              # what it would rest on
+	var wall := 0.0           # tallest piece in the way that it can't rest on
+	var held := 0.0           # most of its base those tops could cover (1 = all)
+	for o in shapes:
+		var d: Vector2 = (p - o["pos"]).abs()
+		var reach: Vector2 = ext + o["ext"]
+		if d.x >= reach.x - 0.05 or d.y >= reach.y - 0.05:
+			continue
+		if is_round and o["round"]:
+			if d.length() >= reach.x - 0.05:
+				continue
+		elif is_round or o["round"]:         # a circle by a box: measure to the box's nearest point
+			var box: Vector2 = o["ext"] if is_round else ext
+			var rad: float = ext.x if is_round else o["ext"].x
+			if (d - box).max(Vector2.ZERO).length() >= rad - 0.05:
+				continue
+		if o["holds"]:
+			# same height rule as _point_supported, with room for its seam margin
+			var cover: Vector2 = (reach - d + Vector2(1.5, 1.5)).min(ext * 2.0) / (ext * 2.0)
+			if o["top"] > z + 1.0:
+				held = 0.0
+			if o["top"] >= z - 1.0:
+				held += cover.x * cover.y
+			z = maxf(z, o["top"])
+		elif not (on_side and o["side"]):
+			wall = maxf(wall, o["top"])
+	if wall > z + EPS or z + tall > MAX_H_IN + 0.1:
+		return true
+	return z > EPS and not is_round and held < SUPPORT_MIN * 0.8     # clearly hanging in the air
+
+## Places worth trying for `it`: snug against the pallet edges and every piece already
+## there, in the pocket between two kegs, and a loose grid over the rest.
+func _spots_to_try(it) -> Array:
+	var e := fp_ext(it)
+	var out: Array = []
+	# edge-to-edge spots: x lined up with one neighbour, y with another, touching both
+	var xs: Array = [[e.x, null], [DB.DECK_W_IN * 0.5, null], [DB.DECK_W_IN - e.x, null]]
+	var ys: Array = [[e.y, null], [DB.DECK_D_IN * 0.5, null], [DB.DECK_D_IN - e.y, null]]
+	var seen := {}
+	for o in items:
+		if seen.has(o.pos):
+			continue                 # stacked right on top of one we did
+		seen[o.pos] = true
+		var eo := fp_ext(o)
+		for d in [-1.0, 0.0, 1.0]:
+			xs.append([o.pos.x + d * (eo.x + e.x), o.pos.y, eo.y + e.y])
+			ys.append([o.pos.y + d * (eo.y + e.y), o.pos.x, eo.x + e.x])
+	var done := {}
+	for y in ys:
+		for x in xs:
+			if (x[1] != null and absf(y[0] - x[1]) > x[2] + 0.1) or (y[1] != null and absf(x[0] - y[1]) > y[2] + 0.1):
+				continue
+			var p := Vector2(snappedf(x[0], 0.01), snappedf(y[0], 0.01))
+			if not done.has(p):
+				done[p] = true
+				out.append(p)
+	if is_circle(it):
+		var kegs: Array = items.filter(is_circle)
+		for i in kegs.size():
+			for j in range(i + 1, kegs.size()):
+				var a: Vector2 = kegs[i].pos
+				var ra: float = fp_ext(kegs[i]).x + e.x
+				var rb: float = fp_ext(kegs[j]).x + e.x
+				var ab: Vector2 = kegs[j].pos - a
+				var dist: float = ab.length()
+				if dist < 0.01 or dist > ra + rb or dist < absf(ra - rb):
+					continue
+				var along: float = (ra * ra - rb * rb + dist * dist) / (2.0 * dist)
+				var off: float = sqrt(maxf(ra * ra - along * along, 0.0))
+				var mid: Vector2 = a + ab / dist * along
+				var side: Vector2 = Vector2(-ab.y, ab.x) / dist * off
+				out.append(mid + side)
+				out.append(mid - side)
+	for gy in range(-6, int(DB.DECK_D_IN) + 7, 2):
+		for gx in range(-6, int(DB.DECK_W_IN) + 7, 2):
+			out.append(Vector2(gx, gy))
+	return out
+
 ## Nudge `it` sideways out of anything it overlaps, so it settles BESIDE its
 ## neighbors on the deck (kegs don't stack on kegs). Keeps it in bounds.
 func resolve_overlaps(it, iterations: int = 40) -> void:

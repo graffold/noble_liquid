@@ -256,6 +256,9 @@ var _snap_until_msec := 0
 ## Is the player on the taproom side? `now_turned` picks which way the hysteresis
 ## leans (stay where you are until clearly across).
 func player_in_taproom(now_turned: bool) -> bool:
+	var tes := get_node_or_null("/root/TaproomEventsState")
+	if tes and tes.release_running():
+		return false      # bottle release: they stay in the brewery, and so does the view
 	var pm := get_node_or_null("/root/PlayerMover")
 	var player = pm.get("player") if pm else null
 	if not (player is Node2D) or not is_instance_valid(player):

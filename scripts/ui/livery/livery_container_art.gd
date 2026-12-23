@@ -11,6 +11,7 @@
 #   bottles: <key>_glass_<glass>.png   finished see-through glass (beer + backdrop refracted)
 #            <key>_label.png           white paper label (× label colour, and the vinyl shading)
 #            <key>_metal.png           crown cap, multiplied by crown colour
+#            <key>_wax_tint / _glare   dipped wax top (22oz only; tools/blender/livery_wax_top.py)
 # containers_meta.json gives, per container, the image size plus the label band
 # (band_top / band_bottom at the silhouette edge), cylinder centre + radius, and
 # `sag` — how far the front of a horizontal ring drops below its edges (tilt).
@@ -102,6 +103,13 @@ static func ink_shade(container: int) -> Texture2D:
 	if is_bottle(container):
 		return label(container)
 	return _load(container_key(container) + "_print.png")
+
+## Dipped wax over the cap and neck: × the wax colour, then the shine added on top.
+static func wax(container: int) -> Texture2D:
+	return _load(container_key(container) + "_wax_tint.png")
+
+static func wax_glare(container: int) -> Texture2D:
+	return _load(container_key(container) + "_wax_glare.png")
 
 static func metal(container: int) -> Texture2D:
 	return _load(container_key(container) + "_metal.png")

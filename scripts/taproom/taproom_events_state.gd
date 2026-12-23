@@ -412,6 +412,20 @@ func host_tap_takeover(npc_name: String) -> Dictionary:
 	return {"ok": true}
 
 
+## The release has the player's day right now: the taproom is open, the table's set up on
+## the brewery side and there's beer for it. While it's on they stay out of the taproom
+## (ReleaseRope) and the view doesn't turn. No beer to sell = an ordinary taproom day.
+func release_running() -> bool:
+	if bottle_release_today() == "" or bool(bottle_release.get("done", false)) or not get_node("/root/GameManager").is_taproom_mode():
+		return false
+	var rd = get_tree().get_first_node_in_group("release_day")
+	if rd != null and rd.selling:
+		return true
+	var table = get_tree().get_first_node_in_group("folding_table")
+	return table != null and table.on_brewery_side() \
+			and get_tree().get_nodes_in_group("pallets").any(func(p): return FoldingTable.is_sellable(p) and ReleaseRope.reachable(get_tree(), p.global_position))
+
+
 ## Add up a finished release: what people thought, and what that does to the hype.
 func finish_release() -> void:
 	var st := bottle_release

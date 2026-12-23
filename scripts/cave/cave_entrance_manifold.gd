@@ -17,7 +17,7 @@ func _ready() -> void:
 	input_event.connect(_on_input_event)
 
 	_status = Label.new()
-	_status.position = Vector2(-70, -46)
+	_status.position = Vector2(-70, -98)   # above the blower art (CaveDigController._place_blower)
 	_status.custom_minimum_size = Vector2(140, 0)
 	_status.add_theme_font_size_override("font_size", 10)
 	_status.add_theme_color_override("font_color", Color(0.75, 0.85, 0.9))
@@ -56,6 +56,9 @@ func _refresh() -> void:
 	if al == null:
 		_status.text = "Cave Entrance Manifold"
 		return
+	var bl = get_node_or_null("VentBlower")
+	if bl and "running" in bl:
+		bl.running = al.is_active()   # the blower's fan turns while the vents run
 	var lines: Array = []
 	if al.is_active():
 		lines.append("Yeast Vents: %s (%.1f days left)" % [al.active_blend_text(), al.days_left()])
