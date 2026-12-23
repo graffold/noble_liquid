@@ -3,16 +3,18 @@
 #   • a top banner for the active propagation culture (stage / progress / ready)
 #   • the Starter Wort carboy fill + label (how much reserved wort is in the lab)
 # Purely display — all logic lives in the autoload.
+# Art: white octagon-and-dot floor (RoomFloor) and Blender sprites from assets/qa_lab/
+# (tools/blender/build_lab_equipment.py); the carboy has one sprite per fill level.
 extends Node2D
 
 # The reserve shown as a "full" carboy (gal). Purely cosmetic scaling.
 const WORT_FULL_GAL: float = 60.0
-# Fill grows from the carboy's bottom (offset_bottom) up to its top.
-const FILL_BOTTOM: float = 46.0
-const FILL_HEIGHT: float = 90.0
+const ART_DIR := "res://assets/qa_lab/"
 
 var _banner: Label = null
-var _wort_fill: ColorRect = null
+var _wort_spr: Sprite2D = null
+var _wort_levels: int = 8
+var _wort_shown: int = -1
 var _wort_lbl: Label = null
 var _bench_glow: ColorRect = null
 
@@ -35,7 +37,8 @@ func _ready() -> void:
 	layer.add_child(lbl)
 	_banner = lbl
 
-	_wort_fill = get_node_or_null("World/WortReserve/Fill") as ColorRect
+	RoomFloor.lay(get_node_or_null("World"), "lab_octagon_dot")
+	_build_wort_art()
 	_wort_lbl = get_node_or_null("World/WortReserve/WortLbl") as Label
 	_bench_glow = get_node_or_null("World/StirBench/Glow") as ColorRect
 
@@ -46,6 +49,37 @@ func _process(_delta: float) -> void:
 		var yp = get_node_or_null("/root/YeastPropagation")
 		_bench_glow.visible = yp != null and yp.is_busy()
 
+## The carboy sprite replaces the placeholder rects; its frame is picked by fill level.
+func _build_wort_art() -> void:
+	var holder := get_node_or_null("World/WortReserve") as Node2D
+	var f := FileAccess.open(ART_DIR + "qa_lab_meta.json", FileAccess.READ)
+	if holder == null or f == null:
+		return
+	var meta = JSON.parse_string(f.get_as_text())
+	if not (meta is Dictionary) or not meta.has("wort"):
+		return
+	var m: Dictionary = meta["wort"]
+	_wort_levels = int(m.get("levels", 8))
+	for ch in holder.get_children():
+		if ch is ColorRect:
+			(ch as CanvasItem).visible = false
+	_wort_spr = Sprite2D.new()
+	_wort_spr.name = "Art"
+	_wort_spr.centered = false
+	_wort_spr.scale = Vector2(0.5, 0.5)                       # rendered at 2x
+	_wort_spr.position = -Vector2(m.anchor[0], m.anchor[1]) * 0.5
+	_wort_spr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	holder.add_child(_wort_spr)
+	_set_wort_level(0)
+
+func _set_wort_level(level: int) -> void:
+	if _wort_spr == null or level == _wort_shown:
+		return
+	var p := ART_DIR + "wort_%d.png" % level
+	if ResourceLoader.exists(p):
+		_wort_spr.texture = load(p)
+		_wort_shown = level
+
 ## The Starter Wort carboy — fills with the reserve, labels the gallons. Updates
 ## even with no active culture (you can bank wort before starting one).
 func _update_wort() -> void:
@@ -55,10 +89,9 @@ func _update_wort() -> void:
 	var gal: float = float(yp.wort_reserve_gal)
 	if _wort_lbl:
 		_wort_lbl.text = "Starter Wort: empty" if gal < 0.5 else "Starter Wort: %d gal" % int(round(gal))
-	if _wort_fill:
-		var frac: float = clampf(gal / WORT_FULL_GAL, 0.0, 1.0)
-		_wort_fill.offset_top = FILL_BOTTOM - frac * FILL_HEIGHT
-		_wort_fill.visible = gal >= 0.5
+	var frac: float = clampf(gal / WORT_FULL_GAL, 0.0, 1.0)
+	var level := 0 if gal < 0.5 else clampi(int(ceil(frac * _wort_levels)), 1, _wort_levels)
+	_set_wort_level(level)
 
 func _update_banner() -> void:
 	if _banner == null:
