@@ -1667,7 +1667,7 @@ func _apply_glb_look(node: Node, v) -> void:
 
 ## Find every surface the player can repaint (the vehicle's paint_slots) and keep its factory material.
 func _collect_paint(node: Node, slots: Array, on_wheel: bool) -> void:
-	on_wheel = on_wheel or String(node.name).begins_with("Wheel")
+	on_wheel = on_wheel or String(node.name).begins_with("Wheel") or String(node.name).begins_with("Spare")   # a spare matches the set
 	if node is MeshInstance3D and node.mesh != null:
 		for s in node.mesh.get_surface_count():
 			var src: Material = node.mesh.surface_get_material(s)
