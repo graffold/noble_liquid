@@ -244,6 +244,7 @@ func _apply_art() -> void:
 		else:
 			passes = false
 	_paint_mat.set_shader_parameter("has_passes", passes)
+	TankPaint.apply_meta(_paint_mat, m)
 	TankPaint.apply(_paint_mat, paint)
 	art.material = _paint_mat
 	# fermenting overlay (blow-off bucket + bubbles) drawn over the painted tank
