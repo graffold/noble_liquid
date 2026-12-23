@@ -949,7 +949,8 @@ func _open_lactic(bm: BrewhouseManager) -> void:
 		func(_i: int, n: int) -> void:
 			var oz: float = oz_for.call(n)
 			if ii.consume(SourBeer.LACTIC_VAR, oz):
-				SourBeer.apply_lactic(bm.active_recipe, float(w.og), ph - 0.1 * n, oz))
+				SourBeer.apply_lactic(bm.active_recipe, float(w.og), ph - 0.1 * n, oz),
+		"Less acid", "More acid")   # a plain + would send the pH number down
 
 func _open_lactose(bm: BrewhouseManager) -> void:
 	var ii = _vessel.get_node_or_null("/root/IngredientInventory")

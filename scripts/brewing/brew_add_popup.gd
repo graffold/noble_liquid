@@ -10,6 +10,8 @@ var choices: Array = []        # [{label, max (steps you can pick), start}]; ◀
 var amount_fn: Callable        # func(choice: int, steps: int) -> String   "15 lb"
 var preview_fn: Callable       # func(choice: int, steps: int) -> String   what it does to the beer
 var on_add: Callable           # func(choice: int, steps: int) -> void
+var less_text := "−"
+var more_text := "+"
 var _choice := 0
 var _steps := 0
 var _choice_lbl: Label
@@ -19,7 +21,8 @@ var _minus: Button
 var _plus: Button
 var _add: Button
 
-static func open(host: Node, title: String, blurb_text: String, choice_list: Array, amount: Callable, preview: Callable, add: Callable) -> BrewAddPopup:
+static func open(host: Node, title: String, blurb_text: String, choice_list: Array, amount: Callable, preview: Callable, add: Callable,
+		less := "−", more := "+") -> BrewAddPopup:
 	var p := BrewAddPopup.new()
 	p.name = "BrewAddPopup"
 	p.title_text = title
@@ -28,6 +31,8 @@ static func open(host: Node, title: String, blurb_text: String, choice_list: Arr
 	p.amount_fn = amount
 	p.preview_fn = preview
 	p.on_add = add
+	p.less_text = less
+	p.more_text = more
 	host.get_tree().current_scene.add_child(p)
 	return p
 
@@ -61,10 +66,10 @@ func _ready() -> void:
 		_choice_lbl.custom_minimum_size = Vector2(280, 0)
 		_button(pick, "▶", func(): _set_choice(_choice + 1))
 	var row := _row(vbox)
-	_minus = _button(row, "−", func(): _set_steps(_steps - 1))
+	_minus = _button(row, less_text, func(): _set_steps(_steps - 1))
 	_amt_lbl = _label(row, "", 16, Color(1, 1, 1))
-	_amt_lbl.custom_minimum_size = Vector2(200, 0)
-	_plus = _button(row, "+", func(): _set_steps(_steps + 1))
+	_amt_lbl.custom_minimum_size = Vector2(160, 0)
+	_plus = _button(row, more_text, func(): _set_steps(_steps + 1))
 	_preview = _label(vbox, "", 13, Color(0.95, 0.78, 0.35))
 	_preview.custom_minimum_size = Vector2(0, 76)
 	_add = _button(vbox, "Add", _do_add)
