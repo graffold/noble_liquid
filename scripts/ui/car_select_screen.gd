@@ -4,7 +4,7 @@
 #   Left / Right, LB / RB, or the ◀ ▶ buttons   next / previous car
 #   A / Enter, or "Take this car"                pick it
 #   B / Esc, or "Back"                           leave without changing cars
-#   "Paint this car"                             its colours, part by part (kept in DeliveryRoutes.car_paint)
+#   "Paint this car"                             its colours and finish (kept in DeliveryRoutes.car_paint)
 #
 #   open(index, packed_pallets)   index = the car to start on (DeliveryVehicleDatabase),
 #                                 packed_pallets = pallets already loaded, so a car that
@@ -298,7 +298,7 @@ func _open_paint() -> void:
 	var title := _text(col, 34, NLS.GOLD)
 	title.add_theme_font_override("font", NLS.hand_font())
 	title.text = "Paint the " + v.display_name
-	_text(col, 17, NLS.CHALK).text = "Pick a part, then choose its colour."
+	_text(col, 17, NLS.CHALK).text = "Pick a part to choose its colour. Click a finish, or press left and right on it, to change it."
 	var swatches := {}
 	for slot in v.paint_slots:
 		var row := HBoxContainer.new()
@@ -316,13 +316,17 @@ func _open_paint() -> void:
 		sw.color_changed.connect(func(c: Color): _paint(slot[0], c))
 		row.add_child(sw)
 		swatches[slot[0]] = sw
+	col.add_child(HSeparator.new())
+	var finishes := [_finish_row(col, "Body finish", "finish"), _finish_row(col, "Wheel finish", "wheel_finish")]
 	var reset := Button.new()
-	reset.text = "Factory colours"
+	reset.text = "Factory look"
 	reset.custom_minimum_size = Vector2(0, 38)
 	reset.pressed.connect(func():
 		for key in swatches:
 			swatches[key].color = _cars[index].factory_color(key)
-			_paint(key, swatches[key].color))
+			_paint(key, swatches[key].color)
+		for b in finishes:
+			_set_finish(b, ""))
 	col.add_child(reset)
 	var done := Button.new()
 	done.text = "Done"
@@ -344,14 +348,50 @@ func _paint_color(slot: String) -> Color:
 	var stock: Color = _cars[index].factory_color(slot)
 	return Color.from_string(str(mine[slot]), stock) if mine.has(slot) else stock
 
-## Paint one part of the car on show and remember it. Its factory colour = not repainted.
+## A finish button: A / click = the next one, left / right = back and forth.
+func _finish_row(parent: Control, text: String, key: String) -> Button:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.add_theme_font_size_override("font_size", 20)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(lbl)
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(190, 44)
+	b.set_meta("key", key)
+	b.pressed.connect(_step_finish.bind(b, 1))
+	b.gui_input.connect(func(e: InputEvent):
+		var dir: int = int(_pressed(e, "ui_right")) - int(_pressed(e, "ui_left"))
+		if dir != 0:
+			_step_finish(b, dir)
+		if dir != 0 or e.is_action("ui_left") or e.is_action("ui_right"):
+			b.accept_event())            # keep left / right from moving to another button
+	row.add_child(b)
+	_set_finish(b, str(DeliveryRoutes.car_paint.get(VDB.at(index).display_name, {}).get(key, "")))
+	return b
+
+func _step_finish(b: Button, dir: int) -> void:
+	var ids: Array = [""] + DeliveryVan3D.FINISHES.keys()
+	_set_finish(b, ids[posmod(ids.find(b.get_meta("id")) + dir, ids.size())])
+
+func _set_finish(b: Button, id: String) -> void:
+	b.set_meta("id", id)
+	b.text = "◀  %s  ▶" % DeliveryVan3D.FINISHES.get(id, "Factory")
+	_remember(b.get_meta("key"), id)
+
+## Paint one part of the car on show. Its factory colour = not repainted.
 func _paint(slot: String, c: Color) -> void:
+	_remember(slot, "" if c.is_equal_approx(_cars[index].factory_color(slot)) else "#" + c.to_html(false))
+
+## Keep one paint choice ("" = factory) and show it on the car.
+func _remember(key: String, value: String) -> void:
 	var car_name: String = VDB.at(index).display_name
 	var mine: Dictionary = DeliveryRoutes.car_paint.get(car_name, {})
-	if c.is_equal_approx(_cars[index].factory_color(slot)):
-		mine.erase(slot)
+	if value == "":
+		mine.erase(key)
 	else:
-		mine[slot] = "#" + c.to_html(false)
+		mine[key] = value
 	if mine.is_empty():
 		DeliveryRoutes.car_paint.erase(car_name)
 	else:

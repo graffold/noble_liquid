@@ -53,6 +53,7 @@ static func make_see_through(node: Node, alpha: float) -> void:
 			paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			paint.albedo_color.a = alpha
 			paint.clearcoat_enabled = false
+			paint.next_pass = null       # no shine on glass (DeliveryVan3D._shine)
 			paint.render_priority = PRIORITY_PAINT
 			var depth := StandardMaterial3D.new()
 			depth.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
