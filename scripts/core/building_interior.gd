@@ -59,6 +59,7 @@ var _gm                     # GameManager (for the brand color the epoxy floor u
 var _geo: Node2D
 var _floor_layer: Node2D   # expansion floors, drawn below the player
 var _hover_cell: Vector2i = Vector2i(-9999, -9999)   # floor cell under the cursor
+var _hover_sq = null                  # expansion square under the cursor (Vector2i), or null
 var _editing: bool = false
 var _tool: String = "epoxy"
 var _hover: Rect2 = Rect2()
@@ -188,7 +189,7 @@ const FLOOR_STYLE_TEX := {
 	"mosaic": "res://assets/brewery/floor/floor_hex_mosaic.png",
 }
 const FLOOR_STYLE_ORDER := ["flake", "hex", "mosaic"]
-const FLOOR_STYLE_NAMES := {"flake": "Flake Epoxy", "hex": "Hex Tile", "mosaic": "Hex Mosaic"}
+const FLOOR_STYLE_NAMES := _Defs.FLOOR_STYLE_NAMES
 ## Finishes that keep their own colour (the square's colour isn't applied).
 const FLOOR_STYLE_UNTINTED := ["mosaic"]
 var _floor_style: String = "flake"     # finish that Lay Floor / Restyle applies
@@ -202,33 +203,41 @@ func _floor_tex(style: String) -> Texture2D:
 	_floor_tex_cache[style] = tex
 	return tex
 
-## Paint the finished core-room floor cells, on the below-player layer: each square
+## Paint the finished floor (core room + expansion squares), on the below-player layer: each square
 ## gets its finish texture (flake epoxy / hex tile) tinted by its own colour — the
 ## default floor teal unless the player restyled it. The floor does NOT follow the
 ## brand colour any more. Raw concrete cells are left showing the base floor.
 func _build_floor_surfaces() -> void:
-	var default_col: Color = COLOR_EPOXY
 	var seam := _taproom_seam()
 	for cell in _grid.epoxy_cells(_building):
-		var cs: String = _grid.ifloor_color_str(_building, cell)
-		var col: Color = Color.from_string(cs, default_col) if cs != "" else default_col
 		var r: Rect2 = _grid.ifloor_cell_rect(_building, cell)
 		r = _stretch_to_seam(r, cell, seam)
-		var style: String = _grid.ifloor_style(_building, cell)
-		var tex := _floor_tex(style)
-		if style in FLOOR_STYLE_UNTINTED:
-			col = Color.WHITE
-		if tex == null:
-			_add_floor_rect(r, col)
-			continue
-		var poly := Polygon2D.new()
-		poly.polygon = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
-		poly.texture = tex
-		poly.texture_scale = Vector2(2.0, 2.0)
-		poly.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-		poly.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		poly.color = col
-		(_floor_layer if _floor_layer else _geo).add_child(poly)
+		_add_finished_floor(r, _grid.ifloor_style(_building, cell), _grid.ifloor_color_str(_building, cell))
+	# Expansion squares after the room, whose last row/column overhangs onto them.
+	for sq in _grid.claimed_squares(_building):
+		var sr: Rect2 = _grid.interior_cell_rect(_building, sq)
+		if _grid.square_floor(_building, sq) == "epoxy":
+			_add_finished_floor(sr, _grid.square_floor_style(_building, sq), _grid.square_floor_color_str(_building, sq))
+		else:
+			_add_floor_rect(sr, _Defs.floor_color(_grid.square_floor(_building, sq)))
+
+## One finished floor square: its finish texture, tinted by `color_hex` ("" = floor teal).
+func _add_finished_floor(r: Rect2, style: String, color_hex: String) -> void:
+	var col: Color = Color.from_string(color_hex, COLOR_EPOXY) if color_hex != "" else COLOR_EPOXY
+	var tex := _floor_tex(style)
+	if style in FLOOR_STYLE_UNTINTED:
+		col = Color.WHITE
+	if tex == null:
+		_add_floor_rect(r, col)
+		return
+	var poly := Polygon2D.new()
+	poly.polygon = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	poly.texture = tex
+	poly.texture_scale = Vector2(2.0, 2.0)
+	poly.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	poly.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	poly.color = col
+	(_floor_layer if _floor_layer else _geo).add_child(poly)
 
 ## The taproom floor starts part-way into the brewery's last column of 100 px floor
 ## squares (x 1150 vs the squares ending at 1120), which left a 30 px strip of bare
@@ -284,14 +293,12 @@ func _build_drains() -> void:
 # Which core wall(s) to retract per expanded side (both main.tscn + sour use these).
 const SIDE_WALLS := {"W": ["WallLeft"], "E": ["WallRight"], "N": ["WallTop"], "S": ["WallBotL", "WallBotR"]}
 
-## Render per-square room expansion INSIDE: each claimed outside square mapped to an
-## interior floor rect (+ outer walls), and retract the core wall on expanded sides.
+## Render per-square room expansion INSIDE: the outer walls of each claimed square
+## (floors are in _build_floor_surfaces), and retract the core wall on expanded sides.
 func _build_rooms() -> void:
 	var claimed: Array = _grid.claimed_squares(_building)
 	if claimed.is_empty():
 		return
-	for cell in claimed:
-		_add_floor_rect(_grid.interior_cell_rect(_building, cell), _Defs.floor_color(_grid.square_floor(_building, cell)))
 	var door_moved: bool = _exit_door_moved()
 	var door_cell: Vector2i = _grid.interior_exit_cell(_building) if door_moved else Vector2i(-9999, -9999)
 	for edge in _grid.expansion_perimeter(_building):
@@ -895,14 +902,14 @@ func _construction_pct(branch: String) -> float:
 	return SkillTreeDatabase.max_effect("Construction", branch, "percent", SkillTreeProgress.unlocked)
 
 func _do_epoxy(pos: Vector2) -> void:
-	var cell: Vector2i = _grid.ifloor_cell_at(_building, pos)
-	if not _cell_in_room(cell):
-		# An expansion square (outside the original room): finish its floor in place.
-		var sq = _grid.expansion_square_at(_building, pos)
-		if sq == null:
-			_flash("Click a square inside the brewery floor."); return
+	# An expansion square (outside the original room): finish its floor in place.
+	var sq = _grid.expansion_square_at(_building, pos)
+	if sq != null:
 		_epoxy_expansion_square(sq)
 		return
+	var cell: Vector2i = _grid.ifloor_cell_at(_building, pos)
+	if not _cell_in_room(cell):
+		_flash("Click a square inside the brewery floor."); return
 	if _grid.ifloor_is_epoxy(_building, cell):
 		_flash("That square is already epoxy."); return
 	var cells: Array = [cell]
@@ -954,7 +961,7 @@ func _do_epoxy(pos: Vector2) -> void:
 ## cost and time as one room square; the square's wall material is kept.
 func _epoxy_expansion_square(sq: Vector2i) -> void:
 	if _grid.square_floor(_building, sq) == "epoxy":
-		_flash("That square is already epoxy."); return
+		_flash("That square is already finished — use Restyle Square to change its look."); return
 	var eff_pct: float = _construction_pct("EFFICIENCY")
 	var speed_pct: float = _construction_pct("SPEED")
 	var panels_needed: int = maxi(1, int(round(FLOOR_EPOXY_PANELS * (1.0 - eff_pct / 100.0))))
@@ -967,13 +974,20 @@ func _epoxy_expansion_square(sq: Vector2i) -> void:
 		return
 	if inv:
 		inv.remove("epoxy_panel", panels_needed)
-	_grid.set_square_material(_building, sq, _grid.square_wall(_building, sq), "epoxy")
-	_flash("Epoxy laid on the expansion square — tanks OK here now.")
+	_grid.set_square_finish(_building, sq, _floor_style, _epoxy_color.to_html())
+	_flash("%s laid on the new square — tanks OK here now." % FLOOR_STYLE_NAMES.get(_floor_style, "Floor"))
 
 ## Repaint one already-epoxied square to the current epoxy color — no panels
 ## or cost, this is just restyling floor the player already built. Lets the
 ## player build patterns (stripes, borders, a checkerboard) tile by tile.
 func _do_recolor(pos: Vector2) -> void:
+	var sq = _grid.expansion_square_at(_building, pos)
+	if sq != null:
+		if _grid.square_floor(_building, sq) != "epoxy":
+			_flash("This new square is still bare concrete — use Lay Floor on it first."); return
+		_grid.set_square_finish(_building, sq, _floor_style, _epoxy_color.to_html())
+		_flash("Floor square restyled (%s)." % FLOOR_STYLE_NAMES.get(_floor_style, ""))
+		return
 	var cell: Vector2i = _grid.ifloor_cell_at(_building, pos)
 	if not _cell_in_room(cell):
 		_flash("Click a square inside the brewery floor."); return
@@ -986,9 +1000,18 @@ func _do_recolor(pos: Vector2) -> void:
 func _recolor_all_epoxy() -> void:
 	if _grid and _grid.has_method("set_all_epoxy_style"):
 		_grid.set_all_epoxy_style(_building, _floor_style, _epoxy_color.to_html())
-		_flash("All floor restyled (%s)." % FLOOR_STYLE_NAMES.get(_floor_style, ""))
+		var msg := "All floor restyled (%s)." % FLOOR_STYLE_NAMES.get(_floor_style, "")
+		var bare := 0
+		for sq in _grid.claimed_squares(_building):
+			if _grid.square_floor(_building, sq) != "epoxy":
+				bare += 1
+		if bare > 0:
+			msg += "  %d new square%s still bare concrete — use Lay Floor there." % [bare, " is" if bare == 1 else "s are"]
+		_flash(msg)
 
 func _do_drain(pos: Vector2) -> void:
+	if _grid.expansion_square_at(_building, pos) != null:
+		_flash("Drains only run inside the original room for now."); return
 	var cell: Vector2i = _grid.ifloor_cell_at(_building, pos)
 	if not _cell_in_room(cell) or _grid.is_idrain(_building, cell):
 		_flash("There's already a drain there."); return
@@ -1033,6 +1056,7 @@ func _update_hover(pos: Vector2) -> void:
 	_hover = (bay.floor as Rect2) if not bay.is_empty() else Rect2()
 	if _grid != null:
 		_hover_cell = _grid.ifloor_cell_at(_building, pos)
+		_hover_sq = _grid.expansion_square_at(_building, pos)
 	queue_redraw()
 
 ## Green/red preview of the floor square the epoxy / drain tool would act on. When
@@ -1040,16 +1064,10 @@ func _update_hover(pos: Vector2) -> void:
 ## the drains it'll join — straight / corner / T / cross). When invalid, spells out
 ## WHY right at the cursor so it's fool-proof.
 func _draw_floor_cursor() -> void:
+	if _hover_sq != null:
+		_draw_expansion_cursor(_hover_sq)
+		return
 	if not _cell_in_room(_hover_cell):
-		# Expansion squares: only the epoxy tool acts there (see _epoxy_expansion_square).
-		if _tool == "epoxy":
-			var sq = _grid.expansion_square_at(_building, get_global_mouse_position())
-			if sq != null:
-				var done: bool = _grid.square_floor(_building, sq) == "epoxy"
-				var c2 := Color(0.95, 0.35, 0.3, 1.0) if done else Color(0.35, 0.9, 0.5, 1.0)
-				var r2: Rect2 = _grid.interior_cell_rect(_building, sq)
-				draw_rect(r2, Color(c2.r, c2.g, c2.b, 0.20), true)
-				draw_rect(r2, c2, false, 2.0)
 		return
 	var rc: Rect2 = _grid.ifloor_cell_rect(_building, _hover_cell)
 	var ok: bool
@@ -1076,6 +1094,29 @@ func _draw_floor_cursor() -> void:
 	if _tool == "drain" and ok:
 		_draw_drain_preview(_hover_cell)
 	if reason != "":
+		_draw_cursor_label(rc, reason, col)
+
+## Same preview for a square of the new, built-on part of the building.
+func _draw_expansion_cursor(sq: Vector2i) -> void:
+	var done: bool = _grid.square_floor(_building, sq) == "epoxy"
+	var reason := ""
+	match _tool:
+		"epoxy":
+			if done:
+				reason = "Already finished — use Restyle"
+		"recolor":
+			if not done:
+				reason = "Lay floor here first"
+		_:
+			reason = "Drains only run in the original room"
+	var ok := reason == ""
+	var col := Color(0.35, 0.9, 0.5, 1.0) if ok else Color(0.95, 0.35, 0.3, 1.0)
+	var rc: Rect2 = _grid.interior_cell_rect(_building, sq)
+	draw_rect(rc, Color(col.r, col.g, col.b, 0.20), true)
+	draw_rect(rc, col, false, 2.5)
+	if ok:
+		draw_rect(rc.grow(-8.0), Color(_epoxy_color.r, _epoxy_color.g, _epoxy_color.b, 0.85), true)
+	else:
 		_draw_cursor_label(rc, reason, col)
 
 ## Ghost of the drain that would be laid here: a centre hub plus an arm toward each
