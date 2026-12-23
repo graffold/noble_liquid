@@ -55,6 +55,11 @@ var max_pallets : int = 2
 ## The car this pallet is going on (DeliveryVehicleDatabase display name). When set, the info panel says which way
 ## to stack for that car's drivetrain + pallet spot, how high it carries the pallet, and whether the pack helps.
 var vehicle_name : String = ""
+const CAR_ALPHA : float = 0.30
+const MAX_DIST : float = 5.0
+const MAX_DIST_CAR : float = 8.0  # far enough back to see the whole car
+var _car : DeliveryVan3D = null   # that car, see-through, parked around the pallet being packed
+var _car_pallets : int = -1       # finished pallets drawn on it so far
 var _pallet_lbl : Label = null
 var _new_btn : Button = null     # "Confirm → New Pallet" — disabled once the next pallet would be the last
 var _brand_list : Array = []     # brands available to pack (from recipes)
@@ -268,11 +273,42 @@ func _build_world() -> void:
 	_ghost_node = Node3D.new()      # see-through preview of the picked package
 	add_child(_ghost_node)
 
+	_build_car()
+
 	_cam = Camera3D.new()
 	_cam.fov = 55.0
 	add_child(_cam)
 	_cam.make_current()
 
+
+## The car the load is going on, see-through, sitting where it will be under this pallet:
+## what you stack here is exactly where it rides.
+func _build_car() -> void:
+	_car = CarDisplay.make(self, vehicle_name)
+	if _car == null:
+		return                              # free packing, no car picked
+	CarDisplay.make_see_through(_car, CAR_ALPHA)
+	_car.rotation.y = PI * 0.5              # the car's nose (-Z) points at the deck's FRONT (-X)
+	_dist = 3.4
+	if _car.vehicle.spec().pallet_mount == "front_trunk":
+		_yaw = -_yaw                        # pallet up front: look from the nose, not over the cab
+	_place_car()
+
+## Line the car up with the pallet being packed. On a two-pallet car the finished first
+## pallet is drawn in its own spot, and the car shifts so the second lands behind it.
+func _place_car() -> void:
+	if _car == null or _car_pallets == _pallets.size():
+		return
+	_car_pallets = _pallets.size()
+	_car.vehicle.pallets = _pallets + [stack]     # how many are aboard decides where each one sits
+	var bed := Vector3(0, CarDisplay.bed_y(_car), _car._slot_z(_pallets.size()))
+	_car.position = Vector3(0, -0.02, 0) - _car.basis * bed    # deck top a hair above the bed, so they don't flicker
+	_car.clear_cargo()
+	for i in _pallets.size():
+		_car.render_cargo(_pallets[i], brand_map(), i)
+
+func _max_dist() -> float:
+	return MAX_DIST_CAR if _car != null else MAX_DIST
 
 ## A label lying flat on the ground beside the deck, marking a truck direction.
 func _add_ground_label(txt: String, col: Color, pos: Vector3, fwd: Vector3) -> void:
@@ -346,6 +382,8 @@ func _render() -> void:
 			_decorate_case(it, s, brand, Vector3(wx, wy, wz))
 		if it == _grab or it == _hover_item:
 			_add_halo(shell, piece.transform, it == _grab)
+	if _hint_node != null and stack.items.size() != _hint_count:
+		_clear_hint()
 	_refresh_info()
 
 
@@ -553,7 +591,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		_update_cam()
 		return
 	if e is InputEventMagnifyGesture:
-		_dist = clampf(_dist / e.factor, 1.4, 5.0); _update_cam()
+		_dist = clampf(_dist / e.factor, 1.4, _max_dist()); _update_cam()
 		return
 	if e is InputEventMouseButton:
 		# Wheel (or a two-finger scroll that arrives as one) turns the view;
@@ -564,7 +602,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			var up: bool = e.button_index == MOUSE_BUTTON_WHEEL_UP or e.button_index == MOUSE_BUTTON_WHEEL_LEFT
 			var f: float = e.factor if e.factor > 0.0 else 1.0
 			if e.ctrl_pressed:
-				_dist = clampf(_dist + (-0.2 if up else 0.2) * f, 1.4, 5.0)
+				_dist = clampf(_dist + (-0.2 if up else 0.2) * f, 1.4, _max_dist())
 			else:
 				_yaw += (0.12 if up else -0.12) * f
 			_update_cam()
@@ -819,14 +857,78 @@ func _confirm_new() -> void:
 		_note = "✗ only %d pallets fit — press Load Truck & Drive" % max_pallets
 		_render()
 		return
+	if stack.unit_count() > 0 and stack.all_valid():
+		var more = _next_that_fits()
+		if more != null:                         # fill this one all the way first
+			_note = "✗ Fill pallet %d first — a %s of %s still fits in the glowing spot" % [
+				_pallets.size() + 1, _ONE_LABEL.get(more.cargo_var, more.cargo_var), _brand_name(more.brand_id)]
+			_render()
+			_show_hint(more)
+			return
+		if _still_to_load().is_empty():
+			_note = "✓ Everything is on this pallet already — no second one needed"
+			_render()
+			return
 	if not _finish_current():
 		return
 	stack = PalletStack.new()
 	_auto_count = 0
 	_grab = null
 	_note = "✓ pallet #%d loaded — build the next one" % _pallets.size()
+	_place_car()
 	confirmed.emit(_pallets[-1])
 	_render()
+
+## Beer still waiting to go on, [[beer, cargo_var]]: what today's orders are missing, or —
+## with the orders all on, or none given — anything left in stock. Only beer you really have.
+func _still_to_load() -> Array:
+	var need := {}
+	for t in order_tickets:
+		for cv in t["need"]:
+			var k := [str(t["beer"]), cv]
+			need[k] = int(need.get(k, 0)) + int(t["need"][cv])
+	if order_tickets.is_empty():
+		for beer in order_totals:
+			for cv in order_totals[beer]:
+				need[[beer, cv]] = int(order_totals[beer][cv])
+	for p in _pallets + [stack]:
+		for it in p.items:
+			var k := [it.brand_id, it.cargo_var]
+			if need.has(k):
+				need[k] -= 1
+	var out: Array = need.keys().filter(func(k): return need[k] > 0 and _avail(k[0], k[1]) > 0)
+	if out.is_empty():
+		for beer in available:
+			for cv in available[beer]:
+				if _avail(beer, cv) > 0:
+					out.append([beer, cv])
+	return out
+
+## A piece still to load that fits on this pallet, sitting where it fits (null = it's full).
+func _next_that_fits():
+	var tried := {}                              # the fit only depends on the package, not the beer
+	for k in _still_to_load():
+		if tried.has(k[1]):
+			continue
+		tried[k[1]] = true
+		var it = stack.find_spot(k[1])
+		if it != null:
+			it.brand_id = k[0]
+			return it
+	return null
+
+## Glow where one more piece fits, until the pallet changes.
+func _show_hint(it) -> void:
+	_clear_hint()
+	_hint_node = Node3D.new()
+	add_child(_hint_node)
+	_hint_count = stack.items.size()
+	_draw_ghost(_hint_node, it, Color(1.0, 0.82, 0.15, 0.45), Color(1.0, 0.9, 0.4))
+
+func _clear_hint() -> void:
+	if _hint_node != null:
+		_hint_node.queue_free()
+		_hint_node = null
 
 ## Finish this pallet (if any) and send every loaded pallet to the truck / driving.
 func _confirm_truck() -> void:
@@ -1119,7 +1221,7 @@ func _refresh_info() -> void:
 		_info.add_theme_color_override("font_color", Color(1.0, 0.55, 0.3) if (_uneven or advice["good"] < 0) else Color(0.9, 0.95, 1.0))
 	var last : bool = _pallets.size() + 1 >= max_pallets
 	if _pallet_lbl:
-		_pallet_lbl.text = "Pallet %d of %d%s" % [_pallets.size() + 1, max_pallets, "  (last one — Load Truck & Drive)" if last else ""]
+		_pallet_lbl.text = "Pallet %d of %d%s" % [_pallets.size() + 1, max_pallets, "  (last one — Load Truck & Drive)" if last else "  (fill it up before the next one)"]
 	if _new_btn:
 		_new_btn.disabled = last
 
@@ -1392,7 +1494,7 @@ func _process(delta: float) -> void:
 			_remove(under)
 			_update_hover()
 	if _pad_edge("lt", lt) > 0:
-		_dist = 1.6 if _dist >= 3.6 else _dist + 1.0
+		_dist = 1.6 if _dist >= _max_dist() - 1.4 else _dist + 1.0
 		_update_cam()
 	if orbit != 0.0:
 		_yaw -= orbit * 1.8 * delta
@@ -1573,6 +1675,8 @@ func pad_cancel() -> bool:
 # Mouse and pad alike; rebuilt only when the aim or the pick changes.
 var _ghost_node : Node3D = null
 var _ghost_key := ""
+var _hint_node : Node3D = null    # "one more fits here" (see _show_hint)
+var _hint_count : int = 0         # pieces on the pallet when it was shown
 
 func _update_ghost() -> void:
 	if _ghost_node == null:
@@ -1601,21 +1705,27 @@ func _update_ghost() -> void:
 		return
 	var brand = _brand(it.brand_id)
 	var base_col : Color = brand.color if brand != null else s.color
+	_draw_ghost(_ghost_node, it, Color(base_col, 0.35) if ok else Color(0.95, 0.2, 0.15, 0.35),
+		Color(1, 1, 1) if ok else Color(1.0, 0.3, 0.25))
+	_ghost_node.visible = true
+
+## A see-through copy of piece `it` with a bright outline, added under `parent`.
+func _draw_ghost(parent: Node3D, it, fill_col: Color, line_col: Color) -> void:
 	var body := MeshInstance3D.new()
-	_shape_item_mesh(body, it, s)
+	_shape_item_mesh(body, it, DB.find(it.cargo_var))
 	var fill := StandardMaterial3D.new()
 	fill.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fill.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	fill.albedo_color = Color(base_col, 0.35) if ok else Color(0.95, 0.2, 0.15, 0.35)
+	fill.albedo_color = fill_col
 	body.material_override = fill
-	_ghost_node.add_child(body)
+	parent.add_child(body)
 	# the outline: every edge of a case, the top + bottom rim of a keg
 	var line := StandardMaterial3D.new()
 	line.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	line.albedo_color = Color(1, 1, 1) if ok else Color(1.0, 0.3, 0.25)
+	line.albedo_color = line_col
 	var frame := Node3D.new()
 	frame.transform = body.transform
-	_ghost_node.add_child(frame)
+	parent.add_child(frame)
 	const W := 0.006                                # line thickness (m)
 	if body.mesh is BoxMesh:
 		var h: Vector3 = (body.mesh as BoxMesh).size * 0.5
@@ -1647,7 +1757,6 @@ func _update_ghost() -> void:
 			ring.position = Vector3(0, cy.height * 0.5 * sy, 0)
 			ring.material_override = line
 			frame.add_child(ring)
-	_ghost_node.visible = true
 
 ## Where a drop at screen point `p` would land: [item, fits]. Runs the same
 ## steps as a real drop on a throwaway item, then takes it back off.
@@ -1729,7 +1838,8 @@ func _tut_steps() -> Array:
 		{ "target": "pallet", "card": "top", "title": "Think about the drop order",
 			"body": "You unload one stop at a time. Anything stacked on top of a stop's beer has to be moved first — that costs time at the curb.\nPut the first stop's order where you can reach it: on top, or on an edge." },
 		{ "target": "strap", "title": "Strap it down",
-			"body": "When the list is all ✔, press \"%s\". Only then does the beer leave the cold room. Next you pick the stop order on the map, then drive.\nOpen this guide again any time with ❓ How to load a pallet." % drive_text.strip_edges() },
+			"body": "When the list is all ✔, press \"%s\". Only then does the beer leave the cold room. Next you pick the stop order on the map, then drive.\nOpen this guide again any time with ❓ How to load a pallet.%s" % [drive_text.strip_edges(),
+				"\nThis car takes %d pallets: fill the first one all the way, then press Confirm → New Pallet." % max_pallets if max_pallets > 1 else ""] },
 	]
 
 func open_tutorial() -> void:

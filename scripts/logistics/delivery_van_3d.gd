@@ -237,6 +237,7 @@ var _air_yaw_vel   : float = 0.0     # rad/s air spin
 var _air_spin_sum  : float = 0.0     # total yaw turned this jump (for trick count)
 var last_air_result : String = ""    # "CLEAN" / "SKETCHY" / "CRASH" (read by the HUD)
 var last_air_tricks : Array = []     # e.g. ["BACKFLIP", "360 SPIN"]
+var _paint_parts : Dictionary = {}            # paint slot -> [{mesh, surface, factory material}] (see apply_paint)
 var _brake_mats : Array = []                 # brake-light materials (model lens or fallback boxes) to glow
 var _smoke      : Array = []                 # CPUParticles3D at the rear wheels (handbrake)
 var _mesh_aabb  : AABB = AABB()              # imported model's bounds in _body space (for light placement)
@@ -1477,6 +1478,11 @@ func _mount_glb(v, inst: Node3D, w: float, l: float, ht: float, rh: float, wb: f
 	inst.position.y += (-rh) - ab.position.y
 	_mesh_aabb = _scene_aabb(inst, inst.transform)   # bounds in _body space (rear = +Z)
 	_apply_glb_look(inst, v)
+	_paint_parts = {}
+	_collect_paint(inst, v.paint_slots, false)
+	var dr = get_node_or_null("/root/DeliveryRoutes")
+	if dr != null:
+		apply_paint(dr.car_paint.get(v.display_name, {}))
 	_eng_spins = []
 	_eng_belts = []
 	_eng_valves = []
@@ -1659,6 +1665,134 @@ func _apply_glb_look(node: Node, v) -> void:
 	for c in node.get_children():
 		_apply_glb_look(c, v)
 
+## Find every surface the player can repaint (the vehicle's paint_slots) and keep its factory material.
+func _collect_paint(node: Node, slots: Array, on_wheel: bool) -> void:
+	on_wheel = on_wheel or String(node.name).begins_with("Wheel")
+	if node is MeshInstance3D and node.mesh != null:
+		for s in node.mesh.get_surface_count():
+			var src: Material = node.mesh.surface_get_material(s)
+			for slot in slots:
+				if src != null and src.resource_name == slot[2] and (on_wheel or not slot[0].begins_with("wheel")):
+					if not _paint_parts.has(slot[0]):
+						_paint_parts[slot[0]] = []
+					_paint_parts[slot[0]].append({ "mesh": node, "surface": s, "factory": node.get_surface_override_material(s) })
+	for c in node.get_children():
+		_collect_paint(c, slots, on_wheel)
+
+## The finishes a player can choose (id -> name). None chosen = as it left the factory.
+const FINISHES := { "matte": "Matte", "satin": "Satin", "gloss": "Gloss", "metallic": "Metallic",
+	"chrome": "Chrome", "toon": "Cartoon" }
+
+## How shiny each finish is: [metallic, roughness, clear coat, clear coat roughness, highlight strength].
+const FINISH_LOOK := {
+	"matte":    [0.0,  0.95, 0.0,  0.0,  0.15],
+	"satin":    [0.0,  0.55, 0.35, 0.45, 0.5],
+	"gloss":    [0.0,  0.25, 0.6,  0.05, 0.4],
+	"metallic": [0.55, 0.25, 1.0,  0.05, 0.5],
+	"chrome":   [0.0,  0.6,  0.0,  0.0,  0.5],
+	"toon":     [0.0,  0.6,  0.0,  0.0,  0.5],
+}
+
+static func set_finish(m: StandardMaterial3D, finish: String) -> void:
+	var look: Array = FINISH_LOOK[finish]
+	var toon: bool = finish == "toon"
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON if toon else BaseMaterial3D.DIFFUSE_BURLEY
+	m.specular_mode = BaseMaterial3D.SPECULAR_TOON if toon else BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	m.metallic = look[0]
+	m.roughness = look[1]
+	m.clearcoat_enabled = look[2] > 0.0
+	m.clearcoat = look[2]
+	m.clearcoat_roughness = look[3]
+	m.metallic_specular = look[4]
+
+## The game's skies are too plain for shiny paint to show, so gloss, metallic and chrome carry their
+## own reflection, drawn over the paint. It is lit like everything else, so it dims at night.
+const SHINE_CODE := """
+shader_type spatial;
+render_mode %s, depth_draw_never, diffuse_lambert, specular_disabled;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform float streak = 0.0;
+uniform float flake = 0.0;
+varying vec3 spot;
+void vertex() {
+	spot = VERTEX;
+}
+void fragment() {
+	vec3 r = normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz);
+	float wave = r.y + 0.05 * sin(atan(r.x, r.z) * 3.0);     // hills on the horizon, so it slides as the car turns
+	%s
+	ROUGHNESS = 1.0;
+}
+"""
+const SHINE_STREAKS := """
+	float slant = fract((wave + r.x * 0.35) * 2.2);           // a wide streak and a thin one, over and over
+	float lamp = smoothstep(0.30, 0.32, slant) * (1.0 - smoothstep(0.42, 0.44, slant))
+			+ smoothstep(0.48, 0.49, slant) * (1.0 - smoothstep(0.52, 0.53, slant));
+	lamp *= smoothstep(0.02, 0.10, wave);                    // only on what faces the sky
+	float line = smoothstep(-0.30, -0.28, wave) * (1.0 - smoothstep(-0.22, -0.20, wave));
+	vec3 cell = floor(spot * 90.0);
+	float speck = fract(sin(dot(cell, vec3(12.99, 78.23, 37.72))) * 43758.55);
+	float glint = pow(max(0.0, sin(speck * 40.0 + r.x * 9.0 + r.y * 7.0)), 4.0) * step(0.72, speck);
+	ALBEDO = vec3(max(lamp, line * 0.7) * streak) + mix(tint, vec3(1.0), 0.5) * glint * flake;
+	ALPHA = 1.0;
+"""
+const SHINE_MIRROR := """
+	float sky = mix(1.25, 0.55, smoothstep(0.0, 0.75, wave));
+	float ground = mix(0.22, 0.95, smoothstep(0.0, 0.55, -wave));
+	float mirror = mix(ground, sky, smoothstep(-0.015, 0.015, wave));
+	float glare = smoothstep(0.0, 0.02, wave) * (1.0 - smoothstep(0.10, 0.22, wave));
+	ALBEDO = mix(tint, vec3(1.0), 0.12) * mirror + vec3(0.35) * glare;
+	ALPHA = 1.0;
+"""
+static var _shine_shaders := {}
+
+## The reflection layer for a finish painted `color`, or null for the ones that don't shine.
+static func _shine(finish: String, color: Color) -> ShaderMaterial:
+	if not finish in ["gloss", "metallic", "chrome"]:
+		return null
+	var mirror: bool = finish == "chrome"
+	if not _shine_shaders.has(mirror):
+		var sh := Shader.new()
+		sh.code = SHINE_CODE % (["blend_mix", SHINE_MIRROR] if mirror else ["blend_add", SHINE_STREAKS])
+		_shine_shaders[mirror] = sh
+	var m := ShaderMaterial.new()
+	m.shader = _shine_shaders[mirror]
+	m.render_priority = -1               # before the glass
+	m.set_shader_parameter("tint", color)
+	m.set_shader_parameter("streak", 0.32 if finish == "gloss" else 0.08)
+	m.set_shader_parameter("flake", 0.5 if finish == "metallic" else 0.0)
+	return m
+
+## Which finish a paint slot uses: the wheels have their own, the bodywork shares one.
+static func finish_key(slot: String) -> String:
+	return "wheel_finish" if slot.begins_with("wheel") else "finish"
+
+## Paint the car: { slot: "#rrggbb", "finish": id, "wheel_finish": id }. Anything that isn't in
+## there keeps its factory look.
+func apply_paint(colors: Dictionary) -> void:
+	for slot in _paint_parts:
+		var finish: String = str(colors.get(finish_key(slot), ""))
+		var painted := {}                    # one new material per factory one
+		for part in _paint_parts[slot]:
+			var mat: StandardMaterial3D = part["factory"]
+			if colors.has(slot) or FINISHES.has(finish):
+				if not painted.has(mat):
+					var m: StandardMaterial3D = mat.duplicate()
+					m.albedo_color = Color.from_string(str(colors.get(slot, "")), mat.albedo_color)
+					if FINISHES.has(finish):
+						set_finish(m, finish)
+						m.next_pass = _shine(finish, m.albedo_color)
+					elif m.metallic > 0.9:   # chrome only mirrors the sky: tone it down so the colour shows
+						m.metallic = 0.4
+						m.roughness = 0.3
+					painted[mat] = m
+				mat = painted[mat]
+			part["mesh"].set_surface_override_material(part["surface"], mat)
+
+## The colour a slot left the factory with.
+func factory_color(slot: String) -> Color:
+	return _paint_parts[slot][0]["factory"].albedo_color if _paint_parts.has(slot) else Color.WHITE
+
 ## Toon look for Blender-toon models (e.g. the Scoobaru STu): cel-banded paint,
 ## flat ink for the outline hulls/panel lines, flat bright lamps + window shine,
 ## and real mirror chrome. glTF colours are already sRGB here (no extra conversion).
@@ -1683,22 +1817,10 @@ func _toon_material(m: BaseMaterial3D, nm: String, finish: String = "") -> Stand
 		t.cull_mode = BaseMaterial3D.CULL_DISABLED
 	elif gloss and n.contains("paint"):
 		# SHINY metallic car paint (e.g. the F&F-style silver): smooth shading, metallic flake base, full glossy clear coat
-		t.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
-		t.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-		t.metallic = 0.55
-		t.roughness = 0.25
-		t.clearcoat_enabled = true
-		t.clearcoat = 1.0
-		t.clearcoat_roughness = 0.05
+		set_finish(t, "metallic")
 	elif satin and n.contains("paint"):
 		# real satin paint: smooth (non-banded) shading, fairly rough base, soft low clear coat
-		t.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
-		t.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
-		t.metallic = 0.0
-		t.roughness = 0.55
-		t.clearcoat_enabled = true
-		t.clearcoat = 0.35
-		t.clearcoat_roughness = 0.45
+		set_finish(t, "satin")
 	elif real_glass and n.contains("glass_shine"):
 		t.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # streaks sit behind the pane (moved in the export)
 		t.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
