@@ -91,7 +91,7 @@ func _run() -> void:
 			if feed.has(n):
 				joined = joined and (feed[n] as Array).has(-d)
 			else:
-				joined = joined and cs.pipe_part_at(n.x, n.y, n.z) != -1
+				joined = joined and cs.pipe_part_at(n.x, n.y, n.z, cs.LAYER_VENT) != -1
 	_ok(joined, "feed duct is one unbroken run")
 	var feed_nodes: int = 0
 	for n in ctrl._vent_feed_visuals:
@@ -101,7 +101,7 @@ func _run() -> void:
 	# a yeast square on the route draws duct sprites
 	var sample: Vector3i = plan.cells[plan.cells.size() / 2]["cell"]
 	var uv: Vector2i = ctrl._uv_of(sample)
-	var mk = ctrl._pipe_visuals.get(uv)
+	var mk = ctrl._vent_visuals.get(uv)
 	var sprites := 0
 	if mk:
 		for ch in mk.get_children():
@@ -138,24 +138,96 @@ func _run() -> void:
 			valve = e["cell"]
 	_ok(valve.x != -99999, "the route has a valve")
 	if valve.x != -99999:
-		cs.set_valve_percent(valve.x, valve.y, valve.z, 60)
+		cs.set_valve_percent(valve.x, valve.y, valve.z, 60, cs.LAYER_VENT)
 		for i in 3:
 			await process_frame
 		var vuv: Vector2i = ctrl._uv_of(valve)
-		var vm = ctrl._pipe_visuals.get(vuv)
+		var vm = ctrl._vent_visuals.get(vuv)
 		var ro = vm.get_node_or_null("ValveReadout") if vm else null
-		var lbl: Label = ro.get_child(0) if ro else null
+		var lbl: Label = ro.get_node_or_null("Value") if ro else null
 		_ok(lbl != null and lbl.text == "60%", "valve readout says 60%% (%s)" % (lbl.text if lbl else "none"))
 		_ok(lbl != null and lbl.get_theme_font_size("font_size") >= 22, "readout type is big enough to read at a glance")
-		cs.set_valve_percent(valve.x, valve.y, valve.z, 0)
+		var cap: Label = ro.get_node_or_null("Caption") if ro else null
+		_ok(cap != null and cap.text == "YEAST VENT", "the readout names its pipe (%s)" % (cap.text if cap else "none"))
+		cs.set_valve_percent(valve.x, valve.y, valve.z, 0, cs.LAYER_VENT)
 		for i in 3:
 			await process_frame
-		vm = ctrl._pipe_visuals.get(vuv)
+		vm = ctrl._vent_visuals.get(vuv)
 		ro = vm.get_node_or_null("ValveReadout") if vm else null
-		lbl = ro.get_child(0) if ro else null
+		lbl = ro.get_node_or_null("Value") if ro else null
 		_ok(lbl != null and lbl.text == "SHUT", "a shut valve reads SHUT (%s)" % (lbl.text if lbl else "none"))
 		ctrl._vent_snoozed[int(first.cid)] = ctrl._vent_today()   # "Not now" to the cavern's vent prompt (it pauses)
 		await _hold(player, ctrl.uv_to_world_center(vuv), 0.6)
 		_ok(ro != null and ro.modulate.a > 0.99 and float(vm.get_meta("vent_alpha", 1.0)) < 0.5, "readout stays solid while the duct fades round the player")
+	await _sharing_check(ctrl, plan, first)
 	print("cave_vent_ducts_smoke: %s" % ("PASS" if _fails == 0 else "%d FAIL" % _fails))
 	quit(0 if _fails == 0 else 1)
+
+
+## User 12-23: "they all need to be able to share a square" and "easy for the
+## player to know which pipe is which". An air pipe laid in a yeast vent's
+## square: both draw, in their own lanes, each keeps working, and the square
+## names both.
+func _sharing_check(ctrl, plan: Dictionary, first: Dictionary) -> void:
+	var cs = root.get_node("/root/CaveState")
+	for e in plan.cells:
+		var c: Vector3i = e["cell"]
+		if int(e["part"]) == 3:
+			cs.set_valve_percent(c.x, c.y, c.z, 100, cs.LAYER_VENT)
+	var spot := Vector3i(-99999, 0, 0)
+	for e in plan.cells:
+		var c: Vector3i = e["cell"]
+		if int(e["part"]) == 0 and c.y == ctrl.current_floor() and not cs.is_piped(c.x, c.y, c.z):
+			spot = c
+			break
+	_ok(spot.x != -99999, "found a yeast vent square for an air pipe")
+	if spot.x == -99999:
+		return
+	var vent_ports: Array = cs.ports_at(spot.x, spot.y, spot.z, cs.LAYER_VENT)
+	var piped_before: bool = cs.is_cavern_piped(int(first.cid))
+	var placed: bool = cs.place_pipe_part(spot.x, spot.y, spot.z, 3, vent_ports)
+	_ok(placed, "an air pipe valve goes into the yeast vent's square")
+	cs.set_pipe_role(spot.x, spot.y, spot.z, "airflow")
+	for i in 3:
+		await process_frame
+	_ok(cs.pipe_part_at(spot.x, spot.y, spot.z, cs.LAYER_VENT) == 0, "the yeast vent is still there")
+	_ok(cs.pipe_layers_at(spot.x, spot.y, spot.z).size() == 2, "the square holds both pipes")
+	_ok(cs.is_cavern_piped(int(first.cid)) == piped_before, "the yeast vent still blows its cavern")
+	cs.set_valve_percent(spot.x, spot.y, spot.z, 0)
+	_ok(cs.is_cavern_piped(int(first.cid)) == piped_before, "shutting the air pipe's valve leaves the yeast vent alone")
+	_ok(cs.valve_percent(spot.x, spot.y, spot.z, cs.LAYER_VENT) == 100, "the vent has no valve of its own changed")
+	for i in 3:
+		await process_frame
+	var uv: Vector2i = ctrl._uv_of(spot)
+	var vm = ctrl._vent_visuals.get(uv)
+	var am = ctrl._pipe_visuals.get(uv)
+	_ok(vm != null and am != null and is_instance_valid(vm) and is_instance_valid(am), "both pipes are drawn in the square")
+	if vm and am:
+		var centre: Vector2 = ctrl.uv_to_world_center(uv)
+		_ok(vm.position.distance_to(centre) < 1.0, "the yeast vent runs down the middle")
+		_ok(am.position.distance_to(centre) > 15.0, "the air pipe runs in its own lane (%s)" % str(am.position - centre))
+		var spr: Sprite2D = null
+		for ch in am.get_children():
+			if ch is Sprite2D and spr == null:
+				spr = ch
+		var blue: Color = CavePipeRoles.color_for_role("airflow")
+		_ok(spr != null and spr.modulate.is_equal_approx(blue), "the air pipe uses its own art, painted air blue")
+		var ro = am.get_node_or_null("ValveReadout")
+		var cap: Label = ro.get_node_or_null("Caption") if ro else null
+		var val: Label = ro.get_node_or_null("Value") if ro else null
+		_ok(cap != null and cap.text == "AIR PIPE" and val != null and val.text == "SHUT", "the air valve's plate says AIR PIPE · SHUT")
+	var txt: String = ctrl.pipes_here_text(spot)
+	_ok(txt.find("Yeast vent") >= 0 and txt.find("Air pipe") >= 0, "standing there names both pipes: %s" % txt)
+	# the menu: one for each pipe, with a switch between them
+	ctrl.open_pipe_menu(spot)
+	_ok(ctrl._pipe_menu_layer == cs.LAYER_VENT, "the square's menu opens on the yeast vent first")
+	var found_switch := false
+	for b in ctrl._pipe_menu.find_children("*", "Button", true, false):
+		if (b as Button).text.find("air pipe") >= 0:
+			found_switch = true
+			(b as Button).pressed.emit()
+			break
+	_ok(found_switch and ctrl._pipe_menu_layer == cs.LAYER_AIR, "a button switches the menu to the air pipe")
+	ctrl.close_pipe_menu()
+	cs.remove_pipe_part(spot.x, spot.y, spot.z)
+	_ok(cs.pipe_part_at(spot.x, spot.y, spot.z, cs.LAYER_VENT) == 0 and not cs.is_piped(spot.x, spot.y, spot.z), "taking the air pipe out leaves the yeast vent")

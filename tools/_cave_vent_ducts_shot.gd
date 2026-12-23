@@ -43,7 +43,7 @@ func _run() -> void:
 	cs.lay_or_queue_yeast_route(plan, int(plan.cost))
 	for e in plan.cells:
 		if int(e["part"]) == 3:
-			cs.set_valve_percent(e["cell"].x, e["cell"].y, e["cell"].z, 60)   # amber: part way open
+			cs.set_valve_percent(e["cell"].x, e["cell"].y, e["cell"].z, 60, cs.LAYER_VENT)   # amber: part way open
 			print("[shot] valve at ", e["cell"])
 	var dummy := Node.new()
 	root.add_child(dummy)
@@ -80,4 +80,33 @@ func _run() -> void:
 			if cam:
 				cam.global_position = vp
 			await _shot(out + "/valve.png")
+	# shared squares (user 12-23): a blue air pipe along the same squares as
+	# the yeast vent, with its own valve, in its own lane
+	var shared: Array = []
+	for e in plan.cells:
+		var c: Vector3i = e["cell"]
+		if c.y == ctrl.current_floor() and shared.size() < 7:
+			shared.append(e)
+	var air_valve := -1
+	for i in shared.size():
+		if air_valve < 0 and i >= 1 and int(shared[i]["part"]) == 0:
+			air_valve = i
+	for i in shared.size():
+		var c: Vector3i = shared[i]["cell"]
+		var ports: Array = cs.ports_at(c.x, c.y, c.z, cs.LAYER_VENT)
+		var part: int = 3 if i == air_valve else int(shared[i]["part"])
+		cs.place_pipe_part(c.x, c.y, c.z, part, ports)
+		cs.set_pipe_role(c.x, c.y, c.z, "airflow")
+		if part == 3:
+			cs.set_valve_percent(c.x, c.y, c.z, 40)
+	for i in 10:
+		await process_frame
+	if not shared.is_empty():
+		var mid: Vector2 = ctrl.uv_to_world_center(ctrl._uv_of(shared[maxi(air_valve, 0)]["cell"]))
+		for i in 30:
+			player.global_position = mid + Vector2(64 * 3, 64 * 2)
+			await process_frame
+		if cam:
+			cam.global_position = mid
+		await _shot(out + "/shared.png")
 	quit()

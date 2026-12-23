@@ -25,6 +25,15 @@ Duct: 0.34 of a square across (≈22 px), noticeably bigger than the 10 px
 air pipe, with room in a square for an air pipe and a water pipe beside it, spiral
 lock seam, bead rings, zinc spangle.
 
+The AIR PIPES (user 12-23: "the player will also add air pipes ... smaller
+and much like the brewing pipes", and "easy for the player to know which
+pipe is which") are rendered here too, prefix air_: a 10 px brewery-style
+pipe with tri-clamp rings, in a light paint the game tints by the pipe's job
+(sky blue = air / ventilation). They draw in their own lane of the square,
+so one square holds an air pipe, a yeast vent and a water pipe at once:
+  air_stub_<e|w|n|s>, air_joint (bend), air_hub (T / cross), air_cap,
+  air_valve_<ew|ns> (+ air_valve_handle_<ew|ns>, never tinted), air_riser_up/_down
+
 Run:  python tools/blender/build_cave_vents.py [outdir]   (with bpy)
       blender -b --factory-startup -P tools/blender/build_cave_vents.py -- [outdir]
 Writes the PNGs + cave_vents_meta.json into outdir (default assets/cave_vents).
@@ -281,6 +290,60 @@ def build_pieces(out: str, meta: dict) -> None:
     meta["piece_px"] = PX_PER_CELL
     meta["duct_width_px"] = round(2 * R * 64)
 
+# ─── the air pipes ─────────────────────────────────────────────────────────────
+RA = 0.078                 # air pipe radius (squares): ~10 px
+
+def air_paint():
+    # a light satin paint over steel: the game tints it by the pipe's job
+    return mat("AirPaint", (0.9, 0.91, 0.92), 0.32, 0.25)
+
+def air_clamp():
+    return mat("AirClamp", (0.55, 0.57, 0.6), 0.3, 0.9)
+
+def air_stub(d: Vector) -> None:
+    mid = d * 0.25
+    rot = axis_rot(d)
+    cyl((mid.x, mid.y, RA), RA, 0.5, air_paint(), rot, verts=32)
+    p = d * 0.44                                   # a tri-clamp at the joint
+    cyl((p.x, p.y, RA), RA * 1.45, 0.05, air_clamp(), rot, verts=32)
+    q = d * 0.44 + Vector((0, 0, RA * 1.5))
+    ball((q.x, q.y, q.z), RA * 0.35, air_clamp())  # its wing nut
+
+def build_air_pieces(out: str, meta: dict) -> None:
+    for k, d in DIRS.items():
+        reset(); air_stub(d); render(os.path.join(out, "air_stub_%s.png" % k))
+    reset(); ball((0, 0, RA), RA * 1.12, air_paint()); render(os.path.join(out, "air_joint.png"))
+    reset()
+    ball((0, 0, RA), RA * 1.55, air_paint())
+    cyl((0, 0, RA * 2.4), RA * 0.9, 0.04, air_clamp())
+    render(os.path.join(out, "air_hub.png"))
+    reset()
+    cyl((0, 0, RA), RA * 1.25, 0.04, air_clamp(), axis_rot(DIRS["e"]))
+    render(os.path.join(out, "air_cap_ew.png"))
+    reset()
+    cyl((0, 0, RA), RA * 1.25, 0.04, air_clamp(), axis_rot(DIRS["n"]))
+    render(os.path.join(out, "air_cap_ns.png"))
+    for k, d in (("ew", DIRS["e"]), ("ns", DIRS["n"])):
+        reset()                                     # a ball valve body, tinted with the pipe
+        rot = axis_rot(d)
+        ball((0, 0, RA), RA * 1.9, air_paint())
+        cyl((0, 0, RA), RA * 1.5, 0.26, air_paint(), rot, verts=32)
+        render(os.path.join(out, "air_valve_%s.png" % k))
+        reset()                                     # its handle: red, never tinted
+        q = Vector((-d.y, d.x, 0))
+        cyl((0, 0, RA * 3.0), RA * 0.45, RA * 1.6, air_clamp())
+        box((q.x * 0.1, q.y * 0.1, RA * 3.8), (0.04 + abs(q.x) * 0.2, 0.04 + abs(q.y) * 0.2, 0.035), mat("Red", (0.72, 0.1, 0.08), 0.45))
+        render(os.path.join(out, "air_valve_handle_%s.png" % k))
+    reset()
+    cyl((0, 0, 0.9), RA, 1.8, air_paint(), (0, 0, 0), verts=32)
+    cyl((0, 0, 1.82), RA * 1.45, 0.05, air_clamp(), verts=32)
+    render(os.path.join(out, "air_riser_up.png"))
+    reset()
+    cyl((0, 0, 0.02), RA * 1.6, 0.04, air_clamp(), verts=32)
+    cyl((0, 0, 0.045), RA * 1.1, 0.01, mat("Dark", (0.06, 0.06, 0.07), 0.8), verts=32)
+    render(os.path.join(out, "air_riser_down.png"))
+    meta["air_width_px"] = round(2 * RA * 64)
+
 # ─── the Cave Entrance Manifold: blower + header ─────────────────────────────
 def build_blower(frame: int):
     """The blower (top half) pushes cave air down its throat into the
@@ -364,9 +427,11 @@ def main() -> None:
     out = os.path.abspath(a[0] if a else "assets/cave_vents")
     os.makedirs(out, exist_ok=True)
     meta: dict = {}
-    which = os.environ.get("VENT_PARTS", "pieces,blower").split(",")
+    which = os.environ.get("VENT_PARTS", "pieces,air,blower").split(",")
     if "pieces" in which:
         build_pieces(out, meta)
+    if "air" in which:
+        build_air_pieces(out, meta)
     if "blower" in which:
         build_blower_set(out, meta)
     mp = os.path.join(out, "cave_vents_meta.json")

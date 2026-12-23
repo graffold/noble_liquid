@@ -74,6 +74,47 @@ static func make_duct(edges: Array, up: bool, down: bool, part: int) -> Node2D:
 				n.add_child(_sprite("duct_tee" if letters.size() == 3 else "duct_cross"))
 	return n
 
+# ─── the air pipes (user 12-23) ───────────────────────────────────────────────
+# Smaller, brewery-style pipe (10 px) in its own lane of the square: the art is
+# a light paint, tinted per sprite by the pipe's job (sky blue = air). The
+# valve handle stays red. Drawn offset by AIR_LANE from the square's centre,
+# so an air pipe, a yeast vent (centre) and a water pipe (WATER_LANE) can all
+# share one square without touching.
+const AIR_LANE := Vector2(-18, -18)
+const WATER_LANE := Vector2(18, 18)
+
+static func has_air_art() -> bool:
+	return tex("air_stub_e") != null and tex("air_hub") != null
+
+static func _tinted(name: String, tint: Color) -> Sprite2D:
+	var s := _sprite(name)
+	s.modulate = Color(tint.r, tint.g, tint.b, 1.0)
+	return s
+
+static func make_air_pipe(edges: Array, up: bool, down: bool, part: int, tint: Color) -> Node2D:
+	var n := Node2D.new()
+	n.name = "AirPipe"
+	var letters: Array = []
+	for d in edges:
+		letters.append(_letter(d))
+	if down:
+		n.add_child(_tinted("air_riser_down", tint))
+	for l in letters:
+		n.add_child(_tinted("air_stub_" + l, tint))
+	if up:
+		n.add_child(_tinted("air_riser_up", tint))
+	var ew: bool = letters.has("e") or letters.has("w")
+	if part == 3:
+		n.add_child(_tinted("air_valve_ew" if ew or letters.is_empty() else "air_valve_ns", tint))
+		n.add_child(_sprite("air_valve_handle_ew" if ew or letters.is_empty() else "air_valve_handle_ns"))
+	elif part == 1 or part == 2 or letters.size() >= 3:
+		n.add_child(_tinted("air_hub", tint))
+	elif letters.size() == 1 and not up and not down:
+		n.add_child(_tinted("air_cap_ew" if ew else "air_cap_ns", tint))
+	elif letters.size() == 2:
+		n.add_child(_tinted("air_joint", tint))
+	return n
+
 # ─── the blower + manifold header at the Cave Entrance Manifold ──────────────
 const BLOWER_FRAMES := 8
 const BLOWER_FPS := 10.0

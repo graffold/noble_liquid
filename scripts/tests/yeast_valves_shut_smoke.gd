@@ -76,7 +76,7 @@ func _run() -> void:
 	var ctrl = get_first_node_in_group("pad_right_stick_camera")
 	_ok(ctrl.leave_warning() == "", "valves open: the exit doesn't ask")
 	for v in valves:
-		cs.set_valve_percent(v.x, v.y, v.z, 0)
+		cs.set_valve_percent(v.x, v.y, v.z, 0, cs.LAYER_VENT)
 	await _frames(2)
 	_ok(cs.all_yeast_valves_shut(), "every yeast valve shut")
 	_ok(ctrl._yeast_all_shut, "the cave noticed the last valve shut")
@@ -112,10 +112,10 @@ func _run() -> void:
 	_ok(cs.is_hollow(c.x, c.y, c.z), "onto open floor")
 	_ok(not root.get_node("/root/MenuStack").is_open(), "no menu left open")
 	# a valve opened part way: no question
-	cs.set_valve_percent(valves[0].x, valves[0].y, valves[0].z, 40)
+	cs.set_valve_percent(valves[0].x, valves[0].y, valves[0].z, 40, cs.LAYER_VENT)
 	await _frames(2)
 	_ok(ctrl.leave_warning() == "", "one valve open: the exit doesn't ask")
-	cs.set_valve_percent(valves[0].x, valves[0].y, valves[0].z, 0)
+	cs.set_valve_percent(valves[0].x, valves[0].y, valves[0].z, 0, cs.LAYER_VENT)
 	await _frames(2)
 	# Leave anyway
 	await _door_ready(pm)
