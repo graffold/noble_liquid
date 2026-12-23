@@ -92,6 +92,7 @@ func setup(p_kind: String, p_key: String, paint: Dictionary) -> bool:
 			mat.set_shader_parameter("tex_liquid", load(lq))
 		mat.set_shader_parameter("has_passes", passes)
 		mat.set_shader_parameter("see", 0.0)
+		TankPaint.apply_meta(mat, meta)
 		TankPaint.apply(mat, TankPaint.normalized(paint))
 		art.material = mat
 	_add_collider()

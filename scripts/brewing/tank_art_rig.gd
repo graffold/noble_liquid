@@ -90,6 +90,7 @@ func setup(h: Node2D, art_key: String, footprint_px: float, feet_local_y: float,
 	var lq := ART_DIR + key + "_liquid.png"
 	mat.set_shader_parameter("tex_liquid", load(lq) if ResourceLoader.exists(lq) else _empty_tex())
 	mat.set_shader_parameter("has_passes", passes)
+	TankPaint.apply_meta(mat, meta)
 	TankPaint.apply(mat, paint)
 	art.material = mat
 
