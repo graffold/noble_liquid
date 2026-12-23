@@ -1,11 +1,12 @@
 """Brewing and Lauter picks: game id, name, and the design that was chosen."""
 import livery_r2 as R
+import hop_restyle as H
 import livery_lauter as LL  # registers the Lauter designs
 from livery_brew import D
 
 FINAL = [
-    ("hop", "Hop (kept)", lambda: R.existing("hop")),
-    ("hop_long", "Hop long (kept)", lambda: R.existing("hop_long")),
+    ("hop", "Hop", lambda: H.hop("hop")),
+    ("hop_long", "Hop long", lambda: H.hop("hop_long")),
     ("barley", "Barley", D["barley"]["C"][0]),
     ("pint", "Pint", D["pint"]["C"][0]),
     ("pint_glass", "Pint glass", D["pint_glass"]["C"][0]),

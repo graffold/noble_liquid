@@ -35,7 +35,7 @@ with contextlib.redirect_stdout(io.StringIO()):
     import awards_restyle as AW
     from livery_brew import D
 
-KEEP = {"hop", "hop_long", "barrel"}  # already in the data file; left exactly as they are
+KEEP = {"barrel"}  # already in the data file; left exactly as it is
 SIMPLIFY = 0.0015
 
 

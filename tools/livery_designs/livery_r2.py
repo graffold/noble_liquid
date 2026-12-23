@@ -9,7 +9,11 @@ from livery_brew import design, D
 VINYLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "livery_vinyls.json")  # hop, hop_long and barrel are kept as they are
 
 def existing(key):
-    """A vinyl the game already has (data/livery_vinyls.json), as geometry."""
+    """A vinyl the game already has (data/livery_vinyls.json), as geometry.
+    "hop"/"hop_long" give the Dec 21 hops the vine and skull designs were drawn with."""
+    if key in ("hop", "hop_long"):
+        import hop_restyle
+        return U(*hop_restyle.source("v2_" + key))
     d = json.load(open(VINYLS))
     return U(*[Polygon(list(zip(f[0::2], f[1::2]))).buffer(0) for f in d[key]])
 
@@ -154,7 +158,8 @@ def _():
 
 @design("bottle_cap", "H", "crown cap, the game's hop cut through it")
 def _():
-    hop = fit_into(existing("hop"), -0.22, -0.24, 0.22, 0.24)
+    import hop_restyle
+    hop = fit_into(hop_restyle.hop("hop"), -0.22, -0.24, 0.22, 0.24)
     return finish(B._crown(), U(cut(arc_pts(0, 0, 0.36, 0, 360, 64), 0.022), hop))
 
 @design("bottle_cap", "P", "crown cap, no hop")
