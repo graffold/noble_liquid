@@ -427,8 +427,101 @@ func _build_status_label() -> void:
 	layer.add_child(_status_label)
 	# the right stick turns the cube map here, not PadUI's pointer
 	add_to_group("pad_right_stick_camera")
+	_build_pipe_legend(layer)
 
 	_build_view_transition_overlay()
+
+# ─── Pipe legend (user 12-23: "easy for the player to know which pipe is
+# which") — top-right, each row a short run of the real pipe art beside its
+# name. Shows once the player has laid a yeast vent or an air pipe.
+const LEGEND_W := 272.0
+var _pipe_legend: PanelContainer = null
+
+func _build_pipe_legend(hud: CanvasLayer) -> void:
+	var panel := PanelContainer.new()
+	panel.name = "PipeLegend"
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.offset_left = -LEGEND_W - 16.0
+	panel.offset_right = -16.0
+	panel.offset_top = 16.0
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN   # grows left, never off the screen
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.1, 0.16, 0.86)
+	sb.border_color = Color(0.78, 0.62, 0.32)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(7)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 8
+	panel.add_theme_stylebox_override("panel", sb)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "PIPES"
+	title.add_theme_font_size_override("font_size", 13)
+	title.add_theme_color_override("font_color", Color(0.9, 0.78, 0.5))
+	box.add_child(title)
+	box.add_child(_legend_row("yeast", "Yeast vent", "silver duct", Color(0.85, 0.87, 0.9)))
+	box.add_child(_legend_row("air", "Air pipe", "blue", CavePipeRoles.color_for_role(CavePipeRoles.ROLE_AIRFLOW)))
+	box.add_child(_legend_row("water", "Water pipe", "rusty brown", WATER_PIPE_HILITE))
+	panel.visible = false
+	hud.add_child(panel)
+	_pipe_legend = panel
+
+## One legend row: a 64-px run of that pipe's art, then its name.
+func _legend_row(kind: String, name_txt: String, look: String, col: Color) -> Control:
+	var row := HBoxContainer.new()
+	row.name = "Legend_" + kind
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sw := Control.new()
+	sw.custom_minimum_size = Vector2(64, 30)
+	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sw.clip_contents = true
+	var mid := Vector2(32, 15)
+	match kind:
+		"yeast":
+			if VentArt.has_art():
+				var d := VentArt.make_duct([Vector2i(1, 0), Vector2i(-1, 0)], false, false, 0)
+				d.position = mid
+				sw.add_child(d)
+		"air":
+			if VentArt.has_air_art():
+				var a := VentArt.make_air_pipe([Vector2i(1, 0), Vector2i(-1, 0)], false, false, 0, col)
+				a.position = mid
+				sw.add_child(a)
+		"water":
+			var ln := Line2D.new()
+			ln.width = 7.0
+			ln.default_color = WATER_PIPE_COLOR
+			ln.points = PackedVector2Array([Vector2(0, 15), Vector2(64, 15)])
+			sw.add_child(ln)
+			var hl := Line2D.new()
+			hl.width = 2.0
+			hl.default_color = WATER_PIPE_HILITE
+			hl.points = PackedVector2Array([Vector2(0, 13), Vector2(64, 13)])
+			sw.add_child(hl)
+	row.add_child(sw)
+	var lbl := Label.new()
+	lbl.text = "%s  (%s)" % [name_txt, look]
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", col.lightened(0.2))
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(lbl)
+	return row
+
+func _refresh_pipe_legend() -> void:
+	if _pipe_legend == null or not is_instance_valid(_pipe_legend):
+		return
+	var cs = get_node_or_null("/root/CaveState")
+	_pipe_legend.visible = cs != null and (not (cs.piped_cells(cs.LAYER_VENT) as Array).is_empty() or not (cs.piped_cells() as Array).is_empty())
 
 ## Full-screen black used to fade between floors (_change_floor) — masks the
 ## tile-grid repaint. Below CaveMapView's layer so the map stays visible.
@@ -575,6 +668,7 @@ func _paint_all() -> void:
 	if _ore_layer:
 		_ore_layer.queue_redraw()
 	_refresh_vent_feed()
+	_refresh_pipe_legend()
 
 func _draw_ore_dots() -> void:
 	for uv in _ore_dots:
@@ -1133,18 +1227,26 @@ func _make_vent_duct_marker(part: int, open: bool, ports: Array, pct: int) -> No
 ## outlined type coloured by state (green full open, amber part way, red
 ## SHUT), and a bar filled to how far open it is. Drawn over everything
 ## around it, and it stays solid when the duct fades round the player.
-const READOUT_W := 96.0
+const READOUT_W := 106.0
 const READOUT_H := 64.0
 static var _readout_font: Font = null
 
 ## `role` names the pipe on the plate (YEAST VENT / AIR PIPE …) in its colour,
 ## so two valves in one square — or one beside another line — say which is which.
+## The two kinds also have their own LAYOUT (user 12-23: "yeast and air readouts
+## need to look different"): the yeast vent gets a riveted brass plate with the
+## % in the middle and its bar along the bottom; air pipes get a round-ended
+## tag in the pipe's colour with a tall gauge on the left. Red / amber / green
+## mean the same on both (shut / part open / full).
 func _valve_readout(pct: int, open: bool, role: String = "") -> Control:
+	if role != CavePipeRoles.ROLE_YEAST:
+		return _air_valve_readout(pct, open, role)
 	var shut := not open or pct <= 0
-	var col := Color(1.0, 0.5, 0.44) if shut else (Color(0.55, 1.0, 0.62) if pct >= 100 else Color(1.0, 0.86, 0.38))
+	var col := _readout_state_color(pct, open)
 	var plate := Panel.new()
 	plate.name = "ValveReadout"
 	plate.set_meta("readout", true)
+	plate.set_meta("readout_style", "yeast")
 	plate.size = Vector2(READOUT_W, READOUT_H)
 	plate.position = Vector2(-READOUT_W / 2.0, -CELL_H / 2.0 - READOUT_H + 8.0)
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1174,12 +1276,7 @@ func _valve_readout(pct: int, open: bool, role: String = "") -> Control:
 	var lbl := Label.new()
 	lbl.name = "Value"
 	lbl.text = "SHUT" if shut else "%d%%" % pct
-	if _readout_font == null:
-		var f := FontVariation.new()
-		f.base_font = load("res://assets/fonts/Nunito-Variable.ttf")
-		f.variation_embolden = 1.1             # heavy, so it reads at a glance
-		_readout_font = f
-	lbl.add_theme_font_override("font", _readout_font)
+	lbl.add_theme_font_override("font", _readout_value_font())
 	lbl.add_theme_font_size_override("font_size", 28)
 	lbl.add_theme_color_override("font_color", col)
 	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
@@ -1202,7 +1299,95 @@ func _valve_readout(pct: int, open: bool, role: String = "") -> Control:
 	fill.size = Vector2((READOUT_W - 18.0) * clampf((0 if shut else pct) / 100.0, 0.0, 1.0), 7)
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.add_child(fill)
+	for corner in [Vector2(5, 5), Vector2(READOUT_W - 9, 5), Vector2(5, READOUT_H - 9), Vector2(READOUT_W - 9, READOUT_H - 9)]:
+		var rivet := ColorRect.new()   # a riveted brass plate, like the duct's own fittings
+		rivet.color = Color(0.86, 0.7, 0.4)
+		rivet.position = corner
+		rivet.size = Vector2(4, 4)
+		rivet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plate.add_child(rivet)
 	return plate
+
+func _readout_state_color(pct: int, open: bool) -> Color:
+	if not open or pct <= 0:
+		return Color(1.0, 0.5, 0.44)
+	return Color(0.55, 1.0, 0.62) if pct >= 100 else Color(1.0, 0.86, 0.38)
+
+func _readout_value_font() -> Font:
+	if _readout_font == null:
+		var f := FontVariation.new()
+		f.base_font = load("res://assets/fonts/Nunito-Variable.ttf")
+		f.variation_embolden = 1.1             # heavy, so it reads at a glance
+		_readout_font = f
+	return _readout_font
+
+const AIR_READOUT_W := 118.0
+const AIR_READOUT_H := 50.0
+
+## The air pipe's valve tag: round ends, the pipe's colour (blue for air) as
+## the frame, a tall fill gauge on the left and the % to its right.
+func _air_valve_readout(pct: int, open: bool, role: String) -> Control:
+	var shut := not open or pct <= 0
+	var col := _readout_state_color(pct, open)
+	var pipe_col: Color = CavePipeRoles.color_for_role(CavePipeRoles.ROLE_AIRFLOW if role == "" else role)
+	var tag := Panel.new()
+	tag.name = "ValveReadout"
+	tag.set_meta("readout", true)
+	tag.set_meta("readout_style", "air")
+	tag.size = Vector2(AIR_READOUT_W, AIR_READOUT_H)
+	tag.position = Vector2(-AIR_READOUT_W / 2.0, -CELL_H / 2.0 - AIR_READOUT_H + 10.0)
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.z_index = 6
+	tag.z_as_relative = false
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.12, 0.16, 0.94)
+	sb.border_color = pipe_col
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(int(AIR_READOUT_H / 2.0))
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(1, 2)
+	tag.add_theme_stylebox_override("panel", sb)
+	var gh := AIR_READOUT_H - 18.0   # the gauge: fills from the bottom up
+	var track := ColorRect.new()
+	track.name = "Gauge"
+	track.color = Color(0, 0, 0, 0.65)
+	track.position = Vector2(16, 9)
+	track.size = Vector2(9, gh)
+	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(track)
+	var amt: float = clampf((0 if shut else pct) / 100.0, 0.0, 1.0)
+	var fill := ColorRect.new()
+	fill.color = col
+	fill.size = Vector2(9, gh * amt)
+	fill.position = track.position + Vector2(0, gh * (1.0 - amt))
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(fill)
+	var cap := Label.new()
+	cap.name = "Caption"
+	cap.text = _readout_caption(role if role != "" else CavePipeRoles.ROLE_AIRFLOW)
+	cap.add_theme_font_size_override("font_size", 12)
+	cap.add_theme_color_override("font_color", pipe_col.lightened(0.3))
+	cap.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	cap.add_theme_constant_override("outline_size", 3)
+	cap.position = Vector2(32, 3)
+	cap.size = Vector2(AIR_READOUT_W - 44.0, 14)
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(cap)
+	var lbl := Label.new()
+	lbl.name = "Value"
+	lbl.text = "SHUT" if shut else "%d%%" % pct
+	lbl.add_theme_font_override("font", _readout_value_font())
+	lbl.add_theme_font_size_override("font_size", 26)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	lbl.add_theme_constant_override("outline_size", 5)
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.position = Vector2(32, 13)
+	lbl.size = Vector2(AIR_READOUT_W - 40.0, AIR_READOUT_H - 15.0)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(lbl)
+	return tag
 
 func _readout_caption(role: String) -> String:
 	match role:
@@ -2266,6 +2451,7 @@ var _leave_prompt: CanvasLayer = null
 const ALL_SHUT_TEXT := "All your yeast vent valves are shut. No wild yeast air reaches the vents until you open one."
 
 func _on_pipes_changed_vents() -> void:
+	_refresh_pipe_legend()
 	var cs = get_node_or_null("/root/CaveState")
 	if cs == null:
 		return

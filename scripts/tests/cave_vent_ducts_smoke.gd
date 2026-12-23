@@ -149,6 +149,7 @@ func _run() -> void:
 		_ok(lbl != null and lbl.get_theme_font_size("font_size") >= 22, "readout type is big enough to read at a glance")
 		var cap: Label = ro.get_node_or_null("Caption") if ro else null
 		_ok(cap != null and cap.text == "YEAST VENT", "the readout names its pipe (%s)" % (cap.text if cap else "none"))
+		_ok(ro != null and String(ro.get_meta("readout_style", "")) == "yeast", "the yeast vent valve uses the brass plate layout")
 		cs.set_valve_percent(valve.x, valve.y, valve.z, 0, cs.LAYER_VENT)
 		for i in 3:
 			await process_frame
@@ -216,6 +217,21 @@ func _sharing_check(ctrl, plan: Dictionary, first: Dictionary) -> void:
 		var cap: Label = ro.get_node_or_null("Caption") if ro else null
 		var val: Label = ro.get_node_or_null("Value") if ro else null
 		_ok(cap != null and cap.text == "AIR PIPE" and val != null and val.text == "SHUT", "the air valve's plate says AIR PIPE · SHUT")
+		var vro = vm.get_node_or_null("ValveReadout")
+		_ok(ro != null and String(ro.get_meta("readout_style", "")) == "air" and ro.get_node_or_null("Gauge") != null, "the air valve has its own tag layout, with a tall gauge")
+		var air_sb: StyleBoxFlat = ro.get_theme_stylebox("panel") if ro else null
+		_ok(air_sb != null and air_sb.border_color.is_equal_approx(blue) and air_sb.corner_radius_top_left >= 20, "the air tag is round-ended and framed in air blue")
+	var leg = ctrl.get("_pipe_legend")
+	_ok(leg != null and leg.visible, "the pipe legend shows once there are pipes")
+	if leg:
+		var rows: Array = []
+		for k in ["yeast", "air", "water"]:
+			if leg.find_child("Legend_" + k, true, false) != null:
+				rows.append(k)
+		_ok(rows.size() == 3, "the legend has a row each for yeast vent, air pipe, water pipe (%s)" % str(rows))
+		var air_row = leg.find_child("Legend_air", true, false)
+		var air_spr: Array = air_row.find_children("*", "Sprite2D", true, false) if air_row else []
+		_ok(not air_spr.is_empty(), "the legend shows the real air pipe art")
 	var txt: String = ctrl.pipes_here_text(spot)
 	_ok(txt.find("Yeast vent") >= 0 and txt.find("Air pipe") >= 0, "standing there names both pipes: %s" % txt)
 	# the menu: one for each pipe, with a switch between them
