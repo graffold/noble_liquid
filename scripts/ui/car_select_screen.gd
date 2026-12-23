@@ -4,6 +4,7 @@
 #   Left / Right, LB / RB, or the ◀ ▶ buttons   next / previous car
 #   A / Enter, or "Take this car"                pick it
 #   B / Esc, or "Back"                           leave without changing cars
+#   "Paint this car"                             its colours, part by part (kept in DeliveryRoutes.car_paint)
 #
 #   open(index, packed_pallets)   index = the car to start on (DeliveryVehicleDatabase),
 #                                 packed_pallets = pallets already loaded, so a car that
@@ -46,6 +47,10 @@ var _facts: Label = null
 var _warn: Label = null
 var _bars: Dictionary = {}           # stat key -> { bar, value }
 var _take: Button = null
+var _card: PanelContainer = null
+var _pager: HBoxContainer = null
+var _paint_btn: Button = null
+var _paint_card: PanelContainer = null       # open while painting
 
 func open(start_index: int, packed_pallets: int = 0) -> void:
 	layer = 60                       # above outside-map HUDs (watershed buttons sit at 55)
@@ -101,7 +106,8 @@ func _build_stage() -> void:
 	sky.sky_material = sm
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.8
+	env.ambient_light_energy = 0.45  # kept low with the lights below: brighter washes the paint out,
+	                                 # and the car must match the colour you picked
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -109,14 +115,14 @@ func _build_stage() -> void:
 	var key := DirectionalLight3D.new()          # house look: warm key, cool fill
 	key.rotation = Vector3(deg_to_rad(-48), deg_to_rad(35), 0)
 	key.light_color = Color(1.0, 0.94, 0.84)
-	key.light_energy = 1.1
+	key.light_energy = 0.65
 	key.shadow_enabled = true
 	key.directional_shadow_max_distance = 25.0
 	sv.add_child(key)
 	var fill := DirectionalLight3D.new()
 	fill.rotation = Vector3(deg_to_rad(-25), deg_to_rad(-120), 0)
 	fill.light_color = Color(0.80, 0.88, 1.0)
-	fill.light_energy = 0.4
+	fill.light_energy = 0.25
 	sv.add_child(fill)
 	_table = Node3D.new()
 	sv.add_child(_table)
@@ -164,6 +170,7 @@ func _build_ui() -> void:
 	panel.position = Vector2(1280.0 - PANEL_W - 32.0, 32)
 	panel.custom_minimum_size = Vector2(PANEL_W, 0)
 	add_child(panel)
+	_card = panel
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	panel.add_child(col)
@@ -201,6 +208,11 @@ func _build_ui() -> void:
 	_take.add_theme_font_size_override("font_size", 20)
 	_take.pressed.connect(func(): _close(); picked.emit(index))
 	col.add_child(_take)
+	_paint_btn = Button.new()
+	_paint_btn.text = "Paint this car"
+	_paint_btn.custom_minimum_size = Vector2(0, 38)
+	_paint_btn.pressed.connect(_open_paint)
+	col.add_child(_paint_btn)
 	var back := Button.new()
 	back.text = "Back"
 	back.custom_minimum_size = Vector2(0, 38)
@@ -211,6 +223,7 @@ func _build_ui() -> void:
 	pager.position = Vector2(250, 628)
 	pager.add_theme_constant_override("separation", 16)
 	add_child(pager)
+	_pager = pager
 	_pager_button(pager, "◀", -1)
 	_count = Label.new()
 	_count.custom_minimum_size = Vector2(150, 0)
@@ -267,9 +280,89 @@ func _show_car(i: int) -> void:
 func _step(dir: int) -> void:
 	_show_car(posmod(index + dir, _fleet.size()))
 
+# ── paint ────────────────────────────────────────────────────────────────────
+
+## Swap the stats card for this car's colours. The car keeps turning, and changes as you pick.
+func _open_paint() -> void:
+	var v = VDB.at(index)
+	_card.visible = false
+	_pager.visible = false
+	_paint_card = PanelContainer.new()
+	_paint_card.add_theme_stylebox_override("panel", NLS.box(NLS.BOARD, NLS.WOOD, 4, 14, 20.0, 16.0))
+	_paint_card.position = _card.position
+	_paint_card.custom_minimum_size = Vector2(PANEL_W, 0)
+	add_child(_paint_card)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	_paint_card.add_child(col)
+	var title := _text(col, 34, NLS.GOLD)
+	title.add_theme_font_override("font", NLS.hand_font())
+	title.text = "Paint the " + v.display_name
+	_text(col, 17, NLS.CHALK).text = "Pick a part, then choose its colour."
+	var swatches := {}
+	for slot in v.paint_slots:
+		var row := HBoxContainer.new()
+		col.add_child(row)
+		var lbl := Label.new()
+		lbl.text = slot[1]
+		lbl.add_theme_font_size_override("font_size", 20)
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+		var sw := ColorSwatchButton.new()
+		sw.custom_minimum_size = Vector2(150, 48)
+		sw.dialog_title = slot[1] + " colour"
+		sw.dialog_beside = true
+		sw.color = _paint_color(slot[0])
+		sw.color_changed.connect(func(c: Color): _paint(slot[0], c))
+		row.add_child(sw)
+		swatches[slot[0]] = sw
+	var reset := Button.new()
+	reset.text = "Factory colours"
+	reset.custom_minimum_size = Vector2(0, 38)
+	reset.pressed.connect(func():
+		for key in swatches:
+			swatches[key].color = _cars[index].factory_color(key)
+			_paint(key, swatches[key].color))
+	col.add_child(reset)
+	var done := Button.new()
+	done.text = "Done"
+	done.custom_minimum_size = Vector2(0, 48)
+	done.add_theme_font_size_override("font_size", 20)
+	done.pressed.connect(_close_paint)
+	col.add_child(done)
+	swatches.values()[0].grab_focus()
+
+func _close_paint() -> void:
+	_paint_card.queue_free()
+	_paint_card = null
+	_card.visible = true
+	_pager.visible = true
+	_paint_btn.grab_focus()
+
+func _paint_color(slot: String) -> Color:
+	var mine: Dictionary = DeliveryRoutes.car_paint.get(VDB.at(index).display_name, {})
+	var stock: Color = _cars[index].factory_color(slot)
+	return Color.from_string(str(mine[slot]), stock) if mine.has(slot) else stock
+
+## Paint one part of the car on show and remember it. Its factory colour = not repainted.
+func _paint(slot: String, c: Color) -> void:
+	var car_name: String = VDB.at(index).display_name
+	var mine: Dictionary = DeliveryRoutes.car_paint.get(car_name, {})
+	if c.is_equal_approx(_cars[index].factory_color(slot)):
+		mine.erase(slot)
+	else:
+		mine[slot] = "#" + c.to_html(false)
+	if mine.is_empty():
+		DeliveryRoutes.car_paint.erase(car_name)
+	else:
+		DeliveryRoutes.car_paint[car_name] = mine
+	_cars[index].apply_paint(mine)
+
 # ── input ────────────────────────────────────────────────────────────────────
 
 func _input(e: InputEvent) -> void:
+	if _paint_card != null:
+		return                       # Left / Right belong to the colours now
 	var dir := 0
 	if _pressed(e, "ui_left") or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_LEFT_SHOULDER):
 		dir = -1
@@ -288,7 +381,10 @@ func _pressed(e: InputEvent, action: String) -> bool:
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel") or e.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
-		_cancel()
+		if _paint_card != null:
+			_close_paint()
+		else:
+			_cancel()
 
 func _cancel() -> void:
 	_close()

@@ -928,6 +928,10 @@ var van_loose: Dictionary = {}
 ## Which car (DeliveryVehicleDatabase index) you do deliveries in — the last one you picked.
 var van_vehicle: int = 0
 
+## Your paint jobs: car name -> { paint slot: "#rrggbb" }. Nothing in here = factory colours.
+## (Slots are the car's paint_slots; a paint finish can live here next to them later.)
+var car_paint: Dictionary = {}
+
 ## Switch delivery cars. If the new one carries fewer pallets than are packed, the beer on
 ## the extra pallets rides loose, ready to be packed again (nothing is lost).
 func set_van_vehicle(i: int) -> void:
@@ -1124,7 +1128,7 @@ static func _hour_short(h: float, suffix: bool) -> String:
 func get_save_data() -> Dictionary:
 	return { "stops": stops.duplicate(true), "truck": truck.duplicate(true), "week_paid": week_paid,
 		"week_cases": week_cases, "week_bbl": week_bbl, "log_lines": log_lines.duplicate(),
-		"next_invoice": next_invoice, "van_pallets": van_pallets.duplicate(true), "van_loose": van_loose.duplicate(true), "van_vehicle": van_vehicle,
+		"next_invoice": next_invoice, "van_pallets": van_pallets.duplicate(true), "van_loose": van_loose.duplicate(true), "van_vehicle": van_vehicle, "car_paint": car_paint.duplicate(true),
 		"nh_accounts": nh_accounts.duplicate(true), "nh_last_built": nh_last_built,
 		"nh_unlocked": nh_unlocked.duplicate(true), "nh_messages": nh_messages.duplicate(true),
 		"pack_tutorial_seen": pack_tutorial_seen }
@@ -1140,6 +1144,7 @@ func load_save_data(data: Dictionary) -> void:
 	van_pallets = (data.get("van_pallets", []) as Array).duplicate(true)
 	van_loose = (data.get("van_loose", {}) as Dictionary).duplicate(true)
 	van_vehicle = int(data.get("van_vehicle", 0))
+	car_paint = (data.get("car_paint", {}) as Dictionary).duplicate(true)
 	nh_accounts = (data.get("nh_accounts", {}) as Dictionary).duplicate(true)
 	nh_last_built = int(data.get("nh_last_built", -999))
 	nh_unlocked = (data.get("nh_unlocked", {}) as Dictionary).duplicate(true)

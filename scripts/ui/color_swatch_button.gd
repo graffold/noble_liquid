@@ -17,6 +17,7 @@ var color: Color = Color.WHITE:
 		_tint()
 var edit_alpha := false
 var dialog_title := "Pick a Colour"
+var dialog_beside := false      # open at the right edge, so what you're colouring stays in view
 var _dialog: ColorDialog = null
 
 
@@ -34,7 +35,7 @@ func _open() -> void:
 	if is_open():
 		return
 	var initial := color
-	_dialog = ColorDialog.open(get_tree().root, color, dialog_title, edit_alpha)
+	_dialog = ColorDialog.open(get_tree().root, color, dialog_title, edit_alpha, dialog_beside)
 	_dialog.changed.connect(func(c: Color):
 		color = c
 		color_changed.emit(c))

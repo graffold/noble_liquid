@@ -127,11 +127,64 @@ func _run() -> void:
 	_check(dr.van_pallets.size() == 1, "a one-pallet car keeps one pallet")
 	_check(int(dr.van_loose.get("Haze Craze", {}).get("keg_half_full", 0)) == 1, "the other pallet's keg is loose, not lost")
 
+	print("— paint —")
+	door.queue_free()                             # its menu is still up and would take the button presses
+	await process_frame
+	dr.car_paint = {}
+	cs = load("res://scripts/ui/car_select_screen.gd").new()
+	root.add_child(cs)
+	cs.open(0)
+	for i in vdb.all_types().size():
+		cs._show_car(i)
+		var v = vdb.at(i)
+		_check(v.paint_slots.size() >= 2 and v.paint_slots.all(func(s): return cs._cars[i]._paint_parts.has(s[0])),
+			"%s: every paint slot is on the model (%s)" % [v.display_name, ", ".join(v.paint_slots.map(func(s): return s[1]))])
+	cs._show_car(0)                               # the Velvet Bubble: two-tone, chrome wheels
+	var bubble = cs._cars[0]
+	var chrome = _paint_of(bubble, "wheel")
+	cs._paint_btn.grab_focus()
+	await _press("ui_accept")
+	_check(cs._paint_card != null and not cs._card.visible, "Paint this car opens the colours")
+	await _press("ui_right")
+	_check(cs.index == 0, "left / right no longer flips cars")
+	var sw = root.gui_get_focus_owner()
+	await _press("ui_accept")
+	_check(sw.is_open(), "A on a part opens the colour dialog")
+	sw._dialog.changed.emit(Color("#ff8800"))
+	_check(_paint_of(bubble, "body").albedo_color.is_equal_approx(Color("#ff8800")), "the car changes while you choose")
+	await _press("ui_cancel")
+	_check(dr.car_paint.is_empty() and cs._paint_card != null, "B in the dialog puts the old colour back")
+	cs._paint("body", Color("#ff8800"))
+	cs._paint("body2", Color("#224466"))
+	cs._paint("wheel", Color("#33cc55"))
+	_check(_paint_of(bubble, "body2").albedo_color.is_equal_approx(Color("#224466")), "a two-tone car takes both colours")
+	_check(_paint_of(bubble, "wheel").metallic < 0.9, "painted chrome shows its colour")
+	await _press("ui_cancel")
+	_check(cs._paint_card == null and cs._card.visible, "B goes back to the stats")
+	var save: Dictionary = JSON.parse_string(JSON.stringify(dr.get_save_data()))
+	dr.car_paint = {}
+	dr.load_save_data(save)
+	var again = display.make(root, "Velvet Bubble")
+	_check(_paint_of(again, "wheel").albedo_color.is_equal_approx(Color("#33cc55")), "after save and load the car still wears its paint")
+	var other = display.make(root, "Sky-Wagon")
+	_check(_paint_of(other, "body") == other._paint_parts["body"][0]["factory"], "other cars keep theirs")
+	for slot in ["body", "body2", "wheel"]:
+		cs._paint(slot, bubble.factory_color(slot))
+	_check(dr.car_paint.is_empty() and _paint_of(bubble, "wheel") == chrome, "factory colours bring the chrome back")
+	cs._close()
+	again.queue_free()
+	other.queue_free()
+
 	print("— any car name —")
 	_check(display.make(root, "Test Car") == null, "no such car: the packer just shows the pallet")
 	paused = false
 	print("=== car select: %d fail(s)" % _fails)
 	quit(1 if _fails > 0 else 0)
+
+## The material a painted part wears right now.
+func _paint_of(car, slot: String) -> Material:
+	var part: Dictionary = car._paint_parts[slot][0]
+	return part["mesh"].get_surface_override_material(part["surface"])
 
 ## Keep adding whatever still fits, where it fits, until nothing does.
 func _fill(view) -> void:

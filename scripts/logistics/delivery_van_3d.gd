@@ -237,6 +237,7 @@ var _air_yaw_vel   : float = 0.0     # rad/s air spin
 var _air_spin_sum  : float = 0.0     # total yaw turned this jump (for trick count)
 var last_air_result : String = ""    # "CLEAN" / "SKETCHY" / "CRASH" (read by the HUD)
 var last_air_tricks : Array = []     # e.g. ["BACKFLIP", "360 SPIN"]
+var _paint_parts : Dictionary = {}            # paint slot -> [{mesh, surface, factory material}] (see apply_paint)
 var _brake_mats : Array = []                 # brake-light materials (model lens or fallback boxes) to glow
 var _smoke      : Array = []                 # CPUParticles3D at the rear wheels (handbrake)
 var _mesh_aabb  : AABB = AABB()              # imported model's bounds in _body space (for light placement)
@@ -1477,6 +1478,11 @@ func _mount_glb(v, inst: Node3D, w: float, l: float, ht: float, rh: float, wb: f
 	inst.position.y += (-rh) - ab.position.y
 	_mesh_aabb = _scene_aabb(inst, inst.transform)   # bounds in _body space (rear = +Z)
 	_apply_glb_look(inst, v)
+	_paint_parts = {}
+	_collect_paint(inst, v.paint_slots, false)
+	var dr = get_node_or_null("/root/DeliveryRoutes")
+	if dr != null:
+		apply_paint(dr.car_paint.get(v.display_name, {}))
 	_eng_spins = []
 	_eng_belts = []
 	_eng_valves = []
@@ -1658,6 +1664,41 @@ func _apply_glb_look(node: Node, v) -> void:
 			print("[DeliveryVan3D] look: ", mi.mesh.get_surface_count(), " surfaces, hid ", hidden, ", coloured ", tinted)
 	for c in node.get_children():
 		_apply_glb_look(c, v)
+
+## Find every surface the player can repaint (the vehicle's paint_slots) and keep its factory material.
+func _collect_paint(node: Node, slots: Array, on_wheel: bool) -> void:
+	on_wheel = on_wheel or String(node.name).begins_with("Wheel")
+	if node is MeshInstance3D and node.mesh != null:
+		for s in node.mesh.get_surface_count():
+			var src: Material = node.mesh.surface_get_material(s)
+			for slot in slots:
+				if src != null and src.resource_name == slot[2] and (on_wheel or not slot[0].begins_with("wheel")):
+					if not _paint_parts.has(slot[0]):
+						_paint_parts[slot[0]] = []
+					_paint_parts[slot[0]].append({ "mesh": node, "surface": s, "factory": node.get_surface_override_material(s) })
+	for c in node.get_children():
+		_collect_paint(c, slots, on_wheel)
+
+## Paint the car: { slot: "#rrggbb" }. A slot that isn't in there goes back to its factory look.
+func apply_paint(colors: Dictionary) -> void:
+	for slot in _paint_parts:
+		var painted := {}                    # one new material per factory one
+		for part in _paint_parts[slot]:
+			var mat: StandardMaterial3D = part["factory"]
+			if colors.has(slot):
+				if not painted.has(mat):
+					var m: StandardMaterial3D = mat.duplicate()
+					m.albedo_color = Color.from_string(str(colors[slot]), mat.albedo_color)
+					if m.metallic > 0.9:     # chrome only mirrors the sky: tone it down so the colour shows
+						m.metallic = 0.4
+						m.roughness = 0.3
+					painted[mat] = m
+				mat = painted[mat]
+			part["mesh"].set_surface_override_material(part["surface"], mat)
+
+## The colour a slot left the factory with.
+func factory_color(slot: String) -> Color:
+	return _paint_parts[slot][0]["factory"].albedo_color if _paint_parts.has(slot) else Color.WHITE
 
 ## Toon look for Blender-toon models (e.g. the Scoobaru STu): cel-banded paint,
 ## flat ink for the outline hulls/panel lines, flat bright lamps + window shine,

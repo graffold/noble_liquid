@@ -158,6 +158,14 @@ func _pass() -> void:
 		return c, func(c):
 		c._show_car(6)       # a one-pallet car with two packed: the longest card
 		return "one-pallet car, two packed")
+	await _run("car_select_screen (paint)", "res://scripts/ui/car_select_screen.gd", func():
+		var c = load("res://scripts/ui/car_select_screen.gd").new()
+		current_scene.add_child(c)
+		c.open(0)
+		c._open_paint()      # the Velvet Bubble has the most parts to paint
+		return c)
+	await _run("color_dialog (beside)", "res://scripts/ui/color_dialog.gd", func():
+		return ColorDialog.open(current_scene, Color(0.8, 0.3, 0.2), "Wheels colour", false, true))
 	await _run("delivery_phone", "res://scripts/ui/delivery_phone.gd", func():
 		var p = load("res://scripts/ui/delivery_phone.gd").new()
 		current_scene.add_child(p)

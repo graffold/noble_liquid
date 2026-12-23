@@ -25,17 +25,19 @@ const SLIDE_PER_SEC := 0.45     # slider travel per second at full tilt
 var _initial := Color.WHITE
 var _title := "Pick a Colour"
 var _edit_alpha := false
+var _beside := false            # right edge and no dimming, to see the thing change colour
 var _cp: ColorPicker = null
 var _sliders: Array = []        # [hue, shade, brightness] HSliders
 var _syncing := false
 var _done := false
 
 
-static func open(host: Node, initial: Color, title: String = "Pick a Colour", edit_alpha: bool = false) -> ColorDialog:
+static func open(host: Node, initial: Color, title: String = "Pick a Colour", edit_alpha: bool = false, beside: bool = false) -> ColorDialog:
 	var d := ColorDialog.new()
 	d._initial = initial
 	d._title = title
 	d._edit_alpha = edit_alpha
+	d._beside = beside
 	host.add_child(d)
 	return d
 
@@ -55,7 +57,7 @@ func _exit_tree() -> void:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
+	dim.color = Color(0, 0, 0, 0.0 if _beside else 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
@@ -64,6 +66,9 @@ func _build() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	if _beside:
+		panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 32)
+		panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	add_child(panel)
 
 	var vb := VBoxContainer.new()
