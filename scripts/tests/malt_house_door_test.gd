@@ -1,7 +1,7 @@
 extends SceneTree
 # Headless check: the malt house door works where it is DRAWN. Walks the player up
 # into the dark doorway on the art, in, then back out the inside exit (real
-# PlayerMover round trip). Also: the yard keeps its grass on a snow day.
+# PlayerMover round trip). Also: a snow day is white in the yard, as in the forest.
 
 const DOORWAY_X := 3267.0        # centre of the doorway drawn by ExteriorBuilder._malt_house()
 
@@ -50,7 +50,7 @@ func _run() -> void:
 	await _frames(40)
 	var grass := current_scene.get_node("World/Grass") as ColorRect
 	var snow: float = (grass.material as ShaderMaterial).get_shader_parameter("snow")
-	_check(snow == 0.0, "the yard is grass on a snow day (snow %.1f)" % snow)
+	_check(snow == 1.0, "a snow day is white in the yard (snow %.1f)" % snow)
 
 	var went_in: bool = await _walk(pm, Vector2(DOORWAY_X, 760), Vector2(0, -6))
 	_check(went_in, "walking up into the drawn doorway goes in")

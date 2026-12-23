@@ -198,13 +198,18 @@ func _draw_chunk(ci: Node2D, ch: Vector2i) -> void:
 		var fp := Vector2(float(sp[0]), float(sp[1]))
 		if chunk_of(Trails.cell_of(fp)) != ch:
 			continue
-		var fwd2 := Vector2.from_angle(deg_to_rad(float(sp[2])))
-		for s2 in [-1.0, 1.0]:
-			var q: Vector2 = fp + fwd2.orthogonal() * 5.5 * s2 + fwd2 * 7.0 * s2
-			_boot(ci, q + Vector2(1.0, 1.2), fwd2, Color(1, 1, 1, 0.85))
-			_boot(ci, q, fwd2, Color(0.47, 0.56, 0.7, 0.95))
+		draw_print(ci, sp)
 
-func _boot(ci: Node2D, at: Vector2, fwd: Vector2, col: Color) -> void:
+## One stride [x, y, angle]. The brewery yard draws its prints with this too.
+static func draw_print(ci: Node2D, sp: Array) -> void:
+	var fp := Vector2(float(sp[0]), float(sp[1]))
+	var fwd := Vector2.from_angle(deg_to_rad(float(sp[2])))
+	for s in [-1.0, 1.0]:
+		var q: Vector2 = fp + fwd.orthogonal() * 5.5 * s + fwd * 7.0 * s
+		_boot(ci, q + Vector2(1.0, 1.2), fwd, Color(1, 1, 1, 0.85))
+		_boot(ci, q, fwd, Color(0.47, 0.56, 0.7, 0.95))
+
+static func _boot(ci: Node2D, at: Vector2, fwd: Vector2, col: Color) -> void:
 	for part in [[2.8, 5.6, 3.5], [-5.2, 3.0, 2.8]]:   # sole, heel: [along, half length, half width]
 		var pts := PackedVector2Array()
 		for i in 10:

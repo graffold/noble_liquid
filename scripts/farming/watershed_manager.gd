@@ -22,7 +22,8 @@ const ROWS := 7
 const MAX_TIER := 4          # elevation tiers 0 (low) .. 4 (high)
 
 # Tuning
-const RAIN_ADD := 3.0        # water added to each land cell on a rainy day
+const RAIN_ADD := 0.6        # water added to each land cell on a rainy day (was 3.0: the yard was a pond)
+const HOLD_MAX := 4.6        # the most one cell holds; the rest soaks away, so rain never piles up into ponds
 const EVAP := 0.5            # water lost per day to sun/soil
 const FLOW_RATE := 0.35      # fraction of a cell's water that can move per step
 const TRENCH_FLOW := 0.9     # trench cells carry water fast (a dug channel)
@@ -76,7 +77,7 @@ func add_rain(amount: float) -> void:
 		if _is_sink(c):
 			continue
 		for r in ROWS:
-			water[_idx(c, r)] = float(water[_idx(c, r)]) + amount
+			water[_idx(c, r)] = minf(float(water[_idx(c, r)]) + amount, HOLD_MAX)
 	changed.emit()
 
 func _surface(i: int) -> float:
@@ -115,7 +116,12 @@ func step() -> void:
 					nw[i] = float(nw[i]) - move
 					nw[best] = float(nw[best]) + move
 	water = nw
+	_soak()
 	changed.emit()
+
+func _soak() -> void:
+	for i in water.size():
+		water[i] = minf(float(water[i]), HOLD_MAX)
 
 func settle(n: int) -> void:
 	for _k in n:
@@ -225,6 +231,7 @@ func load_save_data(data: Dictionary) -> void:
 		elevation = (e as Array).duplicate()
 	if w is Array and (w as Array).size() == _count():
 		water = (w as Array).duplicate()
+		_soak()                   # saves from the wetter days drain
 	if t is Array and (t as Array).size() == _count():
 		trench = (t as Array).duplicate()
 	if elevation.is_empty():

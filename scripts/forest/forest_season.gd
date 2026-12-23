@@ -1,5 +1,6 @@
-# forest_season.gd — how the forest FEELS in each season (one "ForestSeason" node in
-# the forest's World, built by forest_scene_controller):
+# forest_season.gd — how it FEELS outdoors in each season (one "ForestSeason" node in
+# the forest's World, built by forest_scene_controller; the brewery yard uses the same
+# one through yard_season.gd, so the two always match):
 #   winter  — cold blue light; on a snow day snow falls and lies on everything
 #   spring  — fresh light, blossom petals on the breeze
 #   summer  — warm light, drifting motes by day, fireflies after dark
@@ -23,11 +24,15 @@ const ABOVE_TREES := 40
 
 var season: int = SUMMER
 var snowy := false
+## How much wider this place's camera sees than the forest's: the air is scaled up by it,
+## so flakes and leaves look the same size on screen.
+var view_scale := 1.0
 var _air: CPUParticles2D = null
 
-func setup(world: Node2D, p_season: int, p_snowy: bool) -> void:
+func setup(world: Node2D, p_season: int, p_snowy: bool, p_view_scale: float = 1.0) -> void:
 	name = "ForestSeason"
 	season = clampi(p_season, 0, 3)
+	view_scale = p_view_scale
 	snowy = p_snowy
 	z_index = ABOVE_TREES
 	world.modulate = LIGHT[season]
@@ -72,7 +77,7 @@ func _build_air() -> void:
 	_air.name = "Air"
 	_air.local_coords = false
 	_air.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-	_air.emission_rect_extents = AREA
+	_air.emission_rect_extents = AREA * view_scale
 	_air.gravity = Vector2.ZERO
 	_air.spread = 20.0
 	_air.angle_max = 360.0
@@ -101,11 +106,11 @@ func _fill(amount: int, life: float, dir: Vector2, v0: float, v1: float, tex: Te
 	_air.amount = amount
 	_air.lifetime = life
 	_air.direction = dir
-	_air.initial_velocity_min = v0
-	_air.initial_velocity_max = v1
+	_air.initial_velocity_min = v0 * view_scale
+	_air.initial_velocity_max = v1 * view_scale
 	_air.texture = tex
-	_air.scale_amount_min = s0
-	_air.scale_amount_max = s1
+	_air.scale_amount_min = s0 * view_scale
+	_air.scale_amount_max = s1 * view_scale
 	var g := Gradient.new()
 	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
 	g.colors = PackedColorArray(cols)
@@ -148,7 +153,7 @@ func _process(_delta: float) -> void:
 	if cam == null:
 		return
 	global_position = cam.get_screen_center_position()
-	_air.visible = cam.zoom.x >= HIDE_BELOW_ZOOM
+	_air.visible = cam.zoom.x * view_scale >= HIDE_BELOW_ZOOM
 	if season == SUMMER:             # motes by day → fireflies after dark
 		var dnc = get_node_or_null("/root/DayNightCycle")
 		var night: float = float(dnc.night_amount()) if dnc and dnc.has_method("night_amount") else 0.0

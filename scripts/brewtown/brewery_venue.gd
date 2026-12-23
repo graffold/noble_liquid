@@ -258,7 +258,7 @@ func _ground(r: Rect2) -> void:
 		_poly(r, GRASS, Color.WHITE, -18, 2.0)
 
 ## The outside map's own ground, flat and dry. snow: -1 = whatever today's weather is, 0 to 1.
-func _ground_shader(r: Rect2, z: int, snow := -1.0) -> void:
+func _ground_shader(r: Rect2, z: int, snow := -1.0) -> ShaderMaterial:
 	var c := ColorRect.new()
 	c.position = r.position
 	c.size = r.size
@@ -275,6 +275,7 @@ func _ground_shader(r: Rect2, z: int, snow := -1.0) -> void:
 	m.set_shader_parameter("snow", snow_today(self) if snow < 0.0 else snow)
 	c.material = m
 	add_child(c)
+	return m
 
 static func snow_today(n: Node) -> float:
 	var wm = n.get_node_or_null("/root/WeatherManager")
