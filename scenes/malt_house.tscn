@@ -74,7 +74,7 @@ offset_left = 100.0
 offset_top = 100.0
 offset_right = 1500.0
 offset_bottom = 1000.0
-color = Color(0.2, 0.17, 0.12, 1)
+color = Color(0.36, 0.29, 0.25, 1)
 
 [node name="Title" type="Label" parent="World"]
 offset_left = 500.0
