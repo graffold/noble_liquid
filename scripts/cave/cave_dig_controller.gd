@@ -826,16 +826,7 @@ func _make_pipe_part_marker(part: int, open: bool, ports: Array, role: String = 
 			marker.add_child(_pipe_disc(Vector2.ZERO, 14.0, outline))
 			marker.add_child(_pipe_disc(Vector2.ZERO, 11.0, wheel))
 			marker.add_child(_pipe_disc(Vector2.ZERO, 4.0, outline))
-			var lbl := Label.new()
-			lbl.text = "%d%%" % pct
-			lbl.add_theme_font_size_override("font_size", 12)
-			lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-			lbl.add_theme_constant_override("outline_size", 4)
-			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			lbl.size = Vector2(48, 16)
-			lbl.position = Vector2(-24, -32)
-			lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			marker.add_child(lbl)
+			marker.add_child(_valve_readout(pct, open))
 		_:
 			marker.add_child(_pipe_disc(Vector2.ZERO, 5.0, stub_color))   # rounds the joint
 	return marker
@@ -990,8 +981,11 @@ func _update_vent_fade(delta: float) -> void:
 			_vent_fading.erase(m)
 			continue
 		var want: float = VENT_FADE_ALPHA if behind.has(m) else 1.0
-		var a: float = move_toward((m as CanvasItem).modulate.a, want, VENT_FADE_SPEED * delta)
-		(m as CanvasItem).modulate.a = a
+		var a: float = move_toward(float(m.get_meta("vent_alpha", 1.0)), want, VENT_FADE_SPEED * delta)
+		m.set_meta("vent_alpha", a)
+		for ch in (m as Node).get_children():   # the valve readout stays solid: it's what they're reading
+			if ch is CanvasItem and not ch.has_meta("readout"):
+				(ch as CanvasItem).modulate.a = a
 		if a >= 1.0 and not behind.has(m):
 			_vent_fading.erase(m)
 
@@ -1042,17 +1036,70 @@ func _make_vent_duct_marker(part: int, open: bool, ports: Array, pct: int) -> No
 		var light := Color(0.8, 0.25, 0.2) if not open else (Color(0.25, 0.85, 0.4) if pct >= 100 else Color(0.95, 0.7, 0.2))
 		marker.add_child(_pipe_disc(Vector2(13, 13), 6.0, Color(0.05, 0.05, 0.05, 0.9)))
 		marker.add_child(_pipe_disc(Vector2(13, 13), 4.0, light))
-		var lbl := Label.new()
-		lbl.text = "%d%%" % pct
-		lbl.add_theme_font_size_override("font_size", 12)
-		lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-		lbl.add_theme_constant_override("outline_size", 4)
-		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.size = Vector2(48, 16)
-		lbl.position = Vector2(-24, -34)
-		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		marker.add_child(lbl)
+		marker.add_child(_valve_readout(pct, open))
 	return marker
+
+## A valve's readout (user 12-23: "the readout should be easy to read for the
+## human player without having to swint or move closer to the srceen"): a
+## navy plate with a brass rim over the valve square, the % in big bold
+## outlined type coloured by state (green full open, amber part way, red
+## SHUT), and a bar filled to how far open it is. Drawn over everything
+## around it, and it stays solid when the duct fades round the player.
+const READOUT_W := 88.0
+const READOUT_H := 50.0
+static var _readout_font: Font = null
+
+func _valve_readout(pct: int, open: bool) -> Control:
+	var shut := not open or pct <= 0
+	var col := Color(1.0, 0.5, 0.44) if shut else (Color(0.55, 1.0, 0.62) if pct >= 100 else Color(1.0, 0.86, 0.38))
+	var plate := Panel.new()
+	plate.name = "ValveReadout"
+	plate.set_meta("readout", true)
+	plate.size = Vector2(READOUT_W, READOUT_H)
+	plate.position = Vector2(-READOUT_W / 2.0, -CELL_H / 2.0 - READOUT_H + 8.0)
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.z_index = 6
+	plate.z_as_relative = false
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.1, 0.16, 0.94)
+	sb.border_color = Color(0.8, 0.64, 0.34)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(7)
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(1, 2)
+	plate.add_theme_stylebox_override("panel", sb)
+	var lbl := Label.new()
+	lbl.text = "SHUT" if shut else "%d%%" % pct
+	if _readout_font == null:
+		var f := FontVariation.new()
+		f.base_font = load("res://assets/fonts/Nunito-Variable.ttf")
+		f.variation_embolden = 1.1             # heavy, so it reads at a glance
+		_readout_font = f
+	lbl.add_theme_font_override("font", _readout_font)
+	lbl.add_theme_font_size_override("font_size", 28)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	lbl.add_theme_constant_override("outline_size", 5)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.position = Vector2(0, -1)
+	lbl.size = Vector2(READOUT_W, READOUT_H - 12.0)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(lbl)
+	var track := ColorRect.new()
+	track.color = Color(0.0, 0.0, 0.0, 0.6)
+	track.position = Vector2(9, READOUT_H - 13.0)
+	track.size = Vector2(READOUT_W - 18.0, 7)
+	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(track)
+	var fill := ColorRect.new()
+	fill.color = col
+	fill.position = track.position
+	fill.size = Vector2((READOUT_W - 18.0) * clampf((0 if shut else pct) / 100.0, 0.0, 1.0), 7)
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(fill)
+	return plate
 
 func _pipe_disc(center: Vector2, rad: float, col: Color) -> Polygon2D:
 	var dot := Polygon2D.new()

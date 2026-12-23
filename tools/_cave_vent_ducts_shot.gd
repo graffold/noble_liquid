@@ -41,6 +41,10 @@ func _run() -> void:
 	var plan: Dictionary = cs.plan_yeast_route(int(first.cid))
 	print("[shot] route ok=", plan.ok, " cost=", plan.cost, " attach=", plan.attach)
 	cs.lay_or_queue_yeast_route(plan, int(plan.cost))
+	for e in plan.cells:
+		if int(e["part"]) == 3:
+			cs.set_valve_percent(e["cell"].x, e["cell"].y, e["cell"].z, 60)   # amber: part way open
+			print("[shot] valve at ", e["cell"])
 	var dummy := Node.new()
 	root.add_child(dummy)
 	current_scene = dummy
@@ -66,4 +70,14 @@ func _run() -> void:
 		player.global_position = duct_pos
 		await process_frame
 	await _shot(out + "/behind_duct.png")
+	for e in plan.cells:
+		if int(e["part"]) == 3:
+			ctrl._vent_snoozed[int(first.cid)] = ctrl._vent_today()
+			var vp: Vector2 = ctrl.uv_to_world_center(ctrl._uv_of(e["cell"]))
+			for i in 30:
+				player.global_position = vp + Vector2(-64, 64)
+				await process_frame
+			if cam:
+				cam.global_position = vp
+			await _shot(out + "/valve.png")
 	quit()

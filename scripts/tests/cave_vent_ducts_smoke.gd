@@ -19,6 +19,13 @@ func _ok(c: bool, what: String) -> void:
 	else:
 		print("ok: ", what)
 
+## Keep the player at `pos` for `secs` of game time (the fade runs on time, not frames).
+func _hold(player: Node2D, pos: Vector2, secs: float) -> void:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < int(secs * 1000.0):
+		player.global_position = pos
+		await process_frame
+
 func _run() -> void:
 	await process_frame
 	var cs = root.get_node("/root/CaveState")
@@ -105,20 +112,37 @@ func _run() -> void:
 	var player: Node2D = ctrl._player_node()
 	if player is CharacterBody2D:
 		(player as CharacterBody2D).velocity = Vector2.ZERO
-	player.global_position = ctrl.uv_to_world_center(uv)
-	for i in 20:
-		await process_frame
-		player.global_position = ctrl.uv_to_world_center(uv)
-	_ok(mk != null and mk.modulate.a < 0.5, "duct fades with the player behind it (a=%.2f)" % (mk.modulate.a if mk else -1.0))
-	player.global_position = ctrl.uv_to_world_center(uv) + Vector2(0, 64 * 3)
-	for i in 30:
-		await process_frame
-		player.global_position = ctrl.uv_to_world_center(uv) + Vector2(0, 64 * 3)
-	_ok(mk != null and mk.modulate.a > 0.99, "duct comes back once they step out (a=%.2f)" % (mk.modulate.a if mk else -1.0))
-	player.global_position = bl.global_position
-	for i in 20:
-		await process_frame
-		player.global_position = bl.global_position
-	_ok(bl.modulate.a < 0.5, "blower fades with the player behind it (a=%.2f)" % bl.modulate.a)
+	await _hold(player, ctrl.uv_to_world_center(uv), 0.6)
+	_ok(mk != null and float(mk.get_meta("vent_alpha", 1.0)) < 0.5, "duct fades with the player behind it (a=%.2f)" % (float(mk.get_meta("vent_alpha", 1.0)) if mk else -1.0))
+	await _hold(player, ctrl.uv_to_world_center(uv) + Vector2(0, 64 * 3), 0.6)
+	_ok(mk != null and float(mk.get_meta("vent_alpha", 1.0)) > 0.99, "duct comes back once they step out (a=%.2f)" % (float(mk.get_meta("vent_alpha", 1.0)) if mk else -1.0))
+	await _hold(player, bl.global_position, 0.6)
+	_ok(float(bl.get_meta("vent_alpha", 1.0)) < 0.5, "blower fades with the player behind it (a=%.2f)" % float(bl.get_meta("vent_alpha", 1.0)))
+	# valve readouts: big, plain, and solid when the duct fades
+	var valve := Vector3i(-99999, 0, 0)
+	for e in plan.cells:
+		if int(e["part"]) == 3:
+			valve = e["cell"]
+	_ok(valve.x != -99999, "the route has a valve")
+	if valve.x != -99999:
+		cs.set_valve_percent(valve.x, valve.y, valve.z, 60)
+		for i in 3:
+			await process_frame
+		var vuv: Vector2i = ctrl._uv_of(valve)
+		var vm = ctrl._pipe_visuals.get(vuv)
+		var ro = vm.get_node_or_null("ValveReadout") if vm else null
+		var lbl: Label = ro.get_child(0) if ro else null
+		_ok(lbl != null and lbl.text == "60%", "valve readout says 60%% (%s)" % (lbl.text if lbl else "none"))
+		_ok(lbl != null and lbl.get_theme_font_size("font_size") >= 22, "readout type is big enough to read at a glance")
+		cs.set_valve_percent(valve.x, valve.y, valve.z, 0)
+		for i in 3:
+			await process_frame
+		vm = ctrl._pipe_visuals.get(vuv)
+		ro = vm.get_node_or_null("ValveReadout") if vm else null
+		lbl = ro.get_child(0) if ro else null
+		_ok(lbl != null and lbl.text == "SHUT", "a shut valve reads SHUT (%s)" % (lbl.text if lbl else "none"))
+		ctrl._vent_snoozed[int(first.cid)] = ctrl._vent_today()   # "Not now" to the cavern's vent prompt (it pauses)
+		await _hold(player, ctrl.uv_to_world_center(vuv), 0.6)
+		_ok(ro != null and ro.modulate.a > 0.99 and float(vm.get_meta("vent_alpha", 1.0)) < 0.5, "readout stays solid while the duct fades round the player")
 	print("cave_vent_ducts_smoke: %s" % ("PASS" if _fails == 0 else "%d FAIL" % _fails))
 	quit(0 if _fails == 0 else 1)
