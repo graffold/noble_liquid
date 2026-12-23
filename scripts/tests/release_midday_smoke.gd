@@ -102,18 +102,28 @@ func _run() -> void:
 	_check(q.corners() == old and rd.line.map(func(g): return g.global_position) == where, "nobody moves until you're done")
 	q.stop_editing()
 	_check(q.corners().size() == 5 and q.capacity() > room0, "then the new belts are up, with more room (%d → %d)" % [room0, q.capacity()])
-	var biggest := 0.0
+	# Judge each step by the time that frame really took, not by a fixed px limit:
+	# on a busy machine one frame can be twice as long, so a normal walk covers twice
+	# the ground. A guest never goes faster than their walk speed; a teleport does.
+	var walk_speed: float = rd.line[0].LINE_SPEED
+	var fastest := 0.0       # px per second of game time
+	var biggest := 0.0       # px in one frame, for the message
 	var last := {}
 	var front_moved := false
 	for i in 200:
 		for g in rd.line:
 			last[g] = g.global_position
+		# `process_frame` fires before nodes' _process, so this frame's delta is the
+		# one the guests are about to move with (time_scale already applied).
+		var dt: float = root.get_process_delta_time()
 		await process_frame
 		for g in rd.line:
-			if last.has(g):
-				biggest = maxf(biggest, last[g].distance_to(g.global_position))
+			if last.has(g) and dt > 0.0:
+				var step: float = last[g].distance_to(g.global_position)
+				biggest = maxf(biggest, step)
+				fastest = maxf(fastest, step / dt)
 		front_moved = front_moved or rd.line[0].global_position.distance_to(q.front_spot()) > 1.0
-	_check(biggest < 11.0, "they walk over, nobody teleports (%.1f px a step)" % biggest)
+	_check(fastest <= walk_speed * 1.1, "they walk over, nobody teleports (%.0f px/s at most, walk is %.0f; %.1f px a step)" % [fastest, walk_speed, biggest])
 	_check(not front_moved, "the person at the table stays put")
 	_check(rd.line.all(func(g): return g.at_spot() and g.global_position.distance_to(q.point_at(g.line_d)) < 1.0), "everyone's back in place on the new line")
 	_check(rd.can_serve() and rd.serve_next() > 0, "and you can go on selling")
