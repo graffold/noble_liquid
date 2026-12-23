@@ -25,5 +25,15 @@ func _on_body_entered(body: Node2D) -> void:
 	# Only the player triggers it (ignore other bodies if any exist).
 	if pm.get("player") != null and body != pm.player:
 		return
-	if pm.has_method("go_to"):
-		pm.go_to(target_scene, spawn_position)
+	if not pm.has_method("go_to"):
+		return
+	# A scene can hold the player at the door with a question first (the cave:
+	# "all your yeast vent valves are shut", user 12-23). A node in the
+	# "leave_guard" group answers leave_warning() with text to ask about, or "".
+	# Not while PlayerMover would ignore the door anyway (just arrived, mid-load).
+	var busy: bool = bool(pm.get("is_transitioning")) or float(pm.get("_door_cooldown")) > 0.0
+	for g in ([] if busy else get_tree().get_nodes_in_group("leave_guard")):
+		if g.has_method("leave_warning") and String(g.leave_warning()) != "":
+			g.confirm_leave(self, func(): pm.go_to(target_scene, spawn_position))
+			return
+	pm.go_to(target_scene, spawn_position)

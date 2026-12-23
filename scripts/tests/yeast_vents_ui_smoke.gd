@@ -255,10 +255,10 @@ func _run() -> void:
 	_check(sliders.size() == 1, "a valve gets the % slider")
 	if sliders.size() == 1:
 		sliders[0].value = 25
-	_check(cs.valve_percent(bv.x, bv.y, bv.z) == 25, "the slider sets the valve to 25%")
+	_check(cs.valve_percent(bv.x, bv.y, bv.z, cs.LAYER_VENT) == 25, "the slider sets the valve to 25%")
 	_check(_labels(menu).find("Yeast vents get:") >= 0, "the menu shows the live blend: %s" % _labels(menu))
 	await process_frame
-	var mk = (ctrl.get("_pipe_visuals") as Dictionary).get(ctrl._uv_of(bv))
+	var mk = (ctrl.get("_vent_visuals") as Dictionary).get(ctrl._uv_of(bv))
 	_check(mk != null and _labels(mk).find("25%") >= 0, "the valve on the cave floor shows 25%")
 	ctrl.close_pipe_menu()
 	_check(not root.get_node("/root/MenuStack").is_open(), "Done un-pauses")
@@ -267,11 +267,11 @@ func _run() -> void:
 	var straight: Vector3i = Vector3i(-99999, -99999, -99999)
 	for e in plan_b.cells:
 		var c: Vector3i = e.cell
-		if cs.pipe_part_at(c.x, c.y, c.z) == 0 and (cs.linked_ports(c) as Array).size() == 2 and c.y == ctrl.current_floor():
+		if cs.pipe_part_at(c.x, c.y, c.z, cs.LAYER_VENT) == 0 and (cs.linked_ports(c, cs.LAYER_VENT) as Array).size() == 2 and c.y == ctrl.current_floor():
 			straight = c
 			break
 	if _check(straight.x > -99999, "found a straight on the new yeast line"):
-		var linked: Array = cs.linked_ports(straight)
+		var linked: Array = cs.linked_ports(straight, cs.LAYER_VENT)
 		ci.add("cave_t_fitting", 1)
 		var t_before: int = ci.get_count("cave_t_fitting")
 		var pipe_before: int = ci.get_count("pipe")
@@ -282,10 +282,10 @@ func _run() -> void:
 		var dirs: Array = _buttons(menu)
 		_check(dirs.size() == 5 and dirs[-1] == "Back" and String(dirs[0]).find("floor") < 0, "four directions + Back (%s)" % str(dirs))
 		_press(menu, String(dirs[0]))
-		var ports: Array = cs.ports_at(straight.x, straight.y, straight.z)
-		_check(cs.pipe_part_at(straight.x, straight.y, straight.z) == 1 and ports.has(linked[0]) and ports.has(linked[1]), "it's a T now, still joined both ways (%s)" % str(ports))
+		var ports: Array = cs.ports_at(straight.x, straight.y, straight.z, cs.LAYER_VENT)
+		_check(cs.pipe_part_at(straight.x, straight.y, straight.z, cs.LAYER_VENT) == 1 and ports.has(linked[0]) and ports.has(linked[1]), "it's a T now, still joined both ways (%s)" % str(ports))
 		_check(ci.get_count("cave_t_fitting") == t_before - 1 and ci.get_count("pipe") == pipe_before + 1, "it used the T fitting and gave the pipe back")
-		_check(cs.pipe_role_at(straight.x, straight.y, straight.z) == "yeast", "it's still a yeast line")
+		_check(cs.pipe_role_at(straight.x, straight.y, straight.z, cs.LAYER_VENT) == "yeast", "it's still a yeast line")
 		_check(cs.is_cavern_piped(int(b.cid)), "cavern B still reaches the vents")
 		ctrl.close_pipe_menu()
 

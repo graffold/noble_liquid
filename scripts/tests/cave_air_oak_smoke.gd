@@ -106,14 +106,14 @@ func _run() -> void:
 	change_scene_to_file(SCENE)
 	for i in 8:
 		await process_frame
-	var foeders: Array = _find("oak_extraction").filter(func(n): return n is Foeder)
+	var foeders: Array = _find("oak_extraction").filter(func(n): return n.get_script() == load("res://scripts/brewing/foeder.gd"))
 	var racks: Array = get_nodes_in_group("barrel_pallets")
 	if not _check(foeders.size() >= 2 and racks.size() >= 1, "warehouse has foeders and barrel racks"):
 		quit(1)
 		return
 
 	# ── same beer, same room: a steady line vs pumping cold air in again and again
-	var steady: Foeder = foeders[0]
+	var steady = foeders[0]
 	_set_day(summer)
 	_vents_on(shallow)
 	steady.receive_batch(_wort())
@@ -124,7 +124,7 @@ func _run() -> void:
 	print("[OAKAIR]      steady line, 60 days: %.0f°F of swing (%.0f from the vents, %d pump-ins) → oak %.0f%%" % [float(st_c.swing_f), float(st_c.vent_swing_f), int(st_c.vent_events), st_oak * 100.0])
 	_check(int(st_c.vent_events) == 0, "a steady line isn't pumping cold air in and out")
 
-	var pumped: Foeder = foeders[1]
+	var pumped = foeders[1]
 	_set_day(summer + 364)   # the same 60 days a year later
 	al.deactivate()
 	pumped.receive_batch(_wort())

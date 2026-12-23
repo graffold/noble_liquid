@@ -95,9 +95,13 @@ static func classify_role(tagged: String, intake: bool, exhaust: bool) -> String
 	return ROLE_TRANSFER
 
 
-static func role_for_cell(cs, cell: Vector3i) -> String:
+## `layer`: CaveState.LAYER_AIR ("air", the small pipes) or LAYER_VENT
+## ("vent", the yeast vent ducts — always yeast).
+static func role_for_cell(cs, cell: Vector3i, layer: String = "air") -> String:
 	if cs == null:
 		return ROLE_TRANSFER
+	if layer == "vent":
+		return ROLE_YEAST
 	var tagged := ""
 	if cs.has_method("pipe_role_at"):
 		tagged = String(cs.pipe_role_at(cell.x, cell.y, cell.z))

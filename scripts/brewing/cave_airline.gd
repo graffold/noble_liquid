@@ -213,8 +213,8 @@ func _close_open_segment() -> void:
 ## at any time without having "listened" continuously.
 # ─── Cave air cools the warehouse (user 12-21) ───────────────────────────────
 # Cave air is cold all year, and colder the deeper it comes from
-# (CaveState.floor_air_f: 56°F on the Main Entrance Floor, half a degree
-# colder each floor down). With two or more caverns blowing, the air's
+# (CaveState.floor_air_f: 56°F on the Main Entrance Floor, 1°F colder each
+# floor down, 3°F warmer each floor up). With two or more caverns blowing, the air's
 # temperature is each cavern's floor temperature weighted by its share of the
 # flow (CaveState.current_blend). Blown into the sealed Sour Warehouse it pulls
 # the room's night air most of the way down to that, so a coolship can run in

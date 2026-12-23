@@ -267,6 +267,10 @@ func _ready() -> void:
 	var cs = get_node_or_null("/root/CaveState")
 	if cs and not cs.cell_changed.is_connected(_on_cell_changed):
 		cs.cell_changed.connect(_on_cell_changed)
+	if cs and not cs.pipes_changed.is_connected(_on_pipes_changed_vents):
+		cs.pipes_changed.connect(_on_pipes_changed_vents)
+		_yeast_all_shut = cs.all_yeast_valves_shut()
+	add_to_group("leave_guard")   # SceneDoor asks leave_warning() before the player leaves
 	_place_landmark(cs, "GoldPan1", cs.pool_room_center() if cs else Vector3i.ZERO)
 	_place_landmark(cs, "Cellar1", cs.cellar_room_center() if cs else Vector3i.ZERO)
 	_build_back_exit()
@@ -423,8 +427,101 @@ func _build_status_label() -> void:
 	layer.add_child(_status_label)
 	# the right stick turns the cube map here, not PadUI's pointer
 	add_to_group("pad_right_stick_camera")
+	_build_pipe_legend(layer)
 
 	_build_view_transition_overlay()
+
+# ─── Pipe legend (user 12-23: "easy for the player to know which pipe is
+# which") — top-right, each row a short run of the real pipe art beside its
+# name. Shows once the player has laid a yeast vent or an air pipe.
+const LEGEND_W := 272.0
+var _pipe_legend: PanelContainer = null
+
+func _build_pipe_legend(hud: CanvasLayer) -> void:
+	var panel := PanelContainer.new()
+	panel.name = "PipeLegend"
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.offset_left = -LEGEND_W - 16.0
+	panel.offset_right = -16.0
+	panel.offset_top = 16.0
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN   # grows left, never off the screen
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.1, 0.16, 0.86)
+	sb.border_color = Color(0.78, 0.62, 0.32)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(7)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 8
+	panel.add_theme_stylebox_override("panel", sb)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 2)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(box)
+	var title := Label.new()
+	title.text = "PIPES"
+	title.add_theme_font_size_override("font_size", 13)
+	title.add_theme_color_override("font_color", Color(0.9, 0.78, 0.5))
+	box.add_child(title)
+	box.add_child(_legend_row("yeast", "Yeast vent", "silver duct", Color(0.85, 0.87, 0.9)))
+	box.add_child(_legend_row("air", "Air pipe", "blue", CavePipeRoles.color_for_role(CavePipeRoles.ROLE_AIRFLOW)))
+	box.add_child(_legend_row("water", "Water pipe", "rusty brown", WATER_PIPE_HILITE))
+	panel.visible = false
+	hud.add_child(panel)
+	_pipe_legend = panel
+
+## One legend row: a 64-px run of that pipe's art, then its name.
+func _legend_row(kind: String, name_txt: String, look: String, col: Color) -> Control:
+	var row := HBoxContainer.new()
+	row.name = "Legend_" + kind
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sw := Control.new()
+	sw.custom_minimum_size = Vector2(64, 30)
+	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sw.clip_contents = true
+	var mid := Vector2(32, 15)
+	match kind:
+		"yeast":
+			if VentArt.has_art():
+				var d := VentArt.make_duct([Vector2i(1, 0), Vector2i(-1, 0)], false, false, 0)
+				d.position = mid
+				sw.add_child(d)
+		"air":
+			if VentArt.has_air_art():
+				var a := VentArt.make_air_pipe([Vector2i(1, 0), Vector2i(-1, 0)], false, false, 0, col)
+				a.position = mid
+				sw.add_child(a)
+		"water":
+			var ln := Line2D.new()
+			ln.width = 7.0
+			ln.default_color = WATER_PIPE_COLOR
+			ln.points = PackedVector2Array([Vector2(0, 15), Vector2(64, 15)])
+			sw.add_child(ln)
+			var hl := Line2D.new()
+			hl.width = 2.0
+			hl.default_color = WATER_PIPE_HILITE
+			hl.points = PackedVector2Array([Vector2(0, 13), Vector2(64, 13)])
+			sw.add_child(hl)
+	row.add_child(sw)
+	var lbl := Label.new()
+	lbl.text = "%s  (%s)" % [name_txt, look]
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", col.lightened(0.2))
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(lbl)
+	return row
+
+func _refresh_pipe_legend() -> void:
+	if _pipe_legend == null or not is_instance_valid(_pipe_legend):
+		return
+	var cs = get_node_or_null("/root/CaveState")
+	_pipe_legend.visible = cs != null and (not (cs.piped_cells(cs.LAYER_VENT) as Array).is_empty() or not (cs.piped_cells() as Array).is_empty())
 
 ## Full-screen black used to fade between floors (_change_floor) — masks the
 ## tile-grid repaint. Below CaveMapView's layer so the map stays visible.
@@ -438,6 +535,25 @@ func _build_view_transition_overlay() -> void:
 	_view_transition_rect.anchor_bottom = 1.0
 	_view_transition_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_view_transition_rect)
+
+## "Pipes here: …" for the square you stand on (user 12-23: easy to know
+## which pipe is which) — the yeast vent, the air pipe, the water pipe.
+func pipes_here_text(c: Vector3i) -> String:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return ""
+	var names: Array = []
+	if cs.is_piped(c.x, c.y, c.z, cs.LAYER_VENT):
+		names.append("Yeast vent (silver duct)")
+	if cs.is_piped(c.x, c.y, c.z):
+		var role: String = CavePipeRoles.role_for_cell(cs, c)
+		var t := _pipe_role_text(role)
+		names.append(t.substr(0, 1).to_upper() + t.substr(1) if role != "" else "Pipe")
+	if cs.is_water_pipe_cell(c.x, c.y, c.z):
+		names.append("Water pipe (rusty brown)")
+	if names.is_empty():
+		return ""
+	return "Pipes here: " + "  +  ".join(names) + "  (click one, or V: its menu)"
 
 func _update_status_label() -> void:
 	if _status_label == null:
@@ -467,6 +583,10 @@ func _update_status_label() -> void:
 		var rotate_txt := ", R / D-pad left to rotate" if _pending_pipe_part in [1, 2, 4] else ""
 		lines.append("Pipe mode: %s (1-5 / RB to change, P / Y to place, V / D-pad right to toggle valve%s)" % [String(PIPE_PART_LABEL.get(_pending_pipe_part, "Straight")), rotate_txt])
 	var cs = get_node_or_null("/root/CaveState")
+	if cs:
+		var here_pipes := pipes_here_text(here)
+		if here_pipes != "":
+			lines.append(here_pipes)
 	if cs and cs.is_network_shorted():
 		lines.append("WARNING: pipe network shorted between Intake and Exhaust")
 	_status_label.text = "\n".join(lines)
@@ -511,6 +631,10 @@ func _paint_all() -> void:
 		if is_instance_valid(_pipe_visuals[k]):
 			_pipe_visuals[k].queue_free()
 	_pipe_visuals.clear()
+	for k in _vent_visuals.keys():
+		if is_instance_valid(_vent_visuals[k]):
+			_vent_visuals[k].queue_free()
+	_vent_visuals.clear()
 	for k in _ore_spot_visuals.keys():
 		if is_instance_valid(_ore_spot_visuals[k]):
 			_ore_spot_visuals[k].queue_free()
@@ -543,6 +667,8 @@ func _paint_all() -> void:
 		_season_layer.queue_redraw()
 	if _ore_layer:
 		_ore_layer.queue_redraw()
+	_refresh_vent_feed()
+	_refresh_pipe_legend()
 
 func _draw_ore_dots() -> void:
 	for uv in _ore_dots:
@@ -634,7 +760,7 @@ func _paint_uv(u: int, v: int) -> void:
 	if state == cs.CellState.HOLLOW:
 		if cs.is_flooded(cell3.x, cell3.y, cell3.z):
 			_layer.set_cell(coord, _source_id, WATER_ATLAS)   # spring flood — wade-proof
-		elif cs.is_piped(cell3.x, cell3.y, cell3.z):
+		elif cs.is_piped_any(cell3.x, cell3.y, cell3.z):
 			_layer.set_cell(coord, _source_id, PIPED_FLOOR_ATLAS)   # glows gold — a built path, visible from either view
 		elif cs.is_cavern_cell(cell3.x, cell3.y, cell3.z):
 			_layer.set_cell(coord, _source_id, CAVERN_ATLAS)   # walkable, no collision
@@ -721,26 +847,43 @@ func _refresh_corner_visual(u: int, v: int, cell3: Vector3i) -> void:
 ## which only happens when the cell actually changes (place/remove/valve
 ## toggle via cell_changed), not every frame — cheap and always correct,
 ## including reflecting a freshly-toggled valve's color.
+## Both pipe layers (user 12-23: "they all need to be able to share a
+## square"): the yeast vent duct in the middle of the square (_vent_visuals),
+## the air pipe in its lane toward the top-left (_pipe_visuals). When both have
+## a valve here, the air valve's readout goes under the square so the two
+## readouts don't sit on each other.
+var _vent_visuals: Dictionary = {}   # Vector2i(u,v) -> the vent duct marker
+
 func _refresh_pipe_visual(u: int, v: int, cell3: Vector3i) -> void:
 	var cs = get_node_or_null("/root/CaveState")
 	if cs == null:
 		return
 	var key := Vector2i(u, v)
-	if _pipe_visuals.has(key):
-		var old: Node2D = _pipe_visuals[key]
-		if is_instance_valid(old):
-			old.queue_free()
-		_pipe_visuals.erase(key)
-	var part: int = cs.pipe_part_at(cell3.x, cell3.y, cell3.z)
-	if part == -1:
-		return
-	var open: bool = cs.is_valve_open(cell3.x, cell3.y, cell3.z)
-	var ports: Array = cs.ports_at(cell3.x, cell3.y, cell3.z)
-	var role: String = CavePipeRoles.role_for_cell(cs, cell3)
-	var mark := _make_pipe_part_marker(part, open, ports, role, cs.valve_percent(cell3.x, cell3.y, cell3.z))
-	_world.add_child(mark)
-	mark.position = uv_to_world_center(Vector2i(u, v))
-	_pipe_visuals[key] = mark
+	for d in [_pipe_visuals, _vent_visuals]:
+		if d.has(key):
+			var old: Node2D = d[key]
+			if is_instance_valid(old):
+				old.queue_free()
+			d.erase(key)
+	var vent_part: int = cs.pipe_part_at(cell3.x, cell3.y, cell3.z, cs.LAYER_VENT)
+	var air_part: int = cs.pipe_part_at(cell3.x, cell3.y, cell3.z)
+	if vent_part != -1:
+		var vm := _make_pipe_part_marker(vent_part, cs.is_valve_open(cell3.x, cell3.y, cell3.z, cs.LAYER_VENT),
+			cs.ports_at(cell3.x, cell3.y, cell3.z, cs.LAYER_VENT), CavePipeRoles.ROLE_YEAST,
+			cs.valve_percent(cell3.x, cell3.y, cell3.z, cs.LAYER_VENT), cs.LAYER_VENT)
+		_world.add_child(vm)
+		vm.position = uv_to_world_center(key)
+		_vent_visuals[key] = vm
+	if air_part != -1:
+		var role: String = CavePipeRoles.role_for_cell(cs, cell3)
+		var am := _make_pipe_part_marker(air_part, cs.is_valve_open(cell3.x, cell3.y, cell3.z),
+			cs.ports_at(cell3.x, cell3.y, cell3.z), role, cs.valve_percent(cell3.x, cell3.y, cell3.z), cs.LAYER_AIR)
+		_world.add_child(am)
+		am.position = uv_to_world_center(key) + (VentArt.AIR_LANE if VentArt.has_air_art() else Vector2.ZERO)
+		var ro := am.get_node_or_null("ValveReadout") as Control
+		if ro and vent_part == 3:
+			ro.position.y = CELL_H / 2.0 - VentArt.AIR_LANE.y + 4.0   # under the square
+		_pipe_visuals[key] = am
 
 ## Sentinel returned by _port_dir_to_screen_offset() for a port direction
 ## that isn't representable on the CURRENT 2D slice at all (the depth axis
@@ -765,20 +908,24 @@ func _port_dir_to_screen_offset(off: Vector3i) -> Vector2i:
 ## this fixes). A port along the CURRENT view's fixed/invisible axis (depth
 ## in Front View, col in Side View) simply isn't drawn — it still exists,
 ## just isn't representable on this particular 2D slice.
-func _make_pipe_part_marker(part: int, open: bool, ports: Array, role: String = "", pct: int = 100) -> Node2D:
+func _make_pipe_part_marker(part: int, open: bool, ports: Array, role: String = "", pct: int = 100, layer: String = "air") -> Node2D:
 	# Drawn big and clear on the tunnel floor (user 12-21): every stub runs to
 	# the square's edge so neighbours join up, a dark outline makes it read on
 	# any rock, the hub shows the part (T / Cross bigger), and a valve shows
 	# its % — click it (or stand on it and press V) to change it.
+	if layer == "vent" and VentArt.has_art():
+		return _make_vent_duct_marker(part, open, ports, pct)
+	if layer != "vent" and VentArt.has_air_art():
+		return _make_air_pipe_marker(part, open, ports, role, pct)
 	var marker := Node2D.new()
 	marker.name = "PipeMarker"
 	var stub_color := CavePipeRoles.color_for_role(role) if role != "" else Color(0.62, 0.65, 0.7)
 	var outline := Color(0.08, 0.07, 0.06, 0.85)
 	var thick := 10.0
 	var half := CELL_W / 2.0
-	for layer in 2:
-		var col: Color = outline if layer == 0 else stub_color
-		var grow: float = 3.0 if layer == 0 else 0.0
+	for pass_i in 2:
+		var col: Color = outline if pass_i == 0 else stub_color
+		var grow: float = 3.0 if pass_i == 0 else 0.0
 		for off in ports:
 			var screen: Vector2i = _port_dir_to_screen_offset(off)
 			if screen == _PORT_NOT_IN_VIEW:
@@ -787,7 +934,7 @@ func _make_pipe_part_marker(part: int, open: bool, ports: Array, role: String = 
 					marker.add_child(_pipe_disc(Vector2(0, 0), 12.0 + grow, col))
 				else:
 					marker.add_child(_pipe_disc(Vector2(0, 0), 15.0 + grow, col))
-					if layer == 1:
+					if pass_i == 1:
 						marker.add_child(_pipe_disc(Vector2(0, 0), 9.0, outline))
 				continue
 			var stub := ColorRect.new()
@@ -823,19 +970,432 @@ func _make_pipe_part_marker(part: int, open: bool, ports: Array, role: String = 
 			marker.add_child(_pipe_disc(Vector2.ZERO, 14.0, outline))
 			marker.add_child(_pipe_disc(Vector2.ZERO, 11.0, wheel))
 			marker.add_child(_pipe_disc(Vector2.ZERO, 4.0, outline))
-			var lbl := Label.new()
-			lbl.text = "%d%%" % pct
-			lbl.add_theme_font_size_override("font_size", 12)
-			lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-			lbl.add_theme_constant_override("outline_size", 4)
-			lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			lbl.size = Vector2(48, 16)
-			lbl.position = Vector2(-24, -32)
-			lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			marker.add_child(lbl)
+			marker.add_child(_valve_readout(pct, open, role))
 		_:
 			marker.add_child(_pipe_disc(Vector2.ZERO, 5.0, stub_color))   # rounds the joint
 	return marker
+
+## The yeast vents as real air duct (user 12-22): Blender pieces from
+## CaveVentArt, put together per square from its ports. A valve keeps its
+## state light and % (click it, or stand on it and press V, to change it).
+const VentArt := preload("res://scripts/cave/cave_vent_art.gd")
+
+# ─── the duct across the cave mouth, up to the blower (user 12-22) ───────────
+# The whole entrance pocket counts as joined to the Cave Entrance Manifold, so
+# a yeast line is "on the vents" as soon as it reaches the pocket's edge — but
+# nothing showed between that edge and the manifold ("it stops instead of
+# going up to it"). Draw the feed: duct from every yeast line that enters the
+# pocket, through the pocket, up into the blower's outlet. Drawing only — the
+# air already flowed.
+var _vent_feed_visuals: Array = []
+var _blower: Node2D = null
+
+## The manifold's square (the blower sits on it and the square above; its
+## duct drops out into the square below).
+func manifold_cell() -> Vector3i:
+	var mf := get_tree().current_scene.find_child("CaveEntranceManifold", true, false) as Node2D if get_tree().current_scene else null
+	if mf == null:
+		return Vector3i(-99999, -99999, -99999)
+	var uv := world_to_uv(mf.global_position)
+	var c := _cell3(uv.x, uv.y)
+	var cs = get_node_or_null("/root/CaveState")
+	return Vector3i(c.x, cs.ENTRY_ROW if cs else c.y, c.z)
+
+## {cell: [ports]} for the feed duct through the pocket (empty if no yeast
+## line reaches it). The last square has a port into the manifold.
+func vent_feed_cells() -> Dictionary:
+	var cs = get_node_or_null("/root/CaveState")
+	var out: Dictionary = {}
+	if cs == null:
+		return out
+	var mcell := manifold_cell()
+	if not cs.is_entrance_pocket(mcell.x, mcell.y, mcell.z):
+		return out
+	var end := mcell + Vector3i(0, 0, -1)          # the square below the manifold on screen
+	if not cs.is_entrance_pocket(end.x, end.y, end.z):
+		return out
+	var flat := [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
+	var add_port := func(c: Vector3i, d: Vector3i) -> void:
+		if not out.has(c):
+			out[c] = []
+		if not (out[c] as Array).has(d):
+			(out[c] as Array).append(d)
+	for p in cs.entrance_pocket_cells():
+		if p == mcell:
+			continue
+		for d in flat:
+			var n: Vector3i = p + d
+			if cs.is_entrance_pocket(n.x, n.y, n.z) or cs.pipe_part_at(n.x, n.y, n.z, cs.LAYER_VENT) == -1:
+				continue
+			if not (cs.ports_at(n.x, n.y, n.z, cs.LAYER_VENT) as Array).has(-d):
+				continue
+			# a yeast line enters the pocket at p: run it to `end`, inside the pocket
+			var path := _pocket_path(cs, p, end, mcell)
+			if path.is_empty():
+				continue
+			add_port.call(p, d)
+			for i in path.size():
+				var c: Vector3i = path[i]
+				if i > 0:
+					add_port.call(c, path[i - 1] - c)
+				if i < path.size() - 1:
+					add_port.call(c, path[i + 1] - c)
+	if not out.is_empty():
+		add_port.call(end, Vector3i(0, 0, 1))      # up into the blower's outlet
+	return out
+
+func _pocket_path(cs, from: Vector3i, to: Vector3i, avoid: Vector3i) -> Array:
+	var prev := {from: from}
+	var queue: Array = [from]
+	var qi := 0
+	var flat := [Vector3i(0, 0, 1), Vector3i(0, 0, -1), Vector3i(1, 0, 0), Vector3i(-1, 0, 0)]
+	while qi < queue.size():
+		var cur: Vector3i = queue[qi]
+		qi += 1
+		if cur == to:
+			var path: Array = [cur]
+			while prev[cur] != cur:
+				cur = prev[cur]
+				path.push_front(cur)
+			return path
+		for d in flat:
+			var n: Vector3i = cur + d
+			if prev.has(n) or n == avoid or not cs.is_entrance_pocket(n.x, n.y, n.z):
+				continue
+			prev[n] = cur
+			queue.append(n)
+	return []
+
+func _refresh_vent_feed() -> void:
+	for n in _vent_feed_visuals:
+		if is_instance_valid(n):
+			n.queue_free()
+	_vent_feed_visuals.clear()
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null or _world == null or not VentArt.has_art():
+		return
+	_place_blower(cs)
+	if _floor != cs.ENTRY_ROW:
+		return
+	var feed := vent_feed_cells()
+	for c in feed:
+		var part := 1 if (feed[c] as Array).size() == 3 else (2 if (feed[c] as Array).size() >= 4 else 0)
+		var mark := _make_vent_duct_marker(part, true, feed[c], 100)
+		mark.name = "VentFeed"
+		_world.add_child(mark)
+		mark.position = uv_to_world_center(_uv_of(c))
+		_vent_feed_visuals.append(mark)
+
+## See-through when the player is behind it (user 12-22: "make the vent
+## transparent when the player is behind it"): any duct square, the feed
+## duct or the blower that overlaps the player fades, and comes back once
+## they step out. Only the squares round the player are checked.
+const VENT_FADE_ALPHA := 0.35
+const VENT_FADE_SPEED := 8.0
+var _vent_fading: Dictionary = {}      # node → true while not fully opaque
+
+func _player_rect() -> Rect2:
+	var pl := _player_node()
+	if pl == null:
+		return Rect2()
+	return Rect2(pl.global_position + Vector2(-14, -30), Vector2(28, 52))
+
+## Does this duct / blower actually cover part of the player? First the
+## square, then the art's own pixels (the duct is a 22 px band in a 64 px
+## square: standing beside it doesn't fade it).
+func _vent_hides_player(n: Node2D, size: Vector2, pr: Rect2) -> bool:
+	if not Rect2(n.global_position - size / 2.0, size).intersects(pr):
+		return false
+	for ch in n.get_children():
+		var spr := ch as Sprite2D
+		if spr == null or spr.texture == null:
+			continue
+		for ix in 5:
+			for iy in 5:
+				var pt := pr.position + pr.size * Vector2(ix / 4.0, iy / 4.0)
+				if spr.is_pixel_opaque(spr.to_local(pt)):
+					return true
+	return false
+
+func _update_vent_fade(delta: float) -> void:
+	var pr := _player_rect()
+	var behind: Dictionary = {}
+	if pr.size != Vector2.ZERO:
+		var uv := world_to_uv(pr.get_center())
+		for du in range(-1, 2):
+			for dv in range(-1, 2):
+				for dict in [_vent_visuals, _pipe_visuals]:
+					var m = dict.get(Vector2i(uv.x + du, uv.y + dv))
+					if m and is_instance_valid(m) and m.has_meta("vent_duct") and _vent_hides_player(m, Vector2(64, 64), pr):
+						behind[m] = true
+		for m in _vent_feed_visuals:
+			if is_instance_valid(m) and _vent_hides_player(m, Vector2(52, 52), pr):
+				behind[m] = true
+		if _blower and is_instance_valid(_blower) and _vent_hides_player(_blower, Vector2(116, 116), pr):
+			behind[_blower] = true
+	for m in behind:
+		_vent_fading[m] = true
+	for m in _vent_fading.keys():
+		if not is_instance_valid(m):
+			_vent_fading.erase(m)
+			continue
+		var want: float = VENT_FADE_ALPHA if behind.has(m) else 1.0
+		var a: float = move_toward(float(m.get_meta("vent_alpha", 1.0)), want, VENT_FADE_SPEED * delta)
+		m.set_meta("vent_alpha", a)
+		for ch in (m as Node).get_children():   # the valve readout stays solid: it's what they're reading
+			if ch is CanvasItem and not ch.has_meta("readout"):
+				(ch as CanvasItem).modulate.a = a
+		if a >= 1.0 and not behind.has(m):
+			_vent_fading.erase(m)
+
+## The blower + manifold header art on the Cave Entrance Manifold, in place
+## of its plain box: 2 × 2 squares, the manifold's square and the one above,
+## its duct dropping into the square below. The fan turns while the vents run.
+func _place_blower(cs) -> void:
+	var mf := get_tree().current_scene.find_child("CaveEntranceManifold", true, false) as Node2D if get_tree().current_scene else null
+	if mf == null:
+		return
+	if _blower == null or not is_instance_valid(_blower):
+		_blower = VentArt.Blower.new()
+		_blower.name = "VentBlower"
+		_blower.z_index = 3          # over the haulage way's rails
+		_blower.z_as_relative = false
+		mf.add_child(_blower)
+		mf.move_child(_blower, 0)
+		var box := mf.get_node_or_null("V") as CanvasItem
+		if box:
+			box.visible = false
+		var lbl := mf.get_node_or_null("L") as Control
+		if lbl:
+			lbl.position = Vector2(lbl.position.x, -112.0)
+	var uv := world_to_uv(mf.global_position)
+	var centre := uv_to_world_center(uv) + Vector2(0, -CELL_H / 2.0)   # bottom edge = the manifold square's bottom
+	_blower.position = centre - mf.global_position
+	var al = get_node_or_null("/root/CaveAirline")
+	_blower.running = al != null and al.is_active()
+
+## An air pipe square (user 12-23): the small brewery-style pipe from
+## CaveVentArt, tinted by its job (sky blue = air), with its valve readout.
+func _make_air_pipe_marker(part: int, open: bool, ports: Array, role: String, pct: int) -> Node2D:
+	var edges: Array = []
+	var up := false
+	var down := false
+	for off in ports:
+		var screen: Vector2i = _port_dir_to_screen_offset(off)
+		if screen == _PORT_NOT_IN_VIEW:
+			if off.y > 0:
+				down = true
+			else:
+				up = true
+			continue
+		if not edges.has(screen):
+			edges.append(screen)
+	var marker := VentArt.make_air_pipe(edges, up, down, part, CavePipeRoles.color_for_role(role))
+	marker.name = "PipeMarker"
+	marker.set_meta("vent_duct", true)   # fades when the player is behind it, too
+	if part == 3:
+		marker.add_child(_valve_readout(pct, open, CavePipeRoles.ROLE_AIRFLOW if role == "" else role))
+	return marker
+
+func _make_vent_duct_marker(part: int, open: bool, ports: Array, pct: int) -> Node2D:
+	var edges: Array = []
+	var up := false
+	var down := false
+	for off in ports:
+		var screen: Vector2i = _port_dir_to_screen_offset(off)
+		if screen == _PORT_NOT_IN_VIEW:
+			if off.y > 0:
+				down = true
+			else:
+				up = true
+			continue
+		if not edges.has(screen):
+			edges.append(screen)
+	var marker := VentArt.make_duct(edges, up, down, part)
+	marker.name = "PipeMarker"
+	marker.set_meta("vent_duct", true)   # fades when the player is behind it (_update_vent_fade)
+	if part == 3:
+		var light := Color(0.8, 0.25, 0.2) if not open else (Color(0.25, 0.85, 0.4) if pct >= 100 else Color(0.95, 0.7, 0.2))
+		marker.add_child(_pipe_disc(Vector2(13, 13), 6.0, Color(0.05, 0.05, 0.05, 0.9)))
+		marker.add_child(_pipe_disc(Vector2(13, 13), 4.0, light))
+		marker.add_child(_valve_readout(pct, open, CavePipeRoles.ROLE_YEAST))
+	return marker
+
+## A valve's readout (user 12-23: "the readout should be easy to read for the
+## human player without having to swint or move closer to the srceen"): a
+## navy plate with a brass rim over the valve square, the % in big bold
+## outlined type coloured by state (green full open, amber part way, red
+## SHUT), and a bar filled to how far open it is. Drawn over everything
+## around it, and it stays solid when the duct fades round the player.
+const READOUT_W := 106.0
+const READOUT_H := 64.0
+static var _readout_font: Font = null
+
+## `role` names the pipe on the plate (YEAST VENT / AIR PIPE …) in its colour,
+## so two valves in one square — or one beside another line — say which is which.
+## The two kinds also have their own LAYOUT (user 12-23: "yeast and air readouts
+## need to look different"): the yeast vent gets a riveted brass plate with the
+## % in the middle and its bar along the bottom; air pipes get a round-ended
+## tag in the pipe's colour with a tall gauge on the left. Red / amber / green
+## mean the same on both (shut / part open / full).
+func _valve_readout(pct: int, open: bool, role: String = "") -> Control:
+	if role != CavePipeRoles.ROLE_YEAST:
+		return _air_valve_readout(pct, open, role)
+	var shut := not open or pct <= 0
+	var col := _readout_state_color(pct, open)
+	var plate := Panel.new()
+	plate.name = "ValveReadout"
+	plate.set_meta("readout", true)
+	plate.set_meta("readout_style", "yeast")
+	plate.size = Vector2(READOUT_W, READOUT_H)
+	plate.position = Vector2(-READOUT_W / 2.0, -CELL_H / 2.0 - READOUT_H + 8.0)
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.z_index = 6
+	plate.z_as_relative = false
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.1, 0.16, 0.94)
+	sb.border_color = Color(0.8, 0.64, 0.34)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(7)
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(1, 2)
+	plate.add_theme_stylebox_override("panel", sb)
+	var cap := Label.new()
+	cap.name = "Caption"
+	cap.text = _readout_caption(role)
+	cap.add_theme_font_size_override("font_size", 13)
+	cap.add_theme_color_override("font_color", CavePipeRoles.color_for_role(role).lightened(0.25))
+	cap.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	cap.add_theme_constant_override("outline_size", 3)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.position = Vector2(0, 2)
+	cap.size = Vector2(READOUT_W, 16)
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(cap)
+	var lbl := Label.new()
+	lbl.name = "Value"
+	lbl.text = "SHUT" if shut else "%d%%" % pct
+	lbl.add_theme_font_override("font", _readout_value_font())
+	lbl.add_theme_font_size_override("font_size", 28)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	lbl.add_theme_constant_override("outline_size", 5)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.position = Vector2(0, 14)
+	lbl.size = Vector2(READOUT_W, READOUT_H - 26.0)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(lbl)
+	var track := ColorRect.new()
+	track.color = Color(0.0, 0.0, 0.0, 0.6)
+	track.position = Vector2(9, READOUT_H - 13.0)
+	track.size = Vector2(READOUT_W - 18.0, 7)
+	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(track)
+	var fill := ColorRect.new()
+	fill.color = col
+	fill.position = track.position
+	fill.size = Vector2((READOUT_W - 18.0) * clampf((0 if shut else pct) / 100.0, 0.0, 1.0), 7)
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.add_child(fill)
+	for corner in [Vector2(5, 5), Vector2(READOUT_W - 9, 5), Vector2(5, READOUT_H - 9), Vector2(READOUT_W - 9, READOUT_H - 9)]:
+		var rivet := ColorRect.new()   # a riveted brass plate, like the duct's own fittings
+		rivet.color = Color(0.86, 0.7, 0.4)
+		rivet.position = corner
+		rivet.size = Vector2(4, 4)
+		rivet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plate.add_child(rivet)
+	return plate
+
+func _readout_state_color(pct: int, open: bool) -> Color:
+	if not open or pct <= 0:
+		return Color(1.0, 0.5, 0.44)
+	return Color(0.55, 1.0, 0.62) if pct >= 100 else Color(1.0, 0.86, 0.38)
+
+func _readout_value_font() -> Font:
+	if _readout_font == null:
+		var f := FontVariation.new()
+		f.base_font = load("res://assets/fonts/Nunito-Variable.ttf")
+		f.variation_embolden = 1.1             # heavy, so it reads at a glance
+		_readout_font = f
+	return _readout_font
+
+const AIR_READOUT_W := 118.0
+const AIR_READOUT_H := 50.0
+
+## The air pipe's valve tag: round ends, the pipe's colour (blue for air) as
+## the frame, a tall fill gauge on the left and the % to its right.
+func _air_valve_readout(pct: int, open: bool, role: String) -> Control:
+	var shut := not open or pct <= 0
+	var col := _readout_state_color(pct, open)
+	var pipe_col: Color = CavePipeRoles.color_for_role(CavePipeRoles.ROLE_AIRFLOW if role == "" else role)
+	var tag := Panel.new()
+	tag.name = "ValveReadout"
+	tag.set_meta("readout", true)
+	tag.set_meta("readout_style", "air")
+	tag.size = Vector2(AIR_READOUT_W, AIR_READOUT_H)
+	tag.position = Vector2(-AIR_READOUT_W / 2.0, -CELL_H / 2.0 - AIR_READOUT_H + 10.0)
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.z_index = 6
+	tag.z_as_relative = false
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.12, 0.16, 0.94)
+	sb.border_color = pipe_col
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(int(AIR_READOUT_H / 2.0))
+	sb.shadow_color = Color(0, 0, 0, 0.45)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(1, 2)
+	tag.add_theme_stylebox_override("panel", sb)
+	var gh := AIR_READOUT_H - 18.0   # the gauge: fills from the bottom up
+	var track := ColorRect.new()
+	track.name = "Gauge"
+	track.color = Color(0, 0, 0, 0.65)
+	track.position = Vector2(16, 9)
+	track.size = Vector2(9, gh)
+	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(track)
+	var amt: float = clampf((0 if shut else pct) / 100.0, 0.0, 1.0)
+	var fill := ColorRect.new()
+	fill.color = col
+	fill.size = Vector2(9, gh * amt)
+	fill.position = track.position + Vector2(0, gh * (1.0 - amt))
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(fill)
+	var cap := Label.new()
+	cap.name = "Caption"
+	cap.text = _readout_caption(role if role != "" else CavePipeRoles.ROLE_AIRFLOW)
+	cap.add_theme_font_size_override("font_size", 12)
+	cap.add_theme_color_override("font_color", pipe_col.lightened(0.3))
+	cap.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	cap.add_theme_constant_override("outline_size", 3)
+	cap.position = Vector2(32, 3)
+	cap.size = Vector2(AIR_READOUT_W - 44.0, 14)
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(cap)
+	var lbl := Label.new()
+	lbl.name = "Value"
+	lbl.text = "SHUT" if shut else "%d%%" % pct
+	lbl.add_theme_font_override("font", _readout_value_font())
+	lbl.add_theme_font_size_override("font_size", 26)
+	lbl.add_theme_color_override("font_color", col)
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	lbl.add_theme_constant_override("outline_size", 5)
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.position = Vector2(32, 13)
+	lbl.size = Vector2(AIR_READOUT_W - 40.0, AIR_READOUT_H - 15.0)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(lbl)
+	return tag
+
+func _readout_caption(role: String) -> String:
+	match role:
+		CavePipeRoles.ROLE_YEAST: return "YEAST VENT"
+		CavePipeRoles.ROLE_AIRFLOW: return "AIR PIPE"
+		CavePipeRoles.ROLE_CIP: return "CIP PIPE"
+		CavePipeRoles.ROLE_TRANSFER: return "PIPE"
+	return "VALVE"
 
 func _pipe_disc(center: Vector2, rad: float, col: Color) -> Polygon2D:
 	var dot := Polygon2D.new()
@@ -913,6 +1473,8 @@ func _on_cell_changed(col: int, row: int, depth: int) -> void:
 		_paint_uv(uv.x, uv.y)
 	if _season_layer and cs and row == _floor and cs.is_haulage_cell(col, row, depth):
 		_season_layer.queue_redraw()   # a haulage-way cave-in cleared
+	if cs and row == cs.ENTRY_ROW:
+		_refresh_vent_feed()
 
 # ─── Input: dig, place support/pipe, switch view, air kegs (crack/place) ─────
 func _unhandled_input(event: InputEvent) -> void:
@@ -927,8 +1489,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not map_busy and not (ms_c and ms_c.is_open()):
 			var pc := _pipe_cell_under_mouse()
 			var cs_c = get_node_or_null("/root/CaveState")
-			if cs_c and cs_c.pipe_part_at(pc.x, pc.y, pc.z) != -1:
-				open_pipe_menu(pc)
+			if cs_c and cs_c.is_piped_any(pc.x, pc.y, pc.z):
+				open_pipe_menu(pc, _pipe_layer_under_mouse(pc))
 				get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("track_menu"):
@@ -1558,14 +2120,18 @@ func _try_toggle_pipe_valve(target: Vector3i = Vector3i(-99999, -99999, -99999))
 		here3 = _cell3(here_uv.x, here_uv.y)
 	else:
 		here3 = target
-	if cs.pipe_part_at(here3.x, here3.y, here3.z) != 3:   # CaveState.PipePartType.VALVE
+	var vlayer := ""   # the yeast vent's valve first, then the air pipe's
+	for l in [cs.LAYER_VENT, cs.LAYER_AIR]:
+		if vlayer == "" and cs.pipe_part_at(here3.x, here3.y, here3.z, l) == 3:   # CaveState.PipePartType.VALVE
+			vlayer = l
+	if vlayer == "":
 		if gm:
 			gm.show_toast("No valve here.", 1.5)
 		return
-	var now_open: bool = not cs.is_valve_open(here3.x, here3.y, here3.z)
-	cs.set_valve_open(here3.x, here3.y, here3.z, now_open)
+	var now_open: bool = not cs.is_valve_open(here3.x, here3.y, here3.z, vlayer)
+	cs.set_valve_open(here3.x, here3.y, here3.z, now_open, vlayer)
 	if gm:
-		gm.show_toast("Valve %s. (Set an exact %% in the pipe builder.)" % ("opened to 100%" if now_open else "closed"), 1.8)
+		gm.show_toast("%s valve %s. (Set an exact %% in its menu.)" % ["Yeast vent" if vlayer == cs.LAYER_VENT else "Air pipe", "opened to 100%" if now_open else "closed"], 1.8)
 	_update_status_label()
 
 ## Places a whole bulk straight run (3 or 5 cells) in one action, extending
@@ -1602,12 +2168,12 @@ func _try_place_bulk_pipe_run(source: Vector3i, dir: Vector3i, n: int) -> bool:
 ## part's cost back to inventory and charges the new one, same as a fresh
 ## placement. `new_part`/`ports` come from the builder's own pick+rotate
 ## step (see CaveMapView._on_place_pressed's editing branch).
-func _try_replace_pipe_part(cell: Vector3i, new_part: int, ports: Array) -> bool:
+func _try_replace_pipe_part(cell: Vector3i, new_part: int, ports: Array, layer: String = "air") -> bool:
 	var cs = get_node_or_null("/root/CaveState")
 	var gm = get_node_or_null("/root/GameManager")
 	if cs == null:
 		return false
-	var old_part: int = cs.pipe_part_at(cell.x, cell.y, cell.z)
+	var old_part: int = cs.pipe_part_at(cell.x, cell.y, cell.z, layer)
 	if old_part == -1:
 		return false
 	var new_item := String(PIPE_PART_ITEM.get(new_part, "pipe"))
@@ -1619,8 +2185,8 @@ func _try_replace_pipe_part(cell: Vector3i, new_part: int, ports: Array) -> bool
 		return false
 	var old_item := String(PIPE_PART_ITEM.get(old_part, "pipe"))
 	var old_cost := int(PIPE_PART_COST.get(old_part, 1))
-	cs.remove_pipe_part(cell.x, cell.y, cell.z)
-	cs.place_pipe_part(cell.x, cell.y, cell.z, new_part, ports)
+	cs.remove_pipe_part(cell.x, cell.y, cell.z, layer)
+	cs.place_pipe_part(cell.x, cell.y, cell.z, new_part, ports, layer)
 	inv.add(old_item, old_cost)   # refund the part that got swapped out
 	if gm:
 		gm.show_toast("Swapped in a %s." % String(PIPE_PART_LABEL.get(new_part, "Straight")), 2.0)
@@ -1874,6 +2440,118 @@ func show_yeast_vent_prompt(cid: int) -> void:
 		ms.push()
 		ms.focus_first_control(layer)
 
+# ─── "All your yeast vent valves are shut" (user 12-23) ────────────────────────
+# A message the moment the last one is shut, and a question at the way out
+# (the front exit and the back exit to the forest) while they all stay shut.
+# "Leave anyway" isn't asked again until a valve changes.
+var _yeast_all_shut := false
+var _leave_ok_while_shut := false
+var _leave_prompt: CanvasLayer = null
+
+const ALL_SHUT_TEXT := "All your yeast vent valves are shut. No wild yeast air reaches the vents until you open one."
+
+func _on_pipes_changed_vents() -> void:
+	_refresh_pipe_legend()
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	var shut: bool = cs.all_yeast_valves_shut()
+	if shut != _yeast_all_shut:
+		_leave_ok_while_shut = false
+	if shut and not _yeast_all_shut:
+		var gm = get_node_or_null("/root/GameManager")
+		if gm and gm.has_method("show_toast"):
+			gm.show_toast(ALL_SHUT_TEXT, 5.0)
+	_yeast_all_shut = shut
+
+## SceneDoor's leave guard: text to ask about before the player leaves, or "".
+func leave_warning() -> String:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null or _leave_ok_while_shut or not cs.all_yeast_valves_shut():
+		return ""
+	return ALL_SHUT_TEXT
+
+func confirm_leave(door: Node2D, go: Callable) -> void:
+	if _leave_prompt != null and is_instance_valid(_leave_prompt):
+		return
+	var layer := CanvasLayer.new()
+	layer.name = "LeaveCavePrompt"
+	layer.layer = 92
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_leave_prompt = layer
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 0.35)
+	bg.anchor_right = 1.0
+	bg.anchor_bottom = 1.0
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(bg)
+	var panel := PanelContainer.new()
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -240
+	panel.offset_right = 240
+	panel.offset_top = -100
+	panel.offset_bottom = 100
+	layer.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+	var title := Label.new()
+	title.text = "Yeast vent valves all shut"
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color(1.0, 0.6, 0.5))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(title)
+	var body := Label.new()
+	body.text = ALL_SHUT_TEXT + "\nLeave the cave anyway?"
+	body.add_theme_font_size_override("font_size", 15)
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(body)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	vb.add_child(row)
+	_vent_btn(row, "Stay", func():
+		_close_leave_prompt()
+		_step_back_from(door))
+	_vent_btn(row, "Leave anyway", func():
+		_leave_ok_while_shut = true
+		_close_leave_prompt()
+		go.call())
+	add_child(layer)
+	var ms = get_node_or_null("/root/MenuStack")
+	if ms:
+		ms.push()
+		ms.focus_first_control(layer)
+
+func _close_leave_prompt() -> void:
+	if _leave_prompt != null and is_instance_valid(_leave_prompt):
+		_leave_prompt.queue_free()
+		var ms = get_node_or_null("/root/MenuStack")
+		if ms:
+			ms.pop()
+	_leave_prompt = null
+
+## "Stay": put the player a step back inside, off the door, so it doesn't ask again at once.
+func _step_back_from(door: Node2D) -> void:
+	var pl := _player_node()
+	if pl == null or door == null:
+		return
+	var away: Vector2 = pl.global_position - door.global_position
+	var dirs: Array = [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]
+	dirs.sort_custom(func(a, b): return a.dot(away) > b.dot(away))
+	var cs = get_node_or_null("/root/CaveState")
+	for d in dirs:   # the way back in: open floor, a square off the door
+		var p: Vector2 = door.global_position + d * 72.0
+		var c := _cell3(world_to_uv(p).x, world_to_uv(p).y)
+		if cs == null or cs.is_hollow(c.x, c.y, c.z):
+			pl.global_position = p
+			return
+	pl.global_position = door.global_position + (away.normalized() if away.length() > 1.0 else Vector2.RIGHT) * 72.0
+
 func _vent_btn(row: HBoxContainer, text: String, cb: Callable) -> void:
 	var b := Button.new()
 	b.text = text
@@ -2064,10 +2742,10 @@ func walk_step(here: Vector3i) -> void:
 	if not cs.is_route_cell_ok(here):
 		_walk_off = true
 		if gm:
-			if cs.pipe_part_at(here.x, here.y, here.z) == 3:
+			if cs.pipe_part_at(here.x, here.y, here.z, cs.LAYER_VENT) == 3:
 				gm.show_toast("A valve is in the way — join next to it, or step back.", 2.5)
-			elif cs.pipe_part_at(here.x, here.y, here.z) != -1:
-				gm.show_toast("That pipe isn't on the yeast vents — step back and go around.", 2.5)
+			elif cs.pipe_part_at(here.x, here.y, here.z, cs.LAYER_VENT) != -1:
+				gm.show_toast("That yeast vent isn't flowing — step back and go around.", 2.5)
 			else:
 				gm.show_toast("The pipe can't go through here — step back.", 2.5)
 		_walk_redraw()
@@ -2239,10 +2917,19 @@ var _pipe_menu_title: Label = null
 func is_pipe_menu_open() -> bool:
 	return _pipe_menu != null and is_instance_valid(_pipe_menu)
 
-func open_pipe_menu(cell: Vector3i) -> bool:
+var _pipe_menu_layer := "air"   # which pipe in the square the menu is for
+
+## `layer` "" = the square's yeast vent if it has one, else its air pipe.
+func open_pipe_menu(cell: Vector3i, pipe_layer: String = "") -> bool:
 	var cs = get_node_or_null("/root/CaveState")
-	if cs == null or cs.pipe_part_at(cell.x, cell.y, cell.z) == -1:
+	if cs == null:
 		return false
+	var layers: Array = cs.pipe_layers_at(cell.x, cell.y, cell.z)
+	if layers.is_empty():
+		return false
+	if pipe_layer == "" or not layers.has(pipe_layer):
+		pipe_layer = String(layers[0])
+	_pipe_menu_layer = pipe_layer
 	if not is_pipe_menu_open():
 		var layer := CanvasLayer.new()
 		layer.name = "CavePipeMenu"
@@ -2290,12 +2977,14 @@ func close_pipe_menu() -> void:
 	_pipe_menu_box = null
 	_pipe_menu_readout = null
 
-func _pipe_role_text(role: String) -> String:
+func _pipe_role_text(role: String, layer: String = "air") -> String:
+	if layer == "vent":
+		return "yeast vent (silver duct)"
 	match role:
-		"yeast": return "yeast vent line"
-		"cip": return "cleaning line"
-		"transfer": return "transfer line"
-		"airflow": return "air line"
+		"yeast": return "small yeast pipe"
+		"cip": return "cleaning pipe"
+		"transfer": return "transfer pipe"
+		"airflow": return "air pipe (blue)"
 	return "pipe"
 
 ## picking = -1: the part list (and valve slider); else the "which way does
@@ -2309,20 +2998,32 @@ func _build_pipe_menu(picking: int) -> void:
 		ch.queue_free()
 	_pipe_menu_readout = null
 	var cell := _pipe_menu_cell
-	var part: int = cs.pipe_part_at(cell.x, cell.y, cell.z)
+	var L := _pipe_menu_layer
+	var part: int = cs.pipe_part_at(cell.x, cell.y, cell.z, L)
 	if part == -1:
 		close_pipe_menu()
 		return
-	var role: String = CavePipeRoles.role_for_cell(cs, cell)
+	var role: String = CavePipeRoles.role_for_cell(cs, cell, L)
 	var title := Label.new()
 	title.add_theme_font_size_override("font_size", 17)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var nm := String(PIPE_PART_LABEL.get(part, "Pipe"))
 	if part == 3:
-		nm += " (%d%%)" % cs.valve_percent(cell.x, cell.y, cell.z)
-	title.text = "%s · %s" % [nm, _pipe_role_text(role)]
+		nm += " (%d%%)" % cs.valve_percent(cell.x, cell.y, cell.z, L)
+	title.text = "%s · %s" % [nm, _pipe_role_text(role, L)]
+	title.add_theme_color_override("font_color", CavePipeRoles.color_for_role(role).lightened(0.3))
 	_pipe_menu_box.add_child(title)
 	_pipe_menu_title = title
+	var other: String = cs.LAYER_AIR if L == cs.LAYER_VENT else cs.LAYER_VENT
+	if cs.pipe_part_at(cell.x, cell.y, cell.z, other) != -1 and picking < 0:
+		var sw := Button.new()   # both pipes share this square: switch to the other one
+		sw.text = "Switch to the %s here" % ("air pipe" if other == cs.LAYER_AIR else "yeast vent")
+		sw.custom_minimum_size = Vector2(240, 30)
+		sw.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		sw.pressed.connect(func():
+			_pipe_menu_layer = other
+			_build_pipe_menu(-1))
+		_pipe_menu_box.add_child(sw)
 	if picking >= 0:
 		_build_direction_step(cs, cell, picking)
 		return
@@ -2354,7 +3055,7 @@ func _build_pipe_menu(picking: int) -> void:
 		slider.min_value = 0
 		slider.max_value = 100
 		slider.step = cs.VALVE_STEP
-		slider.value = cs.valve_percent(cell.x, cell.y, cell.z)
+		slider.value = cs.valve_percent(cell.x, cell.y, cell.z, L)
 		slider.custom_minimum_size = Vector2(360, 24)
 		slider.value_changed.connect(_on_pipe_menu_slider)
 		_pipe_menu_box.add_child(slider)
@@ -2373,8 +3074,8 @@ func _build_pipe_menu(picking: int) -> void:
 	_focus_pipe_menu.call_deferred()
 
 func _build_direction_step(cs, cell: Vector3i, p: int) -> void:
-	var opts: Array = _sorted_options(cs.swap_port_options(cell, p), cs.linked_ports(cell))
-	var linked: Array = cs.linked_ports(cell)
+	var opts: Array = _sorted_options(cs.swap_port_options(cell, p, _pipe_menu_layer), cs.linked_ports(cell, _pipe_menu_layer))
+	var linked: Array = cs.linked_ports(cell, _pipe_menu_layer)
 	var ask := Label.new()
 	ask.add_theme_font_size_override("font_size", 13)
 	ask.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2428,7 +3129,7 @@ func _on_pipe_menu_part(p: int) -> void:
 	var gm = get_node_or_null("/root/GameManager")
 	if cs == null:
 		return
-	var opts: Array = cs.swap_port_options(_pipe_menu_cell, p)
+	var opts: Array = cs.swap_port_options(_pipe_menu_cell, p, _pipe_menu_layer)
 	if opts.is_empty():
 		if gm:
 			gm.show_toast("A %s won't fit here." % _MENU_PART_SHORT[p], 2.0)
@@ -2443,9 +3144,9 @@ func _apply_pipe_swap(p: int, ports: Array) -> void:
 	if cs == null:
 		return
 	var c := _pipe_menu_cell
-	var role: String = cs.pipe_role_at(c.x, c.y, c.z)
-	if _try_replace_pipe_part(c, p, ports) and role != "":
-		cs.set_pipe_role(c.x, c.y, c.z, role)   # a yeast line stays a yeast line
+	var role: String = cs.pipe_role_at(c.x, c.y, c.z, _pipe_menu_layer)
+	if _try_replace_pipe_part(c, p, ports, _pipe_menu_layer) and role != "":
+		cs.set_pipe_role(c.x, c.y, c.z, role, _pipe_menu_layer)   # a yeast line stays a yeast line
 	_update_status_label()
 	_build_pipe_menu(-1)
 
@@ -2453,7 +3154,7 @@ func _on_pipe_menu_slider(value: float) -> void:
 	var cs = get_node_or_null("/root/CaveState")
 	if cs == null:
 		return
-	cs.set_valve_percent(_pipe_menu_cell.x, _pipe_menu_cell.y, _pipe_menu_cell.z, int(value))
+	cs.set_valve_percent(_pipe_menu_cell.x, _pipe_menu_cell.y, _pipe_menu_cell.z, int(value), _pipe_menu_layer)
 	_update_pipe_menu_readout()
 
 func _update_pipe_menu_readout() -> void:
@@ -2463,9 +3164,9 @@ func _update_pipe_menu_readout() -> void:
 	if cs == null:
 		return
 	var c := _pipe_menu_cell
-	var pct: int = cs.valve_percent(c.x, c.y, c.z)
+	var pct: int = cs.valve_percent(c.x, c.y, c.z, _pipe_menu_layer)
 	if _pipe_menu_title and is_instance_valid(_pipe_menu_title):
-		_pipe_menu_title.text = "Valve (%d%%) · %s" % [pct, _pipe_role_text(CavePipeRoles.role_for_cell(cs, c))]
+		_pipe_menu_title.text = "Valve (%d%%) · %s" % [pct, _pipe_role_text(CavePipeRoles.role_for_cell(cs, c, _pipe_menu_layer), _pipe_menu_layer)]
 	var blend: Dictionary = cs.current_blend()
 	var mix: Dictionary = blend.get("mix", {})
 	var txt := "Valve %d%%" % pct
@@ -2486,6 +3187,21 @@ func _try_open_pipe_menu_here() -> void:
 func _pipe_cell_under_mouse() -> Vector3i:
 	var uv := world_to_uv(get_global_mouse_position())
 	return _cell3(uv.x, uv.y)
+
+## Which pipe in `cell` the mouse is on: with both a yeast vent (middle) and
+## an air pipe (its lane toward the top-left), whichever line is nearer.
+func _pipe_layer_under_mouse(cell: Vector3i) -> String:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return ""
+	var layers: Array = cs.pipe_layers_at(cell.x, cell.y, cell.z)
+	if layers.size() != 2:
+		return "" if layers.is_empty() else String(layers[0])
+	var m: Vector2 = get_global_mouse_position() - uv_to_world_center(_uv_of(cell))
+	var lane: Vector2 = VentArt.AIR_LANE
+	var d_air: float = minf(absf(m.x - lane.x), absf(m.y - lane.y))
+	var d_vent: float = minf(absf(m.x), absf(m.y))
+	return cs.LAYER_AIR if d_air < d_vent else cs.LAYER_VENT
 
 # ─── Push your luck (user 12-02): headlamp, camps, finds that come back ──────
 var _last_push_cell: Vector3i = Vector3i(-99999, -99999, -99999)
@@ -2738,6 +3454,7 @@ func _process(delta: float) -> void:
 		cs_p.player_cell = current_true_cell()
 	_check_cavern_discovery()
 	_update_route_walk()
+	_update_vent_fade(delta)
 	_check_spring_discovery(delta)
 	_update_asphyxiation(delta)
 	_update_headlamp()
@@ -2895,7 +3612,9 @@ func _refresh_water_pipe_visual(u: int, v: int, cell3: Vector3i) -> void:
 		return
 	var mark := Node2D.new()
 	mark.z_index = 3
-	var center := Vector2(CELL_W - 14.0, CELL_H / 2.0)   # hugs the right wall of the crawlway
+	# its own lane (user 12-23, pipes share a square): bottom-right, clear of the
+	# yeast vent in the middle and the air pipe toward the top-left
+	var center := Vector2(CELL_W / 2.0, CELL_H / 2.0) + VentArt.WATER_LANE
 	var drew := false
 	for off in cs.water_pipe_neighbors(cell3):
 		var screen: Vector2i = _port_dir_to_screen_offset(off)
@@ -3261,7 +3980,11 @@ func _draw_gallery() -> void:
 ## light at each old lantern, "CAVE-IN" over rubble still to clear, and a sign
 ## at the drop to Lower Level 1. Up top, "what's above you" in the corner is the
 ## status label's job; here it's just the way.
+var _haulage_sign: Label = null
+
 func _draw_haulage_way(cs, font: Font) -> void:
+	if _haulage_sign and is_instance_valid(_haulage_sign):
+		_haulage_sign.visible = _floor == cs.ENTRY_ROW
 	if _floor != cs.ENTRY_ROW:
 		if _floor == cs.ENTRY_ROW + 1:
 			var dc := uv_to_world_center(_uv_of(Vector3i(cs.HAULAGE_DOWN.x, _floor, cs.HAULAGE_DOWN.z)))
@@ -3290,7 +4013,20 @@ func _draw_haulage_way(cs, font: Font) -> void:
 	var dn := uv_to_world_center(_uv_of(cs.HAULAGE_DOWN))
 	_season_layer.draw_string(font, dn + Vector2(-30, -36), "drop ▼ Lower Level 1", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.95, 0.85, 0.55))
 	var hw := uv_to_world_center(_uv_of(Vector3i(cs.F1X + 1, _floor, cs.HAULAGE_LO)))
-	_season_layer.draw_string(font, hw + Vector2(-20, 44), "HAULAGE WAY ▲", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.95, 0.85, 0.55))
+	# a Label over the vents' blower (it sits on the way's first squares), not drawn under it
+	if _haulage_sign == null or not is_instance_valid(_haulage_sign):
+		_haulage_sign = Label.new()
+		_haulage_sign.name = "HaulageSign"
+		_haulage_sign.text = "HAULAGE WAY ▲"
+		_haulage_sign.add_theme_font_size_override("font_size", 12)
+		_haulage_sign.add_theme_color_override("font_color", Color(0.95, 0.85, 0.55))
+		_haulage_sign.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+		_haulage_sign.add_theme_constant_override("outline_size", 4)
+		_haulage_sign.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_haulage_sign.z_index = 4
+		_haulage_sign.z_as_relative = false
+		_world.add_child(_haulage_sign)
+	_haulage_sign.position = hw + Vector2(-20, 30)
 
 func _draw_seasons() -> void:
 	var cs = get_node_or_null("/root/CaveState")
