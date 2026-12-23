@@ -960,8 +960,22 @@ func _player_rect() -> Rect2:
 		return Rect2()
 	return Rect2(pl.global_position + Vector2(-14, -30), Vector2(28, 52))
 
+## Does this duct / blower actually cover part of the player? First the
+## square, then the art's own pixels (the duct is a 22 px band in a 64 px
+## square: standing beside it doesn't fade it).
 func _vent_hides_player(n: Node2D, size: Vector2, pr: Rect2) -> bool:
-	return Rect2(n.global_position - size / 2.0, size).intersects(pr)
+	if not Rect2(n.global_position - size / 2.0, size).intersects(pr):
+		return false
+	for ch in n.get_children():
+		var spr := ch as Sprite2D
+		if spr == null or spr.texture == null:
+			continue
+		for ix in 5:
+			for iy in 5:
+				var pt := pr.position + pr.size * Vector2(ix / 4.0, iy / 4.0)
+				if spr.is_pixel_opaque(spr.to_local(pt)):
+					return true
+	return false
 
 func _update_vent_fade(delta: float) -> void:
 	var pr := _player_rect()

@@ -1,6 +1,6 @@
 {
  "piece_px": 128,
- "duct_width_px": 28,
+ "duct_width_px": 22,
  "blower": {
   "cells": [
    2,

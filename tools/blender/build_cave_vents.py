@@ -21,8 +21,8 @@ cross, valve, up/down the shaft) draws right:
                         2 × 2 squares; its fan turns and the gauge reads
                         while the vents run
 
-Duct: 0.44 of a square across (≈28 px; the old pipe line was 10 px), so
-the player can stand in a duct square beside it, spiral
+Duct: 0.34 of a square across (≈22 px), noticeably bigger than the 10 px
+air pipe, with room in a square for an air pipe and a water pipe beside it, spiral
 lock seam, bead rings, zinc spangle.
 
 Run:  python tools/blender/build_cave_vents.py [outdir]   (with bpy)
@@ -41,7 +41,9 @@ from mathutils import Vector
 
 PX_PER_CELL = 128          # rendered at 2× the game's 64 px squares
 SAMPLES = 48
-R = 0.22                   # duct radius (squares): ~28 px, room to stand beside it
+R = 0.17                   # duct radius (squares): ~22 px. A square's lanes (user 12-23:
+                           # "room for all the vents and pipes"): air pipe 10 px by the
+                           # left wall, this vent in the middle, water pipe 7 px by the right
 SUN_DIR = Vector((0.55, -0.6, -1.0)).normalized()   # from the top-left → shadow down-right
 FRAMES = 8
 
@@ -239,18 +241,18 @@ def build_pieces(out: str, meta: dict) -> None:
         render(os.path.join(out, "duct_cap_%s.png" % k))
     # T: a square fitting box with a round lid
     reset()
-    box((0, 0, R), (0.56, 0.56, 2 * R + 0.02), galv("GalvBox", seam=False))
-    box((0, 0, 2 * R + 0.025), (0.36, 0.36, 0.02), mat("Steel", (0.32, 0.33, 0.35), 0.45, 0.7))   # bolted access panel
+    box((0, 0, R), (0.44, 0.44, 2 * R + 0.02), galv("GalvBox", seam=False))
+    box((0, 0, 2 * R + 0.025), (0.28, 0.28, 0.02), mat("Steel", (0.32, 0.33, 0.35), 0.45, 0.7))   # bolted access panel
     for sx in (-1, 1):
         for sy in (-1, 1):
-            cyl((sx * 0.14, sy * 0.14, 2 * R + 0.04), 0.022, 0.02, mat("Bolt", (0.2, 0.2, 0.22), 0.5, 0.6))
+            cyl((sx * 0.11, sy * 0.11, 2 * R + 0.04), 0.022, 0.02, mat("Bolt", (0.2, 0.2, 0.22), 0.5, 0.6))
     render(os.path.join(out, "duct_tee.png"))
     # cross: a bigger plenum box with corner bolts
     reset()
-    box((0, 0, R + 0.02), (0.64, 0.64, 2 * R + 0.06), galv("GalvBox", seam=False))
+    box((0, 0, R + 0.02), (0.5, 0.5, 2 * R + 0.06), galv("GalvBox", seam=False))
     for sx in (-1, 1):
         for sy in (-1, 1):
-            cyl((sx * 0.26, sy * 0.26, 2 * R + 0.07), 0.03, 0.03, mat("Bolt", (0.2, 0.2, 0.22), 0.5, 0.6))
+            cyl((sx * 0.2, sy * 0.2, 2 * R + 0.07), 0.03, 0.03, mat("Bolt", (0.2, 0.2, 0.22), 0.5, 0.6))
     render(os.path.join(out, "duct_cross.png"))
     # damper (the % valve): a collar across the duct + a red lever on top
     for k, d in (("ew", DIRS["e"]), ("ns", DIRS["n"])):
@@ -258,8 +260,8 @@ def build_pieces(out: str, meta: dict) -> None:
         rot = axis_rot(d)
         cyl((0, 0, R), R * 1.16, 0.2, galv("GalvBox", seam=False), rot)
         q = Vector((-d.y, d.x, 0))                  # the lever lies across the duct
-        box((0, 0, 2.2 * R + 0.03), (0.05 + abs(q.x) * 0.4, 0.05 + abs(q.y) * 0.4, 0.05), mat("Lever", (0.25, 0.25, 0.27), 0.45, 0.7))
-        hp = q * 0.21
+        box((0, 0, 2.2 * R + 0.03), (0.045 + abs(q.x) * 0.32, 0.045 + abs(q.y) * 0.32, 0.045), mat("Lever", (0.25, 0.25, 0.27), 0.45, 0.7))
+        hp = q * 0.17
         box((hp.x, hp.y, 2.2 * R + 0.06), (0.1 + abs(q.x) * 0.1, 0.1 + abs(q.y) * 0.1, 0.07), mat("Red", (0.72, 0.1, 0.08), 0.45))
         cyl((0, 0, 2.2 * R + 0.06), 0.05, 0.06, mat("Bolt", (0.2, 0.2, 0.22), 0.5, 0.6))
         render(os.path.join(out, "duct_damper_%s.png" % k))

@@ -26,6 +26,17 @@ func _hold(player: Node2D, pos: Vector2, secs: float) -> void:
 		player.global_position = pos
 		await process_frame
 
+## An offset into the duct square's empty side, clear of the 22 px duct (the
+## player's own box is 28 × 52): across a straight run, toward the wall.
+func _beside(mk: Node2D) -> Vector2:
+	var names := ""
+	for ch in mk.get_children():
+		if ch is Sprite2D and ch.texture:
+			names += ch.texture.resource_path.get_file() + " "
+	if "duct_stub_n" in names or "duct_stub_s" in names:
+		return Vector2(-26, 0) if not ("duct_stub_w" in names) else Vector2(26, 0)
+	return Vector2(0, -26 - 16) if not ("duct_stub_n" in names) else Vector2(0, 26 + 30)
+
 func _run() -> void:
 	await process_frame
 	var cs = root.get_node("/root/CaveState")
@@ -116,6 +127,8 @@ func _run() -> void:
 	_ok(mk != null and float(mk.get_meta("vent_alpha", 1.0)) < 0.5, "duct fades with the player behind it (a=%.2f)" % (float(mk.get_meta("vent_alpha", 1.0)) if mk else -1.0))
 	await _hold(player, ctrl.uv_to_world_center(uv) + Vector2(0, 64 * 3), 0.6)
 	_ok(mk != null and float(mk.get_meta("vent_alpha", 1.0)) > 0.99, "duct comes back once they step out (a=%.2f)" % (float(mk.get_meta("vent_alpha", 1.0)) if mk else -1.0))
+	await _hold(player, ctrl.uv_to_world_center(uv) + _beside(mk), 0.6)
+	_ok(mk != null and float(mk.get_meta("vent_alpha", 1.0)) > 0.99, "standing beside the duct in its square doesn't fade it (a=%.2f)" % (float(mk.get_meta("vent_alpha", 1.0)) if mk else -1.0))
 	await _hold(player, bl.global_position, 0.6)
 	_ok(float(bl.get_meta("vent_alpha", 1.0)) < 0.5, "blower fades with the player behind it (a=%.2f)" % float(bl.get_meta("vent_alpha", 1.0)))
 	# valve readouts: big, plain, and solid when the duct fades
