@@ -80,6 +80,9 @@ func _ready() -> void:
 	_life.name = "ForestLife"
 	_world.add_child(_life)
 	_life.setup(self, _world, _ground)
+	var season := ForestSeason.new()   # the light, the air and the snow of the season
+	_world.add_child(season)
+	season.setup(_world, ForestGround._season(), ForestGround.visit_snowy)
 	_spawn_hidden_taprooms()
 	_resume_theo.call_deferred()
 
@@ -716,7 +719,7 @@ func _draw_spring_pipes(ts) -> void:
 # ── Walk-worn tracks (TrailState) ─────────────────────────────────────────────
 # Every step wears the ground (bent grass → trampled → dirt track); your speed
 # depends on what's underfoot (trail / gravel fast, dirt a bit faster, mud slow);
-# in falling snow you leave footprints. T opens the track menu (gravel it, cover
+# in the snow you leave footprints. T opens the track menu (gravel it, cover
 # your tracks). A small hint shows when there's something to do underfoot.
 var _wear_layer: WearLayer = null
 var _last_walk_pos := Vector2.INF
@@ -746,7 +749,8 @@ func _walk_the_ground(player: Node2D, pp: Vector2) -> void:
 	if moved.length() > 6.0:
 		var carrying: bool = player.get("speed_modifier") != null and float(player.get("speed_modifier")) < 1.0
 		ts.walk(pp, moved.normalized(), carrying)
-		if ts.is_snowing() and pp.distance_to(_last_print_pos) > 28.0:
+		if ForestGround.snowy_now() and pp.distance_to(_last_print_pos) > 28.0 \
+				and (ForestGround.water_code(pp) == 0 or ForestGround.ice_at(pp)):
 			ts.add_snow_print(pp, moved.normalized())
 			_last_print_pos = pp
 		_last_walk_pos = pp
