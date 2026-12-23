@@ -112,7 +112,7 @@ func _build_picker(ev: Dictionary) -> void:
 	if event != null and event.get("styles") != null:
 		styles = event.styles
 	if not styles.is_empty():
-		_text("Crowned styles: %s" % ", ".join(styles), COL_HEAD)
+		_text("Crowned styles: %s" % ", ".join(CupsFestsDatabase.style_labels(nm, styles)), COL_HEAD)
 	var fm = _fm()
 	# FestInventory lists beers stored outside the current room too.
 	var beers: Array = fm.available_beers() if fm else []

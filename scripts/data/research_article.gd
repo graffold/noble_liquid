@@ -420,6 +420,20 @@ const AUTHORED := {
 		["Around 146–148°F", "Around 152°F exactly", "Temperature doesn't affect body"],
 		"Hotter mashing leaves unfermentable dextrins behind."],
 },
+"process_water_chemistry": {
+	"claims": [
+		"Gypsum adds sulphate, which makes bitterness crisp and dry. Calcium chloride adds chloride, which makes a beer soft and round.",
+		"Dark malt is acidic and pulls the mash pH down. Hard water or a little sodium bicarbonate (baking soda) brings it back up, which is why stouts suit it and pale beers don't.",
+	],
+	"simple": ["Which salt suits a crisp West Coast IPA?",
+		"Gypsum",
+		["Calcium chloride", "Sodium bicarbonate", "Table salt"],
+		"Sulphate sharpens hop bitterness."],
+	"hard": ["Why add sodium bicarbonate to a stout's mash?",
+		"Roasted malt makes the mash too acidic",
+		["It adds carbonation", "It makes the hops taste stronger", "It darkens the beer"],
+		"Bicarbonate raises the mash pH back into the good range."],
+},
 "process_lautering": {
 	"claims": [
 		"Runoff rate and sparge rate have to stay in balance. The grain bed sits between them and acts as the filter.",

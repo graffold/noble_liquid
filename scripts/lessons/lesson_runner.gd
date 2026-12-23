@@ -497,10 +497,16 @@ func _complete_task(tid: int, data: Dictionary) -> void:
 		(t["on_done"] as Callable).call(data)
 	task_finished.emit(tid, data)
 
+## Pale ales + IPAs. By style family, not by name: a Czech Pale Lager is no hoppy pale.
+static func _is_hoppy(recipe: Dictionary) -> bool:
+	return StyleSimilarity.family_of(String(recipe.get("style", ""))) == "hoppy"
+
 func _fire(event: String, data: Dictionary) -> void:
 	for tid in _tasks.keys():
 		var t: Dictionary = _tasks[tid]
-		var hint: String = String(t.get("hints", {}).get(event, ""))
+		# An event can name its own hint, so advice fits the beer being brewed.
+		var hint_key: String = String(data.get("hint", ""))
+		var hint: String = String(t.get("hints", {}).get(hint_key if hint_key != "" else event, ""))
 		if hint != "":
 			bark(String(t.get("npc", "")), hint)
 		if String(t.get("event", "")) == event:
@@ -600,7 +606,8 @@ func _on_node_added(node: Node) -> void:
 		node.mash_stuck.connect(func(): _fire("mash_stuck", {}))
 		node.lauter_started.connect(func(): _fire("lauter_started", {}))
 		node.boil_started.connect(func(_m): _fire("boil_started", {}))
-		node.whirlpool_rest_started.connect(func(_m): _fire("whirlpool_started", {}))
+		node.whirlpool_rest_started.connect(func(_m):
+			_fire("whirlpool_started", {"hint": "" if _is_hoppy(node.active_recipe) else "whirlpool_not_hoppy"}))
 	elif node is PourMinigame:
 		# Taproom: every finished pour, with its grade (perfect / foamy / flat /
 		# overpour / underpour). A cancelled pour is "pour_dumped".
@@ -706,8 +713,7 @@ func _grade(grader: String, data: Dictionary) -> String:
 			var r: Dictionary = data.get("recipe", {})
 			if r.is_empty():
 				return "default"
-			var style: String = String(r.get("style", "")).to_lower()
-			if not (style.contains("pale") or style.contains("ipa")):
+			if not _is_hoppy(r):
 				return "not_hoppy"
 			if r.get("dry_hops", []).is_empty():
 				return "no_dry_hop"

@@ -48,13 +48,13 @@ const DISPLAY_FAMILY := {
 	# Crisp / light lagers & ales
 	"American Light Lager": "crisp", "American Lager": "crisp", "Helles Lager": "crisp",
 	"Pilsner (German)": "crisp", "Märzen": "crisp", "Czech Pale Lager": "crisp",
-	"Czech Amber Lager": "crisp", "Kölsch": "crisp", "American Wheat": "crisp",
+	"Czech Amber Lager": "crisp", "Irish Amber Lager": "crisp", "Kölsch": "crisp", "American Wheat": "crisp",
 	"Blonde Ale": "crisp", "Cream Ale": "crisp", "Hefeweizen": "crisp", "Belgian Witbier": "crisp",
 	# Dark / malty
 	"American Stout": "dark", "American Porter": "dark", "English Porter": "dark",
 	"Oatmeal Stout": "dark", "Pastry Stout": "dark", "Barrel-Aged Stout": "dark",
 	"Dry Irish Stout": "dark", "American Brown Ale": "dark", "American Amber Ale": "dark",
-	"Czech Dark Lager": "dark",
+	"Czech Dark Lager": "dark", "Irish Red Ale": "dark",
 	# English bitters sit with the ambers (malt-balanced)
 	"Ordinary Bitter": "dark", "Best Bitter": "dark", "ESB": "dark",
 	# Big / strong

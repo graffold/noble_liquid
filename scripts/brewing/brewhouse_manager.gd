@@ -395,6 +395,7 @@ func _draw_brew_water() -> void:
 		var bl = get_node_or_null("/root/BrewhouseLoadout")
 		bbl = float(bl.size_bbl) if bl else 5.0
 	active_recipe["water"] = ws.draw_for_brew(bbl)
+	_use_brew_salts()
 	# Tell the brewer how the water suits this style (right +, wrong −).
 	var style: String = str(active_recipe.get("style", active_recipe.get("target_style", "")))
 	var w: String = str(active_recipe["water"])
@@ -406,6 +407,17 @@ func _draw_brew_water() -> void:
 		elif m < 0:
 			gm.show_toast("Heads up: %s water is wrong for %s (−%d). %s" % [Waters.water_name(w), style,
 					int(Waters.MISMATCH_PENALTY), Waters.hint_for(style)], 4.0)
+
+## The salts picked before the brew (BrewSaltsPopup) come out of stock now.
+func _use_brew_salts() -> void:
+	var want := BrewSalts.doses(active_recipe.get("salts", {}))
+	if want.is_empty():
+		return
+	active_recipe["salts"] = BrewSalts.use_up(want, float(active_recipe.get("brewhouse_size", 5)),
+			get_node_or_null("/root/CraftingInventory"))
+	var nb = get_node_or_null("/root/BrewersNotebook")
+	if nb and not (active_recipe["salts"] as Dictionary).is_empty():
+		nb.unlock_entry("brewing_salts")
 
 func start_auto_brew(recipe: Dictionary, employee_id: String) -> bool:
 	if is_brewing or auto_brew_active:

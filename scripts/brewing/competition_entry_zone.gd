@@ -117,7 +117,8 @@ func get_entries() -> Array:
 				"brand":   str(bd.get("recipe_name", "")),
 				"style":   str(bd.get("target_style", bd.get("style", ""))),
 				"quality": judged_quality(float(keg.get("quality_score")), bd),
-			})
+				"crowd":   float(keg.get("quality_score")),
+			}.merged(FestInventory.batch_info(bd)))
 
 	var scene = get_tree().current_scene
 	if scene:
@@ -132,7 +133,8 @@ func get_entries() -> Array:
 					"brand":   str(pd.get("recipe_name", "")),
 					"style":   str(pd.get("target_style", pd.get("style", ""))),
 					"quality": judged_quality(float(pd.get("total_score", 0.0)), pd),
-				})
+					"crowd":   float(pd.get("total_score", 0.0)),
+				}.merged(FestInventory.batch_info(pd)))
 	# Kegs to pour + cases for the table of the SAME beer are one entry, not two
 	# (keep its best-judged sample).
 	var by_brand := {}
@@ -152,6 +154,4 @@ func get_entries() -> Array:
 ## Judges taste with their own palate: swap the public flavor swing baked into
 ## the quality score for the judge's (both stamped on the batch at scoring).
 static func judged_quality(quality: float, bd: Dictionary) -> float:
-	if quality <= 0.0:
-		return quality   # unscored — cup_tracker falls back to the brew log
-	return clampf(quality - float(bd.get("flavor_adj", 0.0)) + float(bd.get("judge_flavor_adj", 0.0)), 0.0, 100.0)
+	return FestInventory.judged(quality, bd)      # (unscored stays 0: cup_tracker falls back to the brew log)

@@ -651,6 +651,9 @@ func pkg_display() -> String:
 func tick_day() -> void:
 	if state in [BrightTankState.CONDITIONING, BrightTankState.SERVING]:
 		days_since_packaged += 1
+		batch_data["cellar_days"] = days_since_packaged
+		if quality_result != null:
+			quality_result.total_score = BeerQualityCalculator.aged(quality_result.total_score, batch_data, 0.0)
 
 func get_quality_score() -> float:
 	if quality_result == null:
@@ -673,8 +676,25 @@ func _calculate_quality() -> void:
 	quality_result = BeerQualityCalculator.score(batch)
 	# Ride along on batch_data so kegs / packaged cases (which copy it) know how
 	# much of their quality is flavor — CUP judging swaps in the judge's palate.
-	batch_data["flavor_adj"]       = quality_result.flavor_adj
-	batch_data["judge_flavor_adj"] = quality_result.judge_flavor_adj
+	BeerQualityCalculator.stamp(batch_data, quality_result)
+	batch_data["cellar_days"] = days_since_packaged
+	_note_salts()
+
+## First taste of a batch: what the salts did goes in the Brewer's Notebook, once.
+func _note_salts() -> void:
+	if batch_data.get("salts_noted", false):
+		return
+	batch_data["salts_noted"] = true
+	var style := str(batch_data.get("target_style", ""))
+	var srm := float(batch_data.get("actual_srm", 0.0))
+	var c := BrewSalts.check(batch_data.get("salts", {}), style, str(batch_data.get("water", "city")), srm)
+	var nb = get_node_or_null("/root/BrewersNotebook")
+	if nb:
+		nb.unlock_entry("peak_freshness")
+		nb.note_salts(style, srm, c)
+	var gm = get_node_or_null("/root/GameManager")
+	if gm and gm.has_method("show_toast") and str(c["say"]) != "":
+		gm.show_toast("First taste of %s: %s" % [str(batch_data.get("recipe_name", style)), BrewSalts.clue(c)], 5.0)
 
 # ─── Save / Load ────────────────────────────────────────────────────────────
 func get_save_data() -> Dictionary:

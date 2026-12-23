@@ -3,7 +3,7 @@
 #
 # ── Generated vs authored ────────────────────────────────────────────────────
 # Most topics are GENERATED from the databases that already exist: 55 hops,
-# 36 grains, 49 styles, 8 yeasts. Their questions are built from the same
+# 36 grains, 51 styles, 8 yeasts. Their questions are built from the same
 # fields the simulation reads, which means a quiz can never drift out of sync
 # with the game — retune Citra's alpha acids and the question retunes itself.
 #

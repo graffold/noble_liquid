@@ -45,8 +45,9 @@ func _init() -> void:
 		YeastPropModel.rated_charge_billions(15.0), 15.0 * ale1, 0.5)
 	# Slurry vessel ≈ 6.5% of what it pitches (rated 250 ≈ ~16 BBL brink).
 	_check_range("Rated-250 tank slurry vessel (BBL)", YeastPropModel.rated_slurry_bbl(250.0), 15.0, 17.5)
-	# Catalog = a ×1 and ×4 tank per brewhouse size (5 sizes → 10 tanks).
-	_check_true("Tank catalog has 10 entries", YeastPropModel.tank_catalog().size() == 10)
+	# Catalog = a ×1 and ×4 tank per brewhouse size (6 sizes → 12 tanks).
+	_check_true("Tank catalog has a ×1 and ×4 tank for every brewhouse size",
+		YeastPropModel.tank_catalog().size() == BrewhouseSpec.all_sizes().size() * 2)
 	# At the reference (1.050 ale, 100% viable) a tank pitches exactly its rating.
 	_check_close("Rated 50 pitches 50 at the reference",
 		YeastPropModel.rated_pitchable_bbl(50.0, 1.0, 1.050, false), 50.0, 0.1)
@@ -100,7 +101,7 @@ func _init() -> void:
 	# ── Summary ────────────────────────────────────────────────────────────
 	print("\n=== %d passed, %d failed ===" % [_passed, _failed])
 	print("ALL PASS" if _failed == 0 else "SOME FAILED — see above")
-	quit()
+	quit(1 if _failed > 0 else 0)
 
 # ── helpers ────────────────────────────────────────────────────────────────
 func _check_true(label: String, cond: bool) -> void:

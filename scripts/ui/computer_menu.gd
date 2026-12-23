@@ -1235,7 +1235,7 @@ func _build_supplies_tab() -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	page.add_child(title)
 	var sub := Label.new()
-	sub.text = "Malt and hops for brewing · seeds, hop rhizomes and fertilizer for the farm · cleaning chemicals."
+	sub.text = "Malt, hops and brewing salts · seeds, hop rhizomes and fertilizer for the farm · cleaning chemicals."
 	sub.add_theme_font_size_override("font_size", 12)
 	sub.add_theme_color_override("font_color", Color(0.7, 0.75, 0.7))
 	page.add_child(sub)
@@ -1244,6 +1244,8 @@ func _build_supplies_tab() -> void:
 	page.add_child(HSeparator.new())
 	_build_hop_suppliers_section(page)
 	page.add_child(HSeparator.new())
+	_build_brew_salts_section(page)
+	page.add_child(HSeparator.new())
 	_build_farm_supply_section(page)
 	page.add_child(HSeparator.new())
 	_build_chem_supplies_section(page)
@@ -1251,6 +1253,46 @@ func _build_supplies_tab() -> void:
 	_build_feed_coop_section(page)
 	page.add_child(HSeparator.new())
 	_build_general_store_section(page)
+
+
+## Brewing salts (BrewSalts): a bag at a time. You can dig them in the cave too.
+func _build_brew_salts_section(page: VBoxContainer) -> void:
+	var ci = get_node_or_null("/root/CraftingInventory")
+	if ci == null:
+		return
+	var hdr := Label.new()
+	hdr.text = "Brewing Salts — change your water to suit the beer. You're asked about them when you start a brew. Also found in the cave."
+	hdr.add_theme_font_size_override("font_size", 12)
+	hdr.add_theme_color_override("font_color", Color(0.7, 0.65, 0.55))
+	hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(hdr)
+	var gm = get_node_or_null("/root/GameManager")
+	var em = get_node_or_null("/root/EconomyManager")
+	for s in BrewSalts.ORDER:
+		var key: String = str(s)
+		var d: Dictionary = BrewSalts.SALTS[key]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var b := Button.new()
+		b.name = "Buy_" + key
+		b.custom_minimum_size = Vector2(280, 34)
+		b.text = "%s, %d lb ($%d)" % [d["name"], int(d["bag_lbs"]), int(d["price"])]
+		b.pressed.connect(func():
+			if em and not em.spend_money(float(d["price"])):
+				if gm: gm.show_toast("Not enough money.", 2.0)
+				return
+			ci.add(key, int(d["bag_lbs"]))
+			if gm:
+				gm.show_toast("%d lb of %s delivered." % [int(d["bag_lbs"]), str(d["name"]).to_lower()], 2.5)
+			_refresh_supplies_tab())
+		row.add_child(b)
+		var info := Label.new()
+		info.text = "%d lb on hand. %s" % [int(ci.get_count(key)), d["blurb"]]
+		info.add_theme_font_size_override("font_size", 12)
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		page.add_child(row)
 
 
 ## Cleaning chemicals (CipSupplies): stock, a pending delivery, or the order quotes.
@@ -2641,6 +2683,9 @@ func _refresh_recipes() -> void:
 			r.get("est_abv", "?"),
 			r.get("est_srm", "?"),
 		]
+		var said: int = get_node("/root/FestDay").notes_on(str(r.get("name", ""))).size()
+		if said > 0:
+			line += "   💬 %d FEST notes: open it to see them" % said
 		recipe_list.add_item(line)
 
 func _on_reopen_recipe() -> void:
@@ -5017,6 +5062,8 @@ func _build_calendar_tab() -> void:
 	note.text = "13 months x 28 days (Sol between June & July). Last day = big party."
 	note.add_theme_color_override("font_color", Color(0.75, 0.7, 0.55))
 	col.add_child(note)
+
+	NextFestStrip.add_to(col)
 
 	# ══════════════════════════════════════════════════════════════════════
 	#  MONTHLY GRID — 7 columns (Mon-Sun) x 4 rows = 28 days

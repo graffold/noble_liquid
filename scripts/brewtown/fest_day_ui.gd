@@ -18,7 +18,7 @@ const COL_GOOD := Color(0.55, 0.9, 0.55)
 const COL_BAD := Color(0.95, 0.5, 0.45)
 const POUR_TARGET := 0.85
 
-var mode := "menu"               # tour / menu / pick / trade / quiz / pour / notebook / ceremony / ready / leave / drunk
+var mode := "menu"               # tour / menu / pick / trade / quiz / pour / notebook / ceremony / verdict / scores / ready / leave / drunk
 var scene = null                 # NpcBreweryScene: the crowd reacts to what you do here
 var place: Dictionary = {}       # where you are: a FestGrounds station, or {kind:"guest", guest}
 var _pick_action := ""
@@ -148,7 +148,7 @@ func refresh() -> void:
 	if fd == null:
 		return
 	_clear()
-	_head.text = "🏆 %s at %s" % [fd.fest, fd.host_name()] if mode in ["tour", "ceremony", "drunk", "notebook"] or place.is_empty() else str(place["label"])
+	_head.text = "🏆 %s at %s" % [fd.fest, fd.host_name()] if mode in ["tour", "ceremony", "verdict", "scores", "drunk", "notebook"] or place.is_empty() else str(place["label"])
 	if mode == "guest":
 		_head.text = str(place["guest"].info["name"])
 	_status.text = _status_text()
@@ -165,6 +165,8 @@ func refresh() -> void:
 		"guest": _build_guest()
 		"notebook": _build_notebook()
 		"ceremony": _build_ceremony()
+		"verdict": _build_verdict()
+		"scores": _build_scores()
 		"ready": _build_ready()
 		"leave": _build_leave()
 		"drunk": _build_drunk()
@@ -195,8 +197,8 @@ func _build_tour() -> void:
 		for l in fd.tour_lines():
 			_text(l)
 		_text("Questions left: %d" % fd.questions_left, COL_DIM)
-		var topics := [["style", "🍺 \"What do the judges look for in %s?\"" % " / ".join(FH.fest_styles(fd.fest).slice(0, 2))],
-			["technical", "🔧 \"How do you get your beer like this?\""],
+		var topics := [["style", "🍺 \"What do the judges look for in %s?\"" % " / ".join(CupsFestsDatabase.style_labels(fd.fest, FH.fest_styles(fd.fest)).slice(0, 2)).replace("Any", "any")],
+			["technical", "🔧 \"What's the trick to a good %s?\"" % fd.tip_style()],
 			["other", "💬 \"How'd you end up running this place?\""]]
 		for t in topics:
 			var why := ""
@@ -271,7 +273,8 @@ func _awards() -> void:
 	if _grounds():
 		_grounds().gather(bool(fd.ceremony.get("fest_winner", false)))
 	open_mode("ceremony")
-	AwardWinScreen.celebrate(self)
+	if AwardWinScreen.celebrate(self) == null:
+		AwardWinScreen.show_fest(self, fd.fest)
 
 ## Say hello to the brewer at this tent (first meetings and lessons included).
 func _hello() -> void:
@@ -577,37 +580,107 @@ func _build_notebook() -> void:
 	_text("Next year's %s: +%.1f from what you've learned (max %.0f)." % [fd.fest, p, FD.PREP_CAP], COL_GOOD)
 	_btn("‹ Back", func(): open_mode("menu"))
 
+## The podium, with the medal itself on show whoever won it, and how your beer did.
 func _build_ceremony() -> void:
 	var fd = _fd()
 	var c: Dictionary = fd.ceremony
-	_text("🏅 AWARDS CEREMONY — %s" % fd.fest, COL_HEAD, 22)
 	if c.is_empty():
+		_text("🏅 AWARDS CEREMONY — %s" % fd.fest, COL_HEAD, 22)
 		_text("The judges are still tasting. The hall goes quiet.", COL_DIM)
+		_btn("Done", func(): open_mode("menu"))
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	_body.add_child(row)
+	var pic := TextureRect.new()
+	pic.texture = AwardArt.texture(AwardArt.art_id(fd.fest, "Won"))
+	pic.custom_minimum_size = Vector2(150, 170)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	row.add_child(pic)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var side := func(t: String, color: Color, size: int):
+		var l := _text(t, color, size)
+		l.custom_minimum_size.x = 430
+		l.reparent(col, false)
+	var w := str(c["winner"])
+	var mine: bool = w == FH.PLAYER or bool(c.get("fest_winner", false))
+	side.call("🏆 Fest Winner: %s" % ("YOUR BREWERY" if mine else w), COL_HEAD, 20)
+	if mine:
+		side.call("The crowd goes wild. Next year the fest stays right here!" if fd.hosting() else "The room stands. Next year the fest comes home.", COL_GOOD, 15)
+	var icons := ["🥇", "🥈", "🥉"]
+	var names := ["Gold", "Silver", "Bronze"]
+	for m in c["medals"]:
+		var you := str(m[1]) == "You"
+		var idx := int(m[0]) - 1
+		side.call("%s  %s  ·  %s  —  %.1f" % [icons[idx], names[idx], "YOU" if you else str(m[1]), float(m[2])], COL_GOOD if you else Color(0.92, 0.9, 0.84), 16)
+	side.call("Next year's %s will be held at %s." % [fd.fest, "YOUR brewery" if w == FH.PLAYER else w], COL_DIM, 14)
+	var r: Dictionary = fd.result_for(fd.fest, fd.year)
+	if float(c["you_score"]) < 0.0:
+		_text("You had no entry this year.", COL_DIM)
 	else:
-		_text("The envelopes are open. Category medals, then the Fest Winner.", COL_DIM, 15)
-		var icons := ["🥇", "🥈", "🥉"]
-		var names := ["Gold", "Silver", "Bronze"]
-		for m in c["medals"]:
-			var nm := str(m[1])
-			var you := nm == "You"
-			var idx := int(m[0]) - 1
-			_text("%s  %s  ·  %s  —  %.1f" % [icons[idx], names[idx], "YOU" if you else nm, float(m[2])],
-				COL_GOOD if you else Color(0.92, 0.9, 0.84), 18)
-		if float(c["you_score"]) < 0.0:
-			_text("You had no entry this year.", COL_DIM)
-		else:
-			_text("You placed %s of %d (%.1f)." % [FH.ordinal(int(c["place"])), int(c["field_n"]), float(c["you_score"])])
-			var ym := str(c.get("your_medal", ""))
-			if ym != "":
-				_text("Your beer takes %s!" % ym, COL_GOOD, 18)
-		var w := str(c["winner"])
-		if w == FH.PLAYER or bool(c.get("fest_winner", false)):
-			_text("🏆 FEST WINNER — YOUR BREWERY", COL_HEAD, 22)
-			_text("The crowd goes wild. Next year the fest stays right here!" if fd.hosting() else "The room stands. Next year the fest comes home.", COL_GOOD, 16)
-		else:
-			_text("🏆 FEST WINNER — %s" % w, COL_HEAD, 20)
-		_text("Next year's %s will be held at %s." % [fd.fest, "YOUR brewery" if w == FH.PLAYER else w], COL_HEAD)
+		var ym := str(c.get("your_medal", ""))
+		_text("Your %s" % (str(r["brand"]) if not r.is_empty() else "beer") + (" takes %s!" % ym if ym != "" else ""), COL_GOOD if ym != "" else COL_HEAD, 18)
+		_text("Judges:  %.1f  ·  %s of %d" % [float(c["you_score"]), FH.ordinal(int(c["place"])), int(c["field_n"])], Color(0.92, 0.9, 0.84), 16)
+		if not r.is_empty():
+			_text("Drinkers:  %.1f  ·  %s of %d" % [float(r["crowd"]), FH.ordinal(int(r["crowd_place"])), int(c["field_n"])], Color(0.92, 0.9, 0.84), 16)
+	if not r.is_empty():
+		_btn("💬 What the judges and drinkers said", func(): open_mode("verdict"))
+		_btn("📋 Everyone's scores", func(): open_mode("scores"))
 	_btn("Done", func(): open_mode("menu"))
+
+## Three judges, three different notes, and a couple of drinkers.
+func _build_verdict() -> void:
+	var fd = _fd()
+	var r: Dictionary = fd.result_for(fd.fest, fd.year)
+	_text("What they said about %s" % r["brand"], COL_HEAD, 18)
+	for j in r["judges"]:
+		_text("Judge %s %s  ·  %.1f" % [j["who"], j["trait"], float(j["score"])], COL_GOOD if float(j["score"]) >= float(r["score"]) else COL_HEAD, 16)
+		_text(str(j["text"]))
+	for d in r["drinkers"]:
+		_text("%s, a drinker  ·  %d:  %s" % [d["who"], int(d["score"]), d["text"]], COL_DIM)
+	_text("Open this recipe on your computer to try their ideas.", COL_GOOD)
+	_btn("‹ Back to the results", func(): open_mode("ceremony"))
+
+## The whole field, best first: what the judges gave and what drinkers gave.
+func _build_scores() -> void:
+	var fd = _fd()
+	var r: Dictionary = fd.result_for(fd.fest, fd.year)
+	var rows: Array = r["rows"]
+	_text("Judges decide the medals. Drinkers have their own favorites.", COL_DIM)
+	var two := HBoxContainer.new()
+	two.add_theme_constant_override("separation", 18)
+	_body.add_child(two)
+	var half := ceili(rows.size() / 2.0)
+	for part in 2:
+		var g := GridContainer.new()
+		g.columns = 4
+		g.add_theme_constant_override("h_separation", 6)
+		two.add_child(g)
+		for h in ["", "", "Judges", "Drinkers"]:
+			_cell(g, h, COL_DIM)
+		for i in range(part * half, mini((part + 1) * half, rows.size())):
+			var you: bool = rows[i]["name"] == "You"
+			var tint := COL_GOOD if you else Color(0.92, 0.9, 0.84)
+			_cell(g, "%d." % (i + 1), tint)
+			_cell(g, "YOU" if you else str(rows[i]["name"]), tint, 152)
+			_cell(g, "%.1f" % float(rows[i]["score"]), tint)
+			_cell(g, "%.1f" % float(rows[i]["crowd"]), tint)
+	_btn("‹ Back to the results", func(): open_mode("ceremony"))
+
+func _cell(g: GridContainer, t: String, col: Color, wide := 0) -> void:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", col)
+	if wide > 0:
+		l.custom_minimum_size.x = wide
+		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	g.add_child(l)
 
 func _build_drunk() -> void:
 	var fd = _fd()
@@ -648,5 +721,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_close()
 			"pour":
 				_stop_pour()
+			"verdict", "scores":
+				open_mode("ceremony")
 			_:
 				open_mode("menu")

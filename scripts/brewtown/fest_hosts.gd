@@ -218,6 +218,25 @@ static func next_fest(month: int, day: int) -> Dictionary:
 		return {}
 	return { "name": best_name, "days_until": best_days }
 
+## The next FEST you can still enter: { name, days_until, styles, host } (one that has been
+## judged today is over). {} without a calendar.
+func upcoming() -> Dictionary:
+	var tm = get_node_or_null("/root/TimeManager")
+	if tm == null:
+		return {}
+	var nx := next_fest(int(tm.month), int(tm.day))
+	if nx.is_empty():
+		return {}
+	if int(nx["days_until"]) == 0 and int((last_result.get(nx["name"], {}) as Dictionary).get("year", -1)) == int(tm.year):
+		nx = next_fest(int(tm.month), int(tm.day) + 1)
+		nx["days_until"] = int(nx["days_until"]) + 1
+	nx["styles"] = fest_styles(nx["name"])
+	nx["host"] = host_label(nx["name"])
+	return nx
+
+static func when(days: int) -> String:
+	return "today" if days == 0 else ("tomorrow" if days == 1 else "in %d days" % days)
+
 ## Next fest a brewery enters (= the next fest): { name, days_until } or {}.
 func next_fest_for(_brewery: String) -> Dictionary:
 	var tm = get_node_or_null("/root/TimeManager")
