@@ -587,4 +587,5 @@ def main() -> None:
             json.dump(meta, f, indent=1, sort_keys=True)
     print("done:", mpath)
 
-main()
+if __name__ == "__main__":   # build_mash_cover.py borrows the helpers above
+    main()

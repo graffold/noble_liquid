@@ -350,7 +350,7 @@ func _refresh_steps() -> void:
 			var prereq_msg: String = prereqs[i] if i < prereqs.size() else ""
 			if prereq_msg != "":
 				prereq_lbl.text = prereq_msg
-				prereq_lbl.visible = true
+				prereq_lbl.visible = not _bm.is_souring()   # the button says it
 				active_prereq = prereq_msg
 			else:
 				prereq_lbl.visible = false
@@ -370,7 +370,7 @@ func _refresh_steps() -> void:
 
 	if active_prereq != "":
 		_status_label.text = active_prereq
-		_status_label.add_theme_color_override("font_color", COLOR_BLOCKED)
+		_status_label.add_theme_color_override("font_color", COLOR_ACTIVE if _bm.is_souring() else COLOR_BLOCKED)
 	else:
 		_status_label.text = ""
 
@@ -390,6 +390,10 @@ func _refresh_lauter_button() -> void:
 		var pct = int(_bm.get_active_lauter().wort_collected)
 		_lauter_btn.text = "Adjust Flow (%d%%)" % pct
 		_lauter_btn.disabled = false
+	elif _bm.is_souring():
+		var sour: bool = _bm.sour_ph() <= SourBeer.SOUR_HIGH
+		_lauter_btn.text = ("Uncover (pH %.1f)" if sour else "Souring: pH %.1f") % _bm.sour_ph()
+		_lauter_btn.disabled = not sour
 	else:
 		var prereq = _bm.check_prereq(BrewhouseManager.BrewStep.LAUTER)
 		_lauter_btn.text = "Start Lautering"
@@ -402,6 +406,8 @@ func _on_lauter_btn_pressed() -> void:
 		return
 	if _bm.get_active_lauter() != null:
 		_open_lauter_flow_panel()
+	elif _bm.is_souring():
+		_bm.uncover_mash()
 	else:
 		_bm.start_lauter()
 

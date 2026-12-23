@@ -4307,6 +4307,13 @@ func _get_additive_catalog() -> Array:
 			"description": "%s  [on hand: %.0f %s]" % [e["blurb"], on_hand, e["unit"]],
 			"available": true,
 		})
+	for s in SourBeer.SUPPLIES:   # lactic acid, lactose
+		out.append({
+			"type": "additive", "additive_var": s["var"], "amount": s["amount"], "unit": s["unit"],
+			"label": s["label"], "price": s["price"],
+			"description": "%s  [on hand: %.0f %s]" % [s["blurb"], float(ii.get(s["var"])) if ii else 0.0, s["unit"]],
+			"available": true,
+		})
 	return out
 
 
@@ -4420,7 +4427,7 @@ func _buy_equipment(item: Dictionary) -> void:
 				ii.inventory_changed.emit()
 		_refresh_equipment_balance()
 		_refresh_equipment_catalog()
-		_equip_toast("Bought %.0f oz — %s." % [amount, item["label"]])
+		_equip_toast("Bought %.0f %s — %s." % [amount, item.get("unit", "oz"), item["label"]])
 		return
 
 	# ── Buy an auto forklift (AGV) — docks beside the first automated line ──
@@ -5726,6 +5733,22 @@ func _open_brew_log_detail(batch: Dictionary) -> void:
 		h_row.add_theme_font_size_override("font_size", 12)
 		h_row.add_theme_color_override("font_color", Color(0.95, 0.78, 0.35))
 		vbox.add_child(h_row)
+
+	# ── Souring + fruit (SourBeer) ──
+	var sour_lines: Array = []
+	if SourBeer.is_soured(batch):
+		sour_lines.append("• Soured to pH %.1f (%s)" % [_to_num(batch.get("beer_ph", 0.0)), SourBeer.method_text(batch)])
+	if batch.has("lactose_added_lbs"):
+		sour_lines.append("• Lactose — %.0f lb" % _to_num(batch["lactose_added_lbs"]))
+	for f_add in batch.get("fruit_additions", []):
+		sour_lines.append("• %s — %.0f lb  (FG %.1f °P)  [Day %d]" % [str(FruitDB.def(str(f_add.get("fruit", ""))).get("label", "Fruit")),
+			_to_num(f_add.get("lbs", 0.0)), _to_num(f_add.get("fg_after", 0.0)), int(f_add.get("day", 0))])
+	for s_line in sour_lines:
+		var s_row := Label.new()
+		s_row.text = s_line
+		s_row.add_theme_font_size_override("font_size", 12)
+		s_row.add_theme_color_override("font_color", Color(0.95, 0.6, 0.65))
+		vbox.add_child(s_row)
 
 	# ── Dry Hop Additions (biotrans / post-harvest / standard) ──
 	var dry_hops: Array = batch.get("dry_hop_additions", [])

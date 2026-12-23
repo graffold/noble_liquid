@@ -144,6 +144,13 @@ func _pass() -> void:
 		return ColorDialog.open(current_scene, Color(0.8, 0.3, 0.2), "Brand Colour"))
 	await _run("livery_editor (logo)", "res://scripts/ui/livery/livery_editor.gd", func(): return _livery(0))
 	await _run("livery_editor (label)", "res://scripts/ui/livery/livery_editor.gd", func(): return _livery(1))
+	await _run("brew_add_popup (fruit)", "res://scripts/brewing/brew_add_popup.gd", func():
+		return load("res://scripts/brewing/brew_add_popup.gd").open(root, "Add Fruit — FMT #12",
+			"The yeast will eat this fruit's sugar. Add it after the yeast is cooled to keep it.\nFull flavor: 105 lb in this tank.",
+			[{"label": "Wild Persimmons: 32 °P (120 lb on hand)\nVery sweet: aim for half", "max": 24, "start": 2}, {"label": "Lemons: 9 °P (5 lb on hand)", "max": 1, "start": 1}],
+			func(_i, n): return "%d lb" % (n * 5),
+			func(_i, _n): return "Final gravity 12.3 → 12.6 °P   ·   ABV 4.9% → 4.8%\nAim for 16.0 °P. 3.4 °P too dry",
+			func(_i, _n): pass))
 	await _run("virtual_keyboard", "res://scripts/ui/virtual_keyboard.gd", func():
 		return VirtualKeyboard.open(current_scene, "Hoppy Moon", "Beer name"))
 	await _run("pallet_stack_view (loader)", "res://scripts/ui/pallet_stack_view.gd", _pallet_loader, func(o):

@@ -8,6 +8,8 @@
 #   Ingredient Grade 20 pts (hop age, yeast generation, homegrown bonus)
 #   Flavor          ±10 pts on top (public appeal of the flavor profile — see
 #                   FlavorAppealCalculator). Judges read their own ±10 instead.
+#   Sourness        −6…+5   (is a sour beer really sour? — SourBeer.acid_adj)
+#   Fruit match      0…+8   (final gravity = the fruit's sugar, or half for very sweet fruit — SourBeer.fruit_adj)
 class_name BeerQualityCalculator
 
 class FinishedBatch:
@@ -60,6 +62,12 @@ class FinishedBatch:
 	var flavor_profile: Dictionary = {}          # empty = unknown flavor, no adjustment
 	var water_type: String = "city"              # WaterState water it was brewed with
 	var mastery_bridges: Dictionary = {}         # FlavorKnowledge.bridge_set()
+	# ── Sours + fruit (SourBeer) ──
+	var beer_ph: float = -1.0                    # -1 = never measured
+	var kettle_share: float = 0.0                # 1 = soured in the mash, 0 = lactic acid
+	var final_plato: float = -1.0
+	var fruit_aim: float = -1.0                 # -1 = no fruit
+	var fruit_rate: float = 0.0                  # lb per bbl
 
 class BeerQualityResult:
 	var style_match_score: float = 0.0
@@ -70,6 +78,8 @@ class BeerQualityResult:
 	var malt_adj: float = 0.0            # malt grade vs bought 3★ (in total_score)
 	var hop_adj: float = 0.0             # hop grade vs bought 3★ (in total_score)
 	var water_adj: float = 0.0           # right / wrong brewing water for the style (in total_score)
+	var acid_adj: float = 0.0            # sour enough / too sour for the style (in total_score)
+	var fruit_adj: float = 0.0           # final gravity matches the fruit (in total_score)
 	var judge_flavor_adj: float = 0.0    # ±FLAVOR_MAX_ADJ from judge appeal (see judge_score())
 	var appeal = null                    # FlavorAppealCalculator.AppealResult, or null
 	var total_score: float = 0.0
@@ -123,6 +133,11 @@ static func batch_from_data(d: Dictionary) -> FinishedBatch:
 		batch.carb_range_max = float(d.get("carb_range_max", 0.0))
 	batch.flavor_profile = d.get("flavor_profile", {})
 	batch.water_type = str(d.get("water", "city"))
+	batch.beer_ph = float(d.get("beer_ph", -1.0))
+	batch.kettle_share = float(d.get("kettle_share", 0.0))
+	batch.final_plato = float(d.get("final_plato", -1.0))
+	batch.fruit_aim = SourBeer.fruit_aim(d)
+	batch.fruit_rate = float(d.get("fruit_rate", 0.0))
 	return batch
 
 ## Worst single off-flavor (0 clean … 1 strong) — what FlavorAppealCalculator docks.
@@ -139,10 +154,12 @@ static func score(batch: FinishedBatch) -> BeerQualityResult:
 	result.malt_adj          = malt_quality_adj(batch.malt_quality)
 	result.hop_adj           = malt_quality_adj(batch.hop_quality)   # same ±4 scale
 	result.water_adj         = Waters.quality_adj(batch.water_type, batch.target_style)
+	result.acid_adj          = SourBeer.acid_adj(batch.beer_ph, batch.kettle_share, batch.target_style)
+	result.fruit_adj         = SourBeer.fruit_adj(batch.final_plato, batch.fruit_aim, batch.fruit_rate)
 	result.total_score       = clamp(
 		result.style_match_score + result.process_score + result.freshness_score
 		+ result.ingredient_score + result.flavor_adj + result.malt_adj + result.hop_adj
-		+ result.water_adj, 0.0, 100.0)
+		+ result.water_adj + result.acid_adj + result.fruit_adj, 0.0, 100.0)
 	result.grade = _grade_from_score(result.total_score)
 	return result
 
