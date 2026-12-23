@@ -11,9 +11,12 @@
 #
 # Side panel: filters (Everything / Water / Oak / Cherry / Cork / Rubber / Wild plants /
 # Fruit & herbs — the rest fades back so you can see where that one grows), a close-up
-# toggle, Close. Pad: D-pad + A on the buttons, B closes (MenuStack + a Close button,
-# PadUI picks both up). Mouse: click the map to look closer there, click again to
-# pull back. M or Esc closes.
+# toggle, Close. Zoom goes where you point:
+#   Mouse: wheel zooms in / out at the pointer, drag moves the map, a click looks
+#          closer there (click again for the whole forest). M or Esc closes.
+#   Pad:   right stick aims the pointer, RT / LT zoom in / out there, and pushing the
+#          pointer against the map's edge moves the map. D-pad + A on the buttons,
+#          B closes (MenuStack + a Close button, PadUI picks both up).
 class_name ForestMapView
 extends CanvasLayer
 
@@ -22,7 +25,13 @@ const PAPER_DARK := Color(0.86, 0.78, 0.6)
 const INK := Color(0.27, 0.19, 0.11)
 const WATER := Color(0.2, 0.42, 0.68)
 const VIEW := Rect2(0, 0, 9800, 6000)
-const CLOSE_UP := 2.6
+const CLOSE_UP := 2.6           # what a click / the "Look closer" button zooms to
+const MAX_ZOOM := 7.0
+const WHEEL_STEP := 1.25
+const PAD_ZOOM_RATE := 1.6      # e-folds per second at full trigger
+const PAD_PAN_SPEED := 700.0    # map px per second at full stick
+const PAD_EDGE := 60.0          # pointer this close to the map's edge pans it
+const DRAG_START := 6.0         # px of travel that turns a click into a drag
 const MAP_SIZE := Vector2(920, 600)
 const _FP = preload("res://scripts/forest/forest_plants.gd")
 const _FS = preload("res://scripts/forest/forest_state.gd")
@@ -42,13 +51,17 @@ var here := Vector2.ZERO
 var from_name: String = ""
 var from_height: int = 1
 var filter: String = "all"
-var close_up := false
+var zoom := 1.0                # 1 = the whole forest
+var close_up: bool:
+	get: return zoom > 1.0
 var markers: Array = []
 
 var _canvas: Control = null
 var _info: Label = null
 var _zoom_btn: Button = null
-var _focus_at := Vector2.INF   # close-up centre (mouse click); INF = on you
+var _focus_at := Vector2.INF   # centre of a zoomed-in view; INF = on you
+var _pressed_at := Vector2.INF # left button went down here (INF = it's up)
+var _dragging := false
 var _pushed := false
 var sketching := false         # scenic-view map-drawing cue
 var _sketch_t := 0.0
@@ -82,6 +95,7 @@ func _ready() -> void:
 	set_process(true)
 
 func _process(delta: float) -> void:
+	_pad_zoom(delta)
 	if not sketching:
 		return
 	_sketch_t += delta
@@ -189,8 +203,8 @@ func _build() -> void:
 	close_btn.custom_minimum_size = Vector2(0, 32)
 	close_btn.pressed.connect(close)
 	side.add_child(close_btn)
-	var hint := _lbl("Click the map to look closer · M / Esc closes", 10, Color(0.65, 0.6, 0.5))
-	hint.set_meta("pad_prompts", {"Click the map to look closer · M / Esc closes": "pad: D-pad + A pick · B closes"})
+	var hint := _lbl("Wheel: zoom where you point · Drag: move\nM / Esc closes", 10, Color(0.65, 0.6, 0.5))
+	hint.set_meta("pad_prompts", {"Wheel: zoom where you point · Drag: move\nM / Esc closes": "pad: right stick aim · RT / LT zoom\nPush the map edge to move · B closes"})
 	side.add_child(hint)
 	if first:
 		first.call_deferred("grab_focus")
@@ -213,21 +227,98 @@ func set_filter(f: String) -> void:
 		_canvas.queue_redraw()
 
 func set_close_up(on: bool) -> void:
-	close_up = on
+	_set_zoom(CLOSE_UP if on else 1.0)
+
+func _set_zoom(z: float) -> void:
+	zoom = clampf(z, 1.0, MAX_ZOOM)
+	if not close_up:
+		_focus_at = Vector2.INF
 	if _zoom_btn:
-		_zoom_btn.text = "Whole forest" if on else "Look closer (around you)"
+		_zoom_btn.text = "Whole forest" if close_up else "Look closer (around you)"
+	if _canvas:
+		_canvas.queue_redraw()
+
+## Zoom by `factor`, keeping the spot under `at` (map px) where it is.
+func zoom_at(at: Vector2, factor: float) -> void:
+	var spot := _m2w(at)
+	_set_zoom(zoom * factor)
+	if close_up:
+		_look_at(spot + (MAP_SIZE * 0.5 - at) / _scale())
+
+## Slide the zoomed-in map by `px` (map px).
+func pan(px: Vector2) -> void:
+	if close_up:
+		_look_at(view_rect().get_center() - px / _scale())
+
+func _look_at(centre: Vector2) -> void:
+	_focus_at = centre
+	_focus_at = view_rect().get_center()   # stay on the paper
 	if _canvas:
 		_canvas.queue_redraw()
 
 func _on_canvas_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if close_up:
-			_focus_at = Vector2.INF
-			set_close_up(false)
-		else:
-			_focus_at = _m2w(event.position)
-			set_close_up(true)
+	if event is InputEventMouseButton:
+		match event.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				if event.pressed:
+					zoom_at(event.position, WHEEL_STEP)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				if event.pressed:
+					zoom_at(event.position, 1.0 / WHEEL_STEP)
+			MOUSE_BUTTON_LEFT:
+				if event.pressed:
+					_pressed_at = event.position
+					_dragging = false
+				elif _pressed_at != Vector2.INF:
+					_pressed_at = Vector2.INF
+					if not _dragging:
+						_click_map(event.position)
+			_:
+				return
 		_canvas.accept_event()
+	elif event is InputEventMouseMotion and _pressed_at != Vector2.INF:
+		if not _dragging and event.position.distance_to(_pressed_at) > DRAG_START:
+			_dragging = true
+			pan(event.position - _pressed_at)
+		elif _dragging:
+			pan(event.relative)
+		_canvas.accept_event()
+
+func _click_map(at: Vector2) -> void:
+	if close_up:
+		set_close_up(false)
+	else:
+		var spot := _m2w(at)
+		set_close_up(true)
+		_look_at(spot)
+
+## RT / LT zoom at the pointer (PadUI's right-stick cursor), or at the middle of the
+## view while the pointer is off the map; the stick pans when it pushes the map's edge.
+func _pad_zoom(delta: float) -> void:
+	if _canvas == null:
+		return
+	var pads := Input.get_connected_joypads()
+	if pads.is_empty():
+		return
+	var trig := 0.0
+	for d in pads:
+		trig += Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)
+	var at := _canvas.get_local_mouse_position()
+	var on_map := Rect2(Vector2.ZERO, MAP_SIZE).has_point(at)
+	if absf(trig) > 0.15:
+		zoom_at(at if on_map else _w2m(view_rect().get_center()), exp(clampf(trig, -1.0, 1.0) * PAD_ZOOM_RATE * delta))
+	var pui = get_node_or_null("/root/PadUI")
+	if on_map and pui and pui.using_pad:
+		_edge_pan(at, pui.stick(true), delta)
+
+func _edge_pan(at: Vector2, stick: Vector2, delta: float) -> void:
+	var push := Vector2.ZERO
+	if (stick.x < 0.0 and at.x < PAD_EDGE) or (stick.x > 0.0 and at.x > MAP_SIZE.x - PAD_EDGE):
+		push.x = stick.x
+	if (stick.y < 0.0 and at.y < PAD_EDGE) or (stick.y > 0.0 and at.y > MAP_SIZE.y - PAD_EDGE):
+		push.y = stick.y
+	if push != Vector2.ZERO:
+		pan(-push * PAD_PAN_SPEED * delta)
 
 # ── what the filter shows ────────────────────────────────────────────────────
 func matches(m: Dictionary) -> bool:
@@ -298,7 +389,7 @@ func _count(kinds: Array) -> int:
 func view_rect() -> Rect2:
 	if not close_up:
 		return VIEW
-	var sz: Vector2 = VIEW.size / CLOSE_UP
+	var sz: Vector2 = VIEW.size / zoom
 	var c: Vector2 = here if _focus_at == Vector2.INF else _focus_at
 	var pos: Vector2 = (c - sz * 0.5).clamp(VIEW.position, VIEW.end - sz)
 	return Rect2(pos, sz)
@@ -345,7 +436,7 @@ func _draw_map() -> void:
 	var c := _canvas
 	var st = _st()
 	var s := _scale()
-	var gz := 1.6 if close_up else 1.0     # glyph size
+	var gz := minf(1.0 + (zoom - 1.0) * 0.375, 2.4)     # glyph size
 	c.draw_rect(Rect2(Vector2.ZERO, MAP_SIZE), PAPER)
 	for i in 260:   # paper grain
 		c.draw_circle(Vector2(_h(i, 1) * MAP_SIZE.x, _h(i, 2) * MAP_SIZE.y), 0.6 + _h(i, 3) * 1.6,

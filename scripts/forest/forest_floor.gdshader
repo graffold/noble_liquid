@@ -22,6 +22,8 @@ uniform vec4 t_tall = vec4(1.0);
 uniform vec4 t_thicket = vec4(1.0);
 uniform vec4 t_rock = vec4(1.0);
 uniform vec4 t_mud = vec4(1.0);
+uniform float snow = 0.0;     // 1 = snow on the ground today
+uniform float frost = 0.0;    // 1 = winter: hoar frost in drifts
 uniform vec2 grid = vec2(122.0, 76.0);
 uniform float cell = 80.0;
 uniform float tile = 256.0;
@@ -60,6 +62,15 @@ vec3 floor_col(int k, vec2 uv) {
 	return c;
 }
 
+// how much snow each kind holds: open grass goes white, brambles and tall grass poke through
+float snow_hold(int k) {
+	if (k == 1) { return 0.95; }
+	if (k == 2 || k == 6) { return 0.78; }
+	if (k == 3) { return 0.7; }
+	if (k == 4) { return 0.8; }
+	return 0.88;
+}
+
 void fragment() {
 	vec2 w = world;
 	vec2 wb = vec2(nz(w / 1100.0), nz(w / 1100.0 + vec2(0.37, 0.71))) - 0.5;
@@ -80,6 +91,12 @@ void fragment() {
 		e += float(kind_at(ww - vec2(0.0, 7.0)) != k);
 		c *= 1.0 - e * 0.035;
 		c *= 0.93 + nz(w / 1500.0 + vec2(0.5, 0.5)) * 0.14;   // big soft light/dark drifts
+		float lum = dot(c, vec3(0.299, 0.587, 0.114));
+		float drift = nz(w / 420.0 + vec2(0.19, 0.64));
+		c = mix(c, vec3(0.74, 0.80, 0.84), frost * 0.38 * smoothstep(0.42, 0.68, drift));
+		vec3 white = mix(vec3(0.74, 0.81, 0.90), vec3(0.93, 0.95, 0.98), smoothstep(0.25, 0.7, drift));
+		white *= 0.94 + 0.12 * smoothstep(0.05, 0.4, lum);          // the ground's relief shows through
+		c = mix(c, white, snow * snow_hold(k) * smoothstep(0.02, 0.22, lum + drift * 0.25));
 		COLOR = vec4(c, 1.0);
 	}
 }

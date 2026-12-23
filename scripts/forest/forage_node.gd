@@ -2,7 +2,8 @@
 # FRUIT PATCHES (trees / bushes / plants from FruitDB).
 #
 # Standing on a spot shows a prompt above it (PadUI turns [E] into [A] and [Q]
-# into [X] on a controller) — user 11-26.
+# into [X] on a controller) — user 11-26. A mouse click on the plant works too, from
+# close by. What you can pick right now has a gold edge (PlantReadability).
 #
 # Herbs / yeast / potatoes: single pick, respawn on a short timer (not saved).
 #
@@ -88,6 +89,8 @@ func _on_body_entered(body: Node2D) -> void:
 			vim.register(self, self, display_name_label)
 	if _is_player(body):
 		_player_here = true
+		if can_pick():
+			PlantReadability.tell_once(self)
 		_refresh_prompt()
 
 func _on_body_exited(body: Node2D) -> void:
@@ -149,9 +152,27 @@ func fruit_frac() -> float:
 
 ## In blossom: the season right before it fruits.
 func in_blossom() -> bool:
-	if not is_patch() or in_season():
+	if not is_patch() or in_season() or _season() == FruitDB.WINTER:   # nothing flowers in the snow
 		return false
 	return FruitDB.in_season(fruit_key(), (_season() + 1) % 4)
+
+## Is there something to take here right now? (the gold edge)
+func can_pick() -> bool:
+	if volunteer:
+		return _vol_state() == "alive"
+	if is_patch():
+		return in_season() and patch_left() >= 0.5
+	return not _picked
+
+func prompt_showing() -> bool:
+	return _prompt != null and _prompt.visible
+
+func _art() -> Node2D:
+	if _visual:
+		for a in _visual.get_children():
+			if a.has_method("hit"):
+				return a
+	return null
 
 func _roll_sprout() -> void:
 	var fs = _fs()
@@ -217,7 +238,28 @@ func interact_from_manager() -> void:
 		return
 	_pick(false)
 
+## Clicked on the plant: close by it's the same as [E]; from further off you're told why not.
+func _click(at: Vector2) -> bool:
+	var art := _art()
+	if art == null or not _visual.visible or not art.hit(at):
+		return false
+	var dist := PlantReadability.dist_to_player(self)
+	if dist > PlantReadability.MID_RANGE:
+		return false
+	if not can_pick():
+		_toast(prompt_text(), 2.2)
+	elif dist > PlantReadability.CLICK_RANGE:
+		_toast("%s: walk closer to pick it." % display_name_label, 1.5)
+	else:
+		interact_from_manager()
+	return true
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var stack = get_node_or_null("/root/MenuStack")
+		if not (stack and stack.has_method("is_open") and stack.is_open()) and _click(get_global_mouse_position()):
+			get_viewport().set_input_as_handled()
+		return
 	if not (_player_here and event.is_action_pressed("alt_action")):
 		return
 	if volunteer:
@@ -405,6 +447,9 @@ func _refresh_visual() -> void:
 		_visual = get_node_or_null("Visual")
 	if _label == null:
 		_label = get_node_or_null("Label")
+		for c in [_visual, _label, _prompt]:
+			if c:
+				(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE   # let clicks through to the plant
 	var patch := is_patch()
 	if _visual:
 		_visual.visible = patch or volunteer or not _picked     # a patch always shows its leaves
@@ -420,6 +465,16 @@ func _refresh_visual() -> void:
 			_label.text = display_name_label if in_season() else "%s (%s)" % [display_name_label, FruitDB.seasons_text(fruit_key())]
 		else:
 			_label.text = "(picked)" if _picked else display_name_label
+		_label.add_theme_color_override("font_color", PlantReadability.READY_TEXT if can_pick() else PlantReadability.RESTING_TEXT)
+	var art := _art()
+	if art:                      # name, then the prompt, stacked above the plant
+		var top: float = art.height()
+		if _label:
+			_label.position.y = -top - 18.0
+			_label.z_index = 6
+			_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))   # readable on snow
+			_label.add_theme_constant_override("outline_size", 4)
+		_prompt.position.y = -top - 40.0
 	_refresh_prompt()
 
 func _refresh_prompt() -> void:

@@ -224,7 +224,8 @@ func _add_pond(host: Node2D, c: Vector2, tan: Vector2, rx: float, ry: float) -> 
 		bank.name = "PondBank"
 		host.add_child(bank)
 	if _ground and _ground.has_method("_water_mat"):
-		var m: ShaderMaterial = _ground._water_mat(ForestGround.DEEP, rx * 2.0, true)
+		var m: ShaderMaterial = _ground._water_mat(ForestGround.DEEP, rx * 2.0, true,
+				ForestGround.visit_frozen and not bool(ForestGround.nearest_creek(c).spring))
 		m.set_shader_parameter("pond_size", Vector2(rx * 2.0, ry * 2.0))
 		pw.material = m
 	else:

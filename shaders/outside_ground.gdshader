@@ -20,6 +20,12 @@ uniform float max_tier = 4.0;
 uniform float tier_m = 1.6;          // visual metres per elevation tier
 uniform float px_per_m = 54.7;
 uniform float snow : hint_range(0.0, 1.0) = 0.0;   // 1 = it is snowing today
+// the forest's meadow (WatershedView.season_look): same grass, same season colours
+uniform sampler2D meadow_tex : repeat_enable, filter_linear_mipmap;
+uniform float meadow : hint_range(0.0, 1.0) = 0.0;
+uniform float meadow_tile = 256.0;
+uniform vec4 season_tint = vec4(1.0);              // rgb = multiply, a = saturation
+uniform float frost : hint_range(0.0, 1.0) = 0.0;  // 1 = winter: hoar frost in drifts
 uniform float relief = 4.0;          // hillshade exaggeration so gentle slopes still read
 
 // sin-free hash (Dave Hoskins): stays smooth at large world coords, where the
@@ -92,6 +98,14 @@ void fragment() {
 	col = mix(col, vec3(0.20, 0.40, 0.21), (1.0 - f.r) * 0.32);                            // hollows lusher
 	col *= 0.94 + 0.08 * speck;
 	col *= 0.94 + 0.10 * smoothstep(0.55, 0.9, blades);
+	if (meadow > 0.0) {
+		vec3 g = texture(meadow_tex, w / meadow_tile).rgb;
+		g *= 0.90 + 0.20 * big;
+		g = mix(g, g * vec3(1.10, 1.03, 0.86), f.r * 0.5);          // high ground drier here too
+		col = mix(col, g, meadow);
+		col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, season_tint.a) * season_tint.rgb;
+		col = mix(col, vec3(0.74, 0.80, 0.84), frost * 0.38 * smoothstep(0.42, 0.68, mid));
+	}
 	// exposed earth on steep banks
 	col = mix(col, vec3(0.47, 0.39, 0.27), smoothstep(0.55, 1.2, slope) * 0.55);
 
@@ -107,7 +121,7 @@ void fragment() {
 
 	// a blanket of snow: blue in the hollows and drift shadows, grass tips poking through
 	if (snow > 0.0) {
-		vec3 white = mix(vec3(0.80, 0.86, 0.93), vec3(0.96, 0.97, 0.98), clamp(big * 0.7 + mid * 0.6, 0.0, 1.0));
+		vec3 white = mix(vec3(0.74, 0.81, 0.90), vec3(0.93, 0.95, 0.98), smoothstep(0.25, 0.7, mid));   // as in forest_floor
 		white *= clamp(0.72 + 0.28 * shade, 0.75, 1.03);
 		white += (speck - 0.5) * 0.03;
 		float tips = smoothstep(0.60, 0.80, mid) * smoothstep(0.55, 0.85, blades);

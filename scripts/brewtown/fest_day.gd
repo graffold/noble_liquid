@@ -4,12 +4,14 @@
 #   1. Arrive (car → "🍺 <Fest> at <host>"; only on the fest's day, host ≠ you).
 #   Everything happens on the grounds outside the host brewery (FestGrounds): walk
 #   up to a tent, the judges, the stage or anyone in the crowd. Talking to the
-#   crowd is free; the actions below are spent at the places they belong to.
+#   crowd or do what each place offers.
 #   2. TOUR (free): the host walks you round, then you ask 1–3 questions
 #      (stranger 1 / acquaintance 2 / friend+ 3; non-council hosts 2) about the
 #      fest's style, a technical tip, or anything else.
-#   3. 15 ACTIONS (sample, taste-off, watch the judges, talk, buy a round …).
-#   4. AWARDS: gold / silver / bronze, your place of 20 — the race FestHosts
+#   3. The fest, for as long as you like (sample, taste-off, watch the judges, talk,
+#      buy a round …). Done early? Fast-forward to the awards (skip_to_awards).
+#   4. AWARDS at 5 PM (AWARDS_MIN). Not ready? The clock waits until you are. (Or leave, and
+#      hear tonight.) Gold / silver / bronze, your place of 20 — the race FestHosts
 #      runs; the night pass skips a fest the ceremony already decided.
 #
 # Nothing done today changes TODAY's medal (your entry is already judged).
@@ -27,7 +29,8 @@ const BR := preload("res://scripts/progression/brewer_relations.gd")
 const LS := preload("res://scripts/progression/learning_system.gd")
 const VA := preload("res://scripts/sales/venue_accounts.gd")
 
-const ACTIONS_PER_DAY := 15
+const AWARDS_MIN := 1020.0         # 5 PM: awards time. The clock waits here while you're at a fest, so you still have your evening
+const SKIP_SEC := 4.0              # fast-forwarding to it takes this long
 const BUZZ_TIPSY := 9
 const BUZZ_DRUNK := 17
 const PREP_CAP := 3.0
@@ -41,12 +44,13 @@ const ROUND_TABLE := 5             # a round covers the host + 4 more
 const FEEDBACK_N := 5              # ask this many drinkers about your beer → something for the notebook
 const MAX_FANS := 5                # people you can win over for the brewery per fest
 
-## Action → cost in actions (UI + tests read this).
-const COST := {
-	"sample": 1, "taste_off": 1, "watch_judges": 1, "talk": 1, "round": 2,
-	"help_bar": 2, "lesson": 2, "collab": 2, "pitch": 1, "sell": 1, "trade": 1,
-	"bottles": 1, "poach": 2, "sneak": 2, "work_tent": 2, "pour": 1, "quiz": 1, "water": 1,
+## How often an action can be done per fest (not listed = as often as you like).
+const LIMIT := {
+	"watch_judges": 1, "sneak": 1, "bottles": 1, "poach": 1, "lesson": 1, "help_bar": 1, "collab": 1,
+	"trade:yeast": 1, "trade:bottles": 3, "round": 3, "work_tent": 3, "pitch": 5,
 }
+## The contests can be played all day, but only the first few teach you anything.
+const PAYS := {"quiz": 5, "pour": 3}
 
 # ── Persisted ────────────────────────────────────────────────────────────────
 var notebook: Array = []        # [{year, fest, kind, text}] — the Fest Notebook
@@ -65,14 +69,14 @@ var fest := ""
 var host := ""
 var year := 0
 var day_key := ""
-var actions_left := ACTIONS_PER_DAY
 var buzz := 0
 var tour_done := false
 var questions_left := 0
 var asked: Array = []
 var attendees: Array = []       # brewery names present (host first)
-var used_once: Dictionary = {}  # once-per-visit actions already done
+var did: Dictionary = {}        # "action" / "action:brewery" → times done today
 var ceremony: Dictionary = {}   # result once run
+var called := false             # they've called everyone for the awards (5 PM)
 var field: Array = []           # how every entry really stands today (FestHosts.forecast)
 var booth := {"poured": 0, "liked": 0}   # your tent
 var feedback: Dictionary = {}   # guest id → what they said about your beer
@@ -95,14 +99,14 @@ func _clear_today() -> void:
 	fest = ""
 	host = ""
 	day_key = ""
-	actions_left = ACTIONS_PER_DAY
 	buzz = 0
 	tour_done = false
 	questions_left = 0
 	asked = []
 	attendees = []
-	used_once = {}
+	did = {}
 	ceremony = {}
+	called = false
 	field = []
 	booth = {"poured": 0, "liked": 0}
 	feedback = {}
@@ -205,7 +209,7 @@ func _start(t: Dictionary) -> bool:
 	if t.is_empty():
 		return false
 	if active and fest == t["fest"]:
-		return true      # back again the same day: keep actions, buzz, notes
+		return true      # back again the same day: keep what you did, buzz, notes
 	_clear_today()
 	active = true
 	fest = t["fest"]
@@ -436,6 +440,8 @@ func _read(score: float) -> String:
 
 # ── Actions ──────────────────────────────────────────────────────────────────
 
+## Why you can't do it right now ("" = go ahead). There's no daily limit: stay as long
+## as you like, and start the awards when you're ready.
 func can_do(action: String) -> String:
 	if not active:
 		return "You're not at a fest."
@@ -443,16 +449,19 @@ func can_do(action: String) -> String:
 		return "The awards are done — the fest is winding down."
 	if not tour_done:
 		return "Finish the tour first."
-	if actions_left < int(COST.get(action, 1)):
-		return "Not enough actions left (%d)." % actions_left
-	if action in ["watch_judges", "sneak", "bottles", "poach", "lesson", "help_bar"] and used_once.has(action):
-		return "Once per fest."
+	if LIMIT.has(action) and times(action) >= int(LIMIT[action]):
+		return "done for today"
 	return ""
 
-func _spend(action: String) -> void:
-	actions_left -= int(COST.get(action, 1))
-	if action in ["watch_judges", "sneak", "bottles", "poach", "lesson", "help_bar"]:
-		used_once[action] = true
+## How often you've done this today (key = action, or "action:brewery").
+func times(key: String) -> int:
+	return int(did.get(key, 0))
+
+## Count it. True the first time (or the first `PAYS` times): only then does it teach you
+## something or win anyone over, so a long day is more to enjoy, not points to grind.
+func _count(key: String) -> bool:
+	did[key] = times(key) + 1
+	return did[key] <= int(PAYS.get(key, 1))
 
 func _fail(why: String) -> Dictionary:
 	return {"ok": false, "text": why}
@@ -475,14 +484,15 @@ func sample(brewery: String) -> Dictionary:
 	var r := _row(brewery)
 	if r.is_empty():
 		return _fail("They didn't enter.")
-	_spend("sample")
+	var fresh := _count("sample:" + brewery)
 	var read := _read(float(r["est"]))
 	buzz += 1
 	var w := float(r.get("water_adj", 0.0))
 	var wtxt := " Their water suits it." if w > 0.0 else (" Their water fights it." if w < 0.0 else "")
 	var text := "%s's %s — about %s.%s" % [brewery, r["style"], read, wtxt]
-	_note("taste", text)
-	_practice("palate", 0.5)
+	if fresh:
+		_note("taste", text)
+		_practice("palate", 0.5)
 	return _done(text)
 
 ## Side by side with your own entry: their score range + weak spot.
@@ -493,15 +503,16 @@ func taste_off(brewery: String) -> Dictionary:
 	var r := _row(brewery)
 	if r.is_empty():
 		return _fail("They didn't enter.")
-	_spend("taste_off")
+	var fresh := _count("taste_off:" + brewery)
 	var read := _read(float(r["est"]))
 	buzz += 2
 	var weak := _weak_spoke(brewery)
 	var text := "Side by side: %s's %s reads %s. Weak spot: %s. You'll remember that next year." % [
 		brewery, r["style"], read, weak]
-	_note("taste-off", text)
-	_add_prep(0.5)
-	_practice("palate", 1.0)
+	if fresh:
+		_note("taste-off", text)
+		_add_prep(0.5)
+		_practice("palate", 1.0)
 	return _done(text)
 
 func _weak_spoke(brewery: String) -> String:
@@ -527,7 +538,7 @@ func watch_judges() -> Dictionary:
 	var why := can_do("watch_judges")
 	if why != "":
 		return _fail(why)
-	_spend("watch_judges")
+	_count("watch_judges")
 	var p := judge_palate(fest, year)
 	var L := FlavorRadar.SPOKE_LABEL
 	var text := "The panel lights up at %s and %s — and marks down anything heavy on %s." % [
@@ -543,13 +554,13 @@ func talk(brewery: String, gift := false) -> Dictionary:
 		return _fail(why)
 	if not brewery in attendees:
 		return _fail("They're not here today.")
-	_spend("talk")
+	var fresh := _count("talk:" + brewery)
 	var who := NpcBreweryCatalog.brewer_of(brewery)
 	var first := who.split(" ")[0]
-	if is_drunk() and _roll("talk|%s|%d" % [brewery, actions_left]) < 0.4:
+	if is_drunk() and _roll("talk|%s|%d" % [brewery, times("talk:" + brewery)]) < 0.4:
 		_standing(brewery, -3.0)
 		return _done("You tell %s their beer is \"fine, honestly, for what it is.\" It does not land." % first)
-	var delta := 2.0
+	var delta := 2.0 if fresh else 0.0          # catching up again is just nice
 	var extra := ""
 	if gift and not bottles.is_empty():
 		var b: Dictionary = bottles.pop_back()
@@ -562,7 +573,8 @@ func talk(brewery: String, gift := false) -> Dictionary:
 	var tip := ""
 	if fc.size() > 1:
 		tip = " %s reckons %s is the dark horse today." % [first, fc[1]["brewery"]]
-	_note("rumour", tip.strip_edges())
+	if fresh:
+		_note("rumour", tip.strip_edges())
 	return _done("You talk with %s from %s.%s%s" % [first, brewery, tip, extra])
 
 func buy_round() -> Dictionary:
@@ -572,7 +584,7 @@ func buy_round() -> Dictionary:
 	var em = get_node_or_null("/root/EconomyManager")
 	if em == null or not em.spend_money(ROUND_COST):
 		return _fail("A round is $%d." % int(ROUND_COST))
-	_spend("round")
+	_count("round")
 	buzz += 1
 	var n := 0
 	for b in attendees.slice(0, ROUND_TABLE):
@@ -585,7 +597,7 @@ func help_bar() -> Dictionary:
 	var why := can_do("help_bar")
 	if why != "":
 		return _fail(why)
-	_spend("help_bar")
+	_count("help_bar")
 	if NpcBreweryCatalog.is_council(host):
 		_standing(host, 5.0)
 	else:
@@ -608,7 +620,7 @@ func lesson() -> Dictionary:
 		var em = get_node_or_null("/root/EconomyManager")
 		if em == null or not em.spend_money(LESSON_FEE):
 			return _fail("%s teaches for $%d." % [_host_first(), int(LESSON_FEE)])
-	_spend("lesson")
+	_count("lesson")
 	var ls = get_node_or_null("/root/LearningSystem")
 	if ls:
 		ls.grant(skill, 4.0)
@@ -631,14 +643,14 @@ func collab_check() -> String:
 	return ""
 
 func spend_collab() -> void:
-	_spend("collab")
+	_count("collab")
 	changed.emit()
 
 func pitch_rep() -> Dictionary:
 	var why := can_do("pitch")
 	if why != "":
 		return _fail(why)
-	_spend("pitch")
+	_count("pitch")
 	var va = get_node_or_null("/root/VenueAccounts")
 	var bor := str(host_entry().get("borough", "")).to_lower().replace("the ", "the_").replace(" ", "_")
 	if va == null or not bor in VA.BOROUGHS:
@@ -649,7 +661,7 @@ func pitch_rep() -> Dictionary:
 			pool.append(v)
 	if pool.is_empty():
 		return _done("You already pour at every spot in %s." % bor.capitalize())
-	var v: Dictionary = pool[int(_roll("pitch|%d" % actions_left) * pool.size()) % pool.size()]
+	var v: Dictionary = pool[int(_roll("pitch|%d" % times("pitch")) * pool.size()) % pool.size()]
 	var rep := float(va._rep()) if va.has_method("_rep") else 30.0
 	if _roll("pitchok|%s" % v["name"]) < 0.40 + rep / 250.0:
 		v["relationship"] = float(v.get("relationship", 0.0)) + 15.0
@@ -659,13 +671,9 @@ func pitch_rep() -> Dictionary:
 		return _done("The buyer from %s likes what they hear — pitch them from your computer." % v["name"])
 	return _done("The buyer from %s takes your card. Maybe." % v["name"])
 
-func spend_sell() -> void:
-	_spend("sell")
-	changed.emit()
-
 ## Trade: their house yeast (council: warm+; others: always), or a bottle swap.
 func trade(kind: String) -> Dictionary:
-	var why := can_do("trade")
+	var why := can_do("trade:" + kind)
 	if why != "":
 		return _fail(why)
 	if kind == "yeast":
@@ -678,7 +686,7 @@ func trade(kind: String) -> Dictionary:
 		var yi = get_node_or_null("/root/YeastInventory")
 		if ys.is_empty() or yi == null:
 			return _fail("No yeast to spare today.")
-		_spend("trade")
+		_count("trade:yeast")
 		var b := YeastBatch.new()
 		b.yeast_name = str(ys[0].display_name)
 		b.yeast_family = fam
@@ -691,7 +699,7 @@ func trade(kind: String) -> Dictionary:
 		yi.add_batch(b)
 		_note("trade", "%s's house yeast (%s)." % [host, b.yeast_name])
 		return _done("%s fills a keg of %s slurry for you — pitch it within two days." % [_host_first(), b.yeast_name])
-	_spend("trade")
+	_count("trade:bottles")
 	bottles.append({"brewery": host, "beer": "house %s" % _best_style(host), "year": year})
 	return _done("You swap bottles with %s — theirs goes in your collection." % _host_first())
 
@@ -717,7 +725,7 @@ func buy_bottles() -> Dictionary:
 	var em = get_node_or_null("/root/EconomyManager")
 	if em == null or not em.spend_money(BOTTLE_COST):
 		return _fail("The fest release is $%d." % int(BOTTLE_COST))
-	_spend("bottles")
+	_count("bottles")
 	var beer := "%s %s (%s %d)" % [host.split(" ")[0], _best_style(host), fest, year]
 	bottles.append({"brewery": host, "beer": beer, "year": year})
 	return _done("You buy the fest-only bottle: %s. A good gift, or one for the cellar." % beer)
@@ -739,7 +747,7 @@ func poach() -> Dictionary:
 	e.tier = maxi(int(e.tier), Employee.Tier.JOURNEYMAN)
 	if not sr.hire(e):
 		return _fail("They decide to stay.")
-	_spend("poach")
+	_count("poach")
 	_standing(host, -8.0)
 	# Someone who jumps ship once is far likelier to go off and found their own.
 	var bo = get_node_or_null("/root/BreweryOpenings")
@@ -753,7 +761,7 @@ func sneak() -> Dictionary:
 	var why := can_do("sneak")
 	if why != "":
 		return _fail(why)
-	_spend("sneak")
+	_count("sneak")
 	if _roll("sneak|%s|%d" % [host, year]) < SNEAK_CATCH:
 		_standing(host, -15.0)
 		barred[host] = year + 1
@@ -774,12 +782,13 @@ func pour_result(score: float) -> Dictionary:
 	var why := can_do("pour")
 	if why != "":
 		return _fail(why)
-	_spend("pour")
+	var fresh := _count("pour")
 	if score >= 0.75:
 		var br = get_node_or_null("/root/BreweryReputation")
-		if br:
+		if br and fresh:
 			br.boost(1.0)
-		_standing(host, 1.0)
+		if fresh:
+			_standing(host, 1.0)
 		return _done("Perfect pour — the crowd cheers. (%d%%)" % int(score * 100.0))
 	return _done("Too much foam. Next time. (%d%%)" % int(score * 100.0))
 
@@ -789,7 +798,7 @@ func quiz_question() -> Dictionary:
 	if all.size() < 4:
 		return {}
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("%s|%d|quiz|%d" % [fest, year, actions_left])
+	rng.seed = hash("%s|%d|quiz|%d" % [fest, year, times("quiz")])
 	var picks: Array = []
 	while picks.size() < 4:
 		var s = all[rng.randi_range(0, all.size() - 1)]
@@ -807,16 +816,16 @@ func quiz_result(correct: bool) -> Dictionary:
 	var why := can_do("quiz")
 	if why != "":
 		return _fail(why)
-	_spend("quiz")
+	var fresh := _count("quiz")
 	buzz += 1
-	_practice("palate", 2.0 if correct else 0.5)
-	return _done("Correct — your palate sharpens." if correct else "Wrong. The table laughs, kindly.")
+	if fresh:
+		_practice("palate", 2.0 if correct else 0.5)
+	return _done(("Correct — your palate sharpens." if fresh else "Correct! You're on form today.") if correct else "Wrong. The table laughs, kindly.")
 
 func eat_water() -> Dictionary:
 	var why := can_do("water")
 	if why != "":
 		return _fail(why)
-	_spend("water")
 	buzz = maxi(0, buzz - 2)
 	return _done("A pretzel and a pint of water. You feel steadier.")
 
@@ -879,7 +888,7 @@ func work_tent() -> Dictionary:
 	var why := can_do("work_tent")
 	if why != "":
 		return _fail(why)
-	_spend("work_tent")
+	_count("work_tent")
 	host_do("pour")
 	var br = get_node_or_null("/root/BreweryReputation")
 	if br:
@@ -918,6 +927,11 @@ func ask_guest(guest: Dictionary, topic: String) -> String:
 	return ""
 
 # ── Awards ───────────────────────────────────────────────────────────────────
+
+## Before 5 PM, with the awards still to come.
+func awards_ahead() -> bool:
+	var tm = _tm()
+	return active and ceremony.is_empty() and tm != null and tm.minute_of_day < AWARDS_MIN - 0.5
 
 ## Run the judging now (if the night pass hasn't) and return the podium:
 ## { medals:[[place, name, score]...3], place, field_n, winner, you_score }.
