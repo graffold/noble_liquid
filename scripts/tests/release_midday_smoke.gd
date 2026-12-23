@@ -112,10 +112,11 @@ func _run() -> void:
 	for i in 200:
 		for g in rd.line:
 			last[g] = g.global_position
+		var dt := root.get_process_delta_time()     # this frame's time, before the wait: afterwards it's the next frame's
 		await process_frame
 		for g in rd.line:
 			if last.has(g):
-				biggest = maxf(biggest, last[g].distance_to(g.global_position) / (95.0 * root.get_process_delta_time()))
+				biggest = maxf(biggest, last[g].distance_to(g.global_position) / (95.0 * dt))
 		front_moved = front_moved or rd.line[0].global_position.distance_to(q.front_spot()) > 1.0
 	_check(biggest < 1.6, "they walk over, nobody teleports (%.2f × walking pace)" % biggest)
 	_check(not front_moved, "the person at the table stays put")

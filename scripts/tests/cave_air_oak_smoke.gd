@@ -91,7 +91,8 @@ func _run() -> void:
 	_check(absf(al.warehouse_temp_f(summer) - (float(wm.air_temp_on_day(summer)) + dp)) < 0.01, "vents on: the warehouse is the weather pulled toward the cave air (%.0f°F)" % al.warehouse_temp_f(summer))
 	al.deactivate()
 	_check(al.room_shift_f(summer + 3) == 0.0, "vents off: no shift")
-	_check(al.warehouse_temp_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)) and SourTimeline.warehouse_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)),
+	var tl = load("res://scripts/brewing/sour_timeline.gd")   # by path: named up top, it compiles before the autoloads exist
+	_check(al.warehouse_temp_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)) and tl.warehouse_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)),
 		"vents off: inside the warehouse is the weather outside (%.0f°F)" % al.warehouse_temp_f(summer + 3))
 
 	# ── the building never freezes ───────────────────────────────────────────
