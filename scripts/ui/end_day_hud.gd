@@ -657,8 +657,20 @@ func _show_day_report() -> void:
 	get_tree().root.add_child(screen)
 	screen.show_report(report)
 	var cup_res: Dictionary = report.get("cups", {})
-	AwardWinScreen.celebrate(screen, str(cup_res.get("cup", "")) if bool(cup_res.get("grand", false)) else "")
+	if AwardWinScreen.celebrate(screen, str(cup_res.get("cup", "")) if bool(cup_res.get("grand", false)) else "") == null:
+		_show_lost_prize(screen, cup_res)
 	await screen.closed
+
+## You entered but didn't win: see the prize anyway (unless you watched the awards today).
+func _show_lost_prize(screen: Node, cup_res: Dictionary) -> void:
+	var tm = get_node_or_null("/root/TimeManager")
+	var fd = get_node_or_null("/root/FestDay")
+	var fest = CupsFestsDatabase.fest_on(int(tm.month), int(tm.day)) if tm else null
+	if fest != null and fd != null:
+		if not fd.result_for(fest.event_name, int(tm.year)).is_empty() and fd.shown_key != "%s|%d" % [fest.event_name, int(tm.year)]:
+			AwardWinScreen.show_fest(screen, fest.event_name)
+	else:
+		AwardWinScreen.show_cup(screen, cup_res)
 
 func _start_sleep() -> void:
 	_sleeping = true

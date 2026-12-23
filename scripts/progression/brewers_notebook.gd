@@ -133,11 +133,11 @@ func _register_entries() -> void:
 		"(Supplies) or dig them in the cave.\n\n" +
 		"• GYPSUM: crisp, dry bitterness. West Coast IPAs, pale ales, bitters.\n" +
 		"• CALCIUM CHLORIDE: soft and round. Hazy IPAs, wheat beers, ambers.\n" +
-		"• BAKING SODA: raises the mash pH. Dark malt makes a mash sour, so " +
+		"• SODIUM BICARBONATE (BAKING SODA): raises the mash pH. Dark malt makes a mash sour, so " +
 		"stouts and porters on town water like it. Pale beers don't.\n\n" +
 		"A salt is worth less than the right spring water, but it can rescue a " +
 		"beer when that spring isn't piped in. If hard water already fixed the " +
-		"mash pH, you don't need the baking soda.")
+		"mash pH, you don't need the sodium bicarbonate.")
 
 	# ── Recipes ──
 	_add_entry("recipe_basics", "Building a Recipe", "Recipes",

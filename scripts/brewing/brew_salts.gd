@@ -23,14 +23,14 @@ const SALTS: Dictionary = {
 			"blurb": "Crisp, dry bitterness. West Coast IPAs, pale ales, bitters."},
 	"calcium_chloride": {"name": "Calcium Chloride", "bag_lbs": 5, "price": 15.0, "color": Color(0.66, 0.78, 0.96),
 			"blurb": "Soft and round. Hazy IPAs, wheat beers, malty ambers."},
-	"baking_soda": {"name": "Baking Soda", "bag_lbs": 5, "price": 8.0, "color": Color(0.80, 0.70, 0.55),
-			"blurb": "Sodium bicarbonate. Raises the mash pH for dark, roasty beers."},
+	"baking_soda": {"name": "Sodium Bicarbonate (Baking Soda)", "bag_lbs": 5, "price": 8.0, "color": Color(0.80, 0.70, 0.55),
+			"blurb": "Raises your mash pH. Dark malt makes the mash too acidic; this brings it back, so stouts and porters taste smooth, not sour."},
 }
 const ORDER: Array = ["gypsum", "calcium_chloride", "baking_soda"]
 
 # ── Mash pH (a simple estimate) ──────────────────────────────────────────────
 # Dark malt is acidic, so the darker the beer the lower the mash pH. Hard water
-# and baking soda push it back up. Happy range: PH_LOW … PH_HIGH.
+# and sodium bicarbonate push it back up. Happy range: PH_LOW … PH_HIGH.
 const PH_PALE := 5.65
 const PH_PER_SRM := 0.014
 const PH_LOW := 5.31
@@ -99,7 +99,7 @@ static func effect_line(salt: String, style: String, water: String) -> String:
 		return "Good for %s." % style
 	return "Wrong for %s." % style if m < 0 else "Not much difference in %s." % style
 
-## Results row: "Gypsum ✓, Baking Soda ✗  (+1)".
+## Results row: "Gypsum ✓, Calcium Chloride ✗  (+1)".
 static func result_line(salts: Array, style: String, water: String) -> String:
 	var parts: Array = []
 	for s in salts:

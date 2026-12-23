@@ -117,7 +117,8 @@ func get_entries() -> Array:
 				"brand":   str(bd.get("recipe_name", "")),
 				"style":   str(bd.get("target_style", bd.get("style", ""))),
 				"quality": judged_quality(float(keg.get("quality_score")), bd),
-			})
+				"crowd":   float(keg.get("quality_score")),
+			}.merged(FestInventory.batch_info(bd)))
 
 	var scene = get_tree().current_scene
 	if scene:
@@ -132,7 +133,8 @@ func get_entries() -> Array:
 					"brand":   str(pd.get("recipe_name", "")),
 					"style":   str(pd.get("target_style", pd.get("style", ""))),
 					"quality": judged_quality(float(pd.get("total_score", 0.0)), pd),
-				})
+					"crowd":   float(pd.get("total_score", 0.0)),
+				}.merged(FestInventory.batch_info(pd)))
 	# Kegs to pour + cases for the table of the SAME beer are one entry, not two
 	# (keep its best-judged sample).
 	var by_brand := {}

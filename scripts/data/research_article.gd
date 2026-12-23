@@ -423,13 +423,13 @@ const AUTHORED := {
 "process_water_chemistry": {
 	"claims": [
 		"Gypsum adds sulphate, which makes bitterness crisp and dry. Calcium chloride adds chloride, which makes a beer soft and round.",
-		"Dark malt is acidic and pulls the mash pH down. Hard water or a little baking soda brings it back up, which is why stouts suit it and pale beers don't.",
+		"Dark malt is acidic and pulls the mash pH down. Hard water or a little sodium bicarbonate (baking soda) brings it back up, which is why stouts suit it and pale beers don't.",
 	],
 	"simple": ["Which salt suits a crisp West Coast IPA?",
 		"Gypsum",
-		["Calcium chloride", "Baking soda", "Table salt"],
+		["Calcium chloride", "Sodium bicarbonate", "Table salt"],
 		"Sulphate sharpens hop bitterness."],
-	"hard": ["Why add baking soda to a stout's mash?",
+	"hard": ["Why add sodium bicarbonate to a stout's mash?",
 		"Roasted malt makes the mash too acidic",
 		["It adds carbonation", "It makes the hops taste stronger", "It darkens the beer"],
 		"Bicarbonate raises the mash pH back into the good range."],

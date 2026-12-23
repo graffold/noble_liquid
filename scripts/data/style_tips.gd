@@ -25,8 +25,8 @@ const TIPS: Dictionary = {
 	"ESB": ["More malt than a bitter, and enough boil hops to hold it up. Gypsum keeps the finish from going sweet.", "mash_chemistry"],
 
 	# ── Dark: malt, water and the mash ───────────────────────────────────────
-	"Dry Irish Stout": ["It's all malt and water. Roasted barley makes the mash sour, so use hard water or a little baking soda to bring the pH back up. Bittering hops at the start of the boil, and that's it for hops.", "mash_chemistry"],
-	"American Stout": ["Roast first. Dark malt pulls the mash pH down, so bring it back with hard water or baking soda and it's coffee, not ashtray. Get the bitterness from the start of the boil.", "mash_chemistry"],
+	"Dry Irish Stout": ["It's all malt and water. Roasted barley makes the mash sour, so use hard water or a little sodium bicarbonate to bring the pH back up. Bittering hops at the start of the boil, and that's it for hops.", "mash_chemistry"],
+	"American Stout": ["Roast first. Dark malt pulls the mash pH down, so bring it back with hard water or sodium bicarbonate and it's coffee, not ashtray. Get the bitterness from the start of the boil.", "mash_chemistry"],
 	"Oatmeal Stout": ["Oats for the silk, and mash warm to keep the body. Go easy on the roast and watch your mash pH.", "mash_chemistry"],
 	"Pastry Stout": ["Mash hot and thick so the sweetness stays. One charge of bittering hops to balance it. The rest is malt.", "mash_chemistry"],
 	"Barrel-Aged Stout": ["Brew it bigger and sweeter than you'd drink it. The barrel dries it out. Then leave it alone for months.", "mash_chemistry"],

@@ -2683,6 +2683,9 @@ func _refresh_recipes() -> void:
 			r.get("est_abv", "?"),
 			r.get("est_srm", "?"),
 		]
+		var said: int = get_node("/root/FestDay").notes_on(str(r.get("name", ""))).size()
+		if said > 0:
+			line += "   💬 %d FEST notes: open it to see them" % said
 		recipe_list.add_item(line)
 
 func _on_reopen_recipe() -> void:
@@ -5052,6 +5055,8 @@ func _build_calendar_tab() -> void:
 	note.text = "13 months x 28 days (Sol between June & July). Last day = big party."
 	note.add_theme_color_override("font_color", Color(0.75, 0.7, 0.55))
 	col.add_child(note)
+
+	NextFestStrip.add_to(col)
 
 	# ══════════════════════════════════════════════════════════════════════
 	#  MONTHLY GRID — 7 columns (Mon-Sun) x 4 rows = 28 days

@@ -145,7 +145,7 @@ static func _build() -> void:
 		_make("Saltpeter",           "saltpeter",          S, "Band 2 — nitre crusts in guano-soaked earth, the cave's old cash crop; fertilizer + gunpowder"),
 		_make("Rock Salt",           "rock_salt",          S, "Band 3 — halite from the old brine seams; the sodium in a salt battery"),
 		_make("Gypsum",              "gypsum",             S, "Band 1, or a bag from Supplies — brewing salt: crisp, dry bitterness for West Coast IPAs, pale ales and bitters"),
-		_make("Baking Soda",         "baking_soda",        S, "Band 2 (nahcolite), or a bag from Supplies — brewing salt: raises the mash pH for dark, roasty beers"),
+		_make("Sodium Bicarbonate (Baking Soda)", "baking_soda", S, "Band 2 (nahcolite), or a bag from Supplies — brewing salt: raises your mash pH, which dark malt pulls too low"),
 		_make("Calcium Chloride",    "calcium_chloride",   S, "Band 3 (dried brine), or a bag from Supplies — brewing salt: soft and round for hazy IPAs"),
 		_make("Lead Ore",            "lead_ore",           M, "Band 4 — galena; heavy, soft"),
 		_make("Silver Ore",          "silver_ore",         M, "Band 4 — the conductive paste on a real solar panel's cells"),

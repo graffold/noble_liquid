@@ -6,6 +6,8 @@
 # It opens ON TOP of whatever announced the result (the end-of-day report, or the awards
 # at a fest) as that screen's child, so it never holds up the night.
 #   AwardWinScreen.celebrate(host_screen)              shows every win not shown yet
+#   AwardWinScreen.show_fest(host_screen, fest)        the medal someone else won, and how you did
+#   AwardWinScreen.show_cup(host_screen, cup_result)   the trophy you were up for
 #   any key, pad button or a click on the button = next, then back to the screen underneath
 extends CanvasLayer
 class_name AwardWinScreen
@@ -41,6 +43,45 @@ static func celebrate(host: Node, p_grand_cup := "") -> AwardWinScreen:
 	var s := AwardWinScreen.new()
 	s.wins = rows
 	s.grand_cup = p_grand_cup
+	host.add_child(s)
+	return s
+
+## The medal goes to somebody else: still worth a good look. Null when you won it, or the
+## fest hasn't been judged.
+static func show_fest(host: Node, fest: String) -> AwardWinScreen:
+	var fh := host.get_node_or_null("/root/FestHosts")
+	var lr: Dictionary = fh.last_result.get(fest, {}) if fh else {}
+	if lr.is_empty() or str(lr["winner"]) == fh.PLAYER:
+		return null
+	var place := int(lr["place"])
+	var hint := "You didn't enter a beer this year. Next time?"
+	if place > 0:
+		var medal: String = {2: "Silver", 3: "Bronze"}.get(place, "")
+		hint = "%s You came %s of %d with %.1f. The winner had %.1f." % ["Your beer takes %s!" % medal if medal != "" else "So close." if float(lr["score"]) - float(lr["player_q"]) < 2.0 else "Not this year.",
+			fh.ordinal(place), int(lr["field_n"]), float(lr["player_q"]), float(lr["score"])]
+	return _show_off(host, {"event": fest, "medal": "Won", "beer": str(lr["winner"]), "year": int(lr["year"]),
+		"title": "AND THE WINNER IS…", "line": str(lr["winner"]), "hint": hint})
+
+## A CUP you entered without a medal: the gold trophy, and how far off you were.
+static func show_cup(host: Node, res: Dictionary) -> AwardWinScreen:
+	var rows: Array = res.get("medals", [])
+	if rows.is_empty() or rows.any(func(m): return str(m["medal"]) != ""):
+		return null
+	var best: Dictionary = rows[0]
+	for m in rows:
+		if float(m["score"]) > float(best["score"]):
+			best = m
+	var tm := host.get_node_or_null("/root/TimeManager")
+	return _show_off(host, {"event": str(res["cup"]), "medal": "Gold", "beer": str(res["cup"]), "year": int(tm.year) if tm else 1,
+		"title": "NEXT TIME!", "line": "This is what you were playing for.",
+		"hint": "Your best, %s, scored %.1f. Bronze starts at %d." % [best["brand"], float(best["score"]), int(load("res://scripts/beer/cup_tracker.gd").BRONZE)]})
+
+static func _show_off(host: Node, row: Dictionary) -> AwardWinScreen:
+	row["art"] = AwardArt.art_id(row["event"], row["medal"])
+	if row["art"] == "":
+		return null
+	var s := AwardWinScreen.new()
+	s.wins = [row]
 	host.add_child(s)
 	return s
 
@@ -96,17 +137,18 @@ func _show(i: int) -> void:
 	var w: Dictionary = wins[i]
 	var medal := str(w["medal"])
 	var event := str(w["event"])
-	_title.text = str(TITLE.get(medal, "WINNER!"))
+	_title.text = str(w.get("title", TITLE.get(medal, "WINNER!")))
 	_title.add_theme_color_override("font_color", GLOW.get(medal, Color.WHITE))
 	_event.text = event + ("   ·   GRAND WINNER" if event == grand_cup else "")
-	_beer.text = "%s, Year %d" % [w["beer"], int(w["year"])]
-	_hint.text = "This %s is yours! Add it to the label, or hang it in your taproom." % ("trophy" if AwardArt.is_cup(event) else "medal")
+	_beer.text = str(w.get("line", "%s, Year %d" % [w["beer"], int(w["year"])]))
+	_hint.text = str(w["hint"]) if w.has("hint") else "This %s is yours! Add it to the label, or hang it in your taproom." % ("trophy" if AwardArt.is_cup(event) else "medal")
 	var last := i == wins.size() - 1
 	_next.text = "Cheers!" if last else "Next prize  (%d of %d)" % [i + 1, wins.size()]
 	_stage.start(AwardArt.texture(str(w["art"])), GLOW.get(medal, Color.WHITE))
 	if DisplayServer.get_name() != "headless":
 		_stage.set_model(Award3D.make(event, medal, str(w["beer"]), int(w["year"])))
-	_load_container(i, str(w["beer"]))
+	if not w.has("hint"):
+		_load_container(i, str(w["beer"]))
 
 ## The beer's own can / bottle stands beside its prize (if it has a label).
 func _load_container(i: int, beer: String) -> void:

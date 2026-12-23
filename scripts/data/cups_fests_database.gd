@@ -26,6 +26,27 @@ class Event:
 
 static var _events: Array = []
 
+## Styles a fest treats as one: players read "Any amber style", whichever they brew.
+const AMBERS := ["American Amber Ale", "Czech Amber Lager"]
+const GROUPED := {"Irish FEST": {"label": "Any amber style", "styles": AMBERS}}
+
+## A fest's styles as players read them: [{label, styles}].
+static func style_groups(fest_name: String, styles: Array) -> Array:
+	var g: Dictionary = GROUPED.get(fest_name, {})
+	var out: Array = []
+	var grouped := false
+	for st in styles:
+		if not g.is_empty() and st in g["styles"]:
+			if not grouped:
+				grouped = true
+				out.append({"label": g["label"], "styles": (g["styles"] as Array).filter(func(x): return x in styles)})
+			continue
+		out.append({"label": str(st), "styles": [st]})
+	return out
+
+static func style_labels(fest_name: String, styles: Array) -> Array:
+	return style_groups(fest_name, styles).map(func(x): return x["label"])
+
 static func _make(n: String, k: int, season: String, m: int, d: int) -> Event:
 	var e = Event.new()
 	e.event_name = n

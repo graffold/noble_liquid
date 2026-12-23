@@ -31,6 +31,7 @@ static func aggregate(sources: Dictionary) -> Array:
 					"quality": quality,
 					"areas": [str(area)],
 				}
+				_carry(row, by_brand[brand])
 				order.append(brand)
 			else:
 				var cur: Dictionary = by_brand[brand]
@@ -38,6 +39,7 @@ static func aggregate(sources: Dictionary) -> Array:
 					(cur["areas"] as Array).append(str(area))
 				if quality > float(cur["quality"]):
 					cur["quality"] = quality
+					_carry(row, cur)
 					if style != "":
 						cur["style"] = style
 	var out: Array = []
@@ -45,6 +47,29 @@ static func aggregate(sources: Dictionary) -> Array:
 		out.append(by_brand[b])
 	out.sort_custom(func(a, c): return float(a["quality"]) > float(c["quality"]))
 	return out
+
+static func _carry(from: Dictionary, to: Dictionary) -> void:
+	for k in EXTRAS:
+		to.erase(k)
+		if from.has(k):
+			to[k] = from[k]
+
+## Judges taste with their own palate, so a row's `quality` is the judges' score and `crowd` is
+## what drinkers think. Also what a judge can pick out of this batch: its water, salts and flaws.
+static func _row(row: Dictionary, bd) -> Dictionary:
+	row["crowd"] = row["quality"]
+	if bd is Dictionary:
+		if float(row["quality"]) > 0.0:
+			row["quality"] = clampf(float(row["quality"]) - float(bd.get("flavor_adj", 0.0)) + float(bd.get("judge_flavor_adj", 0.0)), 0.0, 100.0)
+		row.merge(batch_info(bd))
+	return row
+
+static func batch_info(bd: Dictionary) -> Dictionary:
+	return {"water": str(bd.get("water", "city")), "salts": (bd.get("salts", []) as Array).duplicate(),
+		"flaws": {"diacetyl": float(bd.get("diacetyl_at_transfer", 0.0)), "acetaldehyde": float(bd.get("acetaldehyde_at_transfer", 0.0)),
+			"dms": float(bd.get("dms_level", 0.0))}}
+
+const EXTRAS := ["crowd", "water", "salts", "flaws"]       # these stay with the batch they came from
 
 ## Live brewery nodes + saved snapshot + packaged inventory, all areas.
 static func collect(tree: SceneTree) -> Array:
@@ -79,11 +104,11 @@ static func _collect_live(tree: SceneTree, sources: Dictionary) -> void:
 			q = float(bbt.get_quality_score())
 		elif bbt.get("quality_score") != null:
 			q = float(bbt.get("quality_score"))
-		sources["bbt"].append({
+		sources["bbt"].append(_row({
 			"brand": brand,
 			"style": str(bd.get("target_style", bd.get("style", ""))),
 			"quality": q,
-		})
+		}, bd))
 
 	for keg in tree.get_nodes_in_group("beer_kegs"):
 		if not is_instance_valid(keg):
@@ -96,11 +121,11 @@ static func _collect_live(tree: SceneTree, sources: Dictionary) -> void:
 		var brand := str(bd.get("recipe_name", ""))
 		if brand == "":
 			continue
-		sources["keg"].append({
+		sources["keg"].append(_row({
 			"brand": brand,
 			"style": str(bd.get("target_style", bd.get("style", ""))),
 			"quality": float(keg.get("quality_score") if keg.get("quality_score") != null else 0.0),
-		})
+		}, bd))
 
 	for pal in tree.get_nodes_in_group("pallets"):
 		if not is_instance_valid(pal) or not pal.has_meta("packaged_beer_data"):
@@ -113,11 +138,11 @@ static func _collect_live(tree: SceneTree, sources: Dictionary) -> void:
 		var brand := str(pd.get("recipe_name", ""))
 		if brand == "":
 			continue
-		sources["cold_box"].append({
+		sources["cold_box"].append(_row({
 			"brand": brand,
 			"style": str(pd.get("target_style", pd.get("style", ""))),
 			"quality": float(pd.get("total_score", 0.0)),
-		})
+		}, pd))
 
 	for fmt in tree.get_nodes_in_group("fermentor_tanks"):
 		if not is_instance_valid(fmt):
@@ -133,11 +158,11 @@ static func _collect_live(tree: SceneTree, sources: Dictionary) -> void:
 		var style := str(fmt.get("target_style") if fmt.get("target_style") != null else "")
 		if style == "" and bd is Dictionary:
 			style = str(bd.get("target_style", bd.get("style", "")))
-		sources["cellar"].append({
+		sources["cellar"].append(_row({
 			"brand": brand,
 			"style": style,
 			"quality": _quality_from_batch(bd, brand, style, tree),
-		})
+		}, bd))
 
 static func _collect_saved(tree: SceneTree, sources: Dictionary) -> void:
 	var ss = tree.root.get_node_or_null("SaveSystem")
@@ -156,11 +181,11 @@ static func _collect_saved(tree: SceneTree, sources: Dictionary) -> void:
 		var brand := str(bd.get("recipe_name", ""))
 		if brand == "":
 			continue
-		sources["bbt"].append({
+		sources["bbt"].append(_row({
 			"brand": brand,
 			"style": str(bd.get("target_style", bd.get("style", ""))),
 			"quality": float(d.get("quality_score", bd.get("beer_quality", 0.0))),
-		})
+		}, bd))
 	for d in cache.get("beer_kegs", []):
 		if not (d is Dictionary):
 			continue
@@ -170,11 +195,11 @@ static func _collect_saved(tree: SceneTree, sources: Dictionary) -> void:
 		var brand := str(bd.get("recipe_name", ""))
 		if brand == "":
 			continue
-		sources["keg"].append({
+		sources["keg"].append(_row({
 			"brand": brand,
 			"style": str(bd.get("target_style", bd.get("style", ""))),
 			"quality": float(d.get("quality_score", 0.0)),
-		})
+		}, bd))
 	for d in cache.get("pallets", []):
 		if not (d is Dictionary) or not d.has("packaged_beer_data"):
 			continue
@@ -184,11 +209,11 @@ static func _collect_saved(tree: SceneTree, sources: Dictionary) -> void:
 		var brand := str(pd.get("recipe_name", ""))
 		if brand == "":
 			continue
-		sources["cold_box"].append({
+		sources["cold_box"].append(_row({
 			"brand": brand,
 			"style": str(pd.get("target_style", pd.get("style", ""))),
 			"quality": float(pd.get("total_score", 0.0)),
-		})
+		}, pd))
 	for d in cache.get("fermentor_tanks", []):
 		if not (d is Dictionary):
 			continue
@@ -199,11 +224,11 @@ static func _collect_saved(tree: SceneTree, sources: Dictionary) -> void:
 		if brand == "":
 			continue
 		var style := str(d.get("target_style", bd.get("target_style", bd.get("style", ""))))
-		sources["cellar"].append({
+		sources["cellar"].append(_row({
 			"brand": brand,
 			"style": style,
 			"quality": _quality_from_batch(bd, brand, style, tree),
-		})
+		}, bd))
 
 static func _collect_packaged_bins(tree: SceneTree, sources: Dictionary) -> void:
 	var inv = tree.root.get_node_or_null("PackagedBeerInventory")
