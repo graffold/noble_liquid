@@ -62,6 +62,7 @@ const FLOOR_Z := -2
 
 func _ready() -> void:
 	_smooth_motion(true)
+	add_to_group("pad_r3_on_foot")   # R3 = the ground menu (track_menu), not a click
 	var floor_rect = get_node_or_null("World/Floor")
 	if floor_rect:
 		floor_rect.z_index = FLOOR_Z
@@ -74,6 +75,7 @@ func _ready() -> void:
 	_place_still()
 	_build_trails()
 	_build_ground()
+	_lay_paths()
 	_birds = ForestBirds.new()   # living forest step 2: flocks that go up when someone comes near
 	_birds.setup(_world, _seed)
 	_life = ForestLifeLayer.new()   # living forest step 3: finds, windfalls, the beaver
@@ -677,45 +679,55 @@ func _build_trails() -> void:
 	var ts2 = get_node_or_null("/root/TrailState")
 	if ts2:
 		ts2.changed.connect(_refresh_connectors)
-	_refresh_connectors()
 
-const FOREST_EXIT := Trails.FOREST_EXIT
+# ── Paths you built + the water pipes along them (path_router.gd, water_pipes.gd) ─────
+const PathRouter := preload("res://scripts/forest/path_router.gd")
+var _pipes: Node2D = null
+var _paths_drawn := ""
+
+func _lay_paths() -> void:
+	PathRouter.world = _world
+	PathRouter.forget()
+	var fs = get_node_or_null("/root/ForestState")
+	if fs and not fs.ground_changed.is_connected(PathRouter.forget):
+		fs.ground_changed.connect(PathRouter.forget)
+	var ts = get_node_or_null("/root/TrailState")
+	if ts:
+		ts.reroute_old_paths()
+	_refresh_connectors()
+	_pipes = load("res://scripts/forest/water_pipes.gd").new()
+	_world.add_child(_pipes)
+	_world.move_child(_pipes, _ground.get_index() + 1)   # over the footbridges, under the trees
 
 func _refresh_connectors() -> void:
 	if _connectors == null or not is_instance_valid(_connectors):
 		return
-	for c in _connectors.get_children():
-		c.queue_free()
 	var ts = get_node_or_null("/root/TrailState")
 	if ts == null:
 		return
-	for t in Trails.TRAIL_ORDER:
-		if not ts.is_connected_trail(t):
-			continue
+	var lines: Array = []
+	var names: Array = []
+	for b in ts.built_paths:
+		lines.append(Array(Trails.unpack_points(b.pts)))
+		names.append("Connector_%s" % b.to if str(b.kind) == "trail" else "Path_%d" % names.size())
+	for t in Trails.TRAIL_ORDER:   # no way round was found for this one: the old straight line
+		if bool(ts.connected.get(t, false)) and ts.trail_path(t).is_empty():
+			lines.append(Trails.connector_points(t))
+			names.append("Connector_%s" % t)
+	if str(hash(lines)) == _paths_drawn:
+		return
+	_paths_drawn = str(hash(lines))
+	for c in _connectors.get_children():
+		_connectors.remove_child(c)
+		c.queue_free()
+	for i in lines.size():
 		var line := TrailArt.new()
 		line.z_index = GROUND_Z
-		line.name = "Connector_%s" % t
+		line.name = names[i]
 		line.style = "gravel"
-		line.points = Trails.connector_points(t)
-		line.seed_i = hash("c" + t)
+		line.points = lines[i]
+		line.seed_i = i
 		_connectors.add_child(line)
-	_draw_spring_pipes(ts)
-
-## Pipes from piped springs back to the brewery (drawn with the connector paths).
-func _draw_spring_pipes(ts) -> void:
-	for w in Trails.SPRINGS:
-		if not bool(ts.piped.get(w, false)):
-			continue
-		var sp: Vector2 = Trails.SPRINGS[w].pos
-		var pipe := Line2D.new()
-		pipe.z_index = GROUND_Z
-		pipe.name = "Pipe_%s" % w
-		pipe.width = 7.0
-		pipe.default_color = Color(0.58, 0.6, 0.64)
-		pipe.joint_mode = Line2D.LINE_JOINT_ROUND
-		var end := FOREST_EXIT + Vector2(0, -40)
-		pipe.points = PackedVector2Array([sp + Vector2(96, 6), Vector2(sp.x + 96, end.y), end])
-		_connectors.add_child(pipe)
 
 # ── Walk-worn tracks (TrailState) ─────────────────────────────────────────────
 # Every step wears the ground (bent grass → trampled → dirt track); your speed
@@ -769,6 +781,13 @@ func _walk_the_ground(player: Node2D, pp: Vector2) -> void:
 		if gh != "" and not _track_hint.visible:
 			_track_hint.visible = true
 			_track_hint.text = gh
+		var pw: String = ts.pipe_near(pp) if not _track_hint.visible else ""
+		if ts.path_marker != Vector2.INF:
+			_track_hint.visible = true
+			_track_hint.text = "[T] build the path to here"
+		elif pw != "":
+			_track_hint.visible = true
+			_track_hint.text = "%s water, %s" % [Waters.water_name(pw), "flowing to the brewery" if ts.is_flowing(pw) else "pump not running"]
 	_note_zone(pp)
 
 ## Walking into a new part of the forest says where you are (once it sticks).

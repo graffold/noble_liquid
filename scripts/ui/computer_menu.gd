@@ -6323,7 +6323,7 @@ func _refresh_trails_tab() -> void:
 	for t in Trails.TRAIL_ORDER:
 		var td: Dictionary = Trails.TRAILS[t]
 		_trails_body.add_child(_trail_lbl("%s (%s) — about %d hikers today · %s" % [td.name, td.crowd, ts.hikers_today(t),
-				"path built" if ts.is_connected_trail(t) else "no path yet (build it at the trailhead in the forest)"]))
+				"path built" if ts.is_connected_trail(t) else "no path yet (press T anywhere in the forest to build one)"]))
 	for s in ts.stops:
 		var st: Dictionary = ts.stop(str(s))
 		_trails_body.add_child(_trail_lbl("  • %s: %d/%d cans, jar ~$%d, %d cans on the ground%s" % [Trails.spot_name(str(s)),
