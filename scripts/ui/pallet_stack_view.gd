@@ -55,6 +55,11 @@ var max_pallets : int = 2
 ## The car this pallet is going on (DeliveryVehicleDatabase display name). When set, the info panel says which way
 ## to stack for that car's drivetrain + pallet spot, how high it carries the pallet, and whether the pack helps.
 var vehicle_name : String = ""
+const CAR_ALPHA : float = 0.30
+const MAX_DIST : float = 5.0
+const MAX_DIST_CAR : float = 8.0  # far enough back to see the whole car
+var _car : DeliveryVan3D = null   # that car, see-through, parked around the pallet being packed
+var _car_pallets : int = -1       # finished pallets drawn on it so far
 var _pallet_lbl : Label = null
 var _new_btn : Button = null     # "Confirm → New Pallet" — disabled once the next pallet would be the last
 var _brand_list : Array = []     # brands available to pack (from recipes)
@@ -268,11 +273,42 @@ func _build_world() -> void:
 	_ghost_node = Node3D.new()      # see-through preview of the picked package
 	add_child(_ghost_node)
 
+	_build_car()
+
 	_cam = Camera3D.new()
 	_cam.fov = 55.0
 	add_child(_cam)
 	_cam.make_current()
 
+
+## The car the load is going on, see-through, sitting where it will be under this pallet:
+## what you stack here is exactly where it rides.
+func _build_car() -> void:
+	_car = CarDisplay.make(self, vehicle_name)
+	if _car == null:
+		return                              # free packing, no car picked
+	CarDisplay.make_see_through(_car, CAR_ALPHA)
+	_car.rotation.y = PI * 0.5              # the car's nose (-Z) points at the deck's FRONT (-X)
+	_dist = 3.4
+	if _car.vehicle.spec().pallet_mount == "front_trunk":
+		_yaw = -_yaw                        # pallet up front: look from the nose, not over the cab
+	_place_car()
+
+## Line the car up with the pallet being packed. On a two-pallet car the finished first
+## pallet is drawn in its own spot, and the car shifts so the second lands behind it.
+func _place_car() -> void:
+	if _car == null or _car_pallets == _pallets.size():
+		return
+	_car_pallets = _pallets.size()
+	_car.vehicle.pallets = _pallets + [stack]     # how many are aboard decides where each one sits
+	var bed := Vector3(0, CarDisplay.bed_y(_car), _car._slot_z(_pallets.size()))
+	_car.position = Vector3(0, -0.02, 0) - _car.basis * bed    # deck top a hair above the bed, so they don't flicker
+	_car.clear_cargo()
+	for i in _pallets.size():
+		_car.render_cargo(_pallets[i], brand_map(), i)
+
+func _max_dist() -> float:
+	return MAX_DIST_CAR if _car != null else MAX_DIST
 
 ## A label lying flat on the ground beside the deck, marking a truck direction.
 func _add_ground_label(txt: String, col: Color, pos: Vector3, fwd: Vector3) -> void:
@@ -553,7 +589,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		_update_cam()
 		return
 	if e is InputEventMagnifyGesture:
-		_dist = clampf(_dist / e.factor, 1.4, 5.0); _update_cam()
+		_dist = clampf(_dist / e.factor, 1.4, _max_dist()); _update_cam()
 		return
 	if e is InputEventMouseButton:
 		# Wheel (or a two-finger scroll that arrives as one) turns the view;
@@ -564,7 +600,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			var up: bool = e.button_index == MOUSE_BUTTON_WHEEL_UP or e.button_index == MOUSE_BUTTON_WHEEL_LEFT
 			var f: float = e.factor if e.factor > 0.0 else 1.0
 			if e.ctrl_pressed:
-				_dist = clampf(_dist + (-0.2 if up else 0.2) * f, 1.4, 5.0)
+				_dist = clampf(_dist + (-0.2 if up else 0.2) * f, 1.4, _max_dist())
 			else:
 				_yaw += (0.12 if up else -0.12) * f
 			_update_cam()
@@ -825,6 +861,7 @@ func _confirm_new() -> void:
 	_auto_count = 0
 	_grab = null
 	_note = "✓ pallet #%d loaded — build the next one" % _pallets.size()
+	_place_car()
 	confirmed.emit(_pallets[-1])
 	_render()
 
@@ -1392,7 +1429,7 @@ func _process(delta: float) -> void:
 			_remove(under)
 			_update_hover()
 	if _pad_edge("lt", lt) > 0:
-		_dist = 1.6 if _dist >= 3.6 else _dist + 1.0
+		_dist = 1.6 if _dist >= _max_dist() - 1.4 else _dist + 1.0
 		_update_cam()
 	if orbit != 0.0:
 		_yaw -= orbit * 1.8 * delta

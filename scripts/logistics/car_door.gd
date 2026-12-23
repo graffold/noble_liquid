@@ -108,7 +108,7 @@ func _open_menu() -> void:
 			first = tb2
 			if open_n > 0:
 				var lb2 := _button("② 📦 Load the pallet%s" % ("  (✔ %d packed)" % on_p if on_p > 0 else " + plan the route"), box)
-				lb2.pressed.connect(_open_packer.bind(true))
+				lb2.pressed.connect(_pick_car.bind(_open_packer.bind(true)))
 				if on_p == 0:
 					first = lb2          # the next thing to do
 				dests = dests.filter(func(d): return not str(d[1]).ends_with("heights2.tscn"))
@@ -125,13 +125,16 @@ func _open_menu() -> void:
 			for d in dr.van_pallets:
 				on_pallet += (d.get("items", []) as Array).size()
 			var lb := _button("📦 Load the pallet%s" % ("  (%d pieces on it)" % on_pallet if on_pallet > 0 else ""), box)
-			lb.pressed.connect(_open_packer)
+			lb.pressed.connect(_pick_car.bind(_open_packer))
 			dests.push_front(["🚚 Deliveries · The Heights  (%d stop%s)" % [n, "" if n == 1 else "s"],
 				"res://scenes/heights_campus.tscn"])
 	for d in dests:
 		var b := _button(d[0], box)
 		var path : String = d[1]
-		b.pressed.connect(func(): _go(path))
+		if str(d[0]).begins_with("③") or str(d[0]).begins_with("🚚 Deliveries"):
+			b.pressed.connect(_drive_deliveries.bind(path))
+		else:
+			b.pressed.connect(func(): _go(path))
 		if first == null or (focus_drive and str(d[0]).begins_with("③")):
 			first = b
 	if not OS.has_feature("demo"):
@@ -268,8 +271,32 @@ func _open_tickets(nh: bool = false) -> void:
 		get_tree().paused = false
 		_open_menu())
 
+## Pick the car for today's deliveries, then carry on with `next`. Back = the menu again.
+func _pick_car(next: Callable) -> void:
+	_hide_menu()
+	var dr = get_node_or_null("/root/DeliveryRoutes")
+	if dr == null:
+		get_tree().paused = false
+		return
+	var cs := CarSelectScreen.new()
+	add_child(cs)
+	cs.picked.connect(func(i: int):
+		get_tree().paused = true         # closing the picker un-pauses; the next screen is about to open
+		dr.set_van_vehicle(i)
+		next.call())
+	cs.cancelled.connect(func(): _open_menu())
+	cs.open(int(dr.van_vehicle), (dr.van_pallets as Array).size())
+
+## Drive today's route. With a pallet packed you already chose its car; with none, choose now.
+func _drive_deliveries(path: String) -> void:
+	var dr = get_node_or_null("/root/DeliveryRoutes")
+	if dr == null or not (dr.van_pallets as Array).is_empty():
+		_go(path)
+	else:
+		_pick_car(_go.bind(path))
+
 ## Pack today's orders onto the car's pallet here; the load rides into the drive
-## (DeliveryRoutes.van_pallets). Packs for the car you last delivered in (DeliveryRoutes.van_vehicle).
+## (DeliveryRoutes.van_pallets). Packs for the car you picked (DeliveryRoutes.van_vehicle).
 func _open_packer(nh: bool = false) -> void:
 	_hide_menu()
 	var dr = get_node_or_null("/root/DeliveryRoutes")

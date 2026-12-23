@@ -925,8 +925,21 @@ static func nh_stop_info(nm: String) -> Dictionary:
 ## into the drive, updated as beer comes off.
 var van_pallets: Array = []
 var van_loose: Dictionary = {}
-## Which car (DeliveryVehicleDatabase index) you do deliveries in — the last one you picked in the drive.
+## Which car (DeliveryVehicleDatabase index) you do deliveries in — the last one you picked.
 var van_vehicle: int = 0
+
+## Switch delivery cars. If the new one carries fewer pallets than are packed, the beer on
+## the extra pallets rides loose, ready to be packed again (nothing is lost).
+func set_van_vehicle(i: int) -> void:
+	var fleet: Array = DeliveryVehicleDatabase.all_types()
+	van_vehicle = clampi(i, 0, fleet.size() - 1)
+	while van_pallets.size() > fleet[van_vehicle].pallet_slots:
+		var ps := PalletStack.new()
+		ps.from_dict(van_pallets.pop_back())
+		for it in ps.items:
+			if not van_loose.has(it.brand_id):
+				van_loose[it.brand_id] = {}
+			van_loose[it.brand_id][it.cargo_var] = int(van_loose[it.brand_id].get(it.cargo_var, 0)) + 1
 
 ## Today's Heights stops you can drive to (loaded or delivered), in ticket order.
 func todays_book_stops(nh: bool = false) -> Array:

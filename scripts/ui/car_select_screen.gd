@@ -1,0 +1,307 @@
+# car_select_screen.gd — "Which car are you taking?" before a delivery.
+#
+# The whole fleet on a slow turntable, one car at a time, with its stats beside it.
+#   Left / Right, LB / RB, or the ◀ ▶ buttons   next / previous car
+#   A / Enter, or "Take this car"                pick it
+#   B / Esc, or "Back"                           leave without changing cars
+#
+#   open(index, packed_pallets)   index = the car to start on (DeliveryVehicleDatabase),
+#                                 packed_pallets = pallets already loaded, so a car that
+#                                 can't carry them all can say so
+#   picked(index) / cancelled
+class_name CarSelectScreen
+extends CanvasLayer
+
+signal picked(index: int)
+signal cancelled
+
+const VDB := preload("res://scripts/data/delivery_vehicle_database.gd")
+const NLS := preload("res://scripts/ui/nl_style.gd")
+const SPIN_SPEED := 0.55             # radians a second: a full turn in ~11 s
+const START_YAW := 2.5               # nose toward the camera, three-quarter view
+const PANEL_W := 400.0
+const TURNTABLE_R := 3.0
+
+## Every bar runs from the weakest car in the fleet to the strongest.
+const STATS := [["speed", "Top speed"], ["quick", "Quick off the line"], ["haul", "How much it hauls"],
+	["steady", "Steady with a full pallet"]]
+
+## A typical packed pallet, for the "steady with a full pallet" stat.
+class SamplePallet:
+	func total_weight() -> float:
+		return 1000.0
+	func center_of_mass() -> Dictionary:
+		return { "weight": 1000.0, "x_bias": 0.0, "y_bias": 0.0, "height": 0.35 }
+
+var index: int = 0
+var _packed: int = 0
+var _pushed: bool = false
+var _table: Node3D = null
+var _cars: Dictionary = {}           # index -> car already built, so flipping back is instant
+var _fleet: Array = []               # stats per car
+var _name: Label = null
+var _count: Label = null
+var _blurb: Label = null
+var _facts: Label = null
+var _warn: Label = null
+var _bars: Dictionary = {}           # stat key -> { bar, value }
+var _take: Button = null
+
+func open(start_index: int, packed_pallets: int = 0) -> void:
+	layer = 60                       # above outside-map HUDs (watershed buttons sit at 55)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_packed = packed_pallets
+	MenuStack.push()
+	_pushed = true
+	for v in VDB.all_types():
+		_fleet.append(stats_for(v))
+	_build_stage()
+	_build_ui()
+	_show_car(clampi(start_index, 0, _fleet.size() - 1))
+	_take.grab_focus()
+
+## The numbers on the card. They come from the same handling code the drive uses.
+static func stats_for(v) -> Dictionary:
+	var dv := DeliveryVehicle.new(v.display_name)
+	var empty: Dictionary = dv.final_handling()
+	dv.add_pallet(SamplePallet.new())
+	var loaded: Dictionary = dv.final_handling()
+	return { "speed": float(empty["top_mph"]), "quick": float(empty["zero_to_sixty"]),
+		"haul": v.capacity * v.pallet_slots, "steady": float(loaded["ssf"]) }
+
+## 0..1 of the way from the fleet's weakest to its strongest.
+func _score(key: String, i: int) -> float:
+	var all: Array = _fleet.map(func(f): return f[key])
+	var lo: float = all.min()
+	var hi: float = all.max()
+	var t: float = inverse_lerp(lo, hi, _fleet[i][key]) if hi > lo else 1.0
+	return 1.0 - t if key == "quick" else t      # fewer seconds to 60 is better
+
+# ── the turntable ────────────────────────────────────────────────────────────
+
+func _build_stage() -> void:
+	var box := SubViewportContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.stretch = true
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(box)
+	var sv := SubViewport.new()
+	sv.own_world_3d = true
+	sv.msaa_3d = Viewport.MSAA_4X
+	box.add_child(sv)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = NLS.BOARD_DARK.darkened(0.25)
+	var sky := Sky.new()             # not seen, but the paint and chrome reflect it
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color(0.55, 0.66, 0.78)
+	sm.sky_horizon_color = Color(0.95, 0.88, 0.76)
+	sm.ground_horizon_color = Color(0.50, 0.42, 0.36)
+	sm.ground_bottom_color = Color(0.22, 0.20, 0.20)
+	sky.sky_material = sm
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.8
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	var we := WorldEnvironment.new()
+	we.environment = env
+	sv.add_child(we)
+	var key := DirectionalLight3D.new()          # house look: warm key, cool fill
+	key.rotation = Vector3(deg_to_rad(-48), deg_to_rad(35), 0)
+	key.light_color = Color(1.0, 0.94, 0.84)
+	key.light_energy = 1.1
+	key.shadow_enabled = true
+	key.directional_shadow_max_distance = 25.0
+	sv.add_child(key)
+	var fill := DirectionalLight3D.new()
+	fill.rotation = Vector3(deg_to_rad(-25), deg_to_rad(-120), 0)
+	fill.light_color = Color(0.80, 0.88, 1.0)
+	fill.light_energy = 0.4
+	sv.add_child(fill)
+	_table = Node3D.new()
+	sv.add_child(_table)
+	_table.rotation.y = START_YAW
+	_disc(TURNTABLE_R + 0.12, 0.10, -0.07, NLS.GOLD.darkened(0.45))
+	_disc(TURNTABLE_R, 0.10, -0.05, NLS.WOOD.darkened(0.35))
+	var cam := Camera3D.new()
+	cam.fov = 38.0
+	cam.position = Vector3(0, 3.1, 9.6)
+	sv.add_child(cam)
+	cam.look_at(Vector3(0, 0.55, 0))
+	cam.h_offset = 1.45              # slide the car left, clear of the stats card
+	cam.make_current()
+
+func _disc(radius: float, height: float, y: float, col: Color) -> void:
+	var d := MeshInstance3D.new()
+	var m := CylinderMesh.new()
+	m.top_radius = radius
+	m.bottom_radius = radius
+	m.height = height
+	m.radial_segments = 96
+	d.mesh = m
+	d.position.y = y
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 0.7
+	d.material_override = mat
+	_table.add_child(d)
+
+func _process(delta: float) -> void:
+	if _table != null:
+		_table.rotation.y += SPIN_SPEED * delta
+
+# ── the card ─────────────────────────────────────────────────────────────────
+
+func _build_ui() -> void:
+	var title := Label.new()
+	title.text = "Which car are you taking?"
+	title.position = Vector2(40, 24)
+	NLS.chalk_label(title, NLS.hand_font(), 38, NLS.GOLD)
+	add_child(title)
+
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", NLS.box(NLS.BOARD, NLS.WOOD, 4, 14, 20.0, 16.0))
+	panel.position = Vector2(1280.0 - PANEL_W - 32.0, 32)
+	panel.custom_minimum_size = Vector2(PANEL_W, 0)
+	add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	panel.add_child(col)
+	_name = _text(col, 34, NLS.GOLD)
+	_name.add_theme_font_override("font", NLS.hand_font())
+	_blurb = _text(col, 17, NLS.CHALK)
+	_blurb.custom_minimum_size.y = 72.0          # three lines, so the card doesn't jump between cars
+	col.add_child(HSeparator.new())
+	for s in STATS:
+		var row := HBoxContainer.new()
+		col.add_child(row)
+		var lbl := Label.new()
+		lbl.text = s[1]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+		var val := Label.new()
+		val.add_theme_color_override("font_color", NLS.GOLD)
+		row.add_child(val)
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(0, 14)
+		bar.max_value = 1.0
+		bar.step = 0.0
+		col.add_child(bar)
+		_bars[s[0]] = { "bar": bar, "value": val }
+	col.add_child(HSeparator.new())
+	_facts = _text(col, 16, NLS.CHALK_SOFT)
+	_facts.custom_minimum_size.y = 84.0
+	_warn = _text(col, 15, NLS.PEACH)
+	_warn.visible = _packed > 1                  # its space stays put, so the buttons don't jump
+	_warn.custom_minimum_size.y = 48.0
+	_take = Button.new()
+	_take.text = "Take this car"
+	_take.custom_minimum_size = Vector2(0, 48)
+	_take.add_theme_font_size_override("font_size", 20)
+	_take.pressed.connect(func(): _close(); picked.emit(index))
+	col.add_child(_take)
+	var back := Button.new()
+	back.text = "Back"
+	back.custom_minimum_size = Vector2(0, 38)
+	back.pressed.connect(_cancel)
+	col.add_child(back)
+
+	var pager := HBoxContainer.new()
+	pager.position = Vector2(250, 628)
+	pager.add_theme_constant_override("separation", 16)
+	add_child(pager)
+	_pager_button(pager, "◀", -1)
+	_count = Label.new()
+	_count.custom_minimum_size = Vector2(150, 0)
+	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_count.add_theme_font_size_override("font_size", 20)
+	pager.add_child(_count)
+	_pager_button(pager, "▶", 1)
+
+func _text(parent: Control, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = PANEL_W - 48.0
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	parent.add_child(l)
+	return l
+
+func _pager_button(parent: Control, text: String, dir: int) -> void:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(72, 48)
+	b.add_theme_font_size_override("font_size", 22)
+	b.focus_mode = Control.FOCUS_NONE            # Left / Right does this on keys and pad
+	b.pressed.connect(_step.bind(dir))
+	parent.add_child(b)
+
+func _show_car(i: int) -> void:
+	index = i
+	var v = VDB.at(i)
+	if not _cars.has(i):
+		_cars[i] = CarDisplay.make(_table, v.display_name)
+	for k in _cars:
+		_cars[k].visible = k == i
+	_name.text = v.display_name
+	_blurb.text = v.blurb
+	_count.text = "Car %d of %d" % [i + 1, _fleet.size()]
+	var st: Dictionary = _fleet[i]
+	var words := { "speed": "%d mph" % roundi(st["speed"]), "quick": "0-60 in %.1f s" % st["quick"],
+		"haul": "%d lb" % roundi(st["haul"]), "steady": "" }
+	for key in _bars:
+		var t: float = _score(key, i)
+		_bars[key]["bar"].value = lerpf(0.12, 1.0, t)       # the weakest car still shows a sliver
+		_bars[key]["value"].text = words[key]
+	_bars["steady"]["value"].text = "leans" if _score("steady", i) < 0.34 else ("okay" if _score("steady", i) < 0.67 else "solid")
+	var drive: String = { "RWD": "Rear-wheel drive: the back wheels push",
+		"FWD": "Front-wheel drive: the front wheels pull", "AWD": "All-wheel drive: all four wheels grip" }[v.drivetrain]
+	_facts.text = "• %d pallet%s, %s\n• %s\n• %d horsepower, %d lb empty" % [v.pallet_slots,
+		"" if v.pallet_slots == 1 else "s", "up front" if v.pallet_mount == "front_trunk" else "in the back",
+		drive, roundi(v.base_power), roundi(v.empty_weight)]
+	_warn.modulate.a = 1.0 if _packed > v.pallet_slots else 0.0
+	_warn.text = "You have %d pallets packed and this car carries %d. The extra beer goes back to be packed again." % [
+		_packed, v.pallet_slots]
+
+func _step(dir: int) -> void:
+	_show_car(posmod(index + dir, _fleet.size()))
+
+# ── input ────────────────────────────────────────────────────────────────────
+
+func _input(e: InputEvent) -> void:
+	var dir := 0
+	if _pressed(e, "ui_left") or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_LEFT_SHOULDER):
+		dir = -1
+	elif _pressed(e, "ui_right") or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_RIGHT_SHOULDER):
+		dir = 1
+	if dir != 0:
+		_step(dir)
+		get_viewport().set_input_as_handled()
+
+## A stick sends many events while it's held over: only the first one counts.
+func _pressed(e: InputEvent, action: String) -> bool:
+	if e is InputEventJoypadMotion:
+		return e.is_action_pressed(action) and Input.is_action_just_pressed(action)
+	return e.is_action_pressed(action)
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("ui_cancel") or e.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		_cancel()
+
+func _cancel() -> void:
+	_close()
+	cancelled.emit()
+
+func _close() -> void:
+	_pop()
+	queue_free()
+
+func _pop() -> void:
+	if _pushed:
+		_pushed = false
+		MenuStack.pop()
+
+func _exit_tree() -> void:
+	_pop()

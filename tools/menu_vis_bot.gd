@@ -151,6 +151,13 @@ func _pass() -> void:
 		v._warn.text = "⚠ UNEVENLY PACKED — 320 lb LEFT\nThe truck will pull the steering left."
 		v._warn.visible = true
 		return "UNEVENLY PACKED warning shown")
+	await _run("car_select_screen", "res://scripts/ui/car_select_screen.gd", func():
+		var c = load("res://scripts/ui/car_select_screen.gd").new()
+		current_scene.add_child(c)
+		c.open(2, 2)
+		return c, func(c):
+		c._show_car(6)       # a one-pallet car with two packed: the longest card
+		return "one-pallet car, two packed")
 	await _run("delivery_phone", "res://scripts/ui/delivery_phone.gd", func():
 		var p = load("res://scripts/ui/delivery_phone.gd").new()
 		current_scene.add_child(p)
