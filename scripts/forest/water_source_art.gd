@@ -42,7 +42,7 @@ func _draw() -> void:
 		_draw_cave_pool(Color(Waters.TYPES.get(water, {}).get("color", Color(0.2, 0.4, 0.5))).darkened(0.55))
 	else:
 		_draw_by_type()
-	if piped:
+	if piped and underground:   # out in the forest, water_pipes.gd draws the real pipe
 		draw_line(Vector2(40, 6), Vector2(96, 6), Color(0.62, 0.64, 0.68), 6.0)
 		draw_line(Vector2(40, 4), Vector2(96, 4), Color(0.8, 0.82, 0.86), 2.0)
 

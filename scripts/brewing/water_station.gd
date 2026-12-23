@@ -146,7 +146,7 @@ func _draw() -> void:
 			var w: String = str(Waters.TYPE_ORDER[i])
 			var y: float = -54.0 + i * 10.0
 			var on: bool = ws.is_piped(w)
-			var col: Color = (Waters.TYPES[w] as Dictionary).color if on else Color(0.3, 0.3, 0.3)
+			var col: Color = Color(Trails.PIPE_PAINT.get(w, (Waters.TYPES[w] as Dictionary).color)) if on else Color(0.3, 0.3, 0.3)
 			draw_line(Vector2(mx - 10, y), Vector2(mx, y), steel_d if on else Color(0.25, 0.25, 0.25), 3.0)
 			draw_circle(Vector2(mx + 3, y), 3.5, col)
 			if ws.selected == w:
