@@ -67,7 +67,8 @@ func _run() -> void:
 	gm.enter_taproom()
 	await _frames(5)
 	var rd = get_first_node_in_group("release_day")
-	_check(rd.open_sales() == "", "sales open")
+	_check(rd.selling, "sales open with the taproom")
+	rd.pace = 0.5
 	var far = current_scene.find_child("TestReleaseB", true, false)
 	for i in 3000:
 		await process_frame
@@ -78,8 +79,8 @@ func _run() -> void:
 				if p.name == "TestReleaseA":
 					p.global_position = Vector2(-3000, -3000)
 			far.global_position = t.global_position + Vector2(0, -110)
-		if rd.can_serve():
-			rd.serve_next()
+		if rd.on_table() < 3:
+			rd.put_out_case()
 	var st: Dictionary = tes.last_release
 	_check(not rd.selling and int(st.get("sold", 0)) > 10, "release over: %s" % st)
 	_check(int(st["sold"]) == int(tes.bottle_release["sold"]) and bool(tes.bottle_release["done"]), "record kept")

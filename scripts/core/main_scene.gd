@@ -367,8 +367,8 @@ func _open_taproom_systems() -> void:
 		_taproom_systems.add_child(rd)
 		rd.finished.connect(_show_release_recap)
 		var tender := StaffBartender.pick(get_tree())
-		GameManager.show_toast("🍾 Release day! " + ("%s has the taproom. Head to the folding table." % tender.employee_name if tender != null
-				else "You haven't hired a bartender, so a temp is pouring pints and keeps half the money."), 6.0)
+		GameManager.show_toast("🍾 Release day! " + ("%s has the taproom." % tender.employee_name if tender != null
+				else "You haven't hired anyone, so a temp has the taproom and keeps half the money."), 6.0)
 
 	# Order-ticket HUD (top-left) — who's waiting, what they want, how patient.
 	var tickets_script = load("res://scripts/taproom/order_tickets_hud.gd")

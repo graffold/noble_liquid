@@ -714,6 +714,8 @@ func _bartender_tip() -> void:
 	var sr = get_node_or_null("/root/StaffRoster")
 	if sr and sr.bartenders().is_empty():
 		_line("Tip: hire a bartender first (Staff > Hire). They pour pints in the taproom while you sell bottles at the table.", 12, COL_WARN)
+	elif sr and sr.employees.size() == 1:
+		_line("Tip: %s will have the taproom. Hire one more person to give tours or pour pints for the line." % sr.employees.values()[0].employee_name, 12, COL_WARN)
 
 
 func _hype_line(tes) -> void:
@@ -740,7 +742,7 @@ func _build_bottle_release_card(tes) -> void:
 		if bool(tes.bottle_release.get("done", false)):
 			_last_release_line(tes)
 		else:
-			_line("The folding table and serving station are out in the brewery. Put it in front of a pallet of full cases (bottles or cans), set your price, and start selling once the taproom is open.", 12, COL_DIM)
+			_line("The folding table and serving station are out in the brewery. Put it in front of a pallet of full cases (bottles or cans), and set your price. Opening the taproom starts the release.", 12, COL_DIM)
 		return
 
 	if not tes.can_schedule_bottle_release():

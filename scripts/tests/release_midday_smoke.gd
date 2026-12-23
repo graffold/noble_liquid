@@ -69,7 +69,7 @@ func _run() -> void:
 	get_first_node_in_group("release_station").global_position = Vector2(-4000, -4000)
 	t.global_position = Vector2(600, 500)
 	var a = _pallet("MidA", Vector2(600, 390), 4)
-	var far = _pallet("MidB", Vector2(1500, 300), 1)
+	var far = _pallet("MidB", Vector2(200, 1050), 1)
 	for i in 4:
 		await physics_frame
 	var q = t.queue
@@ -83,7 +83,11 @@ func _run() -> void:
 	if rd != null:
 		rd.finished.disconnect(current_scene._show_release_recap)     # no recap card in the way
 	t.set_price(1)
-	_check(rd.open_sales() == "", "sales open")
+	_check(rd.selling, "sales open with the taproom")
+	rd.pace = 1000.0
+	for g in rd.line:                 # (start the count from an empty line)
+		g.queue_free()
+	rd.line.clear()
 	rd._arrivals.clear()
 	for i in 12:
 		rd._arrivals.append(0.0)
@@ -177,13 +181,14 @@ func _run() -> void:
 	_check(rd.selling and rd.can_serve(), "one bottle on the table, pallet empty, still open")
 	_check(t._on_show() == 1, "the table shows exactly what's left")
 	rd.line[0].wants = 2
-	_check(rd.serve_next() == 0 and rd.line[0].wants == 2, "short of an order: warned, they wait")
+	rd._serving = 0.0
+	await _frames(5)
+	_check(rd.on_table() == 1 and rd.line[0].wants == 2, "short of an order: they wait for more")
 	a.global_position = Vector2(-3000, -3000)
 	far.global_position = Vector2(600, 390)
 	for i in 4:
 		await physics_frame
-	rd._cooldown = 0.0
-	_check(rd.serve_next() == 2 and rd.pallet == far, "next pallet brought over: full order")
+	_check(rd.put_out_case() == "" and rd.serve_next() == 2 and rd.pallet == far, "next pallet brought over: full order")
 	# Last of everything: a miscount in front of the sign goes home, not to the bar.
 	while far.cargo_qty > 0:
 		far.take_case()
@@ -193,7 +198,6 @@ func _run() -> void:
 	await _frames(20)
 	var went: Array = rd.line.slice(1)
 	rd.line[0].wants = 1
-	rd._cooldown = 0.0
 	rd.serve_next()
 	_check(not rd.selling and int(tes.bottle_release["missed"]) == 1, "sold out: the one you miscounted misses out")
 	_check(went.size() == 1 and not went[0].to_bar and went[0].step == 2, "and goes home")

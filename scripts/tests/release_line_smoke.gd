@@ -109,7 +109,11 @@ func _run() -> void:
 	if rd != null:
 		rd.finished.disconnect(current_scene._show_release_recap)     # no recap card in the way
 	t.set_price(1)     # nobody walks off over the price
-	_check(rd.open_sales() == "", "sales open")
+	_check(rd.selling, "sales open with the taproom")
+	rd.pace = 1000.0
+	for g in rd.line:                 # (start the count from an empty line)
+		g.queue_free()
+	rd.line.clear()
 	rd._arrivals.clear()
 	for i in q.capacity() + 6:
 		rd._arrivals.append(i * 0.6)

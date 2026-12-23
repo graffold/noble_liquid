@@ -10,6 +10,7 @@ const LINES := ["Welcome to the brewery!", "This is where it all happens.", "We 
 	"Smell that? Fresh malt.", "Ask me anything!"]
 
 var day: ReleaseDay = null
+var emp: Employee = null
 var guide_name := ""
 var d := 0.0
 var _rest := 2.0
@@ -17,7 +18,8 @@ var _out := false
 var _say: Label = null
 
 ## `emp` is an Employee; they look the same every time.
-func setup(emp: Employee) -> void:
+func setup(e: Employee) -> void:
+	emp = e
 	guide_name = emp.employee_name
 	z_index = 2
 	add_child(body_for(emp))

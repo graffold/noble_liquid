@@ -161,7 +161,7 @@ func _run() -> void:
 	gm.enter_taproom()
 	await _frames(5)
 	var rd = get_first_node_in_group("release_day")
-	_check(rd != null and rd.open_sales() == "", "sales open")
+	_check(rd != null and rd.selling, "sales open with the taproom")
 	if rd != null:
 		for i in 400:
 			await process_frame

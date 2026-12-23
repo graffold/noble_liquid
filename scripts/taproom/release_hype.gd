@@ -45,7 +45,7 @@ static func judge(st: Dictionary) -> Array:
 		var liked := int(st.get("liked", 0))
 		if liked > 0:
 			_good(out, 4.0 * liked / buyers * reach, "The line was fun to stand in")
-		if average_wait(st) <= 40.0:
+		if average_wait(st) <= 60.0 and int(st.get("gave_up", 0)) == 0:
 			_good(out, 2.0 * reach, "The line moved quickly")
 		var q := float(st.get("quality", 60.0))
 		if q >= 75.0:
@@ -100,7 +100,7 @@ static func tip(st: Dictionary) -> String:
 				else "People were still in line when you stopped. Leave more time to serve everyone."
 	if gave_up > 0:
 		return "Give people more to enjoy in line: a serving station, a tour, or a route past the brewhouse." if best_part(st).is_empty() \
-				else "The line was too slow for some. Serve faster, or let the line pass more things to see."
+				else "The line was too slow for some. Never let the table run empty, and let the line pass more things to see."
 	if int(st.get("too_dear", 0)) > 2:
 		return "Try a slightly lower price."
 	if int(st.get("sold", 0)) > 0 and not bool(st.get("sold_out", false)):

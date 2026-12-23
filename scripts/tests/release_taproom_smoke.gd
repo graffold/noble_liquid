@@ -39,11 +39,18 @@ func _run() -> void:
 	load("res://scripts/core/test_setup.gd")._apply_release(self)
 	# Start with nobody for the bar.
 	var robin = sr.bartenders()[0]
-	sr.employees.erase(robin.id)
+	var sam = sr.employees.values().filter(func(e): return e != robin)[0]
+	sr.employees.clear()
 	_check(sr.bartenders().is_empty() and not root.get_node("/root/DayPlan").has_bartender(), "no bartender hired")
 	await _frames(5)
 	var pl = get_first_node_in_group("player")
 	pl.global_position = Vector2(1600, 700)           # in the taproom when it opens
+	# Nothing behind the table yet: people gather, and sales wait for a pallet.
+	var stock := get_nodes_in_group("pallets").filter(func(p): return p.name.begins_with("TestRelease"))
+	var spots := stock.map(func(p): return p.global_position)
+	for i in stock.size():
+		stock[i].global_position = Vector2(200, 1000 + i * 90)
+	await _frames(5)
 	gm.current_state = gm.GameState.PLAYING
 	gm.enter_taproom()
 	var turned := false
@@ -54,7 +61,7 @@ func _run() -> void:
 		turned = turned or tv.angle != 0.0
 	_check(not turned, "the view never turns")
 	_check(pl.global_position.x < 1150.0, "the player's back on the brewery side (%s)" % pl.global_position)
-	_check(rd.line.size() > 2 and not rd.selling, "people line up before sales open (%d)" % rd.line.size())
+	_check(rd.line.size() > 2 and not rd.selling, "no pallet yet: people line up anyway (%d)" % rd.line.size())
 	_check(rd.line.all(func(g): return g.patience == g.full_patience), "and don't mind waiting yet")
 	_check(not rd.can_serve(), "nothing's for sale yet")
 	pl.global_position = Vector2(1300, 800)
@@ -82,14 +89,20 @@ func _run() -> void:
 	_check(served[0] >= 3, "guests get their pints (%d orders)" % served[0])
 	_check(beer1 < beer0 and em.money > money0, "poured from the kegs (%.0f oz), paid for ($%.0f)" % [beer0 - beer1, em.money - money0])
 
-	# Hiring someone sends the temp home; making them the guide takes them off the bar.
+	# The taproom comes first: anyone hired sends the temp home, a bartender beats them to
+	# it, and whoever's on the bar can't also be in the line.
+	var t = get_first_node_in_group("folding_table")
+	sr.employees[sam.id] = sam
+	await _frames(15)
+	_check(is_instance_valid(rd.bar_staff) and rd.bar_staff.emp == sam, "one person hired: they take the taproom")
+	_check(not t.next_guide() and not t.next_helper("server"), "so they can't give tours or pour in the line")
 	sr.employees[robin.id] = robin
 	await _frames(15)
 	_check(is_instance_valid(rd.bar_staff) and rd.bar_staff.emp == robin, "a hired bartender takes over")
 	tes.bottle_release["guide"] = robin.id
 	await _frames(15)
-	_check(rd.bar_staff.emp != robin, "someone giving tours isn't also at the bar")
-	tes.bottle_release["guide"] = ""
+	_check(rd.bar_staff.emp == robin and t.guide() == null, "and stays, whatever the tour sheet says")
+	_check(t.next_guide() and t.guide() == sam, "Sam's free to give tours now")
 
 	# Every tap dry → a spare keg gets hooked up.
 	for s in get_nodes_in_group("tap_slot"):
@@ -106,9 +119,15 @@ func _run() -> void:
 			break
 	_check(flowing, "taps dry: they change the keg themselves")
 
-	# Opening sales keeps the people who were already here, and brings the rest.
+	# A pallet arrives: sales start by themselves, for the people already here first.
 	var early: Array = rd.line.duplicate()
-	_check(rd.open_sales() == "", "sales open")
+	for i in stock.size():
+		stock[i].global_position = spots[i]
+	for i in 60:
+		await process_frame
+		if rd.selling:
+			break
+	_check(rd.selling, "a pallet behind the table starts sales")
 	_check(rd.line == early and early.all(func(g): return g.came_at == 0.0), "the same %d people are first in line" % early.size())
 	_check(not rd._arrivals.is_empty(), "%d more on the way" % rd._arrivals.size())
 	for i in 200:
@@ -116,6 +135,7 @@ func _run() -> void:
 		if rd.can_serve():
 			break
 	_check(rd.serve_next() > 0, "first sale")
+	_check(rd._helpers["guide"].emp == sam, "Sam's showing them round")
 	rd.finished.disconnect(current_scene._show_release_recap)
 	rd.close_sales()
 	await _frames(20)

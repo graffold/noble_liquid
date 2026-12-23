@@ -31,17 +31,16 @@ var _pints: Array = []
 var _told := ""
 var _say: Label = null
 
-## Whoever tends bar today: a bartender, or someone on front of house this week, who
-## isn't busy showing the release line around. Null when there's nobody.
+## Whoever has the taproom on release day. It comes before tours and the serving station:
+## a bartender (or someone on front of house this week), else the best of whoever's hired.
+## Null when there's nobody.
 static func pick(tree: SceneTree) -> Employee:
 	var sr = tree.root.get_node_or_null("StaffRoster")
-	var tes = tree.root.get_node_or_null("TaproomEventsState")
-	var guide := ""
-	if tes and not bool(tes.bottle_release.get("done", false)):
-		guide = str(tes.bottle_release.get("guide", ""))
+	if sr == null:
+		return null
 	var best: Employee = null
-	for e: Employee in (sr.bartenders() if sr else []):
-		if e.id != guide and (best == null or e.skill_in("draft_service") > best.skill_in("draft_service")):
+	for e: Employee in (sr.bartenders() if not sr.bartenders().is_empty() else sr.employees.values()):
+		if best == null or e.skill_in("draft_service") > best.skill_in("draft_service"):
 			best = e
 	return best
 
@@ -161,7 +160,7 @@ func _hand_over() -> void:
 		_pints.pop_front()
 	_put_down()
 
-## Called away (to show the line around, say).
+## Someone else is taking over the bar.
 func leave() -> void:
 	_put_down()
 	queue_free()
