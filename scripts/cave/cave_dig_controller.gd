@@ -267,6 +267,10 @@ func _ready() -> void:
 	var cs = get_node_or_null("/root/CaveState")
 	if cs and not cs.cell_changed.is_connected(_on_cell_changed):
 		cs.cell_changed.connect(_on_cell_changed)
+	if cs and not cs.pipes_changed.is_connected(_on_pipes_changed_vents):
+		cs.pipes_changed.connect(_on_pipes_changed_vents)
+		_yeast_all_shut = cs.all_yeast_valves_shut()
+	add_to_group("leave_guard")   # SceneDoor asks leave_warning() before the player leaves
 	_place_landmark(cs, "GoldPan1", cs.pool_room_center() if cs else Vector3i.ZERO)
 	_place_landmark(cs, "Cellar1", cs.cellar_room_center() if cs else Vector3i.ZERO)
 	_build_back_exit()
@@ -2139,6 +2143,117 @@ func show_yeast_vent_prompt(cid: int) -> void:
 	if ms:
 		ms.push()
 		ms.focus_first_control(layer)
+
+# ─── "All your yeast vent valves are shut" (user 12-23) ────────────────────────
+# A message the moment the last one is shut, and a question at the way out
+# (the front exit and the back exit to the forest) while they all stay shut.
+# "Leave anyway" isn't asked again until a valve changes.
+var _yeast_all_shut := false
+var _leave_ok_while_shut := false
+var _leave_prompt: CanvasLayer = null
+
+const ALL_SHUT_TEXT := "All your yeast vent valves are shut. No wild yeast air reaches the vents until you open one."
+
+func _on_pipes_changed_vents() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	var shut: bool = cs.all_yeast_valves_shut()
+	if shut != _yeast_all_shut:
+		_leave_ok_while_shut = false
+	if shut and not _yeast_all_shut:
+		var gm = get_node_or_null("/root/GameManager")
+		if gm and gm.has_method("show_toast"):
+			gm.show_toast(ALL_SHUT_TEXT, 5.0)
+	_yeast_all_shut = shut
+
+## SceneDoor's leave guard: text to ask about before the player leaves, or "".
+func leave_warning() -> String:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null or _leave_ok_while_shut or not cs.all_yeast_valves_shut():
+		return ""
+	return ALL_SHUT_TEXT
+
+func confirm_leave(door: Node2D, go: Callable) -> void:
+	if _leave_prompt != null and is_instance_valid(_leave_prompt):
+		return
+	var layer := CanvasLayer.new()
+	layer.name = "LeaveCavePrompt"
+	layer.layer = 92
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_leave_prompt = layer
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 0.35)
+	bg.anchor_right = 1.0
+	bg.anchor_bottom = 1.0
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(bg)
+	var panel := PanelContainer.new()
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -240
+	panel.offset_right = 240
+	panel.offset_top = -100
+	panel.offset_bottom = 100
+	layer.add_child(panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+	var title := Label.new()
+	title.text = "Yeast vent valves all shut"
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", Color(1.0, 0.6, 0.5))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(title)
+	var body := Label.new()
+	body.text = ALL_SHUT_TEXT + "\nLeave the cave anyway?"
+	body.add_theme_font_size_override("font_size", 15)
+	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(body)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	vb.add_child(row)
+	_vent_btn(row, "Stay", func():
+		_close_leave_prompt()
+		_step_back_from(door))
+	_vent_btn(row, "Leave anyway", func():
+		_leave_ok_while_shut = true
+		_close_leave_prompt()
+		go.call())
+	add_child(layer)
+	var ms = get_node_or_null("/root/MenuStack")
+	if ms:
+		ms.push()
+		ms.focus_first_control(layer)
+
+func _close_leave_prompt() -> void:
+	if _leave_prompt != null and is_instance_valid(_leave_prompt):
+		_leave_prompt.queue_free()
+		var ms = get_node_or_null("/root/MenuStack")
+		if ms:
+			ms.pop()
+	_leave_prompt = null
+
+## "Stay": put the player a step back inside, off the door, so it doesn't ask again at once.
+func _step_back_from(door: Node2D) -> void:
+	var pl := _player_node()
+	if pl == null or door == null:
+		return
+	var away: Vector2 = pl.global_position - door.global_position
+	var dirs: Array = [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]
+	dirs.sort_custom(func(a, b): return a.dot(away) > b.dot(away))
+	var cs = get_node_or_null("/root/CaveState")
+	for d in dirs:   # the way back in: open floor, a square off the door
+		var p: Vector2 = door.global_position + d * 72.0
+		var c := _cell3(world_to_uv(p).x, world_to_uv(p).y)
+		if cs == null or cs.is_hollow(c.x, c.y, c.z):
+			pl.global_position = p
+			return
+	pl.global_position = door.global_position + (away.normalized() if away.length() > 1.0 else Vector2.RIGHT) * 72.0
 
 func _vent_btn(row: HBoxContainer, text: String, cb: Callable) -> void:
 	var b := Button.new()

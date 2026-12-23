@@ -2243,6 +2243,27 @@ func valve_percent(col: int, row: int, depth: int) -> int:
 	var e: Dictionary = _pipe_cells[key]
 	return int(e.get("pct", 100 if bool(e.get("open", true)) else 0))
 
+## The valves on the yeast vents' lines.
+func yeast_valve_cells() -> Array:
+	var out: Array = []
+	for k in _pipe_cells:
+		var e: Dictionary = _pipe_cells[k]
+		if int(e["part"]) == PipePartType.VALVE and String(e.get("role", "")) == CavePipeRoles.ROLE_YEAST:
+			out.append(k)
+	return out
+
+## True when the player has yeast vent valves and every one is shut (0%), so
+## no cavern air reaches the vents (user 12-23: tell them, and before they
+## leave the cave).
+func all_yeast_valves_shut() -> bool:
+	var valves := yeast_valve_cells()
+	if valves.is_empty():
+		return false
+	for c in valves:
+		if valve_percent(c.x, c.y, c.z) > 0:
+			return false
+	return true
+
 ## Non-valve piped cells never block flow; a VALVE cell blocks only while
 ## closed (0%).
 func is_valve_open(col: int, row: int, depth: int) -> bool:
