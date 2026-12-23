@@ -25,6 +25,8 @@ var _pellet_btn: Button
 func _ready() -> void:
 	_kiln_node = get_node_or_null("World/Kiln")
 	_press_node = get_node_or_null("World/Press")
+	# green terrazzo, with a hop mosaic in the open floor by the door
+	RoomFloor.lay(get_node_or_null("World"), "pel_terrazzo", "hop_medallion", Vector2(640, 835))
 	_build_banner()
 	_refresh()
 

@@ -43,6 +43,7 @@ const KILN_GRAIN_DONE := Color(0.3, 0.19, 0.11)
 func _ready() -> void:
 	_mh = get_node_or_null("/root/MaltHouseState")
 	_flake_node = get_node_or_null("World/FlakeArea")
+	RoomFloor.lay(get_node_or_null("World"), "malt_quarry")   # red-brown quarry tile
 	_build_visuals()
 	_build_banner()
 	_apply_stage(_current_stage())
