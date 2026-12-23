@@ -42,7 +42,7 @@ func _run() -> void:
 	root.add_child(door)
 
 	print("— the picker —")
-	door._pick_car(door._open_packer.bind(true))
+	door._pick_and_load(true)
 	await process_frame
 	var cs = _child(door, "car_select_screen.gd")
 	_check(cs != null and cs.index == 0, "the picker opens on the car you used last")
@@ -57,14 +57,15 @@ func _run() -> void:
 	await _press("ui_left")
 	_check(cs.index == vdb.all_types().size() - 1, "left from the first car wraps to the last (%d)" % cs.index)
 	await _press("ui_cancel")
-	_check(dr.van_vehicle == 0 and door._layer != null, "B keeps the old car and goes back to the menu")
-	_check(ms._depth == 0 and paused, "the picker closed, the menu still pauses the game")
-	door._hide_menu()
+	_check(dr.van_vehicle == 0 and _child(door, "car_select_screen.gd") == null, "B keeps the old car and goes one step back")
+	_check(ms._depth == 1 and paused, "the picker closed, the step before it is open and the game stays paused")
+	_clear(door)
 
 	print("— pick, then pack —")
-	door._pick_car(door._open_packer.bind(true))
+	door._pick_and_load(true)
 	await process_frame
 	cs = _child(door, "car_select_screen.gd")
+	_check(cs._take.text == "Next: load this car", "the button says loading comes next")
 	cs._show_car(2)                               # the Sky-Wagon: two pallets
 	await _press("ui_accept")
 	_check(dr.van_vehicle == 2, "A takes the car on show")
@@ -103,7 +104,10 @@ func _run() -> void:
 	_check(_same_spot(view, car, keg, 1), "second pallet: kegs sit where the drive draws them")
 	ov._on_cancel()
 	await process_frame
-	door._hide_menu()
+	cs = _child(door, "car_select_screen.gd")
+	_check(cs != null and cs.index == 2 and paused, "Back from loading = the picker again, on the same car")
+	_clear(door)
+	await process_frame
 
 	print("— orders decide what still has to fit —")
 	var pv = load("res://scripts/ui/pallet_stack_view.gd").new()
@@ -197,6 +201,12 @@ func _run() -> void:
 	paused = false
 	print("=== car select: %d fail(s)" % _fails)
 	quit(1 if _fails > 0 else 0)
+
+## Close whatever step the car door is on (delivery_path_test walks between them).
+func _clear(door: Node) -> void:
+	for c in door.get_children():
+		c.queue_free()
+	door._layer = null
 
 ## The material a painted part wears right now.
 func _paint_of(car, slot: String) -> Material:

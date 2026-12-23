@@ -72,7 +72,7 @@ func _ready() -> void:
 	await tree.process_frame
 	var texts: Array = door._layer.find_children("*", "Button", true, false).map(func(b): return (b as Button).text)
 	print("menu: ", texts)
-	_ok(texts.any(func(t): return t.begins_with("②")), "menu: numbered '② Load the pallet' step")
+	_ok(texts.any(func(t): return t.contains("Start today's deliveries")), "menu: start today's deliveries")
 	await _shot("floor_car_menu.png")
 
 	# ── the packer
@@ -170,10 +170,6 @@ func _ready() -> void:
 			expect.erase(k)
 	print("   cold room after strap-down: ", after)
 	_ok(after == expect, "exactly the packed pieces left the cold room")
-	var ro: Array = door.find_children("*", "RouteOrderOverlay", false, false)
-	if not ro.is_empty():
-		ro[0].skipped.emit()
-		ro[0].queue_free()
 	if door._layer:
 		door._close()
 

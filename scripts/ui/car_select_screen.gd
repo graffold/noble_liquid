@@ -2,13 +2,14 @@
 #
 # The whole fleet on a slow turntable, one car at a time, with its stats beside it.
 #   Left / Right, LB / RB, or the ◀ ▶ buttons   next / previous car
-#   A / Enter, or "Take this car"                pick it
+#   A / Enter, or the big button                 pick it
 #   B / Esc, or "Back"                           leave without changing cars
 #   "Paint this car"                             its colours and finish (kept in DeliveryRoutes.car_paint)
 #
-#   open(index, packed_pallets)   index = the car to start on (DeliveryVehicleDatabase),
+#   open(index, packed_pallets, take_text)   index = the car to start on (DeliveryVehicleDatabase),
 #                                 packed_pallets = pallets already loaded, so a car that
 #                                 can't carry them all can say so
+#                                 take_text = what the big button says
 #   picked(index) / cancelled
 class_name CarSelectScreen
 extends CanvasLayer
@@ -52,7 +53,7 @@ var _pager: HBoxContainer = null
 var _paint_btn: Button = null
 var _paint_card: PanelContainer = null       # open while painting
 
-func open(start_index: int, packed_pallets: int = 0) -> void:
+func open(start_index: int, packed_pallets: int = 0, take_text: String = "Take this car") -> void:
 	layer = 60                       # above outside-map HUDs (watershed buttons sit at 55)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_packed = packed_pallets
@@ -62,6 +63,7 @@ func open(start_index: int, packed_pallets: int = 0) -> void:
 		_fleet.append(stats_for(v))
 	_build_stage()
 	_build_ui()
+	_take.text = take_text
 	_show_car(clampi(start_index, 0, _fleet.size() - 1))
 	_take.grab_focus()
 

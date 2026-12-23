@@ -29,11 +29,9 @@ func _init() -> void:
 	for n in current_scene.find_children("*", "", true, false):
 		if n.get_script() and n.get_script().resource_path.ends_with("car_door.gd"):
 			door = n
-	door._open_menu()
+	door._pick_and_load()
 	await _frames(5)
-	var lb := _btn(door, "📦 Load the pallet")
-	print("load button=", lb, " rect=", lb.get_global_rect() if lb else "-")
-	await _click(lb.get_global_rect().get_center())
+	await _click(_btn(door, "Next: load this car").get_global_rect().get_center())   # the car picker
 	await _frames(10)
 	var ov = null
 	for n in root.find_children("*", "CanvasLayer", true, false):
