@@ -102,18 +102,28 @@ func _run() -> void:
 	_check(q.corners() == old and rd.line.map(func(g): return g.global_position) == where, "nobody moves until you're done")
 	q.stop_editing()
 	_check(q.corners().size() == 5 and q.capacity() > room0, "then the new belts are up, with more room (%d → %d)" % [room0, q.capacity()])
+	# Each step is measured against how far a guest can walk in THAT frame
+	# (walk speed × the frame's game time): a busy machine stretches a frame,
+	# and a normal step then looks long, but a teleport is still far past it.
+	var walk_speed: float = load("res://scripts/taproom/release_guest.gd").LINE_SPEED
+	var worst := 0.0          # biggest step / what a walk allows in that frame
 	var biggest := 0.0
 	var last := {}
 	var front_moved := false
 	for i in 200:
 		for g in rd.line:
 			last[g] = g.global_position
+		# process_frame fires BEFORE the nodes' _process: the guests walk this
+		# frame's delta after we record them, and we measure at the next signal.
+		var allowed: float = walk_speed * root.get_process_delta_time() + 0.5
 		await process_frame
 		for g in rd.line:
 			if last.has(g):
-				biggest = maxf(biggest, last[g].distance_to(g.global_position))
+				var step: float = last[g].distance_to(g.global_position)
+				biggest = maxf(biggest, step)
+				worst = maxf(worst, step / allowed)
 		front_moved = front_moved or rd.line[0].global_position.distance_to(q.front_spot()) > 1.0
-	_check(biggest < 11.0, "they walk over, nobody teleports (%.1f px a step)" % biggest)
+	_check(worst <= 1.05, "they walk over, nobody teleports (biggest step %.1f px, %.0f%% of a walking step)" % [biggest, worst * 100.0])
 	_check(not front_moved, "the person at the table stays put")
 	_check(rd.line.all(func(g): return g.at_spot() and g.global_position.distance_to(q.point_at(g.line_d)) < 1.0), "everyone's back in place on the new line")
 	_check(rd.can_serve() and rd.serve_next() > 0, "and you can go on selling")
