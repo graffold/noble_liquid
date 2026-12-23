@@ -886,6 +886,7 @@ func start_fermentation(recipe: Dictionary) -> void:
 	var _wp_honey: float = float(recipe.get("honey_whirlpool_lbs", 0.0))
 	if _wp_honey > 0.0:
 		_apply_honey(_wp_honey, "whirlpool")
+	_apply_sour_kettle(recipe)
 
 	# ── Carry every additive's dose flags onto batch_data so Tank Reads, the brew
 	# log, and the transfer all see them. Mash + whirlpool doses live on the recipe;
@@ -1382,6 +1383,7 @@ func transfer_to_bright_tank(bbt = null) -> Dictionary:
 		"infection_severity": batch_data.get("infection_severity", 0.0),
 	}
 
+	SourBeer.carry(batch_data, batch)
 	# Carry additive dose flags (e.g. Chill-Guard dosed in the FV) forward so they
 	# still reach quality scoring after this transfer/filter rebuilds the dict.
 	for _e in EnzymeDatabase.all_enzymes():
@@ -1480,6 +1482,7 @@ func transfer_to_filter() -> Dictionary:
 		"infection_severity": batch_data.get("infection_severity", 0.0),
 	}
 
+	SourBeer.carry(batch_data, batch)
 	# Carry additive dose flags (e.g. Chill-Guard dosed in the FV) forward so they
 	# still reach quality scoring after this transfer/filter rebuilds the dict.
 	for _e in EnzymeDatabase.all_enzymes():
@@ -1945,6 +1948,84 @@ func _apply_honey(lbs: float, stage: String) -> void:
 	})
 	batch_data["honey_lbs"] = float(batch_data.get("honey_lbs", 0.0)) + lbs
 	print("[FermentorTank] Honey (%s): +%.0f lb → OG %.1f → %.1f °P, ABV now %.1f%%, honey note %.2f" % [stage, lbs, og_before, og_plato, actual_abv, float(notes.honey)])
+	var brew_log = get_node_or_null("/root/BrewLog")
+	if brew_log:
+		brew_log.update_batch(batch_data)
+
+
+# ── Sours and fruit (SourBeer) ────────────────────────────────────────────────
+
+## The kettle's part, at knockout: sourness (mash or lactic acid) and lactose.
+func _apply_sour_kettle(recipe: Dictionary) -> void:
+	for k in ["beer_ph", "kettle_share", "lactic_oz", "sour_hours"]:
+		if recipe.has(k):
+			batch_data[k] = recipe[k]
+	var notes: Array = []
+	if SourBeer.is_soured(recipe):
+		notes.append(SourBeer.sour_notes(float(recipe["beer_ph"]), float(recipe["kettle_share"]),
+			SourBeer.vinegar_after_hours(float(recipe.get("sour_hours", 0.0)))))
+	var lactose: float = float(recipe.get("lactose_added_lbs", 0.0))
+	if lactose > 0.0:
+		_set_gravity(SourBeer.lactose_blend(current_bbl, og_plato, fg_plato, lactose))
+		batch_data["lactose_added_lbs"] = lactose
+		notes.append(SourBeer.lactose_notes(lactose, current_bbl))
+	if not notes.is_empty():
+		batch_data["flavor_profile"] = FlavorProfile.merged(batch_data.get("flavor_profile", {}), notes)
+
+## New OG / FG / ABV after something sugary went in; keeps how far along the ferment is.
+func _set_gravity(g: Dictionary) -> void:
+	var done: float = (og_plato - current_plato) / maxf(og_plato - fg_plato, 0.01)
+	og_plato = float(g.og)
+	fg_plato = float(g.fg)
+	actual_abv = float(g.abv)
+	current_plato = og_plato - (og_plato - fg_plato) * done
+	current_gravity = 1.0 + current_plato / 259.0
+	batch_data["og_plato"] = og_plato
+	batch_data["fg_plato"] = fg_plato
+	batch_data["target_abv"] = actual_abv
+	batch_data["current_plato"] = current_plato
+	batch_data["current_abv"] = (og_plato - current_plato) * 0.516
+
+## Is the yeast still warm and working (so it'll eat the fruit's sugar)?
+func yeast_working() -> bool:
+	return state == FermentorState.FERMENTING or state == FermentorState.D_REST
+
+## "" if fruit can go in now, else why not.
+func fruit_block_reason() -> String:
+	if not (state in [FermentorState.FERMENTING, FermentorState.D_REST, FermentorState.COLD_CRASH,
+			FermentorState.CONDITIONING, FermentorState.READY]) or current_bbl <= 0.0:
+		return "Fruit goes into a tank with beer in it."
+	return ""
+
+func fruit_preview(key: String, lbs: float) -> Dictionary:
+	return SourBeer.fruit_blend(current_bbl, og_plato, fg_plato, key, lbs, yeast_working())
+
+## The batch's fruit totals if `lbs` more went in (fruit_brix() reads them).
+func fruit_totals(key: String, lbs: float) -> Dictionary:
+	var juice: float = lbs * float(FruitDB.def(key).get("juice", 0.0))
+	return {
+		"fruit_lbs": float(batch_data.get("fruit_lbs", 0.0)) + lbs,
+		"fruit_rate": float(batch_data.get("fruit_rate", 0.0)) + lbs / maxf(current_bbl, 0.1),
+		"fruit_juice_lbs": float(batch_data.get("fruit_juice_lbs", 0.0)) + juice,
+		"fruit_sugar_lbs": float(batch_data.get("fruit_sugar_lbs", 0.0)) + juice * FruitDB.brix(key) / 100.0,
+	}
+
+## Fruit into the fermenter (already taken from cold storage by the caller).
+func add_fruit(key: String, lbs: float) -> void:
+	if lbs <= 0.0 or fruit_block_reason() != "":
+		return
+	var working := yeast_working()
+	batch_data.merge(fruit_totals(key, lbs), true)
+	_set_gravity(fruit_preview(key, lbs))
+	var note: float = lbs / maxf(current_bbl, 0.1) / SourBeer.FRUIT_FULL_RATE * (SourBeer.FRUIT_AROMA_FERMENTING if working else 1.0)
+	batch_data["flavor_profile"] = FlavorProfile.merged(batch_data.get("flavor_profile", {}),
+		[{str(SourBeer.FRUIT_NOTE.get(key, "fruit")): minf(note, 1.2)}])
+	if not batch_data.has("fruit_additions"):
+		batch_data["fruit_additions"] = []
+	var tm = get_node_or_null("/root/TimeManager")
+	batch_data["fruit_additions"].append({"fruit": key, "lbs": lbs, "day": tm.total_day_count() if tm else 0,
+		"fermented": working, "fg_after": snapped(fg_plato, 0.01)})
+	print("[FermentorTank] Fruit: +%.0f lb %s → FG %.1f °P, ABV %.1f%%" % [lbs, key, fg_plato, actual_abv])
 	var brew_log = get_node_or_null("/root/BrewLog")
 	if brew_log:
 		brew_log.update_batch(batch_data)

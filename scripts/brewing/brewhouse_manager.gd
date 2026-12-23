@@ -241,6 +241,8 @@ func _process(delta: float) -> void:
 			# Advance to LAUTER step — player clicks Mash Tun to start lautering
 			complete_step()
 
+	_tick_souring()
+
 	if whirlpool_rest_active and not whirlpool_rest_done:
 		_whirlpool_rest_elapsed_sec += delta
 		_spend_brew_minutes(delta * WHIRLPOOL_TIME_SCALE)
@@ -606,6 +608,93 @@ func start_mash_rest() -> void:
 	mash_rest_started.emit(duration)
 	print("[BrewhouseManager] Mash rest started (%.1f sec)" % duration)
 
+# ─── Kettle Sour (SourBeer) ──────────────────────────────────────────────
+# After the mash rest the player can cover the mash and leave it: the pH falls hour by
+# hour on the world clock, so it keeps souring while they sleep or leave the building.
+# Lautering waits until they take the cover off.
+
+## Absolute game-minute the mash was covered; -1 = not souring.
+var sour_start_gm: float = -1.0
+var _sour_ready_told: bool = false
+
+func _now_gm() -> float:
+	var tm = get_node_or_null("/root/TimeManager")
+	return float(tm.total_day_count()) * 1440.0 + float(tm.minute_of_day) if tm else 0.0
+
+func is_souring() -> bool:
+	return sour_start_gm >= 0.0
+
+func sour_hours() -> float:
+	return maxf(_now_gm() - sour_start_gm, 0.0) / 60.0 if is_souring() else 0.0
+
+## The covered mash's pH right now.
+func sour_ph() -> float:
+	return SourBeer.ph_after_hours(sour_hours())
+
+func can_cover_mash() -> bool:
+	return is_brewing and current_step == BrewStep.LAUTER and _active_lauter == null \
+		and not is_souring() and not active_recipe.has("beer_ph")
+
+func cover_mash() -> void:
+	if not can_cover_mash():
+		return
+	sour_start_gm = _now_gm()
+	_sour_ready_told = false
+	prereq_status_changed.emit()
+	print("[BrewhouseManager] Mash covered to sour")
+
+## Takes the cover off: the mash keeps the pH it got to, and can be lautered.
+func uncover_mash() -> void:
+	if not is_souring():
+		return
+	var hours: float = sour_hours()
+	active_recipe["beer_ph"] = SourBeer.ph_after_hours(hours)
+	active_recipe["kettle_share"] = 1.0
+	active_recipe["sour_hours"] = hours
+	sour_start_gm = -1.0
+	prereq_status_changed.emit()
+	print("[BrewhouseManager] Mash uncovered after %.0f h at pH %.2f" % [hours, float(active_recipe["beer_ph"])])
+
+func _tick_souring() -> void:
+	if not is_souring() or _sour_ready_told or sour_ph() > SourBeer.SOUR_HIGH:
+		return
+	_sour_ready_told = true
+	var gm = get_node_or_null("/root/GameManager")
+	if gm and gm.has_method("show_toast"):
+		gm.show_toast("The covered mash is sour (pH %.1f). Uncover it at the Mash Tun when you like it." % sour_ph(), 5.0)
+
+# ─── Save / Load ─────────────────────────────────────────────────────────
+# A brew in progress isn't saved in general — but a souring mash sits overnight, so it is.
+
+const _SAVED_WHILE_SOURING := ["size_bbl", "vessel_count", "active_recipe", "chosen_thickness", "actual_thickness",
+	"actual_water_ratio", "grain_weight_lbs", "water_delivered_lbs", "thickness_drifted", "sour_start_gm"]
+
+func get_save_data() -> Dictionary:
+	var data := {"grain_out_pending": grain_out_pending, "grain_out_days_waiting": grain_out_days_waiting}
+	if is_souring():
+		for v in _SAVED_WHILE_SOURING:
+			data[v] = get(v)
+		data["active_recipe"] = active_recipe.duplicate(true)
+		data["vessel_contents"] = {"mash_tun": vessel_contents["mash_tun"]}
+	elif grain_out_pending:
+		data["vessel_contents"] = {"mash_tun": "Spent grain"}
+	return data
+
+func load_save_data(data: Dictionary) -> void:
+	grain_out_pending = bool(data.get("grain_out_pending", false))
+	grain_out_days_waiting = int(data.get("grain_out_days_waiting", 0))
+	if float(data.get("sour_start_gm", -1.0)) < 0.0:
+		return
+	for v in _SAVED_WHILE_SOURING:
+		if data.has(v):
+			set(v, data[v])   # typed vars: JSON's 5.0 lands back as int 5
+	is_brewing = true
+	current_step = BrewStep.LAUTER
+	for site in get_tree().get_nodes_in_group("brewhouse_site"):
+		if site.has_method("manager") and site.manager() == self:
+			active_site = site
+	_spawn_hud.call_deferred()
+
 # ─── Vessel Checks ───────────────────────────────────────────────────────
 
 ## Returns the name of the vessel that wort transfers INTO during lautering.
@@ -634,6 +723,8 @@ func is_vessel_empty(vessel_key: String) -> bool:
 ## Check if lautering can begin. The destination vessel must be empty.
 ## Returns "" if OK, or an error message string if blocked.
 func can_start_lauter() -> String:
+	if is_souring():
+		return "Mash is covered and souring: pH %.1f after %.0f h" % [sour_ph(), sour_hours()]
 	var dest = lauter_destination_vessel()
 	if not is_vessel_empty(dest):
 		var dest_name = vessel_display_name(dest)
@@ -1239,6 +1330,8 @@ func get_step_progress(step: int) -> float:
 			# Lauter progress = wort collected (0-100) / 100
 			if _active_lauter:
 				return clampf(_active_lauter.wort_collected / 100.0, 0.0, 1.0)
+			if is_souring():
+				return clampf(sour_hours() / SourBeer.SOUR_DAY_H, 0.01, 1.0)
 			return 0.0
 		BrewStep.BOIL:
 			return get_boil_progress()
@@ -1893,6 +1986,9 @@ func _finish_brew(auto_tank: FermentorTank = null) -> void:
 			last_knockout_fermentor = null
 			print("[BrewhouseManager] Knockout routed to Sour Warehouse via transfer panel")
 		elif tank:
+			# Never soured → an ordinary beer pH. (Staff brews stay unmeasured: SourBeer.acid_adj.)
+			if auto_tank == null and not active_recipe.has("beer_ph"):
+				active_recipe["beer_ph"] = SourBeer.CLEAN_BEER_PH
 			tank.start_fermentation(active_recipe)
 			last_knockout_fermentor = tank   # so the knock-out spill lands under this FV
 			print("[BrewhouseManager] Beer transferred to FMT #%d via hose" % tank.tank_id)
@@ -1914,6 +2010,7 @@ func _finish_brew(auto_tank: FermentorTank = null) -> void:
 	lauter_time_penalty_min = 0
 	_mash_rest_elapsed = 0.0
 	_mash_rest_active = false
+	sour_start_gm = -1.0
 	# Reset mini-game accuracy for next brew
 	var gm = get_node_or_null("/root/GameManager")
 	if gm and gm.has_method("reset_brew_accuracy"):
