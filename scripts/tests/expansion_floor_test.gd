@@ -67,7 +67,6 @@ func _run() -> void:
 	var em = root.get_node("EconomyManager")
 	root.get_node("GameManager").is_new_game = false
 	em.money = 50000.0
-	inv.add("epoxy_panel", 20)
 	sg.room_squares = {}
 
 	# -- outside: the picker
@@ -102,14 +101,12 @@ func _run() -> void:
 	_check(sg.is_epoxy_at("brewery", south.position + Vector2(50, 5)), "...and counts as finished there")
 	await _shot("inside_before", Vector2(300, 750), 0.7)
 
-	bi._do_recolor(west)
-	_check(sg.square_floor("brewery", WEST) == "concrete", "Restyle doesn't finish a bare square for free")
 	bi._floor_style = "mosaic"
 	var cash: float = em.money
 	bi._do_epoxy(west)
 	await _frames(2)
 	_check(sg.square_floor("brewery", WEST) == "epoxy" and "mosaic" in _tex_at(bi, west), "Lay Floor puts the picked finish on a new square")
-	_check(em.money < cash and inv.get_count("epoxy_panel") < 20, "Lay Floor still costs money + panels")
+	_check(inv.get_count("epoxy_panel") == 0 and is_equal_approx(cash - em.money, bi._expansion_floor_cost()), "...for money only, no epoxy panels (like building it outside)")
 	_check(sg.square_wall("brewery", WEST) == "stone", "its wall material is kept")
 
 	bi._floor_style = "flake"
@@ -125,6 +122,17 @@ func _run() -> void:
 	_check("hex_tile" in _tex_at(bi, west) and "hex_tile" in _tex_at(bi, Vector2(300, 700)), "Restyle All changes old and new floor together")
 	_check(sg.square_floor("brewery", WEST2) == "concrete" and "1 new square is still bare" in bi._info.text, "Restyle All points out bare squares: %s" % bi._info.text)
 
+	# A bare single-width row: Restyle Square lays the floor (paid) in one click.
+	for c in [Vector2i(8, 4), Vector2i(9, 4), Vector2i(10, 4)]:
+		_check(sg.claim_square("brewery", c), "claim row square %s" % c)
+		cash = em.money
+		bi._do_recolor(sg.interior_cell_rect("brewery", c).get_center())
+		_check(sg.square_floor("brewery", c) == "epoxy" and sg.square_floor_style("brewery", c) == "hex" and em.money < cash, "...Restyle Square lays Hex Tile there")
+	em.money = 0.0
+	bi._do_recolor(sg.interior_cell_rect("brewery", WEST2).get_center())
+	_check(sg.square_floor("brewery", WEST2) == "concrete", "no money, no floor")
+	em.money = 50000.0
+
 	# The cursor previews draw without errors on a new square for every tool.
 	bi._toggle_edit()
 	for t in ["epoxy", "recolor", "drain"]:
@@ -132,6 +140,8 @@ func _run() -> void:
 		for sq in [WEST, WEST2]:
 			bi._update_hover(sg.interior_cell_rect("brewery", sq).get_center())
 			await _frames(2)
+	bi._select_tool("recolor")
+	bi._update_hover(sg.interior_cell_rect("brewery", WEST2).get_center())
 	await _shot("inside_after", Vector2(300, 750), 0.7)
 
 	# -- save / load (through JSON, like a real save file)

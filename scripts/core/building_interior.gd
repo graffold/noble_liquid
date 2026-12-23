@@ -957,23 +957,19 @@ func _do_epoxy(pos: Vector2) -> void:
 		msg += "  Bonus square, free!"
 	_flash(msg)
 
-## Epoxy one claimed EXPANSION square (built with a concrete floor) — same panels,
-## cost and time as one room square; the square's wall material is kept.
+## What finishing one bare expansion square costs: the same money as picking a finished
+## floor when building it outside, and like there, no epoxy panels.
+func _expansion_floor_cost() -> float:
+	return _Defs.floor_cost("epoxy") * (1.0 - _construction_pct("EFFICIENCY") / 100.0)
+
+## Finish one claimed EXPANSION square (built with a concrete floor); the square's
+## wall material is kept.
 func _epoxy_expansion_square(sq: Vector2i) -> void:
 	if _grid.square_floor(_building, sq) == "epoxy":
 		_flash("That square is already finished — use Restyle Square to change its look."); return
-	var eff_pct: float = _construction_pct("EFFICIENCY")
-	var speed_pct: float = _construction_pct("SPEED")
-	var panels_needed: int = maxi(1, int(round(FLOOR_EPOXY_PANELS * (1.0 - eff_pct / 100.0))))
-	var cost: float = FLOOR_EPOXY_COST * (1.0 - eff_pct / 100.0)
-	var minutes: float = maxf(2.0, FLOOR_EPOXY_MIN * (1.0 - speed_pct / 100.0))
-	var inv = get_node_or_null("/root/CraftingInventory")
-	if inv and inv.get_count("epoxy_panel") < panels_needed:
-		_flash("Need %d Epoxy Panels (have %d)." % [panels_needed, inv.get_count("epoxy_panel")]); return
-	if not _spend(cost, minutes):
+	var minutes: float = maxf(2.0, FLOOR_EPOXY_MIN * (1.0 - _construction_pct("SPEED") / 100.0))
+	if not _spend(_expansion_floor_cost(), minutes):
 		return
-	if inv:
-		inv.remove("epoxy_panel", panels_needed)
 	_grid.set_square_finish(_building, sq, _floor_style, _epoxy_color.to_html())
 	_flash("%s laid on the new square — tanks OK here now." % FLOOR_STYLE_NAMES.get(_floor_style, "Floor"))
 
@@ -984,7 +980,8 @@ func _do_recolor(pos: Vector2) -> void:
 	var sq = _grid.expansion_square_at(_building, pos)
 	if sq != null:
 		if _grid.square_floor(_building, sq) != "epoxy":
-			_flash("This new square is still bare concrete — use Lay Floor on it first."); return
+			_epoxy_expansion_square(sq)   # bare: lay the picked floor (paid) in one click
+			return
 		_grid.set_square_finish(_building, sq, _floor_style, _epoxy_color.to_html())
 		_flash("Floor square restyled (%s)." % FLOOR_STYLE_NAMES.get(_floor_style, ""))
 		return
@@ -1006,7 +1003,7 @@ func _recolor_all_epoxy() -> void:
 			if _grid.square_floor(_building, sq) != "epoxy":
 				bare += 1
 		if bare > 0:
-			msg += "  %d new square%s still bare concrete — use Lay Floor there." % [bare, " is" if bare == 1 else "s are"]
+			msg += "  %d new square%s still bare concrete — click there to lay floor ($%d each)." % [bare, " is" if bare == 1 else "s are", int(_expansion_floor_cost())]
 		_flash(msg)
 
 func _do_drain(pos: Vector2) -> void:
@@ -1105,8 +1102,7 @@ func _draw_expansion_cursor(sq: Vector2i) -> void:
 			if done:
 				reason = "Already finished — use Restyle"
 		"recolor":
-			if not done:
-				reason = "Lay floor here first"
+			pass   # bare squares get the picked floor laid
 		_:
 			reason = "Drains only run in the original room"
 	var ok := reason == ""
@@ -1116,6 +1112,8 @@ func _draw_expansion_cursor(sq: Vector2i) -> void:
 	draw_rect(rc, col, false, 2.5)
 	if ok:
 		draw_rect(rc.grow(-8.0), Color(_epoxy_color.r, _epoxy_color.g, _epoxy_color.b, 0.85), true)
+		if not done:
+			_draw_cursor_label(rc, "Lay %s here: $%d" % [FLOOR_STYLE_NAMES.get(_floor_style, "floor"), int(_expansion_floor_cost())], col)
 	else:
 		_draw_cursor_label(rc, reason, col)
 
