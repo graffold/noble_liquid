@@ -80,7 +80,8 @@ func _ready() -> void:
 	_life.name = "ForestLife"
 	_world.add_child(_life)
 	_life.setup(self, _world, _ground)
-	var season := ForestSeason.new()   # the light, the air and the snow of the season
+	# the light, the air and the snow of the season (by path: works before the editor has rescanned class names)
+	var season = load("res://scripts/forest/forest_season.gd").new()
 	_world.add_child(season)
 	season.setup(_world, ForestGround._season(), ForestGround.visit_snowy)
 	_spawn_hidden_taprooms()

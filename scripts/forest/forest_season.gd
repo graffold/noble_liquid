@@ -1,4 +1,4 @@
-# forest_season.gd — how the forest FEELS in each season (ForestSeason, one node in
+# forest_season.gd — how the forest FEELS in each season (one "ForestSeason" node in
 # the forest's World, built by forest_scene_controller):
 #   winter  — cold blue light; on a snow day snow falls and lies on everything
 #   spring  — fresh light, blossom petals on the breeze
@@ -6,7 +6,6 @@
 #   fall    — golden light, leaves coming down
 # The ground colours, bare / blossoming / turning trees and the ice are ForestGround
 # and TreeArt; this adds the light, the air and the snow on top.
-class_name ForestSeason
 extends Node2D
 
 const WINTER := 0
