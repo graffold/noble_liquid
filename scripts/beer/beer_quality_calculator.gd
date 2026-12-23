@@ -9,7 +9,7 @@
 #   Flavor          ±10 pts on top (public appeal of the flavor profile — see
 #                   FlavorAppealCalculator). Judges read their own ±10 instead.
 #   Sourness        −6…+5   (is a sour beer really sour? — SourBeer.acid_adj)
-#   Fruit match      0…+8   (final gravity = the fruit's own sugar — SourBeer.fruit_adj)
+#   Fruit match      0…+8   (final gravity = the fruit's sugar, or half for very sweet fruit — SourBeer.fruit_adj)
 class_name BeerQualityCalculator
 
 class FinishedBatch:
@@ -66,7 +66,7 @@ class FinishedBatch:
 	var beer_ph: float = -1.0                    # -1 = never measured
 	var kettle_share: float = 0.0                # 1 = soured in the mash, 0 = lactic acid
 	var final_plato: float = -1.0
-	var fruit_brix: float = -1.0                 # -1 = no fruit
+	var fruit_aim: float = -1.0                 # -1 = no fruit
 	var fruit_rate: float = 0.0                  # lb per bbl
 
 class BeerQualityResult:
@@ -136,7 +136,7 @@ static func batch_from_data(d: Dictionary) -> FinishedBatch:
 	batch.beer_ph = float(d.get("beer_ph", -1.0))
 	batch.kettle_share = float(d.get("kettle_share", 0.0))
 	batch.final_plato = float(d.get("final_plato", -1.0))
-	batch.fruit_brix = SourBeer.fruit_brix(d)
+	batch.fruit_aim = SourBeer.fruit_aim(d)
 	batch.fruit_rate = float(d.get("fruit_rate", 0.0))
 	return batch
 
@@ -155,7 +155,7 @@ static func score(batch: FinishedBatch) -> BeerQualityResult:
 	result.hop_adj           = malt_quality_adj(batch.hop_quality)   # same ±4 scale
 	result.water_adj         = Waters.quality_adj(batch.water_type, batch.target_style)
 	result.acid_adj          = SourBeer.acid_adj(batch.beer_ph, batch.kettle_share, batch.target_style)
-	result.fruit_adj         = SourBeer.fruit_adj(batch.final_plato, batch.fruit_brix, batch.fruit_rate)
+	result.fruit_adj         = SourBeer.fruit_adj(batch.final_plato, batch.fruit_aim, batch.fruit_rate)
 	result.total_score       = clamp(
 		result.style_match_score + result.process_score + result.freshness_score
 		+ result.ingredient_score + result.flavor_adj + result.malt_adj + result.hop_adj

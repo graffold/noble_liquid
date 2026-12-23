@@ -47,6 +47,8 @@ func _run() -> void:
 	_check(S.fruit_adj(13.2, 13.0, 15.0) == 8.0, "FG = the fruit's sugar → full bonus")
 	_check(S.fruit_adj(11.5, 13.0, 15.0) > 0.0 and S.fruit_adj(9.0, 13.0, 15.0) == 0.0, "fades out as it misses")
 	_check(S.fruit_adj(13.0, 13.0, 1.0) < 1.0, "one berry doesn't count")
+	_check(S.aim_for("strawberry") == 13.0 and S.aim_for("pineapple") == 17.0, "ordinary fruit aims for its own sugar")
+	_check(S.aim_for("cherry") == 10.0 and S.aim_for("mango") == 11.0 and S.aim_for("persimmon") == 16.0, "very sweet fruit (20 °P+) aims for half")
 	for k in S.fruit_keys():
 		var note: String = str(S.FRUIT_NOTE.get(k, "fruit"))
 		_check(FlavorDatabase.has_note(note), "%s → %s is a real flavor" % [k, note])
@@ -156,8 +158,11 @@ func _run() -> void:
 	var fg0: float = t.fg_plato
 	t.add_fruit("strawberry", 75.0)
 	_check(absf(t.fg_plato - 13.0) < absf(fg0 - 13.0) and is_equal_approx(t.current_plato, t.fg_plato), "cold side, the fruit pulls the FG its way (%.2f → %.2f)" % [fg0, t.fg_plato])
-	_check(is_equal_approx(S.fruit_brix(t.batch_data), 13.0) and is_equal_approx(float(t.batch_data.fruit_rate), 15.0), "strawberries at 13 °P, 15 lb a barrel")
+	_check(is_equal_approx(S.fruit_aim(t.batch_data), 13.0) and is_equal_approx(float(t.batch_data.fruit_rate), 15.0), "strawberries at 13 °P, 15 lb a barrel")
 	_check(t.batch_data.flavor_profile.get("strawberry", 0.0) > 0.5, "and it tastes of strawberry")
+
+	var mix: Dictionary = t.fruit_totals("mango", 75.0 * 0.85 / 0.75)   # the same weight of juice
+	_check(is_equal_approx(S.fruit_aim(mix), 12.0), "strawberry + mango, half and half: aim between 13 and 11")
 
 	# …and all the way to the score
 	var out := {"name": "x", "target_style": "Fruited Sour", "target_abv": 5.0, "final_plato": t.fg_plato, "og_plato": t.og_plato}

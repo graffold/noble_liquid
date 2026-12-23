@@ -1335,10 +1335,10 @@ func _open_tank_reads_popup() -> void:
 	_add_reads_row(vbox, "FG", "%.1f°P" % bd.get("final_plato", bd.get("fg_plato", 0.0)))
 	if bd.has("beer_ph"):
 		_add_reads_row(vbox, "pH", "%.1f" % float(bd["beer_ph"]))
-	var fruit_p: float = SourBeer.fruit_brix(bd)
+	var fruit_p: float = SourBeer.fruit_aim(bd)
 	if fruit_p >= 0.0:
 		var fg_now: float = float(bd.get("final_plato", 0.0))
-		_add_reads_row_colored(vbox, "FG vs fruit (%.1f°P)" % fruit_p, SourBeer.match_text(fg_now, fruit_p), SourBeer.match_color(fg_now, fruit_p))
+		_add_reads_row_colored(vbox, "FG vs fruit (aim %.1f°P)" % fruit_p, SourBeer.match_text(fg_now, fruit_p), SourBeer.match_color(fg_now, fruit_p))
 
 	vbox.add_child(HSeparator.new())
 

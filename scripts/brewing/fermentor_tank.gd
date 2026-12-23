@@ -2000,14 +2000,14 @@ func fruit_block_reason() -> String:
 func fruit_preview(key: String, lbs: float) -> Dictionary:
 	return SourBeer.fruit_blend(current_bbl, og_plato, fg_plato, key, lbs, yeast_working())
 
-## The batch's fruit totals if `lbs` more went in (fruit_brix() reads them).
+## The batch's fruit totals if `lbs` more went in (fruit_aim() reads them).
 func fruit_totals(key: String, lbs: float) -> Dictionary:
 	var juice: float = lbs * float(FruitDB.def(key).get("juice", 0.0))
 	return {
 		"fruit_lbs": float(batch_data.get("fruit_lbs", 0.0)) + lbs,
 		"fruit_rate": float(batch_data.get("fruit_rate", 0.0)) + lbs / maxf(current_bbl, 0.1),
 		"fruit_juice_lbs": float(batch_data.get("fruit_juice_lbs", 0.0)) + juice,
-		"fruit_sugar_lbs": float(batch_data.get("fruit_sugar_lbs", 0.0)) + juice * FruitDB.brix(key) / 100.0,
+		"fruit_aim_lbs": float(batch_data.get("fruit_aim_lbs", 0.0)) + juice * SourBeer.aim_for(key) / 100.0,
 	}
 
 ## Fruit into the fermenter (already taken from cold storage by the caller).

@@ -957,7 +957,7 @@ func _open_lactose(bm: BrewhouseManager) -> void:
 	var have: float = floorf(float(ii.get(SourBeer.LACTOSE_VAR)))
 	var lbs_of := func(n: int) -> float: return minf(n * 5.0, have)
 	BrewAddPopup.open(self, "Add Lactose",
-		"Milk sugar the yeast can't eat, so the beer finishes sweeter. Fruited beers taste best when the final gravity matches the fruit: strawberries 13 °P, peaches 15, lemons 9.\n%.0f lb on hand." % have,
+		"Milk sugar the yeast can't eat, so the beer finishes sweeter. Fruited beers taste best at the right final gravity: strawberries 13 °P, peaches 15, lemons 9. Very sweet fruit aims for half its sugar: cherries 10, mangoes 11.\n%.0f lb on hand." % have,
 		[{"label": "", "max": ceili(have / 5.0), "start": mini(2, ceili(have / 5.0))}],
 		func(_i: int, n: int) -> String: return "%.0f lb" % lbs_of.call(n),
 		func(_i: int, n: int) -> String:

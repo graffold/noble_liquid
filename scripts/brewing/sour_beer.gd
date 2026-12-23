@@ -7,7 +7,8 @@
 #              how much this wort needs to reach the pH you want.
 # FRUIT        goes in cold side (the fermenter). THE HUNT: when the beer finishes at the
 #              same °Plato as the fruit's own sugar (its Brix), it tastes like biting into
-#              the ripe fruit, and scores a bonus. Lactose (sugar yeast can't eat) in the
+#              the ripe fruit, and scores a bonus. Very sweet fruit (20 °P and up: cherry,
+#              mango, persimmon…) aims for HALF its sugar, or the beer would be syrup. Lactose (sugar yeast can't eat) in the
 #              boil kettle is how a brewer lifts the final gravity that high.
 #
 # All pure maths and tuning numbers — the menus, tank and scoring call into here.
@@ -145,16 +146,24 @@ static func _blend(bbl: float, og: float, fg: float, added_lb: float, sugar_lb: 
 	var og2: float = (wort_lb * og / 100.0 + sugar_lb) * 100.0 / total
 	return {"og": og2, "fg": fg2, "abv": (og2 - fg2) * 0.516}
 
-## The gravity to hunt for: the Brix of all the fruit in the beer, mixed by juice. -1 = no fruit.
-static func fruit_brix(d: Dictionary) -> float:
+const HIGH_SUGAR_BRIX := 20.0          # fruit this sweet or sweeter…
+const HIGH_SUGAR_AIM := 0.5            # …aims for half its own sugar
+
+## The final gravity to hunt for with one fruit.
+static func aim_for(key: String) -> float:
+	var brix: float = FruitDB.brix(key)
+	return brix * HIGH_SUGAR_AIM if brix >= HIGH_SUGAR_BRIX else brix
+
+## The gravity to hunt for with all the fruit in the beer, mixed by juice. -1 = no fruit.
+static func fruit_aim(d: Dictionary) -> float:
 	var juice: float = float(d.get("fruit_juice_lbs", 0.0))
-	return float(d.get("fruit_sugar_lbs", 0.0)) / juice * 100.0 if juice > 0.0 else -1.0
+	return float(d.get("fruit_aim_lbs", 0.0)) / juice * 100.0 if juice > 0.0 else -1.0
 
 # ── Scoring (points in BeerQualityCalculator's total) ────────────────────────
 const SOUR_PTS := 3.0           # a sour style at a proper sour pH…
 const KETTLE_PTS := 2.0         # …and this much more if the mash did the work
 const WRONG_PH_PTS := 6.0       # a sour that isn't sour / a clean beer that is
-const FRUIT_MATCH_PTS := 8.0    # FG exactly matches the fruit
+const FRUIT_MATCH_PTS := 8.0    # FG hits the fruit's aim
 const FRUIT_PERFECT_GAP := 0.5  # within this many °P counts as perfect
 const FRUIT_MAX_GAP := 3.0      # no bonus from here out
 
@@ -173,30 +182,30 @@ static func acid_adj(ph: float, kettle_share: float, style: String) -> float:
 		return best * (4.0 - ph) / (4.0 - SOUR_HIGH)
 	return -WRONG_PH_PTS * clampf((ph - 4.0) / 0.3, 0.0, 1.0)
 
-## 0–1: how close the final gravity is to the fruit's own.
-static func fruit_match(fg: float, brix: float) -> float:
-	if brix < 0.0 or fg < 0.0:
+## 0–1: how close the final gravity is to the fruit's aim.
+static func fruit_match(fg: float, aim: float) -> float:
+	if aim < 0.0 or fg < 0.0:
 		return 0.0
-	return clampf((FRUIT_MAX_GAP - absf(fg - brix)) / (FRUIT_MAX_GAP - FRUIT_PERFECT_GAP), 0.0, 1.0)
+	return clampf((FRUIT_MAX_GAP - absf(fg - aim)) / (FRUIT_MAX_GAP - FRUIT_PERFECT_GAP), 0.0, 1.0)
 
 ## Needs enough fruit to taste: one berry in the tank earns next to nothing.
-static func fruit_adj(fg: float, brix: float, rate_lb_bbl: float) -> float:
-	return FRUIT_MATCH_PTS * fruit_match(fg, brix) * clampf(rate_lb_bbl / FRUIT_FULL_RATE, 0.0, 1.0)
+static func fruit_adj(fg: float, aim: float, rate_lb_bbl: float) -> float:
+	return FRUIT_MATCH_PTS * fruit_match(fg, aim) * clampf(rate_lb_bbl / FRUIT_FULL_RATE, 0.0, 1.0)
 
-static func match_text(fg: float, brix: float) -> String:
-	var gap: float = fg - brix
+static func match_text(fg: float, aim: float) -> String:
+	var gap: float = fg - aim
 	if absf(gap) <= FRUIT_PERFECT_GAP:
 		return "Perfect! Like biting into it"
 	var way := "too sweet" if gap > 0.0 else "too dry"
-	return ("%.1f °P %s" if fruit_match(fg, brix) <= 0.0 else "Close: %.1f °P %s") % [absf(gap), way]
+	return ("%.1f °P %s" if fruit_match(fg, aim) <= 0.0 else "Close: %.1f °P %s") % [absf(gap), way]
 
-static func match_color(fg: float, brix: float) -> Color:
-	var m: float = fruit_match(fg, brix)
+static func match_color(fg: float, aim: float) -> Color:
+	var m: float = fruit_match(fg, aim)
 	return Color(0.4, 0.85, 0.4) if m >= 1.0 else (Color(0.95, 0.85, 0.3) if m > 0.0 else Color(0.75, 0.7, 0.6))
 
 # ── What travels with the beer, and what the computer sells ──────────────────
 const BATCH_KEYS := ["beer_ph", "kettle_share", "lactic_oz", "sour_hours", "lactose_added_lbs", "fruit_additions",
-	"fruit_lbs", "fruit_rate", "fruit_juice_lbs", "fruit_sugar_lbs"]
+	"fruit_lbs", "fruit_rate", "fruit_juice_lbs", "fruit_aim_lbs"]
 
 ## Copies the sour + fruit facts from the fermenter's batch onto the one leaving it. The flavor
 ## goes too, but only for these beers: other beers don't carry theirs to the bright tank yet.
@@ -212,5 +221,5 @@ const SUPPLIES := [
 	{"var": LACTIC_VAR, "unit": "oz", "amount": 128.0, "price": 45.0, "label": "Lactic Acid (88%) — 1 gal jug (128 oz)",
 		"blurb": "Sours a beer in minutes: pour it into the boil kettle. The kettle works out how much you need for the pH you want."},
 	{"var": LACTOSE_VAR, "unit": "lb", "amount": 55.0, "price": 90.0, "label": "Lactose (milk sugar) — 55 lb bag",
-		"blurb": "Sugar yeast can't eat. Add it in the boil kettle to finish sweeter, so a fruited beer can match its fruit's sugar."},
+		"blurb": "Sugar yeast can't eat. Add it in the boil kettle to finish sweeter, so a fruited beer can hit its fruit's perfect gravity."},
 ]
