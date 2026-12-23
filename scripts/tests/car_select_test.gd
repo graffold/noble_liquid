@@ -37,7 +37,7 @@ func _run() -> void:
 	var ms = root.get_node("MenuStack")
 	dr.van_vehicle = 0
 	dr.van_pallets = []
-	dr.van_loose = { "Haze Craze": { "keg_half_full": 4 } }
+	dr.van_loose = { "Haze Craze": { "keg_half_full": 14 } }
 	var door = load("res://scripts/logistics/car_door.gd").new()
 	root.add_child(door)
 
@@ -89,6 +89,14 @@ func _run() -> void:
 	await process_frame
 	_check(_same_spot(view, car, keg, 0), "first pallet: kegs sit where the drive draws them")
 	view._confirm_new()
+	_check(view._pallets.is_empty() and view._note.contains("Fill pallet 1 first"), "no second pallet while kegs still fit on the first")
+	_check(view._hint_node != null, "the open spot glows")
+	_fill(view)
+	_check(view._hint_node == null, "the glow goes once the pallet changes")
+	print("       full at %d kegs, %d left" % [view.stack.items.size(), view._avail("Haze Craze", "keg_half_full")])
+	_check(view.stack.all_valid() and view.stack.items.size() >= 5, "filled with pieces that really fit")
+	view._confirm_new()
+	_check(view._pallets.size() == 1, "a full pallet lets you start the second")
 	keg = view._place(Vector2(12, 28))
 	await process_frame
 	_check(car._cargo_holders.size() == 1, "the finished pallet rides on the car while you pack the second")
@@ -96,6 +104,19 @@ func _run() -> void:
 	ov._on_cancel()
 	await process_frame
 	door._hide_menu()
+
+	print("— orders decide what still has to fit —")
+	var pv = load("res://scripts/ui/pallet_stack_view.gd").new()
+	pv.only_available_brands = true
+	pv.available = { "Haze Craze": { "keg_half_full": 14, "can_case_full": 20 } }
+	pv.order_tickets = [{ "no": 1, "name": "Pub", "beer": "Haze Craze", "need": { "keg_half_full": 12 } }]
+	root.add_child(pv)
+	_fill(pv)
+	_check(pv._still_to_load() == [["Haze Craze", "keg_half_full"]], "only kegs are still owed")
+	_check(pv.stack.find_spot("can_case_full") != null, "cans would still fit on top…")
+	pv._confirm_new()
+	_check(pv._pallets.size() == 1, "…but nobody ordered cans, so the second pallet opens")
+	pv.queue_free()
 
 	print("— a smaller car —")
 	var one := PalletStack.new()
@@ -111,6 +132,15 @@ func _run() -> void:
 	paused = false
 	print("=== car select: %d fail(s)" % _fails)
 	quit(1 if _fails > 0 else 0)
+
+## Keep adding whatever still fits, where it fits, until nothing does.
+func _fill(view) -> void:
+	var it = view._next_that_fits()
+	while it != null:
+		view.stack.items.append(it)
+		view._dec_avail(it.brand_id, it.cargo_var)
+		it = view._next_that_fits()
+	view._render()
 
 ## A keg on the packer's deck vs. the same keg drawn on the car by render_cargo (the drive).
 func _same_spot(view, car, item, slot: int) -> bool:
