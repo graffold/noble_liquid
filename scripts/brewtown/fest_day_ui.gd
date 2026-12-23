@@ -18,7 +18,7 @@ const COL_GOOD := Color(0.55, 0.9, 0.55)
 const COL_BAD := Color(0.95, 0.5, 0.45)
 const POUR_TARGET := 0.85
 
-var mode := "menu"               # tour / menu / pick / trade / quiz / pour / notebook / ceremony / drunk
+var mode := "menu"               # tour / menu / pick / trade / quiz / pour / notebook / ceremony / ready / leave / drunk
 var scene = null                 # NpcBreweryScene: the crowd reacts to what you do here
 var place: Dictionary = {}       # where you are: a FestGrounds station, or {kind:"guest", guest}
 var _pick_action := ""
@@ -166,6 +166,7 @@ func refresh() -> void:
 		"notebook": _build_notebook()
 		"ceremony": _build_ceremony()
 		"ready": _build_ready()
+		"leave": _build_leave()
 		"drunk": _build_drunk()
 		_: _build_menu()
 	_recenter.call_deferred()
@@ -235,12 +236,32 @@ func _build_ready() -> void:
 		_text("Still having fun? No rush. They'll wait for you.", COL_GOOD)
 	_btn("‹ Not yet, I'll look around some more" if early else "‹ A little longer", _close)      # first = the default, so a double press starts nothing
 	if early:
-		_btn("⏩ Fast-forward to the awards", func():
-			var sc = scene
-			_close()
-			sc.skip_to_awards())
+		_btn("⏩ Fast-forward to the awards", _skip)
 	else:
 		_btn("🏅 Let's go, start the awards!", _awards)
+
+func _skip() -> void:
+	var sc = scene
+	_close()
+	sc.skip_to_awards()
+
+## On your way out, and the awards haven't happened yet.
+func _build_leave() -> void:
+	var fd = _fd()
+	_head.text = "Leaving already?"
+	_text("The awards haven't happened yet!", COL_HEAD, 20)
+	_text("Want to see them before you go? If you leave now, the judges carry on without you and you'll hear the results tonight.")
+	_btn("‹ Stay at the FEST", _close)      # first = the default, so a stray press neither ends the day nor walks out
+	if fd.awards_ahead():
+		_btn("⏩ Start the awards now  (time skips to 5:00 PM)", _skip)
+	else:
+		_btn("🏅 Start the awards", _awards)
+	_btn("🚪 Leave without the awards", func():
+		if fd.is_drunk() and not fd.hosting():      # (at home you can walk)
+			open_mode("drunk")
+			return
+		leave_requested.emit(false)
+		queue_free())
 
 ## The awards, on the stage, with everyone watching.
 func _awards() -> void:
@@ -621,7 +642,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		match mode:
-			"menu", "tour", "drunk", "ceremony", "guest", "ready":
+			"menu", "tour", "drunk", "ceremony", "guest", "ready", "leave":
 				if mode == "tour":
 					return       # finish the tour with its button
 				_close()

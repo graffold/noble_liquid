@@ -1066,8 +1066,14 @@ func _clamp_camera() -> void:
 func _on_exit_body(body: Node) -> void:
 	if body != _player():
 		return
-	# FEST DAY: too drunk to drive home — pay for a ride or sober up first.
 	var fdy = get_node_or_null("/root/FestDay")
+	if fest_mode and skipping:                                 # the awards are seconds away
+		return
+	# FEST DAY: off before the awards? Offer to hold them now.
+	if fest_mode and fdy and fdy.active and fdy.ceremony.is_empty():
+		_open_fest_ui("leave")
+		return
+	# Too drunk to drive home — pay for a ride or sober up first.
 	if fest_mode and not home and fdy and fdy.is_drunk():      # (at home you can walk)
 		_open_fest_ui("drunk")
 		return

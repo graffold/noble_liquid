@@ -159,8 +159,17 @@ func _run() -> void:
 	await _shot("fest_day_menu")
 	sc.fest_ui.queue_free()
 	await _frames(2)
+	var press := func(what: String) -> void:
+		for b in sc.fest_ui._body.get_children():
+			if b is Button and b.text.contains(what):
+				b.pressed.emit()
+				return
+		_check(false, "there's a button '%s'" % what)
 	fd.buzz = 18
 	sc._on_exit_body(sc._player())
+	await _frames(2)
+	_check(sc.fest_ui != null and sc.fest_ui.mode == "leave", "leaving before the awards → the menu asks")
+	press.call("Leave without")
 	await _frames(2)
 	_check(sc.fest_ui != null and sc.fest_ui.mode == "drunk", "drunk at the door → ride / sober up")
 	await _shot("fest_day_drunk")
@@ -170,12 +179,6 @@ func _run() -> void:
 	print("— awards at 5 PM: sooner if you're done, later if you're not —")
 	fd.buzz = 0
 	fd.called = false
-	var press := func(what: String) -> void:
-		for b in sc.fest_ui._body.get_children():
-			if b is Button and b.text.contains(what):
-				b.pressed.emit()
-				return
-		_check(false, "there's a button '%s'" % what)
 	var set_clock := func(h: float) -> void:
 		tm._day_timer = h / 24.0 * tm.REAL_SECONDS_PER_DAY
 		tm.minute_of_day = h * 60.0
@@ -195,6 +198,24 @@ func _run() -> void:
 	press.call("A little longer")
 	await _frames(5)
 	_check(sc.fest_ui == null and fd.ceremony.is_empty() and fd.can_do("talk") == "", "a little longer = the fest goes on, and they don't nag")
+	# leaving before the awards
+	var left := [0]
+	var door := func() -> void:
+		sc._on_exit_body(sc._player())
+		sc.fest_ui.leave_requested.disconnect(sc.fest_ui.leave_requested.get_connections()[0]["callable"])      # (don't really change scene)
+		sc.fest_ui.leave_requested.connect(func(_p): left[0] += 1)
+	door.call()
+	await _frames(2)
+	await _shot("fest_day_leave_late")
+	_check(sc.fest_ui._body.get_children().any(func(c): return c is Button and c.text == "🏅 Start the awards"), "after 5 PM the door menu starts the awards on the spot")
+	press.call("Stay at the FEST")
+	await _frames(3)
+	_check(sc.fest_ui == null and left[0] == 0 and fd.ceremony.is_empty(), "stay = back to the fest")
+	door.call()
+	await _frames(2)
+	press.call("Leave without")
+	await _frames(3)
+	_check(left[0] == 1 and sc.fest_ui == null and fd.ceremony.is_empty(), "leave = you go, no awards")
 	# done early
 	fd.called = false
 	set_clock.call(9.0)
@@ -205,8 +226,15 @@ func _run() -> void:
 	await _frames(2)
 	await _shot("fest_day_ready")
 	_check(fd.ceremony.is_empty(), "it asks first")
-	press.call("Fast-forward")
+	press.call("Not yet")
 	await _frames(3)
+	door.call()
+	await _frames(2)
+	await _shot("fest_day_leave")
+	press.call("Start the awards now")
+	await _frames(3)
+	sc._on_exit_body(sc._player())
+	_check(sc.fest_ui == null and left[0] == 1, "the door waits while time flies")
 	_check(sc.skipping and tm.skip_rate > 1.0 and fd.ceremony.is_empty(), "the clock races (x%.0f)" % tm.skip_rate)
 	await _shot("fest_day_skip")
 	for i in 45:
@@ -215,6 +243,12 @@ func _run() -> void:
 	await _frames(4)
 	_check(not fd.ceremony.is_empty() and sc.grounds.gathered and sc.fest_ui.mode == "ceremony", "straight to the awards")
 	_check(tm.skip_rate == 0.0 and not sc.skipping, "time is back to normal")
+	sc.fest_ui.queue_free()
+	await _frames(3)
+	fd.buzz = 18
+	sc._on_exit_body(sc._player())
+	await _frames(2)
+	_check(sc.fest_ui != null and sc.fest_ui.mode == "drunk", "after the awards the door doesn't ask again (only: can you drive?)")
 	sc.queue_free()
 	await _frames(3)
 	tm._process(1.0)
