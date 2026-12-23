@@ -141,7 +141,7 @@ func _text(t: String, col := Color(0.92, 0.9, 0.84), size := 15) -> Label:
 func _status_text() -> String:
 	var fd = _fd()
 	var col := {"clear": "clear", "tipsy": "tipsy — notes show ranges", "drunk": "DRUNK — talks can go wrong, no driving"}
-	return "Actions %d / %d   ·   Buzz %d (%s)" % [fd.actions_left, FD.ACTIONS_PER_DAY, fd.buzz, col[fd.buzz_state()]]
+	return "Buzz %d (%s)" % [fd.buzz, col[fd.buzz_state()]]
 
 func refresh() -> void:
 	var fd = _fd()
@@ -165,6 +165,7 @@ func refresh() -> void:
 		"guest": _build_guest()
 		"notebook": _build_notebook()
 		"ceremony": _build_ceremony()
+		"ready": _build_ready()
 		"drunk": _build_drunk()
 		_: _build_menu()
 	_recenter.call_deferred()
@@ -211,22 +212,24 @@ func _build_tour() -> void:
 
 # ── Action menu ───────────────────────────────────────────────────────────────
 
-func _cost(a: String) -> String:
-	var n := int(FD.COST.get(a, 1))
-	return "%d action%s" % [n, "" if n == 1 else "s"]
-
 func _act(label: String, action: String, cb: Callable, extra_why := "") -> void:
 	var why: String = _fd().can_do(action)
 	if why == "" and extra_why != "":
 		why = extra_why
-	_btn("%s  (%s)" % [label, _cost(action)], cb, why)
+	_btn(label, cb, why)
 
 func _do(res: Dictionary) -> void:
 	_last = str(res.get("text", ""))
-	if bool(res.get("ok", false)) and _fd().actions_left <= 0 and _fd().ceremony.is_empty():
-		_last += "\n🏅 That's your day! The awards are starting at the stage."
 	mode = "menu"
 	refresh()
+
+## You decide when: nothing starts until you say so.
+func _build_ready() -> void:
+	_text("Ready for the awards?", COL_HEAD, 20)
+	_text("Everyone gathers at the stage and the winners are read out. After that the tents and contests close, but you can still stroll around and chat.")
+	_text("Not done yet? There's no rush. The awards wait for you.", COL_GOOD)
+	_btn("‹ Not yet, I'll look around some more", _close)      # first = the default, so a double press starts nothing
+	_btn("🏅 Yes, start the awards!", _awards)
 
 ## The awards, on the stage, with everyone watching.
 func _awards() -> void:
@@ -262,11 +265,11 @@ func _build_menu() -> void:
 			var brewer := NpcBreweryCatalog.brewer_of(who)
 			_text("%s is pouring %s today." % [brewer, str(r.get("style", "their beer"))], COL_HEAD, 17)
 			if fd.hosting() and not done:
-				_btn("🤝 Welcome them to your FEST  (free)", func():
+				_btn("🤝 Welcome them to your FEST", func():
 					if fd.host_do("welcome:" + who):
 						_last = "\"Thanks for having us! Lovely place you've got here.\""
 					refresh(), "welcomed" if fd.host_did("welcome:" + who) else "")
-			_btn("👋 Say hello  (free)", _hello)
+			_btn("👋 Say hello", _hello)
 			if not r.is_empty():
 				_act("🍺 Drink a sample", "sample", func(): _do(fd.sample(who)))
 				_act("⚖ Taste it side by side with yours", "taste_off", func(): _do(fd.taste_off(who)), no_beer)
@@ -275,7 +278,7 @@ func _build_menu() -> void:
 				_act("🎁 Talk shop + give a bottle (%d)" % fd.bottles.size(), "talk", func(): _do(fd.talk(who, true)))
 			if _at() == "host":
 				if fd.questions_left > 0 and not done:
-					_btn("🗺 Ask about the brewery  (%d question%s left, free)" % [fd.questions_left, "" if fd.questions_left == 1 else "s"], func(): open_mode("tour"))
+					_btn("🗺 Ask about the brewery  (%d question%s left)" % [fd.questions_left, "" if fd.questions_left == 1 else "s"], func(): open_mode("tour"))
 				_act("🍻 Buy the brewers a round ($%d)" % int(FD.ROUND_COST), "round", func(): _do(fd.buy_round()))
 				_act("🎓 Ask for a lesson", "lesson", func(): _do(fd.lesson()))
 				_act("🤝 Propose a collab", "collab", _open_collab, fd.collab_check() if fd.can_do("collab") == "" else "")
@@ -310,18 +313,18 @@ func _build_menu() -> void:
 				_btn("🏅 See the results again", func(): open_mode("ceremony"))
 			else:
 				if fd.hosting():
-					_btn("🎤 Give your welcome speech  (free)", func():
+					_btn("🎤 Give your welcome speech", func():
 						if fd.host_do("speech") and _grounds():
 							_grounds().cheer()
 						_last = "\"Welcome, everyone, to %s! Glasses up!\"  Everyone cheers." % fd.host_name()
 						refresh(), "done, and it was lovely" if fd.host_did("speech") else "")
 				_act("🫗 Pouring contest", "pour", _start_pour)
 				_act("🎯 Blind style challenge", "quiz", func(): _quiz = fd.quiz_question(); open_mode("quiz"))
-				_btn("🏅 Start the awards" + ("" if fd.actions_left <= 0 else "  (ends your day here)"), _awards)
+				_btn("🏅 Start the awards…", func(): open_mode("ready"))
 		"food":
 			_text("Warm pretzels and cold water. Your head will thank you.", COL_DIM)
 			if done:
-				_btn("🥨 Pretzel + water  (free)", _sober_free)
+				_btn("🥨 Pretzel + water (−2 buzz)", _sober_free)
 			else:
 				_act("🥨 Pretzel + water (−2 buzz)", "water", func(): _do(fd.eat_water()))
 		"buyer":
@@ -344,12 +347,12 @@ func _build_menu() -> void:
 				return
 			_text("What's on today", COL_HEAD, 17)
 			for line in ["🎪 Tents: taste each brewery's beer and talk to the brewer.", "★ Your own tent is at the top, next to the host's.",
-					"👥 The crowd: walk up to anyone and talk, it's free.", "👀 Judges' table: see what the judges like.",
-					"🎤 Stage: contests, and the awards when you're ready.", "🥨 Pretzels: for when you've had a few.",
+					"👥 The crowd: walk up to anyone and talk.", "👀 Judges' table: see what the judges like.",
+					"🎤 Stage: contests, and the awards.", "🥨 Pretzels: for when you've had a few.",
 					"🍺 Inside the brewery: the host's bar."]:
 				_text(line)
-			_text("Some things use up actions. When you've used all %d, go to the stage for the awards." % FD.ACTIONS_PER_DAY, COL_DIM)
-	_btn("📓 Fest Notebook  (free)", func(): open_mode("notebook"))
+			_text("Stay as long as you like! The awards start when you say so at the stage. In a hurry? Just head home, and you'll hear the results tonight.", COL_GOOD)
+	_btn("📓 Fest Notebook", func(): open_mode("notebook"))
 	_btn("Close", _close)
 
 ## Host desk: how it's going, what it's worth, and the look of the place.
@@ -444,8 +447,8 @@ func _build_pick() -> void:
 func _build_trade() -> void:
 	var fd = _fd()
 	_text("Trade with %s:" % NpcBreweryCatalog.brewer_of(fd.host), COL_HEAD, 17)
-	_btn("🧫 Their house yeast (a keg of slurry)", func(): _do(fd.trade("yeast")))
-	_btn("🍾 Swap bottles", func(): _do(fd.trade("bottles")))
+	_act("🧫 Their house yeast (a keg of slurry)", "trade:yeast", func(): _do(fd.trade("yeast")))
+	_act("🍾 Swap bottles", "trade:bottles", func(): _do(fd.trade("bottles")))
 	_btn("‹ Back", func(): open_mode("menu"))
 
 func _build_quiz() -> void:
@@ -463,7 +466,7 @@ func _build_quiz() -> void:
 			if not ok:
 				res["text"] = "%s It was %s." % [res["text"], _quiz["answer"]]
 			_do(res))
-	_btn("‹ Back (no action spent)", func(): open_mode("menu"))
+	_btn("‹ Back", func(): open_mode("menu"))
 
 # ── Pouring contest: hold the tap, stop at the line ────────────────────────────
 
@@ -518,7 +521,6 @@ func _open_business(setup: Callable) -> void:
 
 func _open_sell() -> void:
 	var fd = _fd()
-	fd.spend_sell()
 	_last = "You find a quiet table to talk supply."
 	_open_business(func(scr): scr.open_brewery(fd.host, true))
 
@@ -607,7 +609,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		match mode:
-			"menu", "tour", "drunk", "ceremony", "guest":
+			"menu", "tour", "drunk", "ceremony", "guest", "ready":
 				if mode == "tour":
 					return       # finish the tour with its button
 				_close()

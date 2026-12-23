@@ -1,5 +1,5 @@
 # fest_day_test.gd — FEST DAY at an NPC host (user design 12-15): car menu
-# offer, tour questions, 15 actions, buzz bands (0–8 clear / 9–16 tipsy /
+# offer, tour questions, no action limit, buzz bands (0–8 clear / 9–16 tipsy /
 # 17+ drunk), next-year prep, awards ceremony (judged once — the night pass
 # skips it), save round trip, and the host brewery scene in fest mode.
 # Run: godot --headless --path <project> --script scripts/tests/fest_day_test.gd
@@ -82,7 +82,7 @@ func _run() -> void:
 	for i in 8:
 		fd.sample(str(host_rows[i % host_rows.size()]["brewery"]))
 	_check(fd.buzz == 8 and fd.buzz_state() == "clear", "8 tasters = clear (buzz %d)" % fd.buzz)
-	_check(fd.actions_left == 7, "8 samples cost 8 actions (%d left)" % fd.actions_left)
+	_check(fd.did.size() == 8 and fd.notes_for("Pale FEST").filter(func(n): return n["kind"] == "taste").size() == 8, "each brewery tasted and noted once")
 	fd.sample("Neon Bee Brewing")
 	var t9: Dictionary = fd.sample("Neon Bee Brewing")
 	_check(fd.buzz_state() == "tipsy" and str(t9["text"]).contains("–"), "9th taster tips you over; the 10th reads as a range")
@@ -95,16 +95,24 @@ func _run() -> void:
 
 	print("— actions —")
 	_check(fd.watch_judges()["ok"], "watch the judges")
-	_check(fd.can_do("watch_judges") == "Once per fest.", "judges once per fest")
-	var left: int = fd.actions_left
+	_check(fd.can_do("watch_judges") != "", "judges once per fest")
 	var rd: Dictionary = fd.buy_round()
-	_check(rd["ok"] and fd.actions_left == left - 2, "a round costs 2 actions")
+	_check(rd["ok"] and fd.times("round") == 1, "a round for the brewers")
 	var q: Dictionary = fd.quiz_question()
 	_check(q["choices"].size() == 4 and q["answer"] in q["choices"], "blind challenge: 4 choices incl. the answer")
 	_check(fd.prep_for("Pale FEST") > 0.0 and fd.prep_for("Pale FEST") <= FD.PREP_CAP, "prep banked for next year (+%.1f)" % fd.prep_for("Pale FEST"))
-	while fd.actions_left > 0:
+	var noted: int = fd.notebook.size()
+	fd.talk("Neon Bee Brewing")
+	var prep_was: float = fd.prep_for("Pale FEST")
+	for i in 40:
+		fd.buzz = 0
 		fd.talk("Neon Bee Brewing")
-	_check(fd.can_do("talk").begins_with("Not enough"), "15 actions, then no more")
+		fd.sample("Neon Bee Brewing")
+	_check(fd.can_do("talk") == "" and fd.can_do("sample") == "" and fd.ceremony.is_empty(), "80 more things done: the fest goes on, the awards still wait")
+	_check(fd.notebook.size() <= noted + 1 and fd.prep_for("Pale FEST") == prep_was, "doing the same thing again teaches nothing new")
+	for i in 9:
+		fd.trade("bottles")
+	_check(fd.times("trade:bottles") == 3, "bottle swaps run out, so there's no endless supply of gifts")
 
 	print("— awards —")
 	_check(fd.take_prep("Pale FEST", 2) == 0.0, "this year's homework never touches this year's medal")
@@ -156,8 +164,49 @@ func _run() -> void:
 	await _frames(2)
 	_check(sc.fest_ui != null and sc.fest_ui.mode == "drunk", "drunk at the door → ride / sober up")
 	await _shot("fest_day_drunk")
-	sc.queue_free()
+	sc.fest_ui.queue_free()
 	await _frames(2)
+
+	print("— you say when the awards start —")
+	fd.buzz = 0
+	var day0: int = tm.day
+	tm._day_timer = 16.9 / 24.0 * tm.REAL_SECONDS_PER_DAY
+	tm._running = true
+	for i in 200:
+		tm._process(10.0)                       # over half an hour of real time at the fest
+	_check(tm.day == day0 and tm.hour == 17 and fd.is_visiting("Neon Bee Brewing"), "the clock waits at 5 PM: still the same fest day (%d:00)" % tm.hour)
+	var stage: Dictionary = sc.grounds.stations.filter(func(s): return s["kind"] == "stage")[0]
+	var press := func(what: String) -> void:
+		for b in sc.fest_ui._body.get_children():
+			if b is Button and b.text.contains(what):
+				b.pressed.emit()
+				return
+		_check(false, "there's a button '%s'" % what)
+	sc.use_place(stage)
+	await _frames(2)
+	await _shot("fest_day_stage")
+	press.call("Start the awards")
+	await _frames(3)
+	await _shot("fest_day_ready")
+	_check(sc.fest_ui.mode == "ready" and fd.ceremony.is_empty(), "the stage asks first")
+	press.call("Not yet")
+	await _frames(3)
+	_check(sc.fest_ui == null and fd.ceremony.is_empty() and not sc.grounds.gathered and fd.can_do("talk") == "", "not yet = the fest just goes on")
+	await _shot("fest_day_hud")
+	sc.use_place(stage)
+	await _frames(2)
+	press.call("Start the awards")
+	await _frames(2)
+	press.call("Yes, start")
+	await _frames(3)
+	_check(not fd.ceremony.is_empty() and sc.grounds.gathered, "yes = everyone gathers for the awards")
+	sc.queue_free()
+	await _frames(3)
+	tm._process(1.0)
+	var m0: float = tm.minute_of_day
+	tm._process(5.0)
+	_check(tm.minute_of_day > m0, "back outside, time moves again")
+	tm._running = false
 
 	print("\nFEST DAY TEST: %s (%d failure%s)" % ["PASS" if _fails == 0 else "FAIL", _fails, "" if _fails == 1 else "s"])
 	quit(1 if _fails > 0 else 0)

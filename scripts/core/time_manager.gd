@@ -33,6 +33,7 @@ var current_season: int = Season.SPRING
 
 var _day_timer: float = 0.0
 var _running: bool    = false
+var hold_min: float   = -1.0   ## >= 0: the clock waits at this minute of the day (FEST: stay as long as you like)
 var _prev_hour: int   = 0
 
 ## If start_hour is >= 0 it was set by SaveSystem before this call.
@@ -153,7 +154,7 @@ func is_last_day_of_year() -> bool:
 	return month == MONTHS_PER_YEAR and day == DAYS_PER_MONTH
 
 func _process(delta: float) -> void:
-	if not _running:
+	if not _running or (hold_min >= 0.0 and minute_of_day >= hold_min):
 		return
 	_day_timer += delta * time_scale * rate_mult()
 	var progress = _day_timer / REAL_SECONDS_PER_DAY

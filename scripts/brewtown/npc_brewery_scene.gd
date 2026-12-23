@@ -1131,7 +1131,7 @@ func _process(_delta: float) -> void:
 			return
 		_hud.text = "%s  ·  hosted by %s\n%s" % [fdy.fest, fdy.host,
 			"The awards are done. Head out through the gate when you're ready." if not fdy.ceremony.is_empty() else
-			("Actions %d / %d  ·  Buzz: %s" % [fdy.actions_left, fdy.ACTIONS_PER_DAY, fdy.buzz_state()] if fdy.actions_left > 0 else "The awards are starting. Head to the stage!")]
+			"Buzz: %s  ·  Start the awards at the stage whenever you're ready" % fdy.buzz_state()]
 	elif _prompt:
 		_prompt.visible = _near_bar() and not _screen_open and fest_ui == null
 
@@ -1139,7 +1139,7 @@ func _home_hud(fdy) -> String:
 	var t := "Your %s  ·  %s  ·  hosting bonus +%d%%\n" % [fdy.fest, fdy.host_mood(), roundi(fdy.host_bonus() * 100.0)]
 	if not fdy.ceremony.is_empty():
 		return t + "The awards are done. What a day!"
-	t += "Actions %d / %d  ·  Buzz: %s" % [fdy.actions_left, fdy.ACTIONS_PER_DAY, fdy.buzz_state()]
+	t += "Buzz: %s  ·  Start the awards at the stage whenever you're ready" % fdy.buzz_state()
 	for c in grounds.chores:
 		t += "\n❗ " + str(c["label"])
 	return t
@@ -1161,6 +1161,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The festival fills the lot in front of the building: tents, stage, crowd.
 func _build_fest() -> void:
+	var tm := get_node("/root/TimeManager")           # no midnight in the middle of the party
+	tm.hold_min = get_node("/root/FestDay").FEST_CLOCK_MIN
+	tree_exiting.connect(func(): tm.hold_min = -1.0)
 	grounds = FestGrounds.new()
 	grounds.setup(self)
 	var t: Rect2 = rooms["taproom"]
