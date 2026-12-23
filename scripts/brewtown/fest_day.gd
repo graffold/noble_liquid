@@ -48,17 +48,6 @@ const COST := {
 	"bottles": 1, "poach": 2, "sneak": 2, "work_tent": 2, "pour": 1, "quiz": 1, "water": 1,
 }
 
-## Host specialty (top style family) → the technical tip + the skill it trains.
-const TIPS := {
-	"crisp": ["\"Pitch cold, let it free-rise to finish, then a long cold lager. Clean takes time, not tricks.\"", "fermentation"],
-	"hoppy": ["\"Whirlpool hops below 180°F, dry hop on the tail of fermentation — biotransformation does the rest.\"", "hop_utilization"],
-	"dark": ["\"Cap your roast at the end of the mash. Smooth stout, not ashtray.\"", "mash_chemistry"],
-	"strong": ["\"Big beers need big pitches and oxygen. Underpitch and you'll taste every shortcut.\"", "fermentation"],
-	"farmhouse": ["\"Let the yeast run warm — saison wants to sweat. Watch your pressure.\"", "fermentation"],
-	"sour": ["\"Kettle sours are fast, mixed culture is patient. Keep the wild stuff on its own hoses.\"", "sanitation"],
-	"other": ["\"Spice and fruit go in late and light — you can always add, you can't take out.\"", "fermentation"],
-}
-
 # ── Persisted ────────────────────────────────────────────────────────────────
 var notebook: Array = []        # [{year, fest, kind, text}] — the Fest Notebook
 var prep: Dictionary = {}       # fest → {year, pts}: bonus for the NEXT running
@@ -325,6 +314,15 @@ func _top_family(b: Dictionary) -> String:
 			best = str(k)
 	return best
 
+## The beer the host's tips are about: what they entered in THIS fest (Ron makes
+## IPAs too, but at the Irish FEST he talks stout).
+func tip_style() -> String:
+	var st := str(_row(host).get("style", ""))
+	if st == "":
+		var styles: Array = FH.fest_styles(fest)
+		st = str(styles[0]) if not styles.is_empty() else ""
+	return st
+
 ## The tour patter: three lines from the host about their place.
 func tour_lines() -> Array:
 	var e := host_entry()
@@ -362,8 +360,8 @@ func ask(topic: String) -> Dictionary:
 			_note("style", text)
 			_add_prep(1.0)
 		"technical":
-			var tip: Array = TIPS.get(_top_family(e), TIPS["other"])
-			text = str(tip[0])
+			var tip: Array = StyleTips.for_style(tip_style())
+			text = StyleTips.line(tip_style())
 			_note("technical", "%s: %s" % [_host_first(), text])
 			_practice(str(tip[1]), 1.5)
 		"other":
@@ -589,7 +587,7 @@ func lesson() -> Dictionary:
 	var why := can_do("lesson")
 	if why != "":
 		return _fail(why)
-	var tip: Array = TIPS.get(_top_family(host_entry()), TIPS["other"])
+	var tip: Array = StyleTips.for_style(tip_style())
 	var skill := str(tip[1])
 	if NpcBreweryCatalog.is_council(host):
 		var rel = get_node_or_null("/root/BrewerRelations")
@@ -606,7 +604,7 @@ func lesson() -> Dictionary:
 	var disp := skill
 	if ls and LS.SKILLS.has(skill):
 		disp = str(LS.SKILLS[skill]["display"])
-	_note("lesson", "%s: %s" % [_host_first(), tip[0]])
+	_note("lesson", "%s: %s" % [_host_first(), StyleTips.line(tip_style())])
 	return _done("%s walks you through it at the kettle. %s improves." % [_host_first(), disp])
 
 ## Open a collaboration — the screen does the rest (caller opens BrewersScreen).

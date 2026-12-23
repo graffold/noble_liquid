@@ -418,12 +418,14 @@ const BAND3_ORE_SHARE := 0.22   # of ore squares on a Band 3 floor
 ##   bat guano + saltpeter (caves were mined for nitre from guano earth) ·
 ##   Band 3: rock salt (+ manganese) · Band 4: lead, silver, azurite, zinc ·
 ##   Band 5: lithium (spodumene) + water-clear quartz crystal.
+##   Brewing salts (user 12-23, BrewSalts): gypsum in Band 1's limestone, baking
+##   soda (nahcolite) in Band 2, calcium chloride in Band 3's dried brine.
 ## Shares are of ORE squares on that band's floors.
 const BAND_SPECIALS := {
 	0: [["quartz", 0.35], ["slate", 0.12]],
-	1: [["zinc_ore", 0.07], ["malachite", 0.04], ["marble", 0.10]],
-	2: [["graphite", 0.07], ["ochre", 0.06], ["bat_guano", 0.06], ["saltpeter", 0.05], ["slate", 0.08]],
-	3: [["rock_salt", 0.12]],
+	1: [["zinc_ore", 0.07], ["malachite", 0.04], ["marble", 0.10], ["gypsum", 0.08]],
+	2: [["graphite", 0.07], ["ochre", 0.06], ["bat_guano", 0.06], ["saltpeter", 0.05], ["slate", 0.08], ["baking_soda", 0.06]],
+	3: [["rock_salt", 0.12], ["calcium_chloride", 0.08]],
 	4: [["lead_ore", 0.08], ["silver_ore", 0.04], ["azurite", 0.04], ["zinc_ore", 0.06]],
 	5: [["lithium_ore", 0.07], ["quartz_crystal", 0.05]],
 }

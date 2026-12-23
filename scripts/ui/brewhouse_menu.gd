@@ -1037,8 +1037,9 @@ func _begin_brew_from_recipe(design_recipe: Dictionary, picker_overlay: Control)
 	# chosen (WaterCheckPopup) — nothing is used up yet, so Cancel just backs out.
 	var style: String = str(recipe_data.get("style", ""))
 	var bbl: float = float(recipe_data.get("water_bbl", recipe_data.get("target_bbl", brewhouse_size_bbl)))
-	# Then the yeast selection popup, then mash-in
-	WaterCheckPopup.check_then(self, style, bbl, func(): _launch_yeast_selection(recipe_data))
+	# Then brewing salts (if you have any), the yeast selection popup, then mash-in
+	WaterCheckPopup.check_then(self, style, bbl, func():
+		BrewSaltsPopup.ask_then(self, recipe_data, func(): _launch_yeast_selection(recipe_data)))
 
 ## ── Yeast Selection ─────────────────────────────────────────────────────────
 ## Shows a popup listing all available yeast sources for the chosen recipe.

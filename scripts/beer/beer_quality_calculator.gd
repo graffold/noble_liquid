@@ -59,6 +59,7 @@ class FinishedBatch:
 	# ── Flavor (note_key → intensity, as stamped on batch_data["flavor_profile"]) ──
 	var flavor_profile: Dictionary = {}          # empty = unknown flavor, no adjustment
 	var water_type: String = "city"              # WaterState water it was brewed with
+	var salts: Array = []                        # BrewSalts added to that water
 	var mastery_bridges: Dictionary = {}         # FlavorKnowledge.bridge_set()
 
 class BeerQualityResult:
@@ -70,6 +71,7 @@ class BeerQualityResult:
 	var malt_adj: float = 0.0            # malt grade vs bought 3★ (in total_score)
 	var hop_adj: float = 0.0             # hop grade vs bought 3★ (in total_score)
 	var water_adj: float = 0.0           # right / wrong brewing water for the style (in total_score)
+	var salt_adj: float = 0.0            # brewing salts, on top of the water (in total_score)
 	var judge_flavor_adj: float = 0.0    # ±FLAVOR_MAX_ADJ from judge appeal (see judge_score())
 	var appeal = null                    # FlavorAppealCalculator.AppealResult, or null
 	var total_score: float = 0.0
@@ -123,6 +125,7 @@ static func batch_from_data(d: Dictionary) -> FinishedBatch:
 		batch.carb_range_max = float(d.get("carb_range_max", 0.0))
 	batch.flavor_profile = d.get("flavor_profile", {})
 	batch.water_type = str(d.get("water", "city"))
+	batch.salts = d.get("salts", [])
 	return batch
 
 ## Worst single off-flavor (0 clean … 1 strong) — what FlavorAppealCalculator docks.
@@ -139,10 +142,11 @@ static func score(batch: FinishedBatch) -> BeerQualityResult:
 	result.malt_adj          = malt_quality_adj(batch.malt_quality)
 	result.hop_adj           = malt_quality_adj(batch.hop_quality)   # same ±4 scale
 	result.water_adj         = Waters.quality_adj(batch.water_type, batch.target_style)
+	result.salt_adj          = BrewSalts.quality_adj(batch.salts, batch.target_style, batch.water_type)
 	result.total_score       = clamp(
 		result.style_match_score + result.process_score + result.freshness_score
 		+ result.ingredient_score + result.flavor_adj + result.malt_adj + result.hop_adj
-		+ result.water_adj, 0.0, 100.0)
+		+ result.water_adj + result.salt_adj, 0.0, 100.0)
 	result.grade = _grade_from_score(result.total_score)
 	return result
 

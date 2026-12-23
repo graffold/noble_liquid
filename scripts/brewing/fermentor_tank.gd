@@ -835,6 +835,7 @@ func start_fermentation(recipe: Dictionary) -> void:
 		batch_data["hop_quality"] = float(recipe.get("hop_quality", MaltQuality.PURCHASED))
 		# The water it was brewed with (WaterState) → water match in the beer score.
 		batch_data["water"] = str(recipe.get("water", "city"))
+		batch_data["salts"] = (recipe.get("salts", []) as Array).duplicate()   # BrewSalts
 		used_homegrown_hops = bool(recipe.get("used_homegrown_hops", used_homegrown_hops))
 		used_homegrown_malt = bool(recipe.get("used_homegrown_malt", used_homegrown_malt))
 		# Gravity and off-flavor data stored in batch_data

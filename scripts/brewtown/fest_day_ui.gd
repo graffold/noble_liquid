@@ -194,7 +194,7 @@ func _build_tour() -> void:
 			_text(l)
 		_text("Questions left: %d" % fd.questions_left, COL_DIM)
 		var topics := [["style", "🍺 \"What do the judges look for in %s?\"" % " / ".join(FH.fest_styles(fd.fest).slice(0, 2))],
-			["technical", "🔧 \"How do you get your beer like this?\""],
+			["technical", "🔧 \"What's the trick to a good %s?\"" % fd.tip_style()],
 			["other", "💬 \"How'd you end up running this place?\""]]
 		for t in topics:
 			var why := ""

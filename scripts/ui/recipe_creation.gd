@@ -899,6 +899,11 @@ func _populate_easy_styles() -> void:
 		style_dropdown.add_item(style.style_name)
 	_on_easy_style_selected(0)
 
+## Best water, and the salt that does a smaller version of the same job.
+func _water_hint(style_name: String) -> String:
+	var salt := BrewSalts.hint_for(style_name)
+	return Waters.hint_for(style_name) + ("" if salt == "" else "\n" + salt)
+
 func _on_easy_style_selected(_index: int) -> void:
 	var style_name = style_dropdown.get_item_text(style_dropdown.selected)
 	var style = BeerStyleDatabase.get_style(style_name)
@@ -957,7 +962,7 @@ func _on_easy_style_selected(_index: int) -> void:
 	else:
 		easy_yeast_label.text = "(none available)"
 	if easy_water_label:
-		easy_water_label.text = Waters.hint_for(style_name)
+		easy_water_label.text = _water_hint(style_name)
 
 	if easy_ibu_slider:
 		easy_ibu_slider.value = 50.0
@@ -2166,7 +2171,7 @@ func _on_adv_style_selected(_index: int) -> void:
 	if ibu_pct_slider:
 		ibu_pct_slider.value = 50.0
 	if water_hint_label:
-		water_hint_label.text = Waters.hint_for(style_name)
+		water_hint_label.text = _water_hint(style_name)
 	_update_yeast_sub_hint()
 	_recalculate_advanced()
 

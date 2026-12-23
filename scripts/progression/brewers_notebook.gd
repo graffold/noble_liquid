@@ -127,6 +127,18 @@ func _register_entries() -> void:
 		"(Entry coming soon — will cover how mash temperature affects " +
 		"fermentability, body, and sweetness.)")
 
+	# ── Water ──
+	_add_entry("brewing_salts", "Brewing Salts", "Water",
+		"Salts change your water to suit the beer. Buy them on the computer " +
+		"(Supplies) or dig them in the cave.\n\n" +
+		"• GYPSUM: crisp, dry bitterness. West Coast IPAs, pale ales, bitters.\n" +
+		"• CALCIUM CHLORIDE: soft and round. Hazy IPAs, wheat beers, ambers.\n" +
+		"• BAKING SODA: raises the mash pH. Dark malt makes a mash sour, so " +
+		"stouts and porters on town water like it. Pale beers don't.\n\n" +
+		"A salt is worth less than the right spring water, but it can rescue a " +
+		"beer when that spring isn't piped in. If hard water already fixed the " +
+		"mash pH, you don't need the baking soda.")
+
 	# ── Recipes ──
 	_add_entry("recipe_basics", "Building a Recipe", "Recipes",
 		"Pick the STYLE first. Everything else hangs off it.\n\n" +
@@ -137,7 +149,10 @@ func _register_entries() -> void:
 		"• Dry hop (in the fermentor): hop aroma, barely any bitterness.\n\n" +
 		"YEAST turns the sugar into alcohol and adds its own character. Pacific " +
 		"Hoppy is a clean American ale yeast.\n\n" +
-		"Plan the dry hop in the recipe even if it goes in days later, so the " +
+		"Late hops and dry hops are for pale ales and IPAs. Stouts and porters " +
+		"are about malt and water: bitter them at the start of the boil and " +
+		"leave it there.\n\n" +
+		"If you're dry hopping, plan it in the recipe even if it goes in days later, so the " +
 		"tank holds itself ready for it.")
 
 	# ── Learning ──
