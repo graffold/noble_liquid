@@ -32,10 +32,10 @@ size = Vector2(16, 390)
 size = Vector2(150, 92)
 
 [sub_resource type="RectangleShape2D" id="RS_wbotL"]
-size = Vector2(170, 16)
+size = Vector2(1015, 16)
 
 [sub_resource type="RectangleShape2D" id="RS_wbotR"]
-size = Vector2(1090, 16)
+size = Vector2(245, 16)
 
 [sub_resource type="RectangleShape2D" id="RS_steep"]
 size = Vector2(150, 170)
@@ -149,12 +149,12 @@ color = Color(0.13, 0.11, 0.08, 1)
 shape = SubResource("RS_wsidehalf")
 
 [node name="WallBotL" type="StaticBody2D" parent="World"]
-position = Vector2(185, 1008)
+position = Vector2(607.5, 1008)
 
 [node name="V" type="ColorRect" parent="World/WallBotL"]
-offset_left = -85.0
+offset_left = -507.5
 offset_top = -8.0
-offset_right = 85.0
+offset_right = 507.5
 offset_bottom = 8.0
 color = Color(0.13, 0.11, 0.08, 1)
 
@@ -162,12 +162,12 @@ color = Color(0.13, 0.11, 0.08, 1)
 shape = SubResource("RS_wbotL")
 
 [node name="WallBotR" type="StaticBody2D" parent="World"]
-position = Vector2(955, 1008)
+position = Vector2(1377.5, 1008)
 
 [node name="V" type="ColorRect" parent="World/WallBotR"]
-offset_left = -545.0
+offset_left = -122.5
 offset_top = -8.0
-offset_right = 545.0
+offset_right = 122.5
 offset_bottom = 8.0
 color = Color(0.13, 0.11, 0.08, 1)
 
@@ -175,25 +175,25 @@ color = Color(0.13, 0.11, 0.08, 1)
 shape = SubResource("RS_wbotR")
 
 [node name="DoorVisual" type="ColorRect" parent="World"]
-offset_left = 270.0
+offset_left = 1115.0
 offset_top = 992.0
-offset_right = 410.0
+offset_right = 1255.0
 offset_bottom = 1008.0
 color = Color(0.6, 0.45, 0.2, 1)
 
 [node name="DoorToOutside" type="Area2D" parent="World"]
-position = Vector2(340, 990)
+position = Vector2(1185, 990)
 script = ExtResource("1_door")
 target_scene = "res://scenes/outside.tscn"
-spawn_position = Vector2(3031, 710)
+spawn_position = Vector2(3267, 710)
 
 [node name="C" type="CollisionShape2D" parent="World/DoorToOutside"]
 shape = SubResource("RS_door")
 
 [node name="ExitLbl" type="Label" parent="World"]
-offset_left = 280.0
+offset_left = 1125.0
 offset_top = 955.0
-offset_right = 400.0
+offset_right = 1245.0
 offset_bottom = 975.0
 theme_override_colors/font_color = Color(0.9, 0.7, 0.3, 1)
 theme_override_font_sizes/font_size = 13
@@ -665,7 +665,7 @@ script = ExtResource("5_flakeline")
 shape = SubResource("RS_flake")
 
 [node name="Player" type="CharacterBody2D" parent="World"]
-position = Vector2(340.0, 935.0)
+position = Vector2(1185.0, 935.0)
 script = ExtResource("2_player")
 
 [node name="Visual" type="ColorRect" parent="World/Player"]

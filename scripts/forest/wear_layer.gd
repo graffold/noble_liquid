@@ -128,6 +128,8 @@ func _draw_chunk(ci: Node2D, ch: Vector2i) -> void:
 			var s1: int = ts.stage_at_cell(c0 + l)
 			if s1 >= 2 and s1 != 4:
 				var lvl := mini(s0, s1)
+				if lvl == 2 and ForestGround.snowy_now():
+					continue
 				ci.draw_line(Trails.cell_center(c0), Trails.cell_center(c0 + l), dirt_col if lvl == 3 else Color(0.3, 0.42, 0.18, 0.8),
 						half * (2.1 if lvl == 3 else 1.9))
 	var baked: bool = TrailArt.tex("gravel") != null and TrailArt.tex("boardwalk") != null
@@ -140,11 +142,12 @@ func _draw_chunk(ci: Node2D, ch: Vector2i) -> void:
 			if str(ts.surface.get(nk, "")) == "gravel":
 				ci.draw_line(Trails.cell_center(c1), Trails.cell_center(c1 + l), Color(0.68, 0.65, 0.58), half * 2.1)
 	# worn ground (bent / trampled / dirt) — bigger, softer blobs so tracks join up
+	var snowy: bool = ForestGround.snowy_now()
 	for k in worn:
 		var c: Vector2i = Trails.key_cell(str(k))
 		var p: Vector2 = Trails.cell_center(c)
 		var st: int = ts.stage_at_cell(c)
-		if st == 4 or st == 0:
+		if st == 4 or st == 0 or (snowy and st < 3):   # bent grass is under the snow
 			continue
 		var ang := deg_to_rad(float(ts.wear_dir.get(k, 0)))
 		var fwd := Vector2.from_angle(ang)
@@ -189,17 +192,27 @@ func _draw_chunk(ci: Node2D, ch: Vector2i) -> void:
 				var wp := p2 + Vector2((_rand(k, wd + 60) - 0.5) * 34.0, (_rand(k, wd + 70) - 0.5) * 34.0)
 				ci.draw_line(wp, wp + Vector2(-3, -7), Color(0.3, 0.5, 0.2), 2.0)
 				ci.draw_line(wp, wp + Vector2(3, -6), Color(0.35, 0.55, 0.22), 2.0)
-	# footprints in the snow
+	# footprints in the snow: a left and a right boot per stride, pressed in (blue shade,
+	# with a lit rim on the far side)
 	for sp in ts.snow_prints:
 		var fp := Vector2(float(sp[0]), float(sp[1]))
 		if chunk_of(Trails.cell_of(fp)) != ch:
 			continue
-		var a := deg_to_rad(float(sp[2]))
-		var side := Vector2.from_angle(a).orthogonal() * 5.0
-		for s2 in [-1.0, 1.0]:
-			var q: Vector2 = fp + side * s2 + Vector2.from_angle(a) * (4.0 * s2)
-			var pts := PackedVector2Array()
-			for i in 8:
-				var t := TAU * i / 8.0
-				pts.append(q + Vector2(cos(t) * 5.0, sin(t) * 3.0).rotated(a))
-			ci.draw_colored_polygon(pts, Color(0.92, 0.94, 0.98, 0.85))
+		draw_print(ci, sp)
+
+## One stride [x, y, angle]. The brewery yard draws its prints with this too.
+static func draw_print(ci: Node2D, sp: Array) -> void:
+	var fp := Vector2(float(sp[0]), float(sp[1]))
+	var fwd := Vector2.from_angle(deg_to_rad(float(sp[2])))
+	for s in [-1.0, 1.0]:
+		var q: Vector2 = fp + fwd.orthogonal() * 5.5 * s + fwd * 7.0 * s
+		_boot(ci, q + Vector2(1.0, 1.2), fwd, Color(1, 1, 1, 0.85))
+		_boot(ci, q, fwd, Color(0.47, 0.56, 0.7, 0.95))
+
+static func _boot(ci: Node2D, at: Vector2, fwd: Vector2, col: Color) -> void:
+	for part in [[2.8, 5.6, 3.5], [-5.2, 3.0, 2.8]]:   # sole, heel: [along, half length, half width]
+		var pts := PackedVector2Array()
+		for i in 10:
+			var t := TAU * i / 10.0
+			pts.append(at + fwd * (float(part[0]) + cos(t) * float(part[1])) + fwd.orthogonal() * sin(t) * float(part[2]))
+		ci.draw_colored_polygon(pts, col)

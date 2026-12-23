@@ -6,7 +6,10 @@
 # see days left, harvest when ready, or dig it out.
 extends Area2D
 
+const Sprites := preload("res://scripts/forest/forage_sprites.gd")
+
 var patch_index: int = 0
+var _mat: ShaderMaterial = null
 var _menu: CanvasLayer = null
 var _body: VBoxContainer = null
 var _msg: Label = null
@@ -16,6 +19,8 @@ func _ms():
 
 func _ready() -> void:
 	add_to_group("hidden_patches")
+	_mat = Sprites.outline_material()
+	material = _mat
 	var col := CollisionShape2D.new()
 	var sh := RectangleShape2D.new()
 	sh.size = Vector2(80, 70)
@@ -36,30 +41,22 @@ func _ready() -> void:
 		ms.changed.connect(queue_redraw)
 
 func _draw() -> void:
-	draw_rect(Rect2(-30, -22, 60, 44), Color(0.30, 0.22, 0.14))            # turned soil
-	for r in 3:
-		draw_line(Vector2(-26, -12 + r * 12), Vector2(26, -12 + r * 12), Color(0.24, 0.17, 0.1), 2.0)
+	Sprites.draw(self, "garden_plot_ripe")
 	var ms = _ms()
-	if ms == null:
-		return
-	var p: Dictionary = ms.patch(patch_index)
+	var p: Dictionary = ms.patch(patch_index) if ms else {}
+	var ready: bool = not p.is_empty() and ms.patch_ready(patch_index)
+	_mat.set_shader_parameter("strength", PlantReadability.edge_strength(ready, INF, 0.0))
 	if p.is_empty():
 		return
-	var d: Dictionary = Moonshine.PATCH_CROPS.get(str(p.crop), {})
-	var ready: bool = ms.patch_ready(patch_index)
+	var crop := str(p.crop)
+	var d: Dictionary = Moonshine.PATCH_CROPS.get(crop, {})
 	if bool(d.get("tree", false)):
 		var grown: bool = int(p.get("harvests", 0)) > 0 or ready
-		draw_rect(Rect2(-3, -30 if grown else -12, 6, 30 if grown else 12), Color(0.4, 0.26, 0.14))   # trunk
-		draw_circle(Vector2(0, -38 if grown else -16), 20.0 if grown else 9.0, Color(0.22, 0.48, 0.2))
-		if ready:
-			var fc := {"apple": Color(0.85, 0.15, 0.15), "pear": Color(0.8, 0.8, 0.3), "peach": Color(0.98, 0.6, 0.35),
-					"cherry": Color(0.6, 0.05, 0.15)}.get(str(p.crop), Color.RED) as Color
-			for v in [Vector2(-9, -42), Vector2(8, -36), Vector2(-2, -50), Vector2(11, -46), Vector2(-12, -32)]:
-				draw_circle(v, 3.0, fc)
+		Sprites.draw(self, crop + ("_ripe" if ready else "_leaf"), Vector2(0, 4), 1.0 if grown else 0.5)
 	else:
-		for x in [-18, 0, 18]:
-			for y in [-10, 6]:
-				draw_circle(Vector2(x, y), 5.0 if ready else 3.0, Color(0.3, 0.6, 0.25))
+		for x in [-19, 0, 19]:
+			for y in [-8, 9]:
+				Sprites.draw(self, "potatoes_ripe", Vector2(x, y), 0.45 if ready else 0.26)
 
 func interact_from_manager() -> void:
 	if _menu != null and is_instance_valid(_menu):

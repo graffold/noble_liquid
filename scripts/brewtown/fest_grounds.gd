@@ -177,7 +177,9 @@ func _build_ground() -> void:
 
 ## The lawn inside your fence: mown flat and dry, whatever the rest of the land is doing.
 func _lawn(r: Rect2) -> void:
-	_ground_shader(r, -17)
+	var lawn := _ground_shader(r, -17)
+	if venue == "home":           # your own grass, in the yard's season colours
+		load("res://scripts/farming/watershed_view.gd").season_look(lawn, ForestGround._season())
 
 ## Everything round the festival looks like it did this morning: your own hills, creek and
 ## puddles (or snow), the drive, the parking and the street, closed off for the day.
@@ -200,7 +202,8 @@ func _home_land() -> void:
 		c.size = p[0].size
 		c.color = p[1]
 		land.add_child(c)
-	land.add_child(load("res://scripts/farming/watershed_view.gd").new())      # finds "../Grass" itself
+	var ground: Node2D = load("res://scripts/farming/watershed_view.gd").new()      # finds "../Grass" itself
+	land.add_child(ground)
 	_paths([Rect2(-1540, -14 + minf(-200.0, HomeBrewery.FRONT_Y - position.y), 2080, 26 + maxf(200.0, position.y - HomeBrewery.FRONT_Y))])
 	var street := 1430.0 - position.y
 	if street > 40.0 and street < depth:            # "road closed" where the street meets the festival
