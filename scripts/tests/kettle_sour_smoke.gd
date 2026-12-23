@@ -49,6 +49,15 @@ func _run() -> void:
 	_check(S.fruit_adj(13.0, 13.0, 1.0) < 1.0, "one berry doesn't count")
 	_check(S.aim_for("strawberry") == 13.0 and S.aim_for("pineapple") == 17.0, "ordinary fruit aims for its own sugar")
 	_check(S.aim_for("cherry") == 10.0 and S.aim_for("mango") == 11.0 and S.aim_for("persimmon") == 16.0, "very sweet fruit (20 °P+) aims for half")
+	for bbl in [5, 15, 30, 50, 100, 250]:
+		var site := Node2D.new()
+		root.add_child(site)
+		BrewhouseBuilder.build(site, bbl)
+		for v in site.get_children():
+			if v is Vessel and v.vessel_key == "mash_tun":
+				v.show_souring(4.5)
+				_check(v._cover != null, "the cover goes on the %d BBL mash tun" % bbl)
+		site.free()
 	for k in S.fruit_keys():
 		var note: String = str(S.FRUIT_NOTE.get(k, "fruit"))
 		_check(FlavorDatabase.has_note(note), "%s → %s is a real flavor" % [k, note])
@@ -78,6 +87,8 @@ func _run() -> void:
 	_action(acts, "Cover the Mash").callback.call()
 	_check(bm.is_souring() and bm.can_start_lauter() != "", "can't lauter while it sours: %s" % bm.can_start_lauter())
 	_check(not _action(vi._mash_tun_actions(bm), "Uncover Early").is_empty(), "can be uncovered early")
+	_check(tun._cover != null and "souring" in tun._status_label.text, "the tun wears its cover: %s" % tun._status_label.text)
+	var green: Color = tun._cover._ink.modulate
 
 	# save it, wipe it, load it
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(bm.get_save_data()))
@@ -95,8 +106,12 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_check(bm._sour_ready_told, "tells the player it's ready")
+	var pink: Color = tun._cover._ink.modulate
+	_check(green.g > green.r and pink.r > pink.g, "the pH paper goes from green to pink")
+	_check(tun._cover._bubbles.emitting and "uncover" in tun._status_label.text, "bubbling, and says: %s" % tun._status_label.text)
 	_action(vi._mash_tun_actions(bm), "Uncover the Mash").callback.call()
 	_check(not bm.is_souring() and absf(float(bm.active_recipe.beer_ph) - 3.4) < 0.1, "uncovered at pH %.2f" % float(bm.active_recipe.beer_ph))
+	_check(tun._cover == null and "Mashing" in tun._status_label.text, "the cover comes off")
 	_check(not ("ouring" in bm.can_start_lauter()) and not bm.can_cover_mash(), "lautering is free again; can't sour twice")
 
 	# ── boil kettle: hops menu, lactic acid, lactose ──

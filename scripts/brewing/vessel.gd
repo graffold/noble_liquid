@@ -64,6 +64,10 @@ var _art_paint: Dictionary = {}
 var _rig: TankArtRig = null
 var _art_player: Node2D = null
 
+var _cover: MashCoverArt = null    # the cloth over a souring mash
+var _sour_ph: float = -1.0         # -1 = not souring
+var _sour_vinegar: float = 0.0
+
 var _visual: ColorRect = null
 var _status_label: Label = null
 var _warning_label: Label = null   # "Need to Grain Out" warning overlay
@@ -171,6 +175,10 @@ static func active_brew_vessel(tree: SceneTree) -> Vessel:
 
 ## Human-readable status string.
 func status_text() -> String:
+	if _sour_ph >= 0.0:
+		if _sour_vinegar > 0.0:
+			return "Turning to vinegar! pH %.1f" % _sour_ph
+		return ("Sour! pH %.1f: uncover it" if _sour_ph <= SourBeer.SOUR_HIGH else "Covered, souring: pH %.1f") % _sour_ph
 	match contents_type:
 		ContentsType.EMPTY:          return ""
 		ContentsType.GRAIN:          return "Grain: %s" % contents
@@ -280,6 +288,59 @@ func contents_fill() -> float:
 		ContentsType.WORT, ContentsType.BOILING_WORT, ContentsType.WHIRLPOOL_WORT: return 0.78
 	return 0.0
 
+## A covered mash going sour (BrewhouseManager calls this as the pH drops): the cloth, its
+## pH paper, and the words under the tun. ph < 0 = the cover's off.
+func show_souring(ph: float, vinegar: float = 0.0) -> void:
+	if ph < 0.0 and _sour_ph < 0.0:
+		return
+	_sour_ph = ph
+	_sour_vinegar = vinegar
+	if ph < 0.0:
+		if _cover:
+			_cover.lift_off()
+			_cover = null
+		_tuck_rake()
+	else:
+		if _cover == null:
+			_put_cover_on()
+		if _cover:
+			_cover.show_ph(ph, vinegar)
+	_refresh_status()
+
+func _put_cover_on() -> void:
+	if _rig != null or _visual == null:
+		return   # the switched-off per-vessel renders (BrewhouseBuilder.USE_VESSEL_ART) sit at another angle
+	_cover = MashCoverArt.new()
+	var rig_art: BrewhouseArt = null
+	if _bh_art_hidden:
+		for c in get_parent().get_children():
+			if c is BrewhouseArt and not c.is_queued_for_deletion():
+				rig_art = c
+	if rig_art:
+		var lid: Vector3 = rig_art.mash_lid()
+		rig_art.add_child(_cover)      # on the picture, so it goes behind / in front of the player with it
+		_cover.setup(Vector2(lid.x, lid.y), lid.z, rig_art.material)
+	else:
+		add_child(_cover)
+		_cover.setup(Vector2(0, _visual.position.y - 7.0), _visual.size.x * 0.52, null)
+	_tuck_rake()
+
+## The drawn rake motor stands taller than the cloth: it's under there, so don't draw it.
+func _tuck_rake() -> void:
+	for c in get_children():
+		if str(c.name).begins_with("Rake"):
+			c.visible = _cover == null and not _bh_art_hidden
+	if _cover and _cover.get_parent() == self:
+		move_child(_cover, -1)
+
+func _refresh_status() -> void:
+	var text := status_text()
+	if _status_label == null or _status_label.text == text:
+		return
+	_status_label.text = text
+	var ready: bool = _sour_ph >= 0.0 and _sour_ph <= SourBeer.SOUR_HIGH
+	_status_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.3) if ready else Color(0.8, 0.75, 0.6, 0.9))
+
 func _process(delta: float) -> void:
 	if _rig == null or _rig.art == null:
 		return
@@ -308,8 +369,9 @@ func _hide_silhouette() -> void:
 
 func _update_visual() -> void:
 	_build_look(COLORS.get(contents_type, COLORS[ContentsType.EMPTY]))
-	if _status_label:
-		_status_label.text = status_text()
+	_refresh_status()
+	if _cover:
+		_tuck_rake()   # the look was just redrawn
 	# Show/hide the "Need to Grain Out" warning when spent grain is present
 	if _warning_label:
 		if contents_type == ContentsType.SPENT_GRAIN:

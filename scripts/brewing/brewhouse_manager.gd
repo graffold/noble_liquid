@@ -640,6 +640,7 @@ func cover_mash() -> void:
 		return
 	sour_start_gm = _now_gm()
 	_sour_ready_told = false
+	_show_souring()
 	prereq_status_changed.emit()
 	print("[BrewhouseManager] Mash covered to sour")
 
@@ -652,11 +653,21 @@ func uncover_mash() -> void:
 	active_recipe["kettle_share"] = 1.0
 	active_recipe["sour_hours"] = hours
 	sour_start_gm = -1.0
+	_show_souring()
 	prereq_status_changed.emit()
 	print("[BrewhouseManager] Mash uncovered after %.0f h at pH %.2f" % [hours, float(active_recipe["beer_ph"])])
 
+## The mash tun wears its cover while this rig's mash sours (Vessel.show_souring).
+func _show_souring() -> void:
+	var tun := _find_vessel_node("mash_tun")
+	if tun:
+		tun.show_souring(sour_ph() if is_souring() else -1.0, SourBeer.vinegar_after_hours(sour_hours()))
+
 func _tick_souring() -> void:
-	if not is_souring() or _sour_ready_told or sour_ph() > SourBeer.SOUR_HIGH:
+	if not is_souring():
+		return
+	_show_souring()
+	if _sour_ready_told or sour_ph() > SourBeer.SOUR_HIGH:
 		return
 	_sour_ready_told = true
 	var gm = get_node_or_null("/root/GameManager")
@@ -2011,6 +2022,7 @@ func _finish_brew(auto_tank: FermentorTank = null) -> void:
 	_mash_rest_elapsed = 0.0
 	_mash_rest_active = false
 	sour_start_gm = -1.0
+	_show_souring()
 	# Reset mini-game accuracy for next brew
 	var gm = get_node_or_null("/root/GameManager")
 	if gm and gm.has_method("reset_brew_accuracy"):
