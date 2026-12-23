@@ -43,6 +43,7 @@ var _screen_open := false
 ## FEST DAY (user 12-15): you came for the fest this brewery hosts today.
 var fest_mode := false
 var fest_ui: FestDayUI = null
+var skipping := false             # fast-forwarding to the awards
 var grounds: FestGrounds = null      # the festival (front lot, heated marquee, or the taproom itself)
 var garden: BreweryGarden = null     # the everyday beer garden out front
 var home := false                    # it's YOUR lot: you host today's FEST
@@ -1126,12 +1127,13 @@ func _process(_delta: float) -> void:
 		_focus = grounds.focus(pl.global_position) if pl and not _screen_open and fest_ui == null else {}
 		grounds.show_focus(_focus)
 		var fdy = get_node_or_null("/root/FestDay")
+		_check_awards(fdy)
 		if home:
 			_hud.text = _home_hud(fdy)
 			return
 		_hud.text = "%s  ·  hosted by %s\n%s" % [fdy.fest, fdy.host,
 			"The awards are done. Head out through the gate when you're ready." if not fdy.ceremony.is_empty() else
-			"Buzz: %s  ·  Start the awards at the stage whenever you're ready" % fdy.buzz_state()]
+			_awards_line(fdy)]
 	elif _prompt:
 		_prompt.visible = _near_bar() and not _screen_open and fest_ui == null
 
@@ -1139,13 +1141,13 @@ func _home_hud(fdy) -> String:
 	var t := "Your %s  ·  %s  ·  hosting bonus +%d%%\n" % [fdy.fest, fdy.host_mood(), roundi(fdy.host_bonus() * 100.0)]
 	if not fdy.ceremony.is_empty():
 		return t + "The awards are done. What a day!"
-	t += "Buzz: %s  ·  Start the awards at the stage whenever you're ready" % fdy.buzz_state()
+	t += _awards_line(fdy)
 	for c in grounds.chores:
 		t += "\n❗ " + str(c["label"])
 	return t
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _screen_open or fest_ui != null or not event.is_action_pressed("interact"):
+	if _screen_open or fest_ui != null or skipping or not event.is_action_pressed("interact"):
 		return
 	if fest_mode:
 		if not _focus.is_empty():
@@ -1162,14 +1164,44 @@ func _unhandled_input(event: InputEvent) -> void:
 ## The festival fills the lot in front of the building: tents, stage, crowd.
 func _build_fest() -> void:
 	var tm := get_node("/root/TimeManager")           # no midnight in the middle of the party
-	tm.hold_min = get_node("/root/FestDay").FEST_CLOCK_MIN
-	tree_exiting.connect(func(): tm.hold_min = -1.0)
+	var fdy := get_node("/root/FestDay")
+	tm.hold_min = fdy.AWARDS_MIN
+	if not fdy.awards_ahead():
+		fdy.called = true                             # you came in the evening: no hurry, start them when you like
+	tree_exiting.connect(func():
+		tm.hold_min = -1.0
+		tm.end_skip())
 	grounds = FestGrounds.new()
 	grounds.setup(self)
 	var t: Rect2 = rooms["taproom"]
 	grounds.position = Vector2(t.get_center().x, t.position.y) if in_hall else door_pos
 	_world.add_child(grounds)
 	attendee_npcs = grounds.brewers
+
+func _awards_line(fdy) -> String:
+	if skipping:
+		return "⏩ The afternoon flies by…"
+	return "Buzz: %s  ·  %s" % [fdy.buzz_state(), "Awards at 5:00 PM" if fdy.awards_ahead() else "The awards are waiting for you"]
+
+## You've seen it all: the afternoon flies by, then it's straight to the awards.
+func skip_to_awards() -> void:
+	var fdy := get_node("/root/FestDay")
+	skipping = true
+	get_node("/root/TimeManager").skip_to(fdy.AWARDS_MIN, fdy.SKIP_SEC)
+
+## 5 PM: "Everyone to the stage!" (once; not while you're in the middle of something).
+func _check_awards(fdy) -> void:
+	if fdy.called or fdy.awards_ahead() or not fdy.tour_done or not fdy.ceremony.is_empty() or fest_ui != null or _screen_open:
+		return
+	fdy.called = true
+	_open_fest_ui("")
+	fest_ui.place = grounds.stations.filter(func(s): return s["kind"] == "stage")[0]
+	if skipping:
+		skipping = false
+		get_node("/root/TimeManager").end_skip()
+		fest_ui._awards()
+	else:
+		fest_ui.open_mode("ready")
 
 ## E at a tent, the stage, the judges … or a person in the crowd.
 func use_place(place: Dictionary) -> void:

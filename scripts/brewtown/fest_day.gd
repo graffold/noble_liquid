@@ -9,8 +9,9 @@
 #      (stranger 1 / acquaintance 2 / friend+ 3; non-council hosts 2) about the
 #      fest's style, a technical tip, or anything else.
 #   3. The fest, for as long as you like (sample, taste-off, watch the judges, talk,
-#      buy a round …). The clock waits at FEST_CLOCK_MIN, so the day never ends on you.
-#   4. AWARDS, when YOU start them at the stage (or leave, and hear tonight): gold / silver / bronze, your place of 20 — the race FestHosts
+#      buy a round …). Done early? Fast-forward to the awards (skip_to_awards).
+#   4. AWARDS at 5 PM (AWARDS_MIN). Not ready? The clock waits until you are. (Or leave, and
+#      hear tonight.) Gold / silver / bronze, your place of 20 — the race FestHosts
 #      runs; the night pass skips a fest the ceremony already decided.
 #
 # Nothing done today changes TODAY's medal (your entry is already judged).
@@ -28,7 +29,8 @@ const BR := preload("res://scripts/progression/brewer_relations.gd")
 const LS := preload("res://scripts/progression/learning_system.gd")
 const VA := preload("res://scripts/sales/venue_accounts.gd")
 
-const FEST_CLOCK_MIN := 1020.0     # 5 PM: the clock waits here while you're at a fest, so you still have your evening
+const AWARDS_MIN := 1020.0         # 5 PM: awards time. The clock waits here while you're at a fest, so you still have your evening
+const SKIP_SEC := 4.0              # fast-forwarding to it takes this long
 const BUZZ_TIPSY := 9
 const BUZZ_DRUNK := 17
 const PREP_CAP := 3.0
@@ -82,6 +84,7 @@ var asked: Array = []
 var attendees: Array = []       # brewery names present (host first)
 var did: Dictionary = {}        # "action" / "action:brewery" → times done today
 var ceremony: Dictionary = {}   # result once run
+var called := false             # they've called everyone for the awards (5 PM)
 var field: Array = []           # how every entry really stands today (FestHosts.forecast)
 var booth := {"poured": 0, "liked": 0}   # your tent
 var feedback: Dictionary = {}   # guest id → what they said about your beer
@@ -109,6 +112,7 @@ func _clear_today() -> void:
 	attendees = []
 	did = {}
 	ceremony = {}
+	called = false
 	field = []
 	booth = {"poured": 0, "liked": 0}
 	feedback = {}
@@ -901,6 +905,11 @@ func ask_guest(guest: Dictionary, topic: String) -> String:
 	return ""
 
 # ── Awards ───────────────────────────────────────────────────────────────────
+
+## Before 5 PM, with the awards still to come.
+func awards_ahead() -> bool:
+	var tm = _tm()
+	return active and ceremony.is_empty() and tm != null and tm.minute_of_day < AWARDS_MIN - 0.5
 
 ## Run the judging now (if the night pass hasn't) and return the podium:
 ## { medals:[[place, name, score]...3], place, field_n, winner, you_score }.

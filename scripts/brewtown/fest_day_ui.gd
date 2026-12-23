@@ -223,13 +223,24 @@ func _do(res: Dictionary) -> void:
 	mode = "menu"
 	refresh()
 
-## You decide when: nothing starts until you say so.
+## Awards at 5 PM, or sooner if you're done, or later if you're not.
 func _build_ready() -> void:
-	_text("Ready for the awards?", COL_HEAD, 20)
+	var early: bool = _fd().awards_ahead()
+	_head.text = "🏅 The awards"
+	_text("All done here?" if early else "It's awards time!", COL_HEAD, 20)
+	if early:
+		_text("The awards are at 5:00 PM. If you've seen it all, time can fly until then.")
 	_text("Everyone gathers at the stage and the winners are read out. After that the tents and contests close, but you can still stroll around and chat.")
-	_text("Not done yet? There's no rush. The awards wait for you.", COL_GOOD)
-	_btn("‹ Not yet, I'll look around some more", _close)      # first = the default, so a double press starts nothing
-	_btn("🏅 Yes, start the awards!", _awards)
+	if not early:
+		_text("Still having fun? No rush. They'll wait for you.", COL_GOOD)
+	_btn("‹ Not yet, I'll look around some more" if early else "‹ A little longer", _close)      # first = the default, so a double press starts nothing
+	if early:
+		_btn("⏩ Fast-forward to the awards", func():
+			var sc = scene
+			_close()
+			sc.skip_to_awards())
+	else:
+		_btn("🏅 Let's go, start the awards!", _awards)
 
 ## The awards, on the stage, with everyone watching.
 func _awards() -> void:
@@ -320,7 +331,6 @@ func _build_menu() -> void:
 						refresh(), "done, and it was lovely" if fd.host_did("speech") else "")
 				_act("🫗 Pouring contest", "pour", _start_pour)
 				_act("🎯 Blind style challenge", "quiz", func(): _quiz = fd.quiz_question(); open_mode("quiz"))
-				_btn("🏅 Start the awards…", func(): open_mode("ready"))
 		"food":
 			_text("Warm pretzels and cold water. Your head will thank you.", COL_DIM)
 			if done:
@@ -339,7 +349,7 @@ func _build_menu() -> void:
 				_text("It's YOUR %s!" % fd.fest, COL_HEAD, 19)
 				for line in ["You're the host, and the money is already coming in. Enjoy it!",
 						"❗ Look for the yellow marks: little jobs only the host can sort out.", "🤝 Welcome the visiting brewers at their tents.",
-						"🎤 Give a speech at the stage, and start the awards there when you're ready.",
+						"🎤 Give a speech at the stage. The awards are at 5:00 PM, or sooner if you skip ahead.",
 						"📋 Your host desk shows how it's going, and lets you redesign the tents and banners.",
 						"Looking after people earns up to %d%% extra tonight. Nothing you skip costs you anything." % int(FD.HOST_BONUS_MAX * 100)]:
 					_text(line)
@@ -348,10 +358,12 @@ func _build_menu() -> void:
 			_text("What's on today", COL_HEAD, 17)
 			for line in ["🎪 Tents: taste each brewery's beer and talk to the brewer.", "★ Your own tent is at the top, next to the host's.",
 					"👥 The crowd: walk up to anyone and talk.", "👀 Judges' table: see what the judges like.",
-					"🎤 Stage: contests, and the awards.", "🥨 Pretzels: for when you've had a few.",
+					"🎤 Stage: contests, and the awards at 5.", "🥨 Pretzels: for when you've had a few.",
 					"🍺 Inside the brewery: the host's bar."]:
 				_text(line)
-			_text("Stay as long as you like! The awards start when you say so at the stage. In a hurry? Just head home, and you'll hear the results tonight.", COL_GOOD)
+			_text("The awards are at 5:00 PM. Done early? You can skip ahead to them. Want longer? They'll wait for you. Or just head home, and hear the results tonight.", COL_GOOD)
+	if not done:
+		_btn("⏩ I'm done, skip to the awards…" if fd.awards_ahead() else "🏅 Start the awards…", func(): open_mode("ready"))
 	_btn("📓 Fest Notebook", func(): open_mode("notebook"))
 	_btn("Close", _close)
 

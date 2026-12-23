@@ -167,39 +167,54 @@ func _run() -> void:
 	sc.fest_ui.queue_free()
 	await _frames(2)
 
-	print("— you say when the awards start —")
+	print("— awards at 5 PM: sooner if you're done, later if you're not —")
 	fd.buzz = 0
-	var day0: int = tm.day
-	tm._day_timer = 16.9 / 24.0 * tm.REAL_SECONDS_PER_DAY
-	tm._running = true
-	for i in 200:
-		tm._process(10.0)                       # over half an hour of real time at the fest
-	_check(tm.day == day0 and tm.hour == 17 and fd.is_visiting("Neon Bee Brewing"), "the clock waits at 5 PM: still the same fest day (%d:00)" % tm.hour)
-	var stage: Dictionary = sc.grounds.stations.filter(func(s): return s["kind"] == "stage")[0]
+	fd.called = false
 	var press := func(what: String) -> void:
 		for b in sc.fest_ui._body.get_children():
 			if b is Button and b.text.contains(what):
 				b.pressed.emit()
 				return
 		_check(false, "there's a button '%s'" % what)
-	sc.use_place(stage)
-	await _frames(2)
-	await _shot("fest_day_stage")
-	press.call("Start the awards")
+	var set_clock := func(h: float) -> void:
+		tm._day_timer = h / 24.0 * tm.REAL_SECONDS_PER_DAY
+		tm.minute_of_day = h * 60.0
+		tm._running = true
+		tm._process(0.0001)
+	var day0: int = tm.day
+	set_clock.call(16.0)
 	await _frames(3)
-	await _shot("fest_day_ready")
-	_check(sc.fest_ui.mode == "ready" and fd.ceremony.is_empty(), "the stage asks first")
-	press.call("Not yet")
-	await _frames(3)
-	_check(sc.fest_ui == null and fd.ceremony.is_empty() and not sc.grounds.gathered and fd.can_do("talk") == "", "not yet = the fest just goes on")
+	_check(sc.fest_ui == null and fd.awards_ahead(), "4 PM: the fest is on")
 	await _shot("fest_day_hud")
-	sc.use_place(stage)
-	await _frames(2)
-	press.call("Start the awards")
-	await _frames(2)
-	press.call("Yes, start")
+	for i in 200:
+		tm._process(10.0)                       # over half an hour of real time
+	_check(tm.day == day0 and tm.hour == 17, "the clock waits at 5 PM, no midnight (%d:00)" % tm.hour)
 	await _frames(3)
-	_check(not fd.ceremony.is_empty() and sc.grounds.gathered, "yes = everyone gathers for the awards")
+	_check(sc.fest_ui != null and sc.fest_ui.mode == "ready", "5 PM: they call you for the awards")
+	await _shot("fest_day_five")
+	press.call("A little longer")
+	await _frames(5)
+	_check(sc.fest_ui == null and fd.ceremony.is_empty() and fd.can_do("talk") == "", "a little longer = the fest goes on, and they don't nag")
+	# done early
+	fd.called = false
+	set_clock.call(9.0)
+	sc.use_place(sc.grounds.stations.filter(func(s): return s["kind"] == "food")[0])
+	await _frames(2)
+	await _shot("fest_day_food")
+	press.call("skip to the awards")
+	await _frames(2)
+	await _shot("fest_day_ready")
+	_check(fd.ceremony.is_empty(), "it asks first")
+	press.call("Fast-forward")
+	await _frames(3)
+	_check(sc.skipping and tm.skip_rate > 1.0 and fd.ceremony.is_empty(), "the clock races (x%.0f)" % tm.skip_rate)
+	await _shot("fest_day_skip")
+	for i in 45:
+		tm._process(0.1)
+	_check(tm.hour == 17 and tm.minute_of_day < 1021.0, "9 AM to 5 PM in about 4 seconds, and not a minute past (%.1f)" % tm.minute_of_day)
+	await _frames(4)
+	_check(not fd.ceremony.is_empty() and sc.grounds.gathered and sc.fest_ui.mode == "ceremony", "straight to the awards")
+	_check(tm.skip_rate == 0.0 and not sc.skipping, "time is back to normal")
 	sc.queue_free()
 	await _frames(3)
 	tm._process(1.0)

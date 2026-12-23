@@ -442,7 +442,7 @@ static func _top_up_loose(pallets: Array, loose: Dictionary, need: Dictionary) -
 				out[beer][cv] = int(out[beer].get(cv, 0)) + short
 	return out
 
-## FEST DAY: start the visit (tour → the fest → awards when you say so) at today's host.
+## FEST DAY: start the visit (tour → the fest → awards at 5 PM, or when you're done) at today's host.
 func _visit_fest() -> void:
 	var fdy = get_node_or_null("/root/FestDay")
 	if fdy == null or not fdy.start_visit():
