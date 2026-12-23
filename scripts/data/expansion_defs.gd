@@ -72,7 +72,15 @@ const FLOOR_TYPES := {
 	"epoxy":    {"label": "Epoxy",    "color": Color(0.20, 0.34, 0.34), "cost": 120.0},
 }
 const WALL_ORDER := ["wood", "stone", "steel", "cinderblock"]
-const FLOOR_ORDER := ["concrete", "epoxy"]
+## Looks a finished ("epoxy") floor can have — same cost, tanks OK on all of them.
+const FLOOR_STYLE_NAMES := {"flake": "Flake Epoxy", "hex": "Hex Tile", "mosaic": "Hex Mosaic"}
+## What the outside Build Room tool offers for a new square's floor.
+const FLOOR_CHOICES := [
+	{"floor": "concrete", "style": "",       "label": "Concrete"},
+	{"floor": "epoxy",    "style": "flake",  "label": "Flake Epoxy"},
+	{"floor": "epoxy",    "style": "hex",    "label": "Hex Tile"},
+	{"floor": "epoxy",    "style": "mosaic", "label": "Hex Mosaic"},
+]
 
 static func wall_color(t: String) -> Color:
 	return WALL_TYPES.get(t, WALL_TYPES["wood"]).color
