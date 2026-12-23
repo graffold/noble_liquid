@@ -335,11 +335,13 @@ static func band_name(band: int) -> String:
 	return String(BANDS[clampi(band, 1, BANDS.size()) - 1]["name"])
 
 ## Cave air temperature by floor (user 12-21): the deeper, the colder. The
-## Main Entrance Floor breathes at 56°F; each floor down is half a degree
-## colder, bottoming out at 33°F; the upper floors are 2°F warmer each.
+## Main Entrance Floor breathes at 56°F; each floor down is 1°F colder,
+## bottoming out at 33°F (Lower Level 23); the upper floors are 3°F warmer each.
+## (User 12-23: "bigger level gaps" — was 0.5°F down / 2°F up, which made
+## neighbouring floors feel the same over a coolship.)
 const ENTRY_AIR_F := 56.0
-const AIR_F_PER_FLOOR := 0.5
-const UPPER_AIR_F_STEP := 2.0
+const AIR_F_PER_FLOOR := 1.0
+const UPPER_AIR_F_STEP := 3.0
 const MIN_AIR_F := 33.0
 static func floor_air_f(row: int) -> float:
 	if row < ENTRY_ROW:

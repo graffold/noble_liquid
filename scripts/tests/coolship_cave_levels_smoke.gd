@@ -135,6 +135,12 @@ func _run() -> void:
 	cs.load_save_data({"seed": 1000, "layout": cs.LAYOUT_VERSION})
 	al.load_save_data({})
 
+	# ── each floor is clearly different (user 12-23: "bigger level gaps") ──
+	_check(absf(cs.floor_air_f(cs.ENTRY_ROW) - cs.floor_air_f(cs.ENTRY_ROW + 1) - 1.0) < 0.001, "one floor down is 1°F colder")
+	_check(absf(cs.floor_air_f(cs.ENTRY_ROW - 1) - cs.floor_air_f(cs.ENTRY_ROW) - 3.0) < 0.001, "one floor up is 3°F warmer")
+	_check(cs.floor_air_f(cs.ENTRY_ROW + 22) > cs.MIN_AIR_F and cs.floor_air_f(cs.ENTRY_ROW + 23) == cs.MIN_AIR_F,
+		"every floor down to Lower Level 23 has its own air, then it bottoms out at %.0f°F" % cs.MIN_AIR_F)
+
 	# ── pipe a cavern on each of four levels ────────────────────────────────
 	var rows: Array = [0, cs.ENTRY_ROW, cs.ENTRY_ROW + 5, cs.ENTRY_ROW + 17]
 	var valves: Dictionary = {}   # cid -> its own valve
