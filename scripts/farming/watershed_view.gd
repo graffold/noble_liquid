@@ -12,6 +12,10 @@ extends Node2D
 
 const GROUND_SHADER := preload("res://shaders/outside_ground.gdshader")
 
+## Paint the ground white on snow days. Off in the yard, so the grass always shows;
+## the FEST held on your land turns it on.
+var show_snow := false
+
 var _mgr
 var _t: float = 0.0
 var _img: Image
@@ -66,7 +70,7 @@ func _push_data() -> void:
 			var wv := 0.0 if dry else clampf(float(_mgr.water_at(c, r)) / vis_max, 0.0, 1.0)
 			var tr := 1.0 if bool(_mgr.is_trench(c, r)) else 0.0
 			_img.set_pixel(c, r, Color(e, wv, tr, 1.0))
-	_mat.set_shader_parameter("snow", BreweryVenue.snow_today(self))
+	_mat.set_shader_parameter("snow", BreweryVenue.snow_today(self) if show_snow else 0.0)
 	if _tex == null:
 		_tex = ImageTexture.create_from_image(_img)
 		_mat.set_shader_parameter("data_tex", _tex)

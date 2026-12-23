@@ -200,7 +200,9 @@ func _home_land() -> void:
 		c.size = p[0].size
 		c.color = p[1]
 		land.add_child(c)
-	land.add_child(load("res://scripts/farming/watershed_view.gd").new())      # finds "../Grass" itself
+	var ground: Node2D = load("res://scripts/farming/watershed_view.gd").new()      # finds "../Grass" itself
+	ground.set("show_snow", true)
+	land.add_child(ground)
 	_paths([Rect2(-1540, -14 + minf(-200.0, HomeBrewery.FRONT_Y - position.y), 2080, 26 + maxf(200.0, position.y - HomeBrewery.FRONT_Y))])
 	var street := 1430.0 - position.y
 	if street > 40.0 and street < depth:            # "road closed" where the street meets the festival
