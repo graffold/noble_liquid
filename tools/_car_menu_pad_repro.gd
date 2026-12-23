@@ -1,4 +1,4 @@
-# Repro: pad A on the car menu's "Deliveries · The Heights" button, in the real parking lot.
+# Repro: pad A on the car menu's "Start today's deliveries" button, in the real parking lot.
 #   Godot --headless --path . -s res://tools/_car_menu_pad_repro.gd
 extends SceneTree
 var _door = null
@@ -35,7 +35,7 @@ func _go() -> void:
 	if _door._layer == null:
 		_door._open_menu()
 	await process_frame
-	var b := _btn("Deliveries")
+	var b := _btn("Start today")
 	b.pressed.connect(func(): print("PRESSED signal  transitioning=", pm.is_transitioning, " cooldown=", pm._door_cooldown))
 	b.grab_focus()
 	await process_frame

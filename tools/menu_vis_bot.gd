@@ -173,6 +173,24 @@ func _pass() -> void:
 		return c)
 	await _run("color_dialog (beside)", "res://scripts/ui/color_dialog.gd", func():
 		return ColorDialog.open(current_scene, Color(0.8, 0.3, 0.2), "Wheels colour", false, true))
+	await _run("car door: orders", "res://scripts/ui/ticket_viewer.gd", func():
+		var t = load("res://scripts/ui/ticket_viewer.gd").new()
+		t.nh = true
+		t.next_text = "Next: plan the route"
+		current_scene.add_child(t)
+		return t)
+	await _run("car door: route", "res://scripts/ui/route_order_overlay.gd", func():
+		var r = load("res://scripts/ui/route_order_overlay.gd").new()
+		current_scene.add_child(r)
+		r.open(root.get_node("/root/DeliveryRoutes").plan_stops(true), true)
+		return r)
+	await _run("car door: menu", "res://scripts/logistics/car_door.gd", func():
+		var d = load("res://scripts/logistics/car_door.gd").new()
+		current_scene.add_child(d)
+		d._open_menu()
+		return d._layer, func(l):
+		l.get_parent()._open_elsewhere(l.get_parent()._destinations())
+		return "somewhere else")
 	await _run("delivery_phone", "res://scripts/ui/delivery_phone.gd", func():
 		var p = load("res://scripts/ui/delivery_phone.gd").new()
 		current_scene.add_child(p)

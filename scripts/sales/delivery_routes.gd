@@ -882,12 +882,16 @@ const HEIGHTS_MAP_POS := {
 func open_book_stops(nh: bool = false) -> Array:
 	return todays_book_stops(nh).filter(func(s): return s["status"] == "loaded")
 
+## The stops you can still plan a route for: loaded, or (Heights 2.0) waiting to be loaded.
+func plan_stops(nh: bool = false) -> Array:
+	return todays_book_stops(nh).filter(func(s): return s["status"] in ["pending", "loaded"])
+
 ## The player picked the drop-off order on the route map (`order` = stops from
-## open_book_stops(), first drop-off first): the open tickets trade their red
+## plan_stops(), first drop-off first): the open tickets trade their red
 ## numbers so page 1 is the first stop — the book, the drive's arrow and the
 ## phone pins all follow invoice order. Planning the route is free (no game time).
 func set_route_order(order: Array, nh: bool = false) -> void:
-	var open: Array = open_book_stops(nh)
+	var open: Array = plan_stops(nh)
 	var nos: Array = open.map(func(s): return int(s["invoice_no"]))
 	nos.sort()
 	var seq: Array = []
