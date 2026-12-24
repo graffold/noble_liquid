@@ -2450,7 +2450,7 @@ class PourDraw extends Control:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	layer = 90
-	set_meta("pad_prompts", {"[R]": "[X]", "[Space]": "[Y]", "[Z]/[C]": "[LB]/[RB]"})   # PadUI: dump X, serve Y, bar pick LB/RB
+	set_meta("pad_prompts", {"[R]": "[X]", "[Space]": "[Y]", "[Z]/[C]": "[LB]/[RB]", "[G]": "[D-pad ▲/▼]"})   # PadUI: dump X, serve Y, bar pick LB/RB, glass D-pad
 	var ms = get_node_or_null("/root/MenuStack")
 	if ms and ms.has_method("push"):
 		ms.push()
@@ -2835,6 +2835,10 @@ func _reset_glass() -> void:
 		_done_button.text = "Finish & Serve  [Space]"
 		_done_button.visible = not _keg_dry
 	_refresh_title()
+	_refresh_instr()
+	_sync_draw()
+
+func _refresh_instr() -> void:
 	if _instr_label:
 		if _keg_dry:
 			_instr_label.text = "Keg kicked — no beer left. [Esc] leave to swap a fresh keg."
@@ -2854,7 +2858,6 @@ func _reset_glass() -> void:
 			_instr_label.text = ("HOLD [E] pour, let go to stop, hold again to resume (fuller glass = more foam)  •  " +
 				"[A]/[D] tilt — straighten as it fills or it spills over the lip (waste)  •  " +
 				"[Space] serve  •  [R] dump  •  [Z]/[C] pick a pint on the bar  •  [Esc] leave (glass goes on the bar)    |    %s%s") % [glass_line, carb_line]
-	_sync_draw()
 
 func _refresh_title() -> void:
 	if _title_label == null:
@@ -2886,17 +2889,19 @@ func _selected_glass_name() -> String:
 		return "no glass"
 	return "%s ×%d" % [str(g.get("name", "Glass")), int(g.get("count", 0))]
 
-## Move selection to the next stocked glass type that still has clean stock.
-func _cycle_glass() -> void:
+## Move selection to the next (dir 1) or previous (-1) stocked glass type that still
+## has clean stock.
+func _cycle_glass(dir: int = 1) -> void:
 	if _glass_options.size() <= 1:
 		return
 	for i in range(1, _glass_options.size() + 1):
-		var idx: int = (_glass_idx + i) % _glass_options.size()
+		var idx: int = posmod(_glass_idx + i * dir, _glass_options.size())
 		if int(_glass_options[idx].get("count", 0)) > 0:
 			_glass_idx = idx
 			break
 	_apply_glass_profile()   # glass changed → swap silhouette + physics live
 	_refresh_title()
+	_refresh_instr()
 	_sync_draw()
 
 ## Load the selected glass's pour profile — silhouette (drawn shape) + physics
@@ -3301,16 +3306,22 @@ func _input(event: InputEvent) -> void:
 	if _has_poured and _handle_dump_key(event):
 		get_viewport().set_input_as_handled()
 		return
-	# [G] → cycle which glass type to use (only matters with >1 stocked). LOCKED
+	# [G] / pad D-pad up + down → cycle which glass type to use (only matters with >1 stocked). LOCKED
 	# once beer has started flowing into this glass — finish/dump for a fresh one.
+	var glass_dir: int = 0
 	if event is InputEventKey and event.pressed and event.keycode == KEY_G and not event.echo:
+		glass_dir = 1
+	elif event is InputEventJoypadButton and event.pressed:
+		if event.button_index == JOY_BUTTON_DPAD_DOWN: glass_dir = 1
+		elif event.button_index == JOY_BUTTON_DPAD_UP: glass_dir = -1
+	if glass_dir != 0:
 		if _has_poured:
 			if _result_label:
 				_result_label.text = "Glass locked — you've started pouring. [Space] serve or [R] dump for a fresh glass."
 				_result_label.add_theme_color_override("font_color", Color(1.0, 0.7, 0.4))
 				_result_label.visible = true
 		elif _glass_options.size() > 1:
-			_cycle_glass()
+			_cycle_glass(glass_dir)
 		get_viewport().set_input_as_handled()
 		return
 	# [Space]/Enter (pad Y) → serve THIS glass and swap in a fresh empty one.
