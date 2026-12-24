@@ -35,6 +35,14 @@ uniform float spill = 1.1;
 uniform float reach = 18.0;
 uniform float strength = 1.0;
 varying vec2 p;
+float fan(float lamp_x) {                                   // one headlight's light on the road
+	vec2 v = vec2(p.x - lamp_x, -half_size.y - p.y);         // sideways, ahead
+	float d = length(v);
+	float angle = atan(v.x, max(v.y, 0.001));
+	float spread = exp(-angle * angle * 3.2);                // a wide cone with soft edges (half as bright 27 degrees out)
+	float fade = 1.0 / (1.0 + 9.0 * d * d / (reach * reach)) * (1.0 - smoothstep(reach * 0.5, reach, d));   // ever fainter, then gone
+	return spread * fade * smoothstep(-0.1, 0.5, v.y);
+}
 void vertex() {
 	p = VERTEX.xz;
 	POSITION = PROJECTION_MATRIX * vec4((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz * 0.98, 1.0);
@@ -44,12 +52,9 @@ void fragment() {
 	float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.35;
 	float far = clamp(1.0 - max(d, 0.0) / spill, 0.0, 1.0);
 	float under = glow.a * far * far * 0.9;
-	float ahead = -half_size.y - p.y;
-	float w = 0.28 + max(ahead, 0.0) * 0.22;
-	float a = (p.x - lamps.x) / w;
-	float b = (p.x - lamps.y) / w;
-	float along = smoothstep(-0.1, 0.3, ahead) * clamp(1.0 - ahead / reach, 0.0, 1.0);
-	float road = beam.a * min(exp(-a * a) * step(lamps.x, -0.01) + exp(-b * b) * step(0.01, lamps.y), 1.0) * along * 0.7;
+	float left = fan(lamps.x) * step(lamps.x, -0.01);
+	float right = fan(lamps.y) * step(0.01, lamps.y);
+	float road = beam.a * (max(left, right) + 0.2 * min(left, right)) * 0.75;   // where they cross it's a little brighter, not twice
 	float total = under + road;
 	ALBEDO = (glow.rgb * under + beam.rgb * road) / max(total, 0.001);
 	ALPHA = clamp(total, 0.0, 0.9) * strength;
@@ -93,7 +98,7 @@ vec2 lamp(vec3 from, vec3 n, vec3 to_eye) {                  // x = how much col
 	vec3 to_lamp = from - at;
 	float d = length(to_lamp);
 	to_lamp /= max(d, 0.001);
-	float beam = smoothstep(0.45, 0.85, dot(-to_lamp, nose)) * (1.0 - smoothstep(reach * 0.3, reach, d));
+	float beam = smoothstep(0.45, 0.85, dot(-to_lamp, nose)) * (1.0 - smoothstep(reach * 0.5, reach, d)) / (1.0 + d * d / 500.0);
 	float faces = smoothstep(0.0, 0.4, dot(n, to_lamp));
 	float mirror = max(dot(reflect(-to_lamp, n), to_eye), 0.0);
 	float close = exp(-d * d * 7.0) * 0.6;                   // the car's own chrome, right by the lamp
@@ -169,7 +174,7 @@ func setup(model: Node3D, body: Node3D, bounds: AABB) -> void:
 	_ground_mat.set_shader_parameter("spill", SPILL)
 	_ground_mat.set_shader_parameter("reach", beam)
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(half.x + SPILL, half.y + beam) * 2.0
+	plane.size = Vector2(half.x + maxf(SPILL, beam * 0.8), half.y + beam) * 2.0
 	_ground = _glow_mesh(plane, _ground_mat)
 	_ground.position = Vector3(0.0, 0.03, 0.0)
 	add_child(_ground)
