@@ -8,10 +8,10 @@ const HEIGHT: float = 4.0      # over the van's origin — only used when there 
 const SCREEN_Y: float = 0.14   # 0 = top edge, 1 = bottom edge
 const CAM_DIST: float = 9.0    # metres in front of the camera
 const SCREEN_SIZE: float = 0.14  # scale per half screen height, so it stays one size as the view widens with speed
-const TILT: float = 0.87       # radians the flat face leans toward the camera: straight ahead reads as "up", never edge-on
+const TILT: float = 0.38       # radians its top leans toward the camera: low, so it lies flat like a road marking (more reads as "up")
 const TURN_SPEED: float = 8.0  # how quickly it swings to a new heading
 const ALPHA: float = 0.55      # see-through (2026-10-31, user)
-const HALF_THICK: float = 0.175
+const HALF_THICK: float = 0.09
 # the arrow seen from above (x, z), tip toward -Z: one outline, so the see-through head and shaft never overlap
 const OUTLINE: Array[Vector2] = [Vector2(0, -1.85), Vector2(0.9, -0.35), Vector2(0.35, -0.35), Vector2(0.35, 1.85),
 	Vector2(-0.35, 1.85), Vector2(-0.35, -0.35), Vector2(-0.9, -0.35)]
