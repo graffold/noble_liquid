@@ -256,7 +256,7 @@ func perks() -> Array:
 	var out: Array = []
 	if station_on_line():
 		var st = get_tree().get_first_node_in_group("release_station")
-		out.append("Serving station: +%d%% patience" % roundi(ReleaseDay.STATION_BOOST * 100) if st.find_keg() != null
+		out.append("Serving station: +%d%% patience. %s" % [roundi(ReleaseDay.STATION_BOOST * 100), st.line_tip()] if st.find_keg() != null
 				else "The serving station needs a full keg beside it.")
 	if past_brewhouse:
 		out.append("Past the brewhouse: +%d%% patience, but no brewing that day" % roundi(ReleaseDay.BREWHOUSE_BOOST * 100))
