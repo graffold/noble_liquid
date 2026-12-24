@@ -4,7 +4,8 @@
 #   Left / Right, LB / RB, or the ◀ ▶ buttons   next / previous car
 #   A / Enter, or the big button                 pick it
 #   B / Esc, or "Back"                           leave without changing cars
-#   "Paint this car"                             its colours and finish (kept in DeliveryRoutes.car_paint)
+#   "Paint"                                      its colours and finish (kept in DeliveryRoutes.car_paint)
+#   "Lights"                                     its headlight colour and underglow (kept there too)
 #
 #   open(index, packed_pallets, take_text)   index = the car to start on (DeliveryVehicleDatabase),
 #                                 packed_pallets = pallets already loaded, so a car that
@@ -51,7 +52,9 @@ var _take: Button = null
 var _card: PanelContainer = null
 var _pager: HBoxContainer = null
 var _paint_btn: Button = null
-var _paint_card: PanelContainer = null       # open while painting
+var _lights_btn: Button = null
+var _paint_card: PanelContainer = null       # open while painting, or choosing lights
+var _paint_from: Button = null               # the button that opened it
 
 func open(start_index: int, packed_pallets: int = 0, take_text: String = "Take this car") -> void:
 	layer = 60                       # above outside-map HUDs (watershed buttons sit at 55)
@@ -210,11 +213,11 @@ func _build_ui() -> void:
 	_take.add_theme_font_size_override("font_size", 20)
 	_take.pressed.connect(func(): _close(); picked.emit(index))
 	col.add_child(_take)
-	_paint_btn = Button.new()
-	_paint_btn.text = "Paint this car"
-	_paint_btn.custom_minimum_size = Vector2(0, 38)
-	_paint_btn.pressed.connect(_open_paint)
-	col.add_child(_paint_btn)
+	var custom := HBoxContainer.new()
+	custom.add_theme_constant_override("separation", 8)
+	col.add_child(custom)
+	_paint_btn = _custom_button(custom, "Paint", _open_paint)
+	_lights_btn = _custom_button(custom, "Lights", _open_lights)
 	var back := Button.new()
 	back.text = "Back"
 	back.custom_minimum_size = Vector2(0, 38)
@@ -242,6 +245,15 @@ func _text(parent: Control, size: int, color: Color) -> Label:
 	l.add_theme_color_override("font_color", color)
 	parent.add_child(l)
 	return l
+
+func _custom_button(parent: Control, text: String, open_card: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 38)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(open_card)
+	parent.add_child(b)
+	return b
 
 func _pager_button(parent: Control, text: String, dir: int) -> void:
 	var b := Button.new()
@@ -284,9 +296,9 @@ func _step(dir: int) -> void:
 
 # ── paint ────────────────────────────────────────────────────────────────────
 
-## Swap the stats card for this car's colours. The car keeps turning, and changes as you pick.
-func _open_paint() -> void:
-	var v = VDB.at(index)
+## Swap the stats card for another one. The car keeps turning, and changes as you pick.
+func _open_side_card(title_text: String, help: String, from: Button) -> VBoxContainer:
+	_paint_from = from
 	_card.visible = false
 	_pager.visible = false
 	_paint_card = PanelContainer.new()
@@ -299,8 +311,22 @@ func _open_paint() -> void:
 	_paint_card.add_child(col)
 	var title := _text(col, 34, NLS.GOLD)
 	title.add_theme_font_override("font", NLS.hand_font())
-	title.text = "Paint the " + v.display_name
-	_text(col, 17, NLS.CHALK).text = "Pick a part to choose its colour. Click a finish, or press left and right on it, to change it."
+	title.text = title_text
+	_text(col, 17, NLS.CHALK).text = help
+	return col
+
+func _done_button(col: Control) -> void:
+	var done := Button.new()
+	done.text = "Done"
+	done.custom_minimum_size = Vector2(0, 48)
+	done.add_theme_font_size_override("font_size", 20)
+	done.pressed.connect(_close_paint)
+	col.add_child(done)
+
+func _open_paint() -> void:
+	var v = VDB.at(index)
+	var col := _open_side_card("Paint the " + v.display_name,
+		"Pick a part to choose its colour. Click a finish, or press left and right on it, to change it.", _paint_btn)
 	var swatches := {}
 	for slot in v.paint_slots:
 		var row := HBoxContainer.new()
@@ -330,12 +356,7 @@ func _open_paint() -> void:
 		for b in finishes:
 			_set_finish(b, ""))
 	col.add_child(reset)
-	var done := Button.new()
-	done.text = "Done"
-	done.custom_minimum_size = Vector2(0, 48)
-	done.add_theme_font_size_override("font_size", 20)
-	done.pressed.connect(_close_paint)
-	col.add_child(done)
+	_done_button(col)
 	swatches.values()[0].grab_focus()
 
 func _close_paint() -> void:
@@ -343,7 +364,81 @@ func _close_paint() -> void:
 	_paint_card = null
 	_card.visible = true
 	_pager.visible = true
-	_paint_btn.grab_focus()
+	_paint_from.grab_focus()
+
+# ── lights ───────────────────────────────────────────────────────────────────
+
+func _open_lights() -> void:
+	var col := _open_side_card("Light up the " + VDB.at(index).display_name,
+		"Pick a colour for each. Mix makes any colour you like.", _lights_btn)
+	var first := _light_chips(col, "Headlights", "headlight", "Stock")
+	col.add_child(HSeparator.new())
+	_light_chips(col, "Underglow", "underglow", "Off")
+	col.add_child(HSeparator.new())
+	_done_button(col)
+	first.grab_focus()
+
+## A row of ready-made colours for one light, with "none" first and a mix-your-own last.
+## Returns the first button.
+func _light_chips(parent: Control, text: String, key: String, none: String) -> Button:
+	var head := _text(parent, 20, NLS.CHALK)
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	parent.add_child(grid)
+	var mix := ColorSwatchButton.new()
+	var show_pick := func():
+		var now: String = str(DeliveryRoutes.car_paint.get(VDB.at(index).display_name, {}).get(key, ""))
+		var its_name: String = none if now == "" else "Your own mix"
+		for c in DeliveryVan3D.CarLights.COLORS:
+			if c[1] == now:
+				its_name = c[0]
+		head.text = "%s: %s" % [text, its_name]
+	var off := Button.new()
+	off.text = none
+	off.add_theme_font_size_override("font_size", 15)
+	_tint_chip(off, NLS.BOARD_DARK)
+	off.pressed.connect(func():
+		_remember(key, "")
+		show_pick.call())
+	_chip(grid, off, none)
+	for c in DeliveryVan3D.CarLights.COLORS:
+		var b := Button.new()
+		_tint_chip(b, Color(c[1]))
+		b.pressed.connect(func():
+			_remember(key, c[1])
+			mix.color = Color(c[1])          # mixing starts from the colour you have
+			show_pick.call())
+		_chip(grid, b, c[0])
+	mix.text = "Mix"
+	mix.add_theme_font_size_override("font_size", 15)
+	mix.add_theme_color_override("font_outline_color", Color.BLACK)
+	mix.add_theme_constant_override("outline_size", 5)
+	mix.dialog_title = text + " colour"
+	mix.dialog_beside = true
+	mix.color = Color.from_string(str(DeliveryRoutes.car_paint.get(VDB.at(index).display_name, {}).get(key, "")), Color.WHITE)
+	mix.color_changed.connect(func(c: Color):
+		_remember(key, "#" + c.to_html(false))
+		show_pick.call())
+	mix.pressed.connect(func():              # cancelling puts back what was there, even "none"
+		var before: String = str(DeliveryRoutes.car_paint.get(VDB.at(index).display_name, {}).get(key, ""))
+		mix._dialog.cancelled.connect(func():
+			_remember(key, before)
+			show_pick.call()))
+	_chip(grid, mix, "Mix your own")
+	show_pick.call()
+	return off
+
+func _chip(grid: Control, b: Button, tip: String) -> void:
+	b.custom_minimum_size = Vector2(54, 48)
+	b.tooltip_text = tip
+	grid.add_child(b)
+
+func _tint_chip(b: Button, c: Color) -> void:
+	for s: String in ["normal", "hover", "pressed", "focus"]:
+		var lit: bool = s == "focus" or s == "hover"
+		b.add_theme_stylebox_override(s, NLS.box(c, Color.WHITE if lit else Color(0, 0, 0, 0.5), 3 if lit else 1, 6, 4.0))
 
 func _paint_color(slot: String) -> Color:
 	var mine: Dictionary = DeliveryRoutes.car_paint.get(VDB.at(index).display_name, {})

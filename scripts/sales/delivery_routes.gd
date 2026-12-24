@@ -933,7 +933,7 @@ var van_loose: Dictionary = {}
 var van_vehicle: int = 0
 
 ## Your paint jobs: car name -> { paint slot: "#rrggbb", "finish" / "wheel_finish": id }.
-## Nothing in here = factory look. (Slots: the car's paint_slots; ids: DeliveryVan3D.FINISHES.)
+## and { "headlight", "underglow": "#rrggbb" } (see car_lights.gd). Nothing in here = factory look. (Slots: the car's paint_slots; ids: DeliveryVan3D.FINISHES.)
 var car_paint: Dictionary = {}
 
 ## Switch delivery cars. If the new one carries fewer pallets than are packed, the beer on
