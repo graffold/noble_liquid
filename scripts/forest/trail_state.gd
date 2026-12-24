@@ -34,9 +34,10 @@
 #     away) and guests don't beat a track to it. Guests come while you're away: each night's count is kept on the stop.
 #   • EMPTIES go home with you: the rounds bag them (`bagged`), the brewery recycles them.
 #
-# Later (designed, not built; docs/secret_taprooms_design.md): the legal Trail Stop (tapbox, fence, permit,
-# employee, kegs on the delivery manifest), the other borough trails, an ATV,
-# trusted staff doing off-grid runs.
+#   • LEGAL TAPROOMS: the ranger's permit, taps, tables, lights, somebody to run it (LegalTaproom).
+#
+# Later (designed, not built): the other borough trails, an ATV, trusted staff doing
+# off-grid runs.
 class_name Trails
 extends Node
 
@@ -600,7 +601,7 @@ func add_trash_can(spot: String) -> String:
 ## trash to take home (what you can carry). Returns {stocked, cash, trash, litter, left} +
 ## what happened since the last visit {days, drank, missed, fans}.
 func do_rounds(spot: String) -> Dictionary:
-	var out := {"stocked": 0, "cash": 0.0, "trash": 0, "litter": 0, "left": 0, "days": 0, "drank": 0, "missed": 0, "fans": 0}
+	var out := {"stocked": 0, "cash": 0.0, "trash": 0, "litter": 0, "left": 0, "days": 0, "drank": 0, "missed": 0, "fans": 0, "banked": 0.0}
 	if not stops.has(spot):
 		return out
 	var s: Dictionary = stops[spot]
@@ -636,7 +637,7 @@ func do_rounds(spot: String) -> Dictionary:
 	s["trash"] = int(s.trash) - int(out.trash)
 	out.left = int(s.litter) + int(s.trash)
 	out.merge(s.get("since", {}), true)
-	s["since"] = {"days": 0, "drank": 0, "missed": 0, "fans": 0}
+	s["since"] = {"days": 0, "drank": 0, "missed": 0, "fans": 0, "banked": 0.0}
 	_spend_minutes(ROUNDS_MINUTES * (0.5 if spot_has_path(spot) else 1.0))
 	changed.emit()
 	return out
@@ -666,6 +667,10 @@ func _on_day_changed(_d: int = 0, _m: int = 0, _y: int = 0) -> void:
 	curious -= curious_tonight * CURIOUS_PER_GUEST
 	changed.emit()
 
+## How many of the people who drink beer this good want to see where it's made (0..1).
+static func curious_share(q: float) -> float:
+	return clampf((q - 30.0) / 70.0, 0.0, 0.9)
+
 ## One day at an off-grid spot. Public so tests can drive it with a seeded rng.
 func simulate_spot_day(spot: String, r: RandomNumberGenerator) -> void:
 	if not stops.has(spot):
@@ -674,11 +679,13 @@ func simulate_spot_day(spot: String, r: RandomNumberGenerator) -> void:
 	var sp: Dictionary = spot_def(spot)
 	var t: String = str(sp.trail)
 	var td: Dictionary = TRAILS[t]
-	var exposure: float = spot_exposure(spot)
-	s["warm"] = grey_streak >= WARM_AFTER_GREY_DAYS
-	var visitors: int = int(round(hikers_today(t) * 0.35 * (0.6 + 0.4 * exposure) * (TAPROOM_GUESTS if is_taproom(spot) else 1.0)))
+	var exposure: float = 1.0 if LegalTaproom.is_legal(self, spot) else spot_exposure(spot)   # it's on the trail map
+	s["warm"] = grey_streak >= WARM_AFTER_GREY_DAYS and not LegalTaproom.has(self, spot, "solar")
+	var visitors: int = int(round(hikers_today(t) * 0.35 * (0.6 + 0.4 * exposure) * (TAPROOM_GUESTS if is_taproom(spot) else 1.0) * LegalTaproom.crowd(self, spot)))
+	var draft: Dictionary = LegalTaproom.pour(self, spot, visitors)
+	var poured := int(draft.poured)
 	var q: float = fridge_quality(spot)
-	var cans: int = mini(visitors, fridge_cans(spot))
+	var cans: int = mini(visitors - poured, fridge_cans(spot))
 	# take cans out of the fridge
 	var left: int = cans
 	var tips := 0.0            # bottles tip a little better
@@ -693,30 +700,33 @@ func simulate_spot_day(spot: String, r: RandomNumberGenerator) -> void:
 		if int(s.fridge[b].cans) <= 0:
 			s.fridge.erase(b)
 		left -= n
-	var missed: int = visitors - cans
-	s["last_served"] = cans
+	for b in draft.beers:
+		beers[b] = int(beers.get(b, 0)) + int(draft.beers[b])
+	var drank: int = cans + poured
+	var missed: int = visitors - drank
+	s["last_served"] = drank
 	s["last_missed"] = missed
-	s["served_total"] = int(s.served_total) + cans
+	s["served_total"] = int(s.served_total) + drank
 	s["beers"] = beers
 	var warm_mult: float = 0.5 if bool(s.warm) else 1.0
 	var q_mult: float = 0.5 + q / 100.0
 	# the better (and colder) the beer, the more of them want to see where it's made
-	var fans: int = int(round(cans * clampf((q - 30.0) / 70.0, 0.0, 0.9) * warm_mult)) if is_taproom(spot) else 0
+	var fans: int = int(round(cans * curious_share(q) * warm_mult + float(draft.fans))) if is_taproom(spot) else 0
 	curious += fans
 	var since: Dictionary = s.get("since", {})
-	s["since"] = {"days": int(since.get("days", 0)) + 1, "drank": int(since.get("drank", 0)) + cans,
-			"missed": int(since.get("missed", 0)) + missed, "fans": int(since.get("fans", 0)) + fans}
+	s["since"] = {"days": int(since.get("days", 0)) + 1, "drank": int(since.get("drank", 0)) + drank,
+			"missed": int(since.get("missed", 0)) + missed, "fans": int(since.get("fans", 0)) + fans, "banked": float(since.get("banked", 0.0))}
 	s["fans_total"] = int(s.get("fans_total", 0)) + fans
 	var days: Array = s.get("log", [])
-	days.append({"day": _day(), "drank": cans, "missed": missed})
+	days.append({"day": _day(), "drank": drank, "missed": missed})
 	s["log"] = days.slice(-LOG_DAYS)
 	if is_taproom(spot) and cans > 0 and fridge_cans(spot) == 0:
 		_note("The fridge at %s ran dry." % spot_name(spot))
 	if is_taproom(spot):   # 75-quality cans leave TAPROOM_PAY on average
-		s["cash"] = float(s.cash) + tips * TAPROOM_PAY * r.randf_range(0.8, 1.2) * warm_mult * q_mult / 1.25
+		s["cash"] = float(s.cash) + tips * TAPROOM_PAY * r.randf_range(0.8, 1.2) * warm_mult * q_mult / 1.25 + float(draft.cash)
 	else:
 		s["cash"] = float(s.cash) + tips * float(td.tip) * r.randf_range(0.6, 1.4) * warm_mult * q_mult
-	var w: float = float(cans) * float(td.word) * warm_mult * q_mult - float(missed) * 0.5
+	var w: float = (float(cans) * warm_mult * q_mult + float(poured)) * float(td.word) - float(missed) * 0.5
 	if is_taproom(spot):
 		w *= TAPROOM_WORD
 	word[t] = maxf(0.0, float(word.get(t, 0.0)) + w)
@@ -729,13 +739,15 @@ func simulate_spot_day(spot: String, r: RandomNumberGenerator) -> void:
 	var binned: int = mini(rest, maxi(0, trash_room(spot)))
 	s["trash"] = int(s.trash) + binned
 	s["litter"] = int(s.litter) + (rest - binned)
+	LegalTaproom.close_up(self, spot)
+	s["clean_days"] = int(s.get("clean_days", 0)) + 1 if int(s.litter) <= LITTER_OK else 0
 	_ranger_visit(spot, r)
 
 func _ranger_visit(spot: String, r: RandomNumberGenerator) -> void:
 	var s: Dictionary = stops[spot]
 	var sp: Dictionary = spot_def(spot)
 	var visits := false
-	if bool(s.ranger_known):
+	if bool(s.ranger_known) or LegalTaproom.is_legal(self, spot):
 		visits = r.randf() < RANGER_CHECKIN_CHANCE
 	else:
 		visits = r.randf() < RANGER_FIND_CHANCE * float(TRAILS[str(sp.trail)].ranger) * spot_exposure(spot)
@@ -747,7 +759,9 @@ func ranger_arrives(spot: String) -> void:
 	if not stops.has(spot):
 		return
 	var s: Dictionary = stops[spot]
-	if int(s.litter) > LITTER_OK:
+	if LegalTaproom.is_legal(self, spot):
+		LegalTaproom.ranger_checks(self, spot)
+	elif int(s.litter) > LITTER_OK:
 		_ranger_report(spot)
 	elif not bool(s.ranger_known):
 		s["ranger_known"] = true
@@ -757,8 +771,8 @@ func ranger_arrives(spot: String) -> void:
 ## hears and comes to look; if the fridge survives that, a crowd helps itself, pays nothing
 ## and drops its empties. Clean up before he checks in again. Returns {hauled, taken}.
 func word_got_out(spot: String) -> Dictionary:
-	if not stops.has(spot):
-		return {"hauled": false, "taken": 0}
+	if not stops.has(spot) or LegalTaproom.is_legal(self, spot):
+		return {"hauled": false, "taken": 0}   # no secret left to tell
 	ranger_arrives(spot)
 	if not stops.has(spot):
 		changed.emit()
@@ -1103,7 +1117,7 @@ func _wear_day() -> void:
 			wear[k] = w
 	for spot in stops:
 		var served := int(stops[spot].get("last_served", 0))
-		if served > 0 and not is_taproom(str(spot)):   # taproom guests slip in quietly: no track to follow
+		if served > 0 and (not is_taproom(str(spot)) or LegalTaproom.is_legal(self, str(spot))):   # secret taproom guests slip in quietly: no track to follow
 			var sp_pos: Vector2 = spot_def(spot).pos
 			var from := _closest_on(sp_pos, TRAILS[str(spot_def(spot).trail)].path)
 			_wear_line(from, sp_pos, served * HIKER_WEAR_PER_CAN)

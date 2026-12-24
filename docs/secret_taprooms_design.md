@@ -26,16 +26,27 @@ A fun way to get people to taste your beer: the social media you walk to.
   two later: the ranger comes to look, a crowd takes beer, pays nothing and leaves a mess.
 - Litter is what gives you away: the ranger reports a messy spot.
 
-## Stage 2: legal (not built)
+## Stage 2: legal (built)
 
-Once it is legal the player can expand a clearing, piece by piece:
+The ranger writes the permit (`LegalTaproom`), one clearing at a time. The rest stay secret.
 
-- taps (kegs allowed, on the delivery manifest)
-- tables
-- hipster string lights
-- stone floors
-- bigger solar panels (the taps and lights need the power)
-- a worker to run it
+- He wants to see a trash can, 7 clean days in a row, and 60 guests who want to see the
+  brewery. Then it's $500. It can't be undone.
+- A legal spot is on the trail map: about half again as many guests, a track to it, and no
+  more "gone birding". The ranger never hauls the fridge, but fines $150 for a mess.
+- Build it up in any order, except that lights and taps need the power:
 
-Open questions: how it becomes legal (permit, reputation, the ranger?), and whether
-every clearing can go legal or the player picks which stay secret.
+| Piece | Price | What it does |
+|---|---|---|
+| Big solar panel | $600 | power; the fridge stays cold on grey days |
+| Barrel tables | $250 | +25% guests |
+| Stone floor | $400 | +15% guests |
+| Hipster string lights | $200 | +25% guests, glow at night |
+| Tap bar | $900 | pours kegs, about $6 a pint |
+
+- Kegs go out from the brewery computer (Trails tab), a real full keg from the floor. Sent
+  today, on tap tomorrow, 2 at most.
+- One of your staff runs it: anyone who isn't on a team, on their normal wage. They pour,
+  pick up the empties and send the money home every night. The fridge still needs you.
+
+Not built: kegs riding the delivery truck, a worker restocking the fridge.

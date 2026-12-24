@@ -398,7 +398,7 @@ func _birding_posts(day: int) -> Array:
 	for spot in ts.stops:
 		var s: Dictionary = ts.stops[spot]
 		var guests := int(s.get("last_served", 0)) + int(s.get("last_missed", 0))
-		if not Trails.is_taproom(str(spot)) or guests <= 0 or n >= 2 or (not first and _rng.randf() < 0.4):
+		if not Trails.is_taproom(str(spot)) or LegalTaproom.is_legal(ts, str(spot)) or guests <= 0 or n >= 2 or (not first and _rng.randf() < 0.4):
 			continue
 		var lines: Array = L.BIRD_FULL
 		if int(s.get("litter", 0)) > Trails.LITTER_OK:
@@ -443,7 +443,7 @@ func birding_spot() -> String:
 	var best := ""
 	if ts:
 		for spot in ts.stops:
-			if Trails.is_taproom(str(spot)) and (best == "" or int(ts.stops[spot].get("served_total", 0)) > int(ts.stops[best].get("served_total", 0))):
+			if Trails.is_taproom(str(spot)) and not LegalTaproom.is_legal(ts, str(spot)) and (best == "" or int(ts.stops[spot].get("served_total", 0)) > int(ts.stops[best].get("served_total", 0))):
 				best = str(spot)
 	return best
 
@@ -466,7 +466,7 @@ func _birding_blabs(day: int) -> Array:
 			continue
 		t.erase("blab_day")
 		var spot := str(t.get("spot", ""))
-		if ts == null or not ts.stops.has(spot):
+		if ts == null or not ts.stops.has(spot) or LegalTaproom.is_legal(ts, spot):
 			continue
 		var home: Dictionary = {}
 		for b: Dictionary in NpcBreweryCatalog.all():

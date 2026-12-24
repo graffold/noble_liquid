@@ -181,6 +181,7 @@ func _loop(ts) -> void:
 	ts._on_day_changed()
 	_check(int(ts.stop(id).since.missed) > 0, "an empty fridge lets people down")
 	await _pay_and_word(ts, id)
+	await _gone_legal(ts, econ, id)
 	var old: Dictionary = JSON.parse_string(JSON.stringify(ts.get_save_data()))
 	old.stops[id].erase("og")
 	ts.load_save_data(old)
@@ -353,6 +354,165 @@ func _secret_asked(ts, feed, id: String) -> void:
 	_check(feed.bird_talk[who].told and not npc._talking, "...then gets on with the day")
 	world.queue_free()
 	paused = false
+
+
+## The ranger's permit, building it up, kegs, and somebody to run it.
+func _gone_legal(ts, econ, id: String) -> void:
+	var L = load("res://scripts/forest/legal_taproom.gd")
+	var feed = root.get_node("/root/SocialFeed")
+	var sr = root.get_node("/root/StaffRoster")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	ts.grey_streak = 0
+	ts.news = []
+	econ.money = 5000.0
+	ts.stops = {id: ts._new_stop(id), "nat_pine_screen": ts._new_stop("nat_pine_screen"), "farm_creek": ts._new_stop("farm_creek")}
+	var s: Dictionary = ts.stops[id]
+	var hazy := func(): s["fridge"] = {"Hazy": {"cans": 96, "q": 75.0}}
+	_check(L.get_permit(ts, "farm_creek") != "" and L.get_permit(ts, id) != "", "no permit for a bare trail fridge, or a spot he hasn't seen run right")
+	hazy.call()
+	ts.simulate_spot_day(id, rng)
+	_check(int(s.litter) > Trails.LITTER_OK and int(s.clean_days) == 0, "no trash can, no clean days")
+	s["litter"] = 0
+	ts.add_trash_can(id)
+	var days := 0
+	while L.permit_block_reason(ts, id) != "" and days < 60:
+		hazy.call()
+		s["trash"] = 0
+		ts.simulate_spot_day(id, rng)
+		days += 1
+	_check(days >= L.PERMIT_CLEAN_DAYS and days < 20, "run it right and he's convinced (%d days, %d fans)" % [days, int(s.fans_total)])
+	var secret: int = int(s.last_served)
+	s["clean_days"] = 0
+	_check(L.get_permit(ts, id) != "", "...not if you let it slip")
+	s["clean_days"] = 7
+	econ.money = 100.0
+	_check(L.get_permit(ts, id).find("$500") >= 0, "it costs $500")
+	econ.money = 5000.0
+	_check(L.get_permit(ts, id) == "" and is_equal_approx(econ.money, 4500.0) and L.is_legal(ts, id) and not L.is_legal(ts, "nat_pine_screen"), "this one's legal, the other stays secret")
+	# no secret left
+	_check(feed.birding_spot() == "nat_pine_screen", "\"gone birding\" is about the other one now")
+	hazy.call()
+	_check(ts.word_got_out(id).taken == 0, "nothing left to blab")
+	# building it up
+	_check(L.build(ts, id, "taps").find("solar") >= 0 and L.build(ts, id, "lights").find("solar") >= 0, "taps and lights need the power")
+	var crowd: float = L.crowd(ts, id)
+	for up in L.UPGRADES:
+		_check(L.build(ts, id, up) == "" and L.build(ts, id, up) != "", "built: %s, once" % up)
+	_check(is_equal_approx(econ.money, 4500.0 - 2350.0) and L.crowd(ts, id) > crowd, "$2350 for the lot, and it draws a bigger crowd")
+	hazy.call()
+	ts.simulate_spot_day(id, rng)
+	_check(int(s.last_served) > secret * 2, "from about %d guests a day to %d" % [secret, int(s.last_served)])
+	ts.grey_streak = 5
+	ts.simulate_spot_day(id, rng)
+	_check(not bool(s.warm), "grey days don't warm the fridge any more")
+	ts.grey_streak = 0
+	# a keg from the brewery floor
+	var keg = load("res://scripts/brewing/beer_keg.gd").new()
+	root.add_child(keg)
+	keg.add_to_group("beer_kegs")
+	keg.fill_with_beer({"recipe_name": "Porch Pils"}, 999.0, "", 80.0, 0.0, true)
+	_check(int(keg.state) == L.KEG_FULL and int(keg.KegState.FULL) == L.KEG_FULL and keg in L.kegs_ready(self), "a full keg is ready to go")
+	var pints: int = int(keg.pints_in_keg)
+	_check(L.send_keg(ts, id, keg) == "" and int(keg.state) != L.KEG_FULL and not keg.is_clean and L.pints_left(ts, id) == 0, "sent it out: the empty stays home, dirty")
+	_check(L.send_keg(ts, id, keg) != "", "...and can't go twice")
+	keg.queue_free()
+	hazy.call()
+	ts.simulate_spot_day(id, rng)
+	_check(L.pints_left(ts, id) == pints and s.coming.is_empty(), "on tap the next day, but nobody to pour")
+	# somebody to run it
+	for old in sr.employees.keys():
+		sr.employees.erase(old)
+	var e: Employee = sr.generate_candidate(-1, 5)
+	e.role = Employee.Role.BARTENDER
+	sr.employees[e.id] = e
+	_check(e in sr.bartenders() and L.free_staff(ts).size() == 1, "%s is free" % e.employee_name)
+	L.get_permit(ts, "nat_pine_screen")
+	_check(L.post_worker(ts, id, e.id) == "" and L.worker(ts, id) == e and L.free_staff(ts).is_empty() and not e in sr.bartenders(), "posted here, so not behind the brewery bar")
+	ts.do_rounds(id)
+	s["trash"] = 9
+	hazy.call()
+	var m0: float = econ.money
+	ts.simulate_spot_day(id, rng)
+	var poured: int = pints - L.pints_left(ts, id)
+	_check(poured > 0 and int(s.beers["Porch Pils"]) == poured and int(s.last_served) == poured + 96 - ts.fridge_cans(id), "%d pints poured, %d from the fridge" % [poured, 96 - ts.fridge_cans(id)])
+	_check(econ.money > m0 and is_zero_approx(float(s.cash)) and int(s.trash) == 0 and int(s.litter) == 0, "the place is tidy and $%d came home" % int(econ.money - m0))
+	# a real save, mid-keg
+	ts.load_save_data(JSON.parse_string(JSON.stringify(ts.get_save_data())))
+	s = ts.stops[id]
+	_check(L.is_legal(ts, id) and L.has(ts, id, "lights") and L.worker(ts, id) == e and L.pints_left(ts, id) == pints - poured, "it all survives a save")
+	var r: Dictionary = ts.do_rounds(id)
+	_check(float(r.banked) > 0.0 and int(r.drank) > poured, "the rounds tell you what came home: $%d" % int(r.banked))
+	s["fridge"] = {}
+	for i in 12:
+		ts.simulate_spot_day(id, rng)
+	_check(L.pints_left(ts, id) == 0 and ts.news.any(func(n): return str(n).find("taps") >= 0), "the taps run dry in the end, and you hear about it")
+	# a team at the brewery takes them back
+	e.team_id = "x"
+	_check(L.worker(ts, id) == null and not L.is_posted(ts, e.id), "joining a team ends the post")
+	e.team_id = ""
+	L.post_worker(ts, id, "")
+	s["litter"] = 9
+	m0 = econ.money
+	ts.ranger_arrives(id)
+	_check(ts.stops.has(id) and is_equal_approx(econ.money, m0 - L.MESS_FINE), "a mess is a fine, not a lost fridge")
+	s["last_served"] = 25
+	ts.wear = {}
+	ts._wear_day()
+	_check(not ts.wear.is_empty(), "guests beat a track to a legal one")
+	await _legal_place(ts, sr, e, id)
+	sr.employees.erase(e.id)
+	ts.stops = {id: ts._new_stop(id)}
+
+
+## The clearing itself, in all four spots, with everything built.
+func _legal_place(ts, sr, e: Employee, id: String) -> void:
+	var L = load("res://scripts/forest/legal_taproom.gd")
+	var econ = root.get_node("/root/EconomyManager")
+	var node_y := func(q: String) -> float: return HiddenTaproomSpots.SPOTS[q].pos.y
+	var forest: Node = load("res://scenes/forest.tscn").instantiate()
+	root.add_child(forest)
+	current_scene = forest
+	paused = false
+	for i in 4:
+		await physics_frame
+	var world := forest.get_node("World")
+	var player := world.get_node("Player") as CharacterBody2D
+	for spot in HiddenTaproomSpots.SPOTS:
+		ts.stops[spot] = ts._new_stop(spot)
+		ts.stops[spot].merge({"permit": true, "up": {}, "kegs": [], "coming": [], "worker": "", "trash_cans": 4}, true)
+		for up in L.UPGRADES:
+			ts.stops[spot].up[up] = true
+	L.post_worker(ts, id, e.id)
+	ts.changed.emit()
+	for spot in HiddenTaproomSpots.SPOTS:
+		var node = world.get_node("HiddenTaproom_%s" % spot)
+		player.global_position = Vector2(HiddenTaproomSpots.SPOTS[spot].pos) + Vector2(0, 900)
+		for i in 3:
+			await physics_frame
+		_check(node.get_node("Decor").get_child_count() == (5 if spot == id else 4) and node.get_node("DecorBack").get_child_count() == 3, "%s: everything's standing" % spot)
+		# from the guests' side of the bar out to the trees
+		_check(_way_in(player, Vector2(HiddenTaproomSpots.SPOTS[spot].pos) + load("res://scripts/forest/legal_taproom_decor.gd").GUEST_SIDE, 240.0), "%s: you can walk in to the bar" % spot)
+	var st = world.get_node("HiddenTaproom_%s" % id).stop
+	player.global_position = st.global_position + Vector2(0, 30)   # by the fridge
+	ts.stops[id].up.erase("taps")
+	econ.money = 5000.0
+	st._build(ts, "taps")
+	for i in 3:
+		await physics_frame
+	_check(st.overlaps_body(player), "...and use the fridge from there")
+	_check(player.global_position.y > node_y.call(id) and _way_in(player, player.global_position, 240.0), "building the bar doesn't box you in behind it")
+	st.open_menu()
+	for page in ["", "build", "staff"]:
+		st._go(page)
+		await process_frame
+		await process_frame
+		var panel: Control = st._menu.get_child(1)
+		_check(panel.get_global_rect().size.y <= 720.0 and panel.get_global_rect().position.y >= 0.0 and panel.get_global_rect().end.y <= 720.0, "menu page '%s' fits the screen (%d px)" % [page, int(panel.size.y)])
+	st._close()
+	forest.queue_free()
+	current_scene = null
+	await process_frame
 
 
 func _says(n: Node, text: String) -> bool:
