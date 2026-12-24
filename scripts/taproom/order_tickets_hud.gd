@@ -1,5 +1,5 @@
 # order_tickets_hud.gd
-# Top-left taproom HUD: a live list of seated customers waiting to be served —
+# Top-right taproom HUD: a live list of seated customers waiting to be served —
 # who they are, the beer they're asking for, and a patience bar that drains as
 # they wait. Built programmatically, parented under TaproomSystems (frees on
 # close). The ticket SET is rebuilt on OrderManager.orders_changed; patience bars
@@ -12,6 +12,9 @@ extends CanvasLayer
 const PatronFocus := preload("res://scripts/taproom/patron_focus.gd")
 const HighlightScript := preload("res://scripts/taproom/patron_highlight.gd")
 
+const TOP := 86.0
+
+var _panel: PanelContainer
 var _list: VBoxContainer
 var _empty_label: Label
 ## [{customer, root, bar, badge, dead, id, remain}]
@@ -32,9 +35,14 @@ func _ready() -> void:
 
 func _build() -> void:
 	var panel := PanelContainer.new()
-	panel.offset_left = 12
-	panel.offset_top = 86
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.offset_left = -12
+	panel.offset_right = -12
+	panel.offset_top = TOP
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	add_child(panel)
+	_panel = panel
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 6)
@@ -56,8 +64,9 @@ func _build() -> void:
 	_empty_label.add_theme_font_size_override("font_size", 11)
 	_empty_label.add_theme_color_override("font_color", Color(0.6, 0.6, 0.6))
 	_list.add_child(_empty_label)
-	# (user 12-08) movable + resizable during service; the list grows down from its top-left
-	HudGrip.attach(self, panel, "order_tickets", Vector2(0.0, 0.0))
+	# (user 12-08) movable + resizable during service; the list grows down from its
+	# top-right. New key: places saved while it lived on the left would be off the screen.
+	HudGrip.attach(self, panel, "order_tickets_right", Vector2(1.0, 0.0))
 
 func _ensure_highlight() -> void:
 	if _highlight != null and is_instance_valid(_highlight):
@@ -149,10 +158,21 @@ func _add_row(c: Node, order_id: int, remain: float) -> void:
 		"dead": false, "id": order_id, "remain": remain,
 	})
 
+## Just under the Yeast Lab card when that's up (same corner).
+func _dodge_yeast_card() -> void:
+	var yh := get_node_or_null("/root/YeastHud")
+	var card := yh.get("_panel") as Control if yh else null
+	var top := TOP
+	if card != null and card.is_visible_in_tree():
+		top = maxf(TOP, card.get_rect().end.y + 8.0)
+	if _panel.offset_top != top:
+		_panel.offset_top = top
+
 # ─── Per-frame: drain patience bars, drop finished/gone customers ─────────────
 
 func _process(_delta: float) -> void:
 	_ensure_highlight()
+	_dodge_yeast_card()
 	var pruned := false
 	var resort := false
 	for r in _rows:
