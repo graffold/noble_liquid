@@ -4,8 +4,8 @@ extends Control
 ## in a 780 x 440 design space) or "meter" (352 wide). Everything animates off
 ## _t and fills off `progress` (0..1, how far the load is).
 ##
-## The forest picture is YOUR map: the parchment shows what you've sketched from
-## lookouts (ForestMapState), with the creeks, pond, springs and lookouts you've
+## The forest picture is YOUR map: the parchment shows where you've walked and
+## what you've sketched from lookouts (ForestMapState), with the creeks, pond, springs and lookouts you've
 ## seen. Blank paper and "?" where you haven't been.
 
 const NLS = preload("res://scripts/ui/nl_style.gd")
@@ -703,7 +703,7 @@ func _draw_meter() -> void:
 		"malt":
 			var names := ["steep", "germinate", "dry", "kiln"]
 			for i in 4:
-				var lit := p >= (i + 0.5) / 4.0
+				var lit := p >= (i + 1) / 4.0   # the last one waits for the new place
 				_rect(Rect2(4 + i * 87, 4, 80, 16), CH, 2.0, 8.0, GOLD if lit else Color(0, 0, 0, 0))
 				_text(Vector2(44 + i * 87, 42), names[i], 15)
 		"nursery":
@@ -742,6 +742,6 @@ func _draw_meter() -> void:
 			_dot(Vector2(vx + 34, 46), 5.0, BOARD)
 		"drive":
 			for i in 4:
-				var lit := p >= (i + 0.5) / 4.0
+				var lit := p >= (i + 1) / 4.0   # the last one waits for the new place
 				_rect(Rect2(i * 88, 4, 80, 30), CH, 2.0, 12.0, PEACH if lit else Color(0, 0, 0, 0))
 				_text(Vector2(40 + i * 88, 26), "stop %d" % (i + 1), 16, Color("22303A") if lit else SOFT)

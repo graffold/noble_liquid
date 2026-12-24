@@ -1104,7 +1104,7 @@ func _input(event: InputEvent) -> void:
 	# PERFORMANCE: skip the expensive menu scan on non-click events (mouse motion etc.)
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
-	if _any_menu_open():
+	if _any_menu_open() or MenuStack.pointer_over_ui():
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if _is_click_on_visual(event.position):
@@ -1761,8 +1761,7 @@ func _stamp_beer_data(pallet: Pallet) -> void:
 				if gm and gm.has_method("show_toast") and not _run.has_meta("sour_warned"):
 					_run.set_meta("sour_warned", true)
 					gm.show_toast("Sour bottled: %s (quality x%.2f)." % [", ".join(pm.reasons), mult], 4.0)
-		data["flavor_adj"]       = sr.flavor_adj
-		data["judge_flavor_adj"] = sr.judge_flavor_adj
+		BeerQualityCalculator.stamp(data, sr)
 		print("[PackagingLine] Scored sour at packaging: %s" % sr)
 		if bool(data.get("blended", false)) and not data.has("conditioning"):
 			var tmc = get_node_or_null("/root/TimeManager")

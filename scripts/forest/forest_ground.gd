@@ -273,6 +273,8 @@ static func _keep_open_points() -> Array:
 			{"pos": Trails.CROSSROADS, "r": 250.0, "bare": false}]
 	for s in Trails.SPOTS:
 		out.append({"pos": Trails.SPOTS[s].pos, "r": 150.0, "bare": false})
+	for h in HiddenTaproomSpots.SPOTS:
+		out.append({"pos": HiddenTaproomSpots.SPOTS[h].pos, "r": HiddenTaproomSpots.SPOTS[h].conceal_r, "bare": true})
 	for w in Trails.SPRINGS:
 		out.append({"pos": Trails.SPRINGS[w].pos, "r": 150.0, "bare": true})
 	for t in Trails.TRAILS:
@@ -539,10 +541,13 @@ static func refresh_crossings() -> void:
 		_add_route_crossings(Trails.TRAILS[t].path, "bridge", "Trail bridge")
 		var conn: Array = Trails.connector_points(str(t))
 		_add_route_crossings(conn, "ford", "The old ford")
-		if ts and ts.has_method("is_connected_trail") and ts.is_connected_trail(str(t)):
+		if ts and bool(ts.connected.get(t, false)) and ts.trail_path(str(t)).is_empty():
 			_add_route_crossings(conn, "bridge", "Footbridge")
 	for f in Trails.FUTURE_TRAILS:
 		_add_route_crossings(Trails.FUTURE_TRAILS[f].path, "stones", "Old stepping stones")
+	if ts:
+		for b in ts.built_paths:   # paths you built: a footbridge wherever they meet a creek
+			_add_route_crossings(Array(Trails.unpack_points(b.pts)), "bridge", "Footbridge")
 	var fs = _node("/root/ForestState")
 	if fs and fs.get("crossings") != null:
 		for b in fs.crossings:
@@ -558,6 +563,14 @@ static func refresh_crossings() -> void:
 		if not dc.is_empty():
 			_crossings.append(dc)
 	_crossings_ready = true
+
+## How many new footbridges a path along `pts` would need.
+static func new_bridges(pts: PackedVector2Array) -> int:
+	var before := crossings().size()
+	_add_route_crossings(Array(pts), "bridge", "Footbridge")
+	var n := _crossings.size() - before
+	_crossings.resize(before)
+	return n
 
 static func _add_route_crossings(path: Array, kind: String, nm: String) -> void:
 	for l in _lines:

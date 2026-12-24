@@ -90,7 +90,7 @@ func _input(event: InputEvent) -> void:
 	# every input event — a pallet of kegs made moving the mouse/walking lag hard.
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
-	if _any_menu_open():
+	if _any_menu_open() or MenuStack.pointer_over_ui():
 		return
 	if _is_click_on_keg(event.position):
 		_open_keg_menu()
@@ -224,6 +224,8 @@ func _open_keg_menu() -> void:
 		_add_info_row(vbox, "ABV", "%.1f%%" % bd.get("actual_abv", 0.0))
 		_add_info_row(vbox, "IBU", "%.0f" % bd.get("actual_ibu", 0.0))
 		_add_info_row(vbox, "SRM", "%.1f" % bd.get("actual_srm", 0.0))
+		if bd.has("finish_max"):
+			_add_info_row(vbox, "Freshness", PeakFreshness.status(str(bd.get("target_style", "")), float(bd.get("cellar_days", 0)) + _keg.days_in_keg))
 		_add_info_row(vbox, "Volume", "%.0f pints" % _keg.pints_in_keg)
 		_add_info_row(vbox, "Capacity", "%.1f gal (%s)" % [_keg.get_capacity_gallons(), _keg.get_size_label()])
 

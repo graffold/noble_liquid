@@ -152,6 +152,13 @@ const GALS_PER_BBL: float = 31.0
 # ─── Pending recipe load (set before _ready via load_recipe) ────────────────
 var _pending_recipe: Dictionary = {}
 
+# ─── Changes that came from FEST notes (RecipeAdvice) ───────────────────────
+var easy_abv_pct: float = 50.0       # Easy Mode aims here in the style's ABV range
+var _mash_temp_f: float = -1.0       # −1 = the usual mash for the style
+var _notes_box: VBoxContainer
+var _notes: Array = []               # what judges and drinkers said about this beer
+var _tried: Dictionary = {}          # fix → the change made
+
 # =============================================================================
 #  READY
 # =============================================================================
@@ -202,10 +209,12 @@ func _open_from_saved_recipe(r: Dictionary) -> void:
 		current_mode = Mode.ADVANCED
 		_build_advanced_ui()
 		_load_advanced_recipe(r)
+		_find_notes()
 	else:
 		current_mode = Mode.EASY
 		_build_easy_ui()
 		_load_easy_recipe(r)
+		_find_notes()
 
 
 ## Populate the Easy-mode UI from a saved recipe dictionary.
@@ -227,6 +236,13 @@ func _load_easy_recipe(r: Dictionary) -> void:
 				style_dropdown.select(i)
 				_on_easy_style_selected(i)
 				break
+
+	# Malts, strength and mash can differ from the style's usual ones (FEST notes)
+	if r.get("specialty_malts") is Array:
+		easy_clone_specialties = (r["specialty_malts"] as Array).duplicate(true)
+		_show_easy_specialties()
+	easy_abv_pct = float(r.get("abv_pct", 50.0))
+	_mash_temp_f = float(r.get("mash_temp_f", -1.0))
 
 	# Base malt
 	var saved_base = str(r.get("base_malt", ""))
@@ -394,6 +410,7 @@ func _load_advanced_recipe(r: Dictionary) -> void:
 	# IBU slider
 	if ibu_pct_slider:
 		ibu_pct_slider.value = float(r.get("ibu_pct", 50.0))
+	_mash_temp_f = float(r.get("mash_temp_f", -1.0))
 
 	_recalculate_advanced()
 
@@ -753,6 +770,9 @@ func _build_easy_ui() -> void:
 	close_button.text = "X  Close"
 	close_button.pressed.connect(_on_close_pressed)
 	title_row.add_child(close_button)
+	NextFestStrip.add_to(root_vbox, _pick_style)
+	_notes_box = VBoxContainer.new()
+	root_vbox.add_child(_notes_box)
 
 	# Recipe name
 	var name_row := HBoxContainer.new()
@@ -954,6 +974,11 @@ func _populate_easy_styles() -> void:
 		style_dropdown.add_item(style.style_name)
 	_on_easy_style_selected(0)
 
+## Best water, and the salt that does a smaller version of the same job.
+func _water_hint(style_name: String) -> String:
+	var salt := BrewSalts.hint_for(style_name)
+	return Waters.hint_for(style_name) + ("" if salt == "" else "\n" + salt) + "\n" + PeakFreshness.line(style_name)
+
 func _on_easy_style_selected(_index: int) -> void:
 	var style_name = style_dropdown.get_item_text(style_dropdown.selected)
 	var style = BeerStyleDatabase.get_style(style_name)
@@ -973,14 +998,9 @@ func _on_easy_style_selected(_index: int) -> void:
 
 	# ── Clone data: specialty malts ──
 	easy_clone_specialties = StyleCloneDatabase.specialties_for(style_name)
-	if easy_specialty_label:
-		if easy_clone_specialties.is_empty():
-			easy_specialty_label.text = "(none)"
-		else:
-			var parts: Array = []
-			for s in easy_clone_specialties:
-				parts.append("%s (%d%%)" % [str(s["name"]), int(float(s["pct"]))])
-			easy_specialty_label.text = ", ".join(PackedStringArray(parts))
+	_show_easy_specialties()
+	easy_abv_pct = 50.0
+	_mash_temp_f = -1.0
 
 	# ── Clone data: auto-fill hop rows ──
 	var clone_hops = StyleCloneDatabase.hops_for(style_name)
@@ -1012,13 +1032,24 @@ func _on_easy_style_selected(_index: int) -> void:
 	else:
 		easy_yeast_label.text = "(none available)"
 	if easy_water_label:
-		easy_water_label.text = Waters.hint_for(style_name)
+		easy_water_label.text = _water_hint(style_name)
 
 	if easy_ibu_slider:
 		easy_ibu_slider.value = 50.0
 
 	_recalculate_easy()
 
+
+func _show_easy_specialties() -> void:
+	if easy_specialty_label == null:
+		return
+	if easy_clone_specialties.is_empty():
+		easy_specialty_label.text = "(none)"
+		return
+	var parts: Array = []
+	for s in easy_clone_specialties:
+		parts.append("%s (%d%%)" % [str(s["name"]), int(float(s["pct"]))])
+	easy_specialty_label.text = ", ".join(PackedStringArray(parts))
 
 ## Easy mode auto-calculates grain + water to hit mid-ABV for the style.
 ## Now uses clone specialty malts in the gravity / color calculations.
@@ -1029,7 +1060,7 @@ func _recalculate_easy() -> void:
 	var style = BeerStyleDatabase.get_style(style_name)
 	if style == null: return
 
-	var target_abv = (style_abv_min + style_abv_max) / 2.0
+	var target_abv = lerpf(style_abv_min, style_abv_max, easy_abv_pct / 100.0)
 
 	var water_bbl = DefaultRecipes.water_bbl_for_ko(brewhouse_size_bbl)
 	var vol_gal = water_bbl * GALS_PER_BBL
@@ -1220,6 +1251,7 @@ func _build_easy_recipe_obj(grain_lbs: float, base_grain, base_pct: float) -> Be
 	var r := BeerRecipe.new()
 	r.brewhouse_size_bbl = brewhouse_size_bbl
 	r.design_mill_eff = float(Mill.data(mill_type).get("eff", 0.70))
+	r.mash_temp_f = _mash_temp_now()
 
 	# Grain bill: base malt + specialty malts (share of the total grain weight).
 	if base_grain != null:
@@ -1287,6 +1319,7 @@ func _build_adv_recipe_obj() -> BeerRecipe:
 	var r := BeerRecipe.new()
 	r.brewhouse_size_bbl = brewhouse_size_bbl
 	r.design_mill_eff = float(Mill.data(mill_type).get("eff", 0.70))
+	r.mash_temp_f = _mash_temp_now()
 	var total_grain: float = grain_slider.value if grain_slider else 0.0
 
 	# Base malt share is clamped by however much the specialty malts already take.
@@ -1546,6 +1579,19 @@ func _on_easy_save() -> void:
 	if _has_saved:
 		return
 	_has_saved = true
+	var recipe := _easy_recipe()
+	recipe_saved.emit(recipe)
+	print("[RecipeCreation-Easy] Saved: ", recipe)
+	var lib = get_node_or_null("/root/RecipeLibrary")
+	if lib: lib.add_recipe(recipe)
+	_open_label_editor(recipe)
+	# Saving is done — close the recipe page (and, via recipe_saved, the computer)
+	# so the player can't accidentally save the same recipe several times.
+	_on_close_pressed()
+
+
+## The recipe on the page right now.
+func _easy_recipe() -> Dictionary:
 	var style_name = style_dropdown.get_item_text(style_dropdown.selected)
 	var target_ibu = lerp(float(style_ibu_min), float(style_ibu_max), easy_ibu_slider.value / 100.0)
 
@@ -1573,7 +1619,7 @@ func _on_easy_save() -> void:
 		if sg != null:
 			weighted_ppg_eff += (float(s["pct"]) / 100.0) * sg.ppg * lerp(sg.efficiency_min, sg.efficiency_max, mill_norm)
 
-	var target_abv = (style_abv_min + style_abv_max) / 2.0
+	var target_abv = lerpf(style_abv_min, style_abv_max, easy_abv_pct / 100.0)
 	var needed_og = target_abv / (attenuation * 131.25)
 	var grain_lbs = 0.0
 	if weighted_ppg_eff > 0.0:
@@ -1625,14 +1671,10 @@ func _on_easy_save() -> void:
 	_apply_enzyme_flags(recipe, easy_enzyme_checks)
 	_apply_plan_flags(recipe)
 	_attach_flavor(recipe)
-	recipe_saved.emit(recipe)
-	print("[RecipeCreation-Easy] Saved: ", recipe)
-	var lib = get_node_or_null("/root/RecipeLibrary")
-	if lib: lib.add_recipe(recipe)
-	_open_label_editor(recipe)
-	# Saving is done — close the recipe page (and, via recipe_saved, the computer)
-	# so the player can't accidentally save the same recipe several times.
-	_on_close_pressed()
+	if easy_abv_pct != 50.0:
+		recipe["abv_pct"] = easy_abv_pct
+	_keep_history(recipe)
+	return recipe
 
 
 # =============================================================================
@@ -1673,6 +1715,9 @@ func _build_advanced_ui() -> void:
 	close_button.text = "X  Close"
 	close_button.pressed.connect(_on_close_pressed)
 	title_row.add_child(close_button)
+	NextFestStrip.add_to(root_vbox, _pick_style)
+	_notes_box = VBoxContainer.new()
+	root_vbox.add_child(_notes_box)
 
 	# Recipe name
 	var name_row := HBoxContainer.new()
@@ -2222,10 +2267,11 @@ func _on_adv_style_selected(_index: int) -> void:
 		ibu_hint_label.text   = "? (unlearned)"
 		srm_hint_label.text   = "? (unlearned)"
 		yeast_hint_label.text = "? (unlearned)"
+	_mash_temp_f = -1.0
 	if ibu_pct_slider:
 		ibu_pct_slider.value = 50.0
 	if water_hint_label:
-		water_hint_label.text = Waters.hint_for(style_name)
+		water_hint_label.text = _water_hint(style_name)
 	_update_yeast_sub_hint()
 	_recalculate_advanced()
 	_refresh_plan_note()
@@ -2474,6 +2520,18 @@ func _on_adv_save() -> void:
 	if _has_saved:
 		return
 	_has_saved = true
+	var recipe := _adv_recipe()
+	recipe_saved.emit(recipe)
+	print("[RecipeCreation-Advanced] Saved: ", recipe)
+	var lib = get_node_or_null("/root/RecipeLibrary")
+	if lib: lib.add_recipe(recipe)
+	_open_label_editor(recipe)
+	# Saving is done — close the recipe page (and, via recipe_saved, the computer)
+	# so the player can't accidentally save the same recipe several times.
+	_on_close_pressed()
+
+## The recipe on the page right now.
+func _adv_recipe() -> Dictionary:
 	var target_ibu = lerp(float(style_ibu_min), float(style_ibu_max), ibu_pct_slider.value / 100.0)
 	var recipe = {
 		"name":              name_edit.text,
@@ -2500,14 +2558,8 @@ func _on_adv_save() -> void:
 	_apply_enzyme_flags(recipe, adv_enzyme_checks)
 	_apply_plan_flags(recipe)
 	_attach_flavor(recipe)
-	recipe_saved.emit(recipe)
-	print("[RecipeCreation-Advanced] Saved: ", recipe)
-	var lib = get_node_or_null("/root/RecipeLibrary")
-	if lib: lib.add_recipe(recipe)
-	_open_label_editor(recipe)
-	# Saving is done — close the recipe page (and, via recipe_saved, the computer)
-	# so the player can't accidentally save the same recipe several times.
-	_on_close_pressed()
+	_keep_history(recipe)
+	return recipe
 
 # Opens the Livery Editor in label mode for the just-saved recipe. The design is
 # written back onto the recipe dict (the same instance RecipeLibrary stores), so
@@ -2559,6 +2611,111 @@ func _serialize_adv_dry_hops() -> Array:
 	for r in dry_hop_rows:
 		out.append({ "hop": r["dropdown"].get_item_text(r["dropdown"].selected), "lbs": r["lb_spin"].value })
 	return out
+
+
+# =============================================================================
+#  NEXT FEST + WHAT PEOPLE SAID (shared)
+# =============================================================================
+## A style from the "Next FEST" list.
+func _pick_style(style_name: String) -> void:
+	for i in style_dropdown.item_count:
+		if style_dropdown.get_item_text(i) == style_name:
+			style_dropdown.select(i)
+			if current_mode == Mode.ADVANCED:
+				_on_adv_style_selected(i)
+			else:
+				_on_easy_style_selected(i)
+			return
+
+func _mash_temp_now() -> float:
+	if _mash_temp_f > 0.0:
+		return _mash_temp_f
+	return RecipeAdvice.mash_temp({"style": style_dropdown.get_item_text(style_dropdown.selected)} if style_dropdown.selected >= 0 else {})
+
+## What a recipe keeps from the one it was made from.
+func _keep_history(recipe: Dictionary) -> void:
+	if _mash_temp_f > 0.0:
+		recipe["mash_temp_f"] = _mash_temp_f
+	if _pending_recipe.is_empty():
+		return
+	var was := str(_pending_recipe.get("name", ""))
+	recipe["based_on"] = was if was != str(recipe["name"]) else str(_pending_recipe.get("based_on", ""))
+	if not (_pending_recipe.get("livery", {}) as Dictionary).is_empty():
+		recipe["livery"] = (_pending_recipe["livery"] as Dictionary).duplicate(true)     # the new version starts with the same label
+
+## A new version shows the notes of the beer it came from until it has its own.
+func _find_notes() -> void:
+	var fd = get_node_or_null("/root/FestDay")
+	if fd == null:
+		return
+	_notes = fd.notes_on(str(_pending_recipe.get("name", "")))
+	if _notes.is_empty():
+		_notes = fd.notes_on(str(_pending_recipe.get("based_on", "")))
+	_fill_notes()
+	if not _notes.is_empty():
+		_show_notes_first.call_deferred()
+
+## Open at the top of the page, on the first change to try.
+func _show_notes_first() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for b in _notes_box.find_children("*", "Button", true, false):
+		b.grab_focus()
+		break
+	await get_tree().process_frame
+	scroll.scroll_vertical = 0
+
+func _fill_notes() -> void:
+	for c in _notes_box.get_children():
+		_notes_box.remove_child(c)
+		c.queue_free()
+	if _notes.is_empty():
+		return
+	_notes_box.add_theme_constant_override("separation", 10)
+	_notes_box.add_child(_section_header("💬 What people said at %s" % str(_notes[-1]["fest"])))
+	_notes_box.add_child(_label("Press a change to try it. Nothing is saved until you press Save Recipe."))
+	var now := _easy_recipe() if current_mode == Mode.EASY else _adv_recipe()
+	for row in RecipeAdvice.review(now, _notes):
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 12)
+		_notes_box.add_child(line)
+		var said := _label("%s\n%s" % [row["text"], ", ".join(row["who"])], 520)
+		said.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.add_child(said)
+		var fix := str(row["fix"])
+		if row["can"] and not _tried.has(fix):
+			var b := Button.new()
+			b.text = str(row["change"])
+			b.custom_minimum_size = Vector2(340, 40)
+			b.pressed.connect(_try_change.bind(fix))
+			line.add_child(b)
+		else:
+			var tip := _label("✔ " + str(_tried[fix]) if _tried.has(fix) else str(row["change"]), 340)
+			tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			tip.add_theme_color_override("font_color", Color(0.6, 0.9, 0.6) if _tried.has(fix) else Color(0.75, 0.7, 0.55))
+			line.add_child(tip)
+
+## Make one suggested change to the recipe on the page. The beer they tasted stays as it
+## was: this becomes a new version of it.
+func _try_change(fix: String) -> void:
+	var easy := current_mode == Mode.EASY
+	var c := RecipeAdvice.change_for(_easy_recipe() if easy else _adv_recipe(), fix)
+	if not c["can"]:
+		return
+	_tried[fix] = c["text"]
+	var r: Dictionary = c["recipe"]
+	if str(r["name"]) == str(_pending_recipe.get("name", "")):
+		var lib = get_node_or_null("/root/RecipeLibrary")
+		r["name"] = RecipeAdvice.next_name(str(r["name"]), lib.get_names() if lib else [])
+	if easy:
+		_load_easy_recipe(r)
+	else:
+		_load_advanced_recipe(r)
+	_fill_notes()
+	for b in _notes_box.find_children("*", "Button", true, false):      # the pressed one is gone
+		b.grab_focus()
+		return
+	save_button.grab_focus()
 
 
 # =============================================================================

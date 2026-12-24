@@ -29,6 +29,9 @@ func _fill(body: VBoxContainer) -> void:
 				func(): _do(ts.setup_offgrid(spot), "Fridge hidden. Bring cans out to stock it."), why != ""))
 		if why != "":
 			body.add_child(_lbl(why, 11, Color(0.9, 0.55, 0.45)))
+		if ts.setup_block_reason(spot, true) == "":
+			body.add_child(_btn("Set it up with the solar fridge you made (+ %d oak logs)" % Trails.STUMP_SEATS,
+					func(): _do(ts.setup_offgrid(spot, true), "Fridge hidden. Bring cans out to stock it.")))
 		return
 	var s: Dictionary = ts.stop(spot)
 	var fridge: int = ts.fridge_cans(spot)
@@ -45,8 +48,7 @@ func _fill(body: VBoxContainer) -> void:
 	body.add_child(_btn("Do the rounds (restock %d cans you're carrying · jar · trash · litter · %d min)" % [mini(carried, Trails.FRIDGE_CANS - fridge), int(Trails.ROUNDS_MINUTES)],
 			func():
 				var r: Dictionary = ts.do_rounds(spot)
-				_do("", "Stocked %d cans, collected $%d, emptied %d from the trash, picked up %d off the ground." % [
-						int(r.stocked), int(round(float(r.cash))), int(r.trash), int(r.litter)])))
+				_do("", HiddenTaproomStop.rounds_text(r))))
 	if carried <= 0:
 		body.add_child(_lbl("You're not carrying any cans — pack cases on the brewery computer (Trails tab).", 11, Color(0.75, 0.7, 0.6)))
 	body.add_child(_btn("Add a trash can ($%d)" % int(Trails.TRASH_CAN_PRICE),
@@ -65,9 +67,12 @@ func _draw() -> void:
 	var warm: bool = bool(s.get("warm", false))
 	draw_rect(Rect2(-18, -52, 36, 54), Color(0.85, 0.86, 0.88))
 	draw_rect(Rect2(-14, -48, 28, 44), Color(1.0, 0.75, 0.45, 0.8) if warm else Color(0.6, 0.85, 1.0, 0.85))
-	var cans: int = ts.fridge_cans(spot)
-	for i in mini(12, int(ceil(cans / 4.0))):
-		draw_rect(Rect2(-11 + (i % 4) * 6, -44 + int(i / 4.0) * 13, 4, 9), Color(0.75, 0.2, 0.15))
+	var places := TaproomProps.beer_places(s.fridge, Trails.FRIDGE_CANS, 12)
+	for i in places.size():
+		var c := TaproomProps.beer_colors(places[i], s.fridge[places[i]])
+		var at := Vector2(-11 + (i % 4) * 6, -44 + int(i / 4.0) * 13)
+		draw_rect(Rect2(at, Vector2(4, 9)), c.body)
+		draw_rect(Rect2(at, Vector2(4, 2)), c.lid)
 	draw_rect(Rect2(-20, -60, 40, 6), Color(0.15, 0.2, 0.35))             # solar panel
 	if bool(s.get("ranger_known", false)):
 		draw_rect(Rect2(6, -40, 9, 11), Color(0.98, 0.92, 0.6))            # ranger's note

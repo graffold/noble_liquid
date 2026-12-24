@@ -12,6 +12,8 @@
 extends CharacterBody3D
 class_name DeliveryVan3D
 
+const CarLights := preload("res://scripts/logistics/car_lights.gd")
+
 # ── Scale: body_size px -> 3D metres (handling numbers are already real m/s) ──
 const MESH_SCALE  : float = 0.022    # body_size px -> m (90px -> ~2 m wide)
 
@@ -209,7 +211,7 @@ var _wheel_fr : Node3D = null
 var _wheel_turn : float = 0.0
 var _spin_wheels : Array = []               # imported wheels that roll: {node, axis, r, sgn, base, ang}
 # engine-bay animation for imported models: nodes named EngSpin_<part>_r<ratio x100 vs crank> spin about
-# their local X; EngBelt_<name>_s<crank radius mm> belts (u = arc length in m) get scrolling ribs.
+# the model's X (nose to tail), however the part itself is turned; EngBelt_<name>_s<crank radius mm> belts (u = arc length in m) get scrolling ribs.
 const ENG_IDLE_TPS : float = 0.6              # crank turns/sec SHOWN at idle (visual scale, not real rpm)
 const ENG_MAX_TPS  : float = 6.0              # ...at top speed (kept low so the eye can follow it — no strobing)
 const ENG_REV_TPS  : float = 2.0              # extra on the gas (revs even at a standstill)
@@ -237,6 +239,7 @@ var _air_yaw_vel   : float = 0.0     # rad/s air spin
 var _air_spin_sum  : float = 0.0     # total yaw turned this jump (for trick count)
 var last_air_result : String = ""    # "CLEAN" / "SKETCHY" / "CRASH" (read by the HUD)
 var last_air_tricks : Array = []     # e.g. ["BACKFLIP", "360 SPIN"]
+var _lights : CarLights = null                 # custom headlights + underglow (null = no imported model)
 var _paint_parts : Dictionary = {}            # paint slot -> [{mesh, surface, factory material}] (see apply_paint)
 var _brake_mats : Array = []                 # brake-light materials (model lens or fallback boxes) to glow
 var _smoke      : Array = []                 # CPUParticles3D at the rear wheels (handbrake)
@@ -354,6 +357,9 @@ func _ready() -> void:
 	floor_snap_length = 0.6
 	if vehicle == null:
 		vehicle = DeliveryVehicle.new("Velvet Bubble")
+	var dr = get_node_or_null("/root/DeliveryRoutes")
+	if dr != null:
+		vehicle.wear_upgrades(dr.car_upgrades.get(vehicle.vehicle_name, {}))
 	refresh()
 	_build_visual()
 	# dash cluster (tach / MPH / gear / boost), bottom-right corner
@@ -928,6 +934,10 @@ func _physics_process(delta: float) -> void:
 	# (on_dirt is set by the environment/map zone; _update_surface() is available
 	#  as a collider-group fallback for maps that mark dirt bodies directly)
 
+	if _lights != null:
+		var road_y : float = _ground_y + _ground_vel * delta      # where the road is NOW: the wheels felt it before this frame's move
+		_lights.follow_ground(global_position.y - road_y if _ground_ok else INF, Basis.from_euler(Vector3(_terr_pitch, 0.0, _terr_roll)))
+
 	# ── steer the front wheels visually (positive input = left) ──
 	if _wheel_fl and _wheel_fr:
 		var s : float = Input.get_axis("move_right", "move_left")
@@ -959,7 +969,7 @@ func _physics_process(delta: float) -> void:
 			es["ang"] = fmod(es["ang"] + crank_w * es["ratio"] * delta, TAU)
 			var en : Node3D = es["node"]
 			var eb0 : Basis = es["base"]
-			en.basis = eb0 * Basis(Vector3.RIGHT, es["ang"])
+			en.basis = Basis(Vector3.RIGHT, es["ang"]) * eb0    # about the ENGINE's X: some parts are modelled lying on their side
 		for eb in _eng_belts:
 			eb["off"] = fmod(eb["off"] + crank_w * eb["r"] * delta, BELT_RIB_SPACING)
 			var bm : ShaderMaterial = eb["mat"]
@@ -1480,6 +1490,9 @@ func _mount_glb(v, inst: Node3D, w: float, l: float, ht: float, rh: float, wb: f
 	_apply_glb_look(inst, v)
 	_paint_parts = {}
 	_collect_paint(inst, v.paint_slots, false)
+	_lights = CarLights.new()
+	add_child(_lights)
+	_lights.setup(inst, _body, _mesh_aabb)
 	var dr = get_node_or_null("/root/DeliveryRoutes")
 	if dr != null:
 		apply_paint(dr.car_paint.get(v.display_name, {}))
@@ -1667,7 +1680,7 @@ func _apply_glb_look(node: Node, v) -> void:
 
 ## Find every surface the player can repaint (the vehicle's paint_slots) and keep its factory material.
 func _collect_paint(node: Node, slots: Array, on_wheel: bool) -> void:
-	on_wheel = on_wheel or String(node.name).begins_with("Wheel")
+	on_wheel = on_wheel or String(node.name).begins_with("Wheel") or String(node.name).begins_with("Spare")   # a spare matches the set
 	if node is MeshInstance3D and node.mesh != null:
 		for s in node.mesh.get_surface_count():
 			var src: Material = node.mesh.surface_get_material(s)
@@ -1767,9 +1780,11 @@ static func _shine(finish: String, color: Color) -> ShaderMaterial:
 static func finish_key(slot: String) -> String:
 	return "wheel_finish" if slot.begins_with("wheel") else "finish"
 
-## Paint the car: { slot: "#rrggbb", "finish": id, "wheel_finish": id }. Anything that isn't in
-## there keeps its factory look.
+## Paint the car: { slot: "#rrggbb", "finish": id, "wheel_finish": id }, and its lights:
+## { "headlight": "#rrggbb", "underglow": "#rrggbb" }. Anything that isn't in there keeps its factory look.
 func apply_paint(colors: Dictionary) -> void:
+	if _lights != null:
+		_lights.dull()
 	for slot in _paint_parts:
 		var finish: String = str(colors.get(finish_key(slot), ""))
 		var painted := {}                    # one new material per factory one
@@ -1788,6 +1803,8 @@ func apply_paint(colors: Dictionary) -> void:
 					painted[mat] = m
 				mat = painted[mat]
 			part["mesh"].set_surface_override_material(part["surface"], mat)
+	if _lights != null:
+		_lights.apply(colors)                # after the paint: shiny parts reflect the headlights
 
 ## The colour a slot left the factory with.
 func factory_color(slot: String) -> Color:

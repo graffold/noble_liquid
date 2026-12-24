@@ -9,6 +9,7 @@ class_name TankPaint
 extends RefCounted
 
 const SHADER := preload("res://shaders/tank_paint.gdshader")
+const ART_PX_PER_M := 109.4                   # tank art px per metre across the floor
 const ZONES := ["body", "trim", "fit"]
 const ZONE_NAMES := ["Body", "Dome & Seams", "Pipes & Manway"]
 
@@ -76,6 +77,24 @@ static func apply(mat: ShaderMaterial, p: Dictionary) -> void:
 		var c := zone_color(p, z)
 		mat.set_shader_parameter("col_" + short[z], Vector3(c.r, c.g, c.b))
 		mat.set_shader_parameter("fin_" + short[z], int(p.get(z, {}).get("f", 0)))
+
+## Tell the shader the tank's real shape (its entry in the art's meta json), so the
+## finishes bend round it and their grain + lights are the right size for it.
+static func apply_meta(mat: ShaderMaterial, meta: Dictionary) -> void:
+	var r: Variant = meta.get("rect")
+	if mat == null or not (r is Array) or r.size() < 4:
+		return
+	var liquid: Dictionary = meta.get("liquid", {})
+	var lying := str(liquid.get("kind", "v")) == "h"
+	var radius := (float(r[2]) - float(r[0])) * 0.5
+	if lying:
+		radius = float(meta.get("cip3d", {}).get("R", 0.65)) * ART_PX_PER_M
+	mat.set_shader_parameter("radius_px", maxf(radius, 1.0))
+	mat.set_shader_parameter("shell_top", float(r[1]))
+	mat.set_shader_parameter("shell_bot", float(r[3]))
+	mat.set_shader_parameter("lying", lying)
+	# several vessels in one picture (the 5 BBL skid) share no single curve
+	mat.set_shader_parameter("grain", 0.0 if liquid.is_empty() else 1.0)
 
 ## Beer volume fraction (of the tank's rated capacity) → height fraction inside the
 ## rendered beer volume. Vertical: cone (∝ h³) then cylinder; horizontal: a lying

@@ -102,7 +102,10 @@ func _resolve_state() -> String:
 
 func _has_carried_case() -> bool:
 	var c = _player.get("carried_case")
-	return c is Dictionary and not (c as Dictionary).is_empty()
+	if c is Dictionary and not (c as Dictionary).is_empty():
+		return true
+	var ts = get_node_or_null("/root/TrailState")   # cases for the trail
+	return ts != null and not ts.carried.is_empty()
 
 
 ## Prefer PlayerMover.last_facing (persists while standing still so idle keeps facing

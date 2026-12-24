@@ -4,8 +4,7 @@
 # moment they open a build mode (signalling intent), then shows a single banner
 # naming the next action, following the real state across BOTH scenes:
 #
-#   outside: level a pad → prep → pour foundation → head inside
-#   inside:  open Build Mode → lay epoxy → add drain → done
+#   outside: Landscaping → Add to Building → click a square → pick its walls + floor
 #
 # It reads everything off SiteGrid (the persisted authority) plus which scene is
 # loaded, so it resumes correctly after a save/scene change and never has to store
@@ -92,10 +91,10 @@ func _process(delta: float) -> void:
 	if _grid == null or not _grid.guide_active or _grid.guide_done:
 		_hide()
 		return
-	# First room square built (or a bay finished) → celebrate once, then latch off.
-	if _any_room_built():
+	# First room square built and filled in → celebrate once, then latch off.
+	if _any_room_built() and _blank_count() == 0:
 		_grid.guide_done = true
-		_show("Nice — first room added! Keep clicking squares to grow it; epoxy floor for tanks.")
+		_show("Nice, your first new room is finished! Tanks need a finished floor like epoxy or tile.")
 		_done_timer = DONE_LINGER
 		return
 	_show(_next_step_text())
@@ -106,11 +105,18 @@ func _any_room_built() -> bool:
 			return true
 	return false
 
+func _blank_count() -> int:
+	return _grid.blank_squares("brewery").size()
+
 func _in_brewery() -> bool:
 	var cs = get_tree().current_scene
 	return cs != null and String(cs.scene_file_path).ends_with("main.tscn")
 
 func _next_step_text() -> String:
+	if _blank_count() > 0:
+		if _in_brewery():
+			return "Your new squares are flashing because they're blank. Open Build Mode and click one to pick its walls and floor."
+		return "The new square flashes until it's finished. In Landscaping, click it to pick its walls and floor."
 	if _in_brewery():
 		return "To grow the building, head OUTSIDE and open Landscaping."
-	return "On plots next to the brewery, use Prepare for Expansion. Other buildings: arm Build Room, pick Wall + Floor, then click an adjacent square."
+	return "In Landscaping, pick Add to Building, then click a square touching the brewery."

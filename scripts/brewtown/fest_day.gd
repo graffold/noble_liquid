@@ -52,23 +52,15 @@ const LIMIT := {
 ## The contests can be played all day, but only the first few teach you anything.
 const PAYS := {"quiz": 5, "pour": 3}
 
-## Host specialty (top style family) → the technical tip + the skill it trains.
-const TIPS := {
-	"crisp": ["\"Pitch cold, let it free-rise to finish, then a long cold lager. Clean takes time, not tricks.\"", "fermentation"],
-	"hoppy": ["\"Whirlpool hops below 180°F, dry hop on the tail of fermentation — biotransformation does the rest.\"", "hop_utilization"],
-	"dark": ["\"Cap your roast at the end of the mash. Smooth stout, not ashtray.\"", "mash_chemistry"],
-	"strong": ["\"Big beers need big pitches and oxygen. Underpitch and you'll taste every shortcut.\"", "fermentation"],
-	"farmhouse": ["\"Let the yeast run warm — saison wants to sweat. Watch your pressure.\"", "fermentation"],
-	"sour": ["\"Kettle sours are fast, mixed culture is patient. Keep the wild stuff on its own hoses.\"", "sanitation"],
-	"other": ["\"Spice and fruit go in late and light — you can always add, you can't take out.\"", "fermentation"],
-}
-
 # ── Persisted ────────────────────────────────────────────────────────────────
 var notebook: Array = []        # [{year, fest, kind, text}] — the Fest Notebook
 var prep: Dictionary = {}       # fest → {year, pts}: bonus for the NEXT running
 var barred: Dictionary = {}     # brewery → year you're refused the tour
 var hosting_log: Dictionary = {"key": "", "done": []}   # what you did as host, on day `key`, and at which "spot"
 var host_spot := ""            # where you like to hold it (FestVenues spot id)
+var results: Dictionary = {}    # fest → how your beer did last time (see record_result)
+var beer_notes: Dictionary = {} # beer → what judges and drinkers said [{who, role, score, text, fix, fest, year}]
+var shown_key := ""             # the fest whose awards you've watched ("fest|year"): the night doesn't show them again
 var bottles: Array = []         # fest-only bottles you bought [{brewery, beer, year}]
 
 # ── Today (not saved: save only happens in your own brewery) ──────────────────
@@ -96,6 +88,8 @@ func reset() -> void:
 	prep = {}
 	barred = {}
 	bottles = []
+	results = {}
+	beer_notes = {}
 	hosting_log = {"key": "", "done": []}
 	host_spot = ""
 	_clear_today()
@@ -329,6 +323,15 @@ func _top_family(b: Dictionary) -> String:
 			best = str(k)
 	return best
 
+## The beer the host's tips are about: what they entered in THIS fest (Ron makes
+## IPAs too, but at the Irish FEST he talks stout).
+func tip_style() -> String:
+	var st := str(_row(host).get("style", ""))
+	if st == "":
+		var styles: Array = FH.fest_styles(fest)
+		st = str(styles[0]) if not styles.is_empty() else ""
+	return st
+
 ## The tour patter: three lines from the host about their place.
 func tour_lines() -> Array:
 	var e := host_entry()
@@ -356,9 +359,15 @@ func ask(topic: String) -> Dictionary:
 	match topic:
 		"style":
 			var lines: Array = []
-			for s in FH.fest_styles(fest):
-				var st = BeerStyleDatabase.get_style(str(s))
-				if st == null:
+			for g in CupsFestsDatabase.style_groups(fest, FH.fest_styles(fest)):
+				var sts: Array = (g["styles"] as Array).map(func(s): return BeerStyleDatabase.get_style(str(s))).filter(func(s): return s != null)
+				if sts.is_empty():
+					continue
+				var st = sts[0]
+				if sts.size() > 1:
+					lines.append("%s — ABV %.1f–%.1f%%, IBU %d–%d, SRM %d–%d. Bready, caramel malt in balance with the hops." % [g["label"],
+						sts.map(func(s): return s.abv_min).min(), sts.map(func(s): return s.abv_max).max(), sts.map(func(s): return s.ibu_min).min(),
+						sts.map(func(s): return s.ibu_max).max(), sts.map(func(s): return s.srm_min).min(), sts.map(func(s): return s.srm_max).max()])
 					continue
 				lines.append("%s — ABV %.1f–%.1f%%, IBU %d–%d, SRM %d–%d. %s" % [st.style_name, st.abv_min, st.abv_max,
 					st.ibu_min, st.ibu_max, st.srm_min, st.srm_max, st.flavor_notes])
@@ -366,8 +375,8 @@ func ask(topic: String) -> Dictionary:
 			_note("style", text)
 			_add_prep(1.0)
 		"technical":
-			var tip: Array = TIPS.get(_top_family(e), TIPS["other"])
-			text = str(tip[0])
+			var tip: Array = StyleTips.for_style(tip_style())
+			text = StyleTips.line(tip_style())
 			_note("technical", "%s: %s" % [_host_first(), text])
 			_practice(str(tip[1]), 1.5)
 		"other":
@@ -601,7 +610,7 @@ func lesson() -> Dictionary:
 	var why := can_do("lesson")
 	if why != "":
 		return _fail(why)
-	var tip: Array = TIPS.get(_top_family(host_entry()), TIPS["other"])
+	var tip: Array = StyleTips.for_style(tip_style())
 	var skill := str(tip[1])
 	if NpcBreweryCatalog.is_council(host):
 		var rel = get_node_or_null("/root/BrewerRelations")
@@ -618,7 +627,7 @@ func lesson() -> Dictionary:
 	var disp := skill
 	if ls and LS.SKILLS.has(skill):
 		disp = str(LS.SKILLS[skill]["display"])
-	_note("lesson", "%s: %s" % [_host_first(), tip[0]])
+	_note("lesson", "%s: %s" % [_host_first(), StyleTips.line(tip_style())])
 	return _done("%s walks you through it at the kettle. %s improves." % [_host_first(), disp])
 
 ## Open a collaboration — the screen does the rest (caller opens BrewersScreen).
@@ -827,26 +836,37 @@ func pay_ride() -> bool:
 
 # ── Your tent + the crowd ─────────────────────────────────────────────────────
 
-## The beer you entered today, with what guests can taste in it:
-## { brand, style, quality, ibu, srm, abv, profile } or {} if you brought none.
+## The beer you entered today, with what people can taste in it (see beer_info), or {} if
+## you brought none.
 func my_entry() -> Dictionary:
 	if _mine != null:
 		return _mine
 	var ft = get_node_or_null("/root/FlagshipTracker")
 	var e: Dictionary = ft.fest_entry(FH.fest_styles(fest)) if ft and fest != "" else {}
-	if not e.is_empty():
-		e = {"brand": str(e["brand"]), "style": str(e["style"]), "quality": float(e["quality"]), "ibu": 0.0, "srm": 0.0, "abv": 0.0, "profile": {}}
-		var bl = get_node_or_null("/root/BrewLog")
-		for b in (bl.all_brews if bl else []):
-			if str(b.get("beer_name", "")) == e["brand"]:      # the latest batch
-				e["ibu"] = float(b.get("ibus", 0.0))
-				e["srm"] = float(b.get("srm", 0.0))
-				e["abv"] = float(b.get("target_abv", 0.0))
-		var rl = get_node_or_null("/root/RecipeLibrary")
-		var rec: Dictionary = rl.find_by_name(e["brand"]) if rl else {}
-		if rec.get("flavor_profile") is Dictionary:
-			e["profile"] = rec["flavor_profile"]
-	_mine = e
+	_mine = beer_info(e)
+	return _mine
+
+## An entry as drinkers and judges meet it: { brand, style, quality (the drinkers' score),
+## ibu, srm, abv, body, profile, water, salts, flaws, age }.
+func beer_info(entry: Dictionary) -> Dictionary:
+	if entry.is_empty():
+		return {}
+	var e := {"brand": str(entry["brand"]), "style": str(entry["style"]), "quality": float(entry.get("crowd", entry["quality"])),
+		"ibu": 0.0, "srm": 0.0, "abv": 0.0, "body": -1.0, "profile": {},
+		"water": str(entry.get("water", "")), "salts": entry.get("salts", {}), "flaws": entry.get("flaws", {}), "age": str(entry.get("age", ""))}
+	var bl = get_node_or_null("/root/BrewLog")
+	for b in (bl.all_brews if bl else []):
+		if str(b.get("beer_name", "")) == e["brand"]:      # the latest batch
+			e["ibu"] = float(b.get("ibus", 0.0))
+			e["srm"] = float(b.get("srm", 0.0))
+			e["abv"] = float(b.get("target_abv", 0.0))
+	var rl = get_node_or_null("/root/RecipeLibrary")
+	var rec: Dictionary = rl.find_by_name(e["brand"]) if rl else {}
+	if e["ibu"] <= 0.0:
+		e["ibu"] = float(rec.get("target_ibu", 0.0))
+	if rec.get("flavor_profile") is Dictionary:
+		e["profile"] = rec["flavor_profile"]
+		e["body"] = float(rec.get("flavor_body", -1.0))
 	return e
 
 func row_of(brewery: String) -> Dictionary:
@@ -886,6 +906,8 @@ func ask_guest(guest: Dictionary, topic: String) -> String:
 			feedback[id] = str(feedback.get(id, "")) + " " + line
 			if topic == "change":
 				_note("the crowd", "%s on your %s: %s" % [guest["name"], mine["brand"], line])
+				_keep_notes(mine["brand"], [{"who": guest["name"], "role": "drinker", "score": roundf(FestTalk.rate(guest, mine) * 10.0),
+					"text": line, "fix": FestTalk.advice_note(guest, mine)["fix"]}], fest, year)
 			if first and feedback.size() == FEEDBACK_N:
 				_add_prep(0.5)
 				_practice("palate", 1.0)
@@ -941,8 +963,60 @@ func run_ceremony() -> Dictionary:
 	ceremony = {"medals": medals, "place": int(lr.get("place", 0)), "field_n": int(lr.get("field_n", rows.size())),
 		"winner": str(lr.get("winner", "")), "you_score": pq, "notes": notes,
 		"your_medal": medal, "fest_winner": pq >= 0.0 and int(lr.get("place", 0)) == 1}
+	shown_key = "%s|%d" % [fest, year]
 	changed.emit()
 	return ceremony
+
+# ── What everyone thought of your beer ───────────────────────────────────────
+
+const NOTES_PER_BEER := 24
+
+## The judging is in (from FlagshipTracker, whether you were there or not): the judges'
+## three scores and notes, the drinkers' score, and where each puts you in the field.
+func record_result(f: String, y: int, entry: Dictionary, report: Array) -> void:
+	var lr: Dictionary = _fh().last_result.get(f, {}) if _fh() else {}
+	if lr.is_empty() or int(lr.get("year", -1)) != y or entry.is_empty():
+		return
+	var beer := beer_info(entry)
+	var official := float(lr["player_q"])
+	var crowd := FestJudges.crowd_score(beer, f, y)
+	var rows: Array = [{"name": "You", "score": official, "crowd": crowd}]
+	for r in lr["field"]:
+		rows.append({"name": str(r["brewery"]), "score": float(r["score"]), "crowd": FestJudges.rival_crowd(str(r["brewery"]), float(r["score"]), f, y)})
+	rows.sort_custom(func(a, b): return float(a["score"]) > float(b["score"]))
+	var place := int(lr["place"])
+	rows.erase(rows.filter(func(r): return r["name"] == "You")[0])
+	rows.insert(place - 1, {"name": "You", "score": official, "crowd": crowd})      # the official place settles a tie
+	var judges := FestJudges.judge(beer, official, f, y, judge_palate(f, y))
+	var drinkers := FestJudges.crowd_notes(beer, f, y)
+	results[f] = {"year": y, "brand": beer["brand"], "style": beer["style"], "score": official, "place": place, "crowd": crowd,
+		"crowd_place": 1 + rows.filter(func(r): return float(r["crowd"]) > crowd).size(), "rows": rows, "judges": judges, "drinkers": drinkers}
+	_keep_notes(beer["brand"], judges + drinkers, f, y)
+	report.append("   Drinkers gave your %s %.1f: %s of %d with the crowd." % [beer["brand"], crowd, FH.ordinal(int(results[f]["crowd_place"])), rows.size()])
+	for j in judges:
+		report.append("   Judge %s (%.1f): %s" % [j["who"], float(j["score"]), j["text"]])
+	changed.emit()
+
+## This year's result at a fest, {} if you had no beer in it.
+func result_for(f: String, y: int) -> Dictionary:
+	var r: Dictionary = results.get(f, {})
+	return r if not r.is_empty() and int(r["year"]) == y else {}
+
+func _keep_notes(brand: String, list: Array, f: String, y: int) -> void:
+	var have: Array = beer_notes.get(brand, [])
+	for n in list:
+		if have.any(func(o): return o["who"] == n["who"] and o["text"] == n["text"] and o["fest"] == f and int(o["year"]) == y):
+			continue
+		have.append({"who": n["who"], "role": n["role"], "score": n["score"], "text": n["text"], "fix": n["fix"], "fest": f, "year": y})
+	beer_notes[brand] = have.slice(-NOTES_PER_BEER)
+
+## Everything judges and drinkers said about one beer, from its latest fest.
+func notes_on(brand: String) -> Array:
+	var all: Array = beer_notes.get(brand, [])
+	if all.is_empty():
+		return []
+	var last: Dictionary = all[-1]
+	return all.filter(func(n): return n["fest"] == last["fest"] and int(n["year"]) == int(last["year"]))
 
 # ── Prep for next year (FlagshipTracker reads this) ──────────────────────────
 
@@ -998,7 +1072,8 @@ func notes_for(f: String) -> Array:
 # ── Save ─────────────────────────────────────────────────────────────────────
 
 func get_save_data() -> Dictionary:
-	return {"notebook": notebook, "prep": prep, "barred": barred, "bottles": bottles, "hosting": hosting_log, "host_spot": host_spot}
+	return {"notebook": notebook, "prep": prep, "barred": barred, "bottles": bottles, "hosting": hosting_log, "host_spot": host_spot,
+		"results": results, "beer_notes": beer_notes}
 
 func load_save_data(data: Dictionary) -> void:
 	reset()
@@ -1008,6 +1083,8 @@ func load_save_data(data: Dictionary) -> void:
 	bottles = data.get("bottles", [])
 	hosting_log = data.get("hosting", {"key": "", "done": []})
 	host_spot = str(data.get("host_spot", ""))
+	results = data.get("results", {})
+	beer_notes = data.get("beer_notes", {})
 
 func _fh():
 	return get_node_or_null("/root/FestHosts")

@@ -23,6 +23,12 @@ const BRAKE_PER_LEVEL          : float = 0.12   # -12% stopping distance per lev
 const STEER_GRIP_PER_LEVEL     : float = 0.08   # +8% cornering grip per level
 const STEER_RESPONSE_PER_LEVEL : float = 0.12   # +12% steer response per level
 
+# What the player buys, per car (CarSelectScreen → Upgrades; owned levels: DeliveryRoutes.car_upgrades).
+# "motor" raises power; "handling" raises steering AND brakes.
+const UPGRADES                 : Dictionary = { "motor": "Motor", "handling": "Handling" }
+const UPGRADE_NAMES            : Array = ["Stock", "Street", "Sport", "Race"]     # level 0..MAX_UPGRADE
+const UPGRADE_COST             : Array = [500.0, 1200.0, 2500.0]                  # $ to reach level 1, 2, 3
+
 class VehicleType:
 	var display_name  : String  = ""
 	var inspired_by   : String  = ""
@@ -362,6 +368,55 @@ static func _build_grc_gettr() -> void:
 	v.paint_finish = "satin"   # satin black + see-through glass + clear lamp covers (purple halos glow through)
 
 
+static func _build_sliv() -> void:
+	# 12 ── SLIV — a '90s Geo Tracker-style mini 4x4 in Geo purple, slammed on deep-dish turbines with 16° of camber. Two seats, soft
+	#       top folded back on the hoop, SLIV splashed down the doors. The tailgate (spare bolted to it) is folded flat
+	#       and holds up the back of the pallet, which pokes out a little past it. Built by tools/blender/build_sliv.py.
+	var v = _v("SLIV", "'90s Geo Tracker, slammed")
+	v.blurb = "A tiny 90s cruiser, dropped to the floor. The pallet rides on the open tailgate."
+	v.drivetrain = "RWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 1
+	v.redline_rpm = 6500.0; v.gears = 5; v.induction = ""                         # 1.6 16v four, NA
+	v.empty_weight = 2500.0; v.base_power = 185.0; v.capacity = 1400.0
+	v.base_top_speed = 104.0; v.body_size = Vector2(80, 140)
+	# model is 4.167 m splitter → spare on the folded tailgate → length_m = that so it imports at scale 1.0
+	v.length_m = 4.167; v.width_m = 1.93; v.height_m = 1.45; v.wheelbase_m = 2.35; v.ride_height_m = 0.12
+	v.engine_bias = -0.35; v.mount_offset = 0.75; v.roll_stiffness = 1.05   # low + stiff, but short and light
+	v.traction_bias = 0.8; v.sway = 0.0                                        # load sits over the driven rear wheels
+	v.mesh_path = "res://assets/vehicles/sliv.glb"
+	v.paint_slots = [["body", "Body", "slv_paint_purple"], ["body2", "SLIV lettering", "slv_vinyl_pink"], ["wheel", "Wheels", "slv_wheel_teal"], ["wheel2", "Wheel lips", "slv_wheel_lip"]]
+	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
+	v.bed_height_m = 0.49    # load floor + folded tailgate (Blender z 0.48; the leaning wheels make the game seat the car 1 cm up)
+	v.pallet_view_z = 1.34   # pallet centre 1.34 m behind the origin: over the bay + tailgate, 8 cm out past it
+	v.body_color = Color(0.39, 0.16, 0.63)   # Geo purple — fallback only (GLB carries its own)
+	v.toon_shading = true
+	v.paint_finish = "satin"
+
+
+static func _build_co_op() -> void:
+	# 13 ── Co-op — Mini Clubman-style hatch in racing green with a cream roof, eight-spoke rally wheels and
+	#       CO-OP painted on the doors.
+	#       Barn doors at the back, held open at 90°: they stand along both sides of the pallet, which rides half in the car and
+	#       half on a slide-out wooden deck. Roof open behind the front seats. Built by tools/blender/build_co_op.py.
+	var v = _v("Co-op", "Mini Clubman, barn doors open")
+	v.blurb = "Small car, big barn doors. They stay open and hug the pallet on both sides."
+	v.drivetrain = "FWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 1
+	v.redline_rpm = 6800.0; v.gears = 6; v.induction = "blower"; v.max_boost_psi = 11.0   # little supercharged four
+	v.empty_weight = 2700.0; v.base_power = 190.0; v.capacity = 1400.0
+	v.base_top_speed = 112.0; v.body_size = Vector2(80, 145)
+	# model is 4.354 m front bumper → ends of the open doors → length_m = that so it imports at scale 1.0
+	v.length_m = 4.354; v.width_m = 1.75; v.height_m = 1.45; v.wheelbase_m = 2.46; v.ride_height_m = 0.15
+	v.engine_bias = -0.45; v.mount_offset = 0.85; v.roll_stiffness = 1.05   # go-kart stiff
+	v.traction_bias = -0.8; v.sway = 0.0                                       # load hangs off the back, lifting the driven front wheels
+	v.mesh_path = "res://assets/vehicles/co_op.glb"
+	v.paint_slots = [["body", "Body", "cop_paint_green"], ["body2", "Roof and mirrors", "cop_roof_cream"], ["wheel", "Wheels", "cop_wheel_cream"], ["wheel2", "Wheel lips", "cop_wheel_lip"]]
+	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
+	v.bed_height_m = 0.46    # wooden load floor (Blender z 0.46)
+	v.pallet_view_z = 1.52   # pallet centre 1.52 m behind the origin: its back edge stops 15 cm short of the door ends
+	v.body_color = Color(0.03, 0.37, 0.26)   # racing green — fallback only (GLB carries its own)
+	v.toon_shading = true
+	v.paint_finish = "satin"
+
+
 static func all_types() -> Array:
 	if _types.is_empty():
 		_build()
@@ -369,6 +424,8 @@ static func all_types() -> Array:
 		_build_vector_aero()
 		_build_tsunami_turbo()
 		_build_grc_gettr()
+		_build_sliv()
+		_build_co_op()
 	return _types
 
 static func at(index: int) -> VehicleType:

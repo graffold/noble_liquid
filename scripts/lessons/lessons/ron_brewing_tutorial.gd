@@ -105,7 +105,8 @@ static func data() -> Dictionary:
 					"mash_stuck": "Stuck mash. Happens to everybody. Rake it, give it time. Don't panic.",
 					"lauter_started": "Lauter. Run the sweet stuff off the grain. Slow is smooth.",
 					"boil_started": "Boil. Bittering hops go in now. Watch it doesn't boil over.",
-					"whirlpool_started": "Whirlpool. Late hops in. Smell that? That's the beer."}},
+					"whirlpool_started": "Whirlpool. Late hops in. Smell that? That's the beer.",
+					"whirlpool_not_hoppy": "Whirlpool. No late hops in this one, it isn't that kind of beer. Just spin it and let the junk settle in the middle."}},
 			{"type": "say", "if": "!already_brewed", "lines": [
 				"That's it. That's part two, in the tank. Now it's the yeast's job, not ours."]},
 			{"type": "say", "if": "already_brewed", "lines": [

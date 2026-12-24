@@ -17,12 +17,15 @@ var carried_keg: Node = null
 ## A single case the player has grabbed off a pallet to sell to-go. Empty = none.
 ## { beer_name, style, label_color, quality, days_since_packaged, package_type, price_per_can }
 var carried_case: Dictionary = {}
+var _cases_view: CarriedCases = null   # draws the cases in his arms
 const CASE_GRAB_DISTANCE: float = 80.0
 const CASE_SELL_DISTANCE: float = 80.0
 
 func _ready():
 	add_to_group("player")   # required by tap handles, tap slots, and keg proximity checks
 	_ensure_brewer_sprite()
+	_cases_view = CarriedCases.new()
+	add_child(_cases_view)
 	print("PLAYER READY!")
 
 ## Most scenes define the Player inline with a placeholder ColorRect "Visual".
@@ -187,11 +190,11 @@ func _case_grab_target() -> Node:
 
 ## Can the carried case go on pallet `p`? "" = yes, else why not ("-" = not a
 ## pallet for cases at all).
-func _case_fits(p: Node) -> String:
+func _case_fits(p: Node, c: Dictionary = carried_case) -> String:
 	if p is BarrelPallet or not p.has_method("load_cargo"):
 		return "-"
-	var cv: String = str(carried_case.get("cargo_var", ""))
-	var beer: String = str(carried_case.get("beer_name", ""))
+	var cv: String = str(c.get("cargo_var", ""))
+	var beer: String = str(c.get("beer_name", ""))
 	var pcv: String = str(p.get("cargo_var"))
 	var qty: int = int(p.get("cargo_qty"))
 	if qty <= 0 and (pcv == "" or CASE_VARS.has(pcv)):
@@ -257,7 +260,7 @@ func case_action_distance() -> float:
 	if not carried_case.is_empty():
 		var t := _case_put_target()
 		return float(t.get("dist", INF)) if not t.is_empty() else INF
-	var g := _case_grab_target()
+	var g := _case_pallet()
 	return _pallet_edge_dist(g as Node2D, global_position) if g != null else INF
 
 ## Where the case action happens (the case stack / the drop spot) — on a pallet
@@ -270,7 +273,7 @@ func case_action_point() -> Vector2:
 		if t.has("comp"):
 			return (t["comp"] as Node2D).global_position
 		return global_position
-	var g := _case_grab_target()
+	var g := _case_pallet()
 	return _case_stack_point(g as Node2D) if g != null else global_position
 
 ## E with cases: sell the carried case to a waiting customer (taproom), else set
@@ -281,7 +284,89 @@ func do_case_action() -> bool:
 		if gm != null and gm.is_taproom_mode() and _try_sell_case():
 			return true
 		return _try_put_case()
-	return _try_grab_case()
+	var g := _case_grab_target()
+	var back := _trail_put_target()
+	if (g == null and back.is_empty()) or not _knows_a_taproom() or (g != null and g.has_method("is_conditioning") and g.is_conditioning()):
+		return _try_grab_case()
+	var m := CasePickupMenu.new()   # move it, or take it to the trail?
+	m.player = self
+	m.grab = g
+	if not back.is_empty():
+		m.put = back.case
+		m.put_on = back.pallet
+	add_child(m)
+	m.open_menu()
+	return true
+
+# ── Cases for the trail (TrailState.carried) ─────────────────────────────────
+
+func _knows_a_taproom() -> bool:
+	var ts = get_node_or_null("/root/TrailState")
+	return ts != null and ts.knows_a_taproom()
+
+## The pallet E / a click answers for, empty-handed or carrying trail cases.
+func _case_pallet() -> Node:
+	var g := _case_grab_target()
+	return g if g != null else _trail_put_target().get("pallet")
+
+## The nearest pallet in reach that takes back a trail case: {pallet, case} or {}.
+func _trail_put_target() -> Dictionary:
+	var ts = get_node_or_null("/root/TrailState")
+	if ts == null or not ts.knows_a_taproom() or ts.carried.is_empty():
+		return {}
+	var best := {}
+	var best_d := CASE_REACH
+	for p in get_tree().get_nodes_in_group("pallets"):
+		if not (p is Node2D) or _pallet_busy(p):
+			continue
+		var d: float = _pallet_edge_dist(p as Node2D, global_position)
+		if d > best_d:
+			continue
+		for c in ts.carried_list():
+			if int(c.cans) < Trails.CANS_PER_CASE or (int(p.get("cargo_qty")) <= 0 and c.bd.is_empty()):
+				continue
+			if _case_fits(p, _trail_case(c)) == "":
+				best_d = d
+				best = {"pallet": p, "case": c}
+				break
+	return best
+
+static func _trail_case(c: Dictionary) -> Dictionary:
+	return {"cargo_var": "bottle_cases_full" if c.pkg == "bottle" else "can_cases_full", "beer_name": c.beer, "beer_data": c.bd}
+
+func take_case_to_trail(p: Node) -> void:
+	var ts = get_node("/root/TrailState")
+	if p.has_method("finish_conditioning"):
+		p.finish_conditioning()
+	if int(p.get("cargo_qty")) <= 0:
+		return
+	var bd: Dictionary = (p.get_meta("packaged_beer_data", {}) as Dictionary).duplicate(true)
+	var beer := str(bd.get("recipe_name", "Beer"))
+	var err: String = ts.pack(beer, 1, float(bd.get("total_score", 70.0)), _case_package_type(str(p.get("cargo_var"))), bd)
+	if err == "":
+		p.take_case()
+		err = "Got a case of %s for the trail. Take it out the forest door." % beer
+	GameManager.show_toast(err, 2.5)
+
+func put_back_trail_case(c: Dictionary, p: Node) -> void:
+	if get_node("/root/TrailState").unpack_case(c.key):
+		_load_case(p, _trail_case(c))
+		GameManager.show_toast("Put the case of %s back (%d there now)." % [c.beer, int(p.get("cargo_qty"))], 2.0)
+
+## One case onto a pallet that takes it (_case_fits).
+func _load_case(pal: Node, c: Dictionary) -> bool:
+	if int(pal.get("cargo_qty")) <= 0:
+		var bd: Dictionary = (c.get("beer_data", {}) as Dictionary).duplicate(true)
+		bd["cases_count"] = 0
+		pal.set_meta("packaged_beer_data", bd)
+	if int(pal.load_cargo(str(c.get("cargo_var", "can_cases_full")), 1)) <= 0:
+		return false
+	var pd: Dictionary = pal.get_meta("packaged_beer_data")
+	pd["cases_count"] = int(pal.get("cargo_qty"))
+	pal.set_meta("packaged_beer_data", pd)
+	if pal.has_method("_refresh_label"):
+		pal._refresh_label()
+	return true
 
 func _try_put_case() -> bool:
 	var t := _case_put_target()
@@ -290,8 +375,6 @@ func _try_put_case() -> bool:
 	if t.has("blocked"):
 		GameManager.show_toast(str(t["blocked"]), 2.5)
 		return true
-	var cv: String = str(carried_case.get("cargo_var", "can_cases_full"))
-	var bd: Dictionary = (carried_case.get("beer_data", {}) as Dictionary).duplicate(true)
 	var pal: Node = t.get("pallet")
 	var where := "the pallet"
 	if pal == null and t.has("comp"):
@@ -316,19 +399,8 @@ func _try_put_case() -> bool:
 					and zr.has_point((k as Node2D).global_position):
 				if k.ride_pallet(np, zone.global_position):
 					_ghost_pallet(k, np)
-	if pal == null:
+	if pal == null or not _load_case(pal, carried_case):
 		return false
-	if int(pal.get("cargo_qty")) <= 0:
-		bd["cases_count"] = 0
-		pal.set_meta("packaged_beer_data", bd)
-	var added: int = int(pal.load_cargo(cv, 1))
-	if added <= 0:
-		return false
-	var pd: Dictionary = pal.get_meta("packaged_beer_data")
-	pd["cases_count"] = int(pal.get("cargo_qty"))
-	pal.set_meta("packaged_beer_data", pd)
-	if pal.has_method("_refresh_label"):
-		pal._refresh_label()
 	GameManager.show_toast("Set the case of %s on %s (%d there now)." % [carried_case.get("beer_name", "beer"), where, int(pal.get("cargo_qty"))], 2.0)
 	_clear_carried_case()
 	return true
@@ -354,7 +426,7 @@ func _case_click(world_pt: Vector2) -> bool:
 		else:
 			hit = t_pt.distance_to(world_pt) < 40.0
 	else:
-		var g := _case_grab_target()
+		var g := _case_pallet()
 		hit = g != null and _pallet_edge_dist(g as Node2D, world_pt) <= 2.0
 	return hit and do_case_action()
 
@@ -387,7 +459,7 @@ func _try_grab_case() -> bool:
 		"price_per_can":       float(bd.get("price_per_can", 3.0)),
 		"units_per_case":      24 if case_cargo == "can_cases_full" else 12,
 	}
-	_show_carried_case_visual()
+	_cases_view.queue_redraw()
 	var gm2 = get_node_or_null("/root/GameManager")
 	var hint: String = "sell it to a customer, or E by a pallet to set it down" if gm2 != null and gm2.is_taproom_mode() \
 			else "E by a pallet (same beer, an empty one, or the Comp Entry) to set it down"
@@ -422,24 +494,9 @@ func _case_package_type(case_cargo: String) -> String:
 		"bottle750_cases_full":return "750ml bottle"
 		_:                     return "bottle"
 
-func _show_carried_case_visual() -> void:
-	_clear_carried_case_visual()
-	var box := ColorRect.new()
-	box.name = "CarriedCase"
-	box.size = Vector2(16, 12)
-	box.position = Vector2(10, -26)
-	var lc := str(carried_case.get("label_color", ""))
-	box.color = Color(lc) if lc != "" else Color(0.7, 0.55, 0.30)
-	add_child(box)
-
-func _clear_carried_case_visual() -> void:
-	var b := get_node_or_null("CarriedCase")
-	if b:
-		b.queue_free()
-
 func _clear_carried_case() -> void:
 	carried_case = {}
-	_clear_carried_case_visual()
+	_cases_view.queue_redraw()
 
 # ── Keg carry (used by TapSlot and KegStorage in taproom) ────────────────────
 

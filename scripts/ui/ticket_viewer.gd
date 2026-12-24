@@ -7,14 +7,19 @@ class_name TicketViewer
 extends CanvasLayer
 
 signal closed
+signal next                 # the "Next" button (only there when next_text is set)
 
 var _book: InvoiceBook = null
 ## true = The Heights 2.0 daily route's tickets (set before adding it)
 var nh: bool = false
+## what the Next button says, "" = no button: just reading
+var next_text: String = ""
 
 func _ready() -> void:
 	layer = 61   # above outside-map HUDs (watershed buttons sit at 55)
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var ms = get_node_or_null("/root/MenuStack")
+	if ms: ms.push()
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -42,6 +47,35 @@ func _ready() -> void:
 	hint.add_theme_color_override("font_outline_color", Color(0, 0, 0))
 	hint.add_theme_constant_override("outline_size", 6)
 	add_child(hint)
+	# beside the book, so nothing covers the ticket
+	var col := VBoxContainer.new()
+	col.position = Vector2(900, 560)
+	col.add_theme_constant_override("separation", 8)
+	add_child(col)
+	if next_text != "":
+		var go := _button(col, next_text, 48)
+		go.pressed.connect(func(): queue_free(); next.emit())
+		go.grab_focus()
+	var back := _button(col, "Back", 40)
+	back.pressed.connect(_back)
+	if next_text == "":
+		back.grab_focus()
+
+func _button(parent: Control, text: String, height: float) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(320, height)
+	b.add_theme_font_size_override("font_size", 20)
+	parent.add_child(b)
+	return b
+
+func _back() -> void:
+	queue_free()
+	closed.emit()
+
+func _exit_tree() -> void:
+	var ms = get_node_or_null("/root/MenuStack")
+	if ms: ms.pop()
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("invoice_next"):
@@ -49,8 +83,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("invoice_prev"):
 		_book.flip(-1)
 	elif e.is_action_pressed("ui_cancel") or e.is_action_pressed("pause"):
-		closed.emit()
-		queue_free()
+		_back()
 	else:
 		return
 	get_viewport().set_input_as_handled()

@@ -101,7 +101,7 @@ func _input(event: InputEvent) -> void:
 
 	# ── Mouse click on vessel ──
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if _is_click_on_vessel(event.position):
+		if not MenuStack.pointer_over_ui() and _is_click_on_vessel(event.position):
 			# During a hose drag, don't consume clicks — the Attach/Drop button handles it
 			if _find_active_hose_drag() != null:
 				return
@@ -337,7 +337,7 @@ func _build_menu() -> CanvasLayer:
 
 ## Action labels that ARE the brew's next step, by BrewStep (first enabled match wins).
 const NEXT_STEP_LABELS := {
-	BrewhouseManager.BrewStep.LAUTER: ["Start Lautering", "Adjust Lauter Flow"],
+	BrewhouseManager.BrewStep.LAUTER: ["Uncover the Mash", "Start Lautering", "Adjust Lauter Flow"],
 	BrewhouseManager.BrewStep.HEAT_TO_BOIL: ["Heat to Boil", "Transfer to Boil Kettle"],
 	BrewhouseManager.BrewStep.BOIL: ["Add Hops", "Boil 60 min"],
 	BrewhouseManager.BrewStep.WHIRLPOOL: ["Start Whirlpool", "Whirlpool (In-Kettle)"],
@@ -375,9 +375,11 @@ func _next_step_hint(bm: BrewhouseManager) -> String:
 	var step: int = bm.current_step
 	if step == BrewhouseManager.BrewStep.MASH_REST:
 		return "Mash is resting — next: Start Lautering at the Mash Tun"
+	if bm.is_souring():
+		return bm.can_start_lauter()
 	if not NEXT_STEP_LABELS.has(step):
 		return ""
-	if step == BrewhouseManager.BrewStep.BOIL and bm.boil_active and bm.boil_hops_added:
+	if step == BrewhouseManager.BrewStep.BOIL and bm.boil_active and _boil_hops_all_in(bm):
 		return "Boiling — next: Whirlpool when the boil finishes"
 	var step_name: String = str(BrewhouseManager.STEP_LABELS[step]) if step < BrewhouseManager.STEP_LABELS.size() else ""
 	return "▶ Next step: %s — at the %s" % [step_name, str(STEP_VESSEL.get(step, "brewhouse"))]
@@ -610,6 +612,17 @@ func _mash_tun_actions(bm: BrewhouseManager) -> Array:
 				_open_lauter_flow_panel(bm_ref)
 		})
 
+	# A covered, souring mash: take the cover off whenever you like the pH
+	elif bm.is_brewing and bm.is_souring():
+		var ready: bool = bm.sour_ph() <= SourBeer.SOUR_HIGH
+		actions.append({
+			"label": ("Uncover the Mash (pH %.1f)" if ready else "Uncover Early (only pH %.1f)") % bm.sour_ph(),
+			"enabled": true,
+			"tooltip": "Souring for %.0f h. A good sour is pH %.1f to %.1f, about a day. Past two days it turns to vinegar." % [
+				bm.sour_hours(), SourBeer.SOUR_LOW, SourBeer.SOUR_HIGH],
+			"callback": func(): bm.uncover_mash()
+		})
+
 	# Show "Start Lautering" when mash tun has beer and lauter hasn't started yet
 	elif bm.is_brewing and not _vessel.is_empty():
 		if bm.current_step == BrewhouseManager.BrewStep.LAUTER:
@@ -625,6 +638,13 @@ func _mash_tun_actions(bm: BrewhouseManager) -> Array:
 						# watch and adjust while lautering runs
 						_open_lauter_flow_panel(bm_ref)
 			})
+			if bm.can_cover_mash():
+				actions.append({
+					"label": "Cover the Mash and Let It Sour (1 day)",
+					"enabled": true,
+					"tooltip": "Kettle sour: bacteria on the grain sour the mash while you sleep. Free and rounder than lactic acid, but ties up the brewhouse for a day.",
+					"callback": func(): bm.cover_mash()
+				})
 		elif bm.current_step < BrewhouseManager.BrewStep.LAUTER:
 			var reason = "Mash rest must finish first" if bm.current_step == BrewhouseManager.BrewStep.MASH_REST else "Complete mash-in first"
 			actions.append({
@@ -641,20 +661,16 @@ func _do_start_boil(bm: BrewhouseManager, target_minutes: float) -> void:
 	bm.start_boil(target_minutes)
 	print("[VesselInteraction] Boil started: %.0f min target" % target_minutes)
 
-## Reads the hop-weighing accuracy for this brew, consumes that weighed
-## batch, and marks the hops as added to the boil right now. The actual
-## IBU/color/gravity math (including any lateness penalty) happens later,
-## when the boil timer finishes (BrewhouseManager._finalize_boil()).
-func _do_add_hops(bm: BrewhouseManager) -> void:
-	var wb = _vessel.get_node_or_null("/root/WeighedBatches")
-	var hop_acc: float = 1.0
-	if wb:
-		var rname = bm.active_recipe.get("name", "")
-		hop_acc = wb.get_hop_accuracy(rname)
-		wb.apply_hop_info(rname, bm.active_recipe)   # hop grade + crop age → the batch
-		wb.use_hop_batch(rname)
-	bm.add_hops_to_boil(hop_acc)
-	print("[VesselInteraction] Hops added to boil (weigh accuracy %.0f%%)" % (hop_acc * 100.0))
+## Every boil hop addition is in the kettle.
+func _boil_hops_all_in(bm: BrewhouseManager) -> bool:
+	return bm.get_boil_additions().all(func(a): return bool(a.get("added", false)))
+
+## Adds one hop addition (index into get_boil_additions()); a toast says why if it can't.
+func _do_add_hops(bm: BrewhouseManager, index: int) -> void:
+	var why: String = bm.try_add_boil_hops(index)
+	var gm = get_node_or_null("/root/GameManager")
+	if why != "" and gm and gm.has_method("show_toast"):
+		gm.show_toast(why, 3.0)
 
 func _boil_kettle_actions(bm: BrewhouseManager) -> Array:
 	var actions: Array = []
@@ -703,29 +719,26 @@ func _boil_kettle_actions(bm: BrewhouseManager) -> Array:
 
 	if bm.current_step == BrewhouseManager.BrewStep.BOIL:
 		if bm.boil_active:
-			if not bm.boil_hops_added:
-				# Boiling, but the hops aren't in yet — the sooner this gets
-				# clicked after the boil starts, the more bitterness makes it
-				# in. Wait too long and it's a small (not crushing) penalty.
+			# One button per hop addition. Each is due with its own minutes left in the
+			# boil; late is a small (not crushing) loss of bitterness.
+			var additions: Array = bm.get_boil_additions()
+			for i in additions.size():
+				if bool(additions[i].get("added", false)):
+					continue
+				var due: bool = bm.is_boil_addition_due(additions[i])
 				actions.append({
-					"label": "Add Hops",
-					"enabled": true,
-					"tooltip": "Add the hops now — the longer you wait after the boil starts, the less bitter (and slightly lower True to Brand) it comes out.",
-					"callback": func(): _do_add_hops(bm)
+					"label": ("Add Hops: %s" % additions[i]["label"]) if due else "%s: due in %d min" % [
+						additions[i]["label"], ceili(bm.get_boil_remaining_min() - float(additions[i]["boil_min"]))],
+					"enabled": due,
+					"tooltip": "Add these hops now — the longer you wait, the less bitter (and slightly lower True to Brand) it comes out.",
+					"callback": func(): _do_add_hops(bm, i)
 				})
-				actions.append({
-					"label": "Boiling... %d%% (hops not in yet!)" % int(bm.get_boil_progress() * 100.0),
-					"enabled": false,
-					"tooltip": "The wort is boiling but the hops haven't gone in.",
-					"callback": func(): pass
-				})
-			else:
-				actions.append({
-					"label": "Boiling... %d%%" % int(bm.get_boil_progress() * 100.0),
-					"enabled": false,
-					"tooltip": "The wort is at a rolling boil — this takes real time.",
-					"callback": func(): pass
-				})
+			actions.append({
+				"label": "Boiling... %d%%%s" % [int(bm.get_boil_progress() * 100.0), "" if _boil_hops_all_in(bm) else " (hops still to go)"],
+				"enabled": false,
+				"tooltip": "The wort is at a rolling boil — this takes real time.",
+				"callback": func(): pass
+			})
 		else:
 			var prereq = bm.check_prereq(BrewhouseManager.BrewStep.BOIL)
 			actions.append({
@@ -746,6 +759,8 @@ func _boil_kettle_actions(bm: BrewhouseManager) -> Array:
 				"tooltip": prereq if prereq != "" else "A long boil: noticeably darker, more bitter, and higher gravity.",
 				"callback": func(): _do_start_boil(bm, 90.0)
 			})
+
+	actions.append_array(_sour_kettle_actions(bm))
 
 	# At 5 BBL there's no separate whirlpool — it's done in the boil kettle
 	var loadout = _vessel.get_node_or_null("/root/BrewhouseLoadout")
@@ -864,6 +879,95 @@ Honey note +%.2f" % [
 		func(lbs: int) -> void:
 			bm.active_recipe["honey_whirlpool_lbs"] = float(bm.active_recipe.get("honey_whirlpool_lbs", 0.0)) + float(lbs)
 			print("[VesselInteraction] Whirlpool honey: +%d lb (%.0f lb in)" % [lbs, float(bm.active_recipe.honey_whirlpool_lbs)]))
+
+# ── Lactic acid + lactose in the boil kettle (SourBeer) ──────────────────────
+func _sour_kettle_actions(bm: BrewhouseManager) -> Array:
+	if _vessel.is_empty() or not (bm.current_step in [BrewhouseManager.BrewStep.HEAT_TO_BOIL,
+			BrewhouseManager.BrewStep.BOIL, BrewhouseManager.BrewStep.WHIRLPOOL]):
+		return []
+	var ii = _vessel.get_node_or_null("/root/IngredientInventory")
+	if ii == null:
+		return []
+	var r: Dictionary = bm.active_recipe
+	var w: Dictionary = _kettle_wort(bm)
+	var ph: float = float(r.get("beer_ph", SourBeer.WORT_PH))
+	var acid: float = float(ii.get(SourBeer.LACTIC_VAR))
+	var lactose: float = float(ii.get(SourBeer.LACTOSE_VAR))
+	var need: float = SourBeer.acid_oz(float(w.bbl), float(w.og), ph, SourBeer.TARGET_PH)
+	var out: Array = []
+	if ph - 0.1 >= SourBeer.MIN_PH:
+		out.append({
+			"label": "Add Lactic Acid (wort is pH %.1f)" % ph,
+			"enabled": _lactic_steps(w, ph, acid) > 0,
+			"tooltip": ("Sour it right now. This wort needs about %.0f oz to reach pH %.1f; you have %.0f oz." % [need, SourBeer.TARGET_PH, acid]
+				if need > 0.0 else "Already at a good sour pH.") + ("\nBuy it at the computer: Equipment, Brewing Additives." if acid < need else ""),
+			"callback": func(): _open_lactic(bm)
+		})
+	var in_already: float = float(r.get("lactose_added_lbs", 0.0))
+	out.append({
+		"label": "Add Lactose (%.0f lb on hand)%s" % [lactose, (" — %.0f lb in" % in_already) if in_already > 0.0 else ""],
+		"enabled": lactose >= 1.0,
+		"tooltip": "Sugar the yeast can't eat: a sweeter finish. Heading for a final gravity of %.1f °P.%s" % [
+			float(w.fg), "" if lactose >= 1.0 else "\nBuy it at the computer: Equipment, Brewing Additives."],
+		"callback": func(): _open_lactose(bm)
+	})
+	return out
+
+## Batch size and the OG / FG this wort is heading for, honey and lactose included.
+func _kettle_wort(bm: BrewhouseManager) -> Dictionary:
+	var r: Dictionary = bm.active_recipe.duplicate()
+	r["bbl"] = SourBeer.recipe_bbl(r, float(bm.size_bbl))
+	var w: Dictionary = _whirlpool_wort(r)
+	var g: Dictionary = SourBeer.lactose_blend(float(w.bbl), float(w.og), float(w.fg), float(r.get("lactose_added_lbs", 0.0)))
+	return {"bbl": w.bbl, "og": g.og, "fg": g.fg, "abv": g.abv}
+
+## How many 0.1 pH steps down the acid on hand will reach.
+static func _lactic_steps(w: Dictionary, ph: float, acid: float) -> int:
+	var n := 0
+	while ph - 0.1 * (n + 1) >= SourBeer.MIN_PH - 0.001 and SourBeer.acid_oz(float(w.bbl), float(w.og), ph, ph - 0.1 * (n + 1)) <= acid:
+		n += 1
+	return n
+
+func _open_lactic(bm: BrewhouseManager) -> void:
+	var ii = _vessel.get_node_or_null("/root/IngredientInventory")
+	var w: Dictionary = _kettle_wort(bm)
+	var ph: float = float(bm.active_recipe.get("beer_ph", SourBeer.WORT_PH))
+	var acid: float = float(ii.get(SourBeer.LACTIC_VAR))
+	var most := _lactic_steps(w, ph, acid)
+	var oz_for := func(n: int) -> float: return SourBeer.acid_oz(float(w.bbl), float(w.og), ph, ph - 0.1 * n)
+	BrewAddPopup.open(self, "Add Lactic Acid", "Pick the pH you want. %.1f BBL of %.1f °P wort, now at pH %.1f.\nA good sour is pH %.1f to %.1f. You have %.0f oz." % [
+			float(w.bbl), float(w.og), ph, SourBeer.SOUR_LOW, SourBeer.SOUR_HIGH, acid],
+		[{"label": "", "max": most, "start": mini(most, maxi(roundi((ph - SourBeer.TARGET_PH) / 0.1), 1))}],
+		func(_i: int, n: int) -> String: return "pH %.1f" % (ph - 0.1 * n),
+		func(_i: int, n: int) -> String:
+			var to: float = ph - 0.1 * n
+			var say := "Hardly sour yet"
+			if to < SourBeer.SOUR_LOW - 0.001: say = "Harsh, too sour"
+			elif to <= SourBeer.SOUR_HIGH + 0.001: say = "Properly sour"
+			elif to <= 4.0: say = "A little tart"
+			return "Pour in %.0f oz of lactic acid\n%s" % [oz_for.call(n), say],
+		func(_i: int, n: int) -> void:
+			var oz: float = oz_for.call(n)
+			if ii.consume(SourBeer.LACTIC_VAR, oz):
+				SourBeer.apply_lactic(bm.active_recipe, float(w.og), ph - 0.1 * n, oz),
+		"Less acid", "More acid")   # a plain + would send the pH number down
+
+func _open_lactose(bm: BrewhouseManager) -> void:
+	var ii = _vessel.get_node_or_null("/root/IngredientInventory")
+	var w: Dictionary = _kettle_wort(bm)
+	var have: float = floorf(float(ii.get(SourBeer.LACTOSE_VAR)))
+	var lbs_of := func(n: int) -> float: return minf(n * 5.0, have)
+	BrewAddPopup.open(self, "Add Lactose",
+		"Milk sugar the yeast can't eat, so the beer finishes sweeter. Fruited beers taste best at the right final gravity: strawberries 13 °P, peaches 15, lemons 9. Very sweet fruit aims for half its sugar: cherries 10, mangoes 11.\n%.0f lb on hand." % have,
+		[{"label": "", "max": ceili(have / 5.0), "start": mini(2, ceili(have / 5.0))}],
+		func(_i: int, n: int) -> String: return "%.0f lb" % lbs_of.call(n),
+		func(_i: int, n: int) -> String:
+			var g: Dictionary = SourBeer.lactose_blend(float(w.bbl), float(w.og), float(w.fg), lbs_of.call(n))
+			return "Final gravity %.1f → %.1f °P   ·   ABV about %.1f%%" % [float(w.fg), float(g.fg), float(g.abv)],
+		func(_i: int, n: int) -> void:
+			var lbs: float = lbs_of.call(n)
+			if ii.consume(SourBeer.LACTOSE_VAR, lbs):
+				bm.active_recipe["lactose_added_lbs"] = float(bm.active_recipe.get("lactose_added_lbs", 0.0)) + lbs)
 
 func _holding_vessel_actions(bm: BrewhouseManager) -> Array:
 	# For larger brewhouses (50+ BBL), wort goes here before the boil kettle.

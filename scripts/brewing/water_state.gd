@@ -65,7 +65,7 @@ const TYPES: Dictionary = {
 	"round":     {"name": "Haze Hollow",      "source": "creek falls",   "color": Color(0.66, 0.78, 0.96),
 			"good": [], "bad": [],
 			"good_styles": ["New England IPA", "Milkshake IPA", "Hefeweizen", "American Wheat", "Belgian Witbier",
-					"American Amber Ale", "Märzen", "Czech Amber Lager"],
+					"American Amber Ale", "Märzen", "Czech Amber Lager", "Irish Red Ale", "Irish Amber Lager"],
 			"bad_styles": ["American IPA", "Double IPA", "West Coast IPA"],
 			"blurb": "Hazy & juicy IPAs, wheat beers, malty ambers. Not for crisp West Coast IPAs."},
 }
@@ -130,6 +130,9 @@ static func hint_for(style: String) -> String:
 
 ## The best water for a style (for recipe hints): the first that matches, else city.
 static func best_for(style: String) -> String:
+	for w in TYPE_ORDER:      # one that names the style beats one that suits its family
+		if style in (TYPES[w].get("good_styles", []) as Array):
+			return str(w)
 	for w in TYPE_ORDER:
 		if match_for(str(w), style) > 0:
 			return str(w)

@@ -603,6 +603,15 @@ func get_pending_sour_blend_tank_data() -> Dictionary:
 	var d = _pending_scene_data.get("sour_blend_tank", {})
 	return d if d is Dictionary else {}
 
+## Biggest brewhouse in the last brewery snapshot (BBL), 0 if there isn't one yet.
+func get_pending_max_brewhouse_bbl() -> int:
+	var best := 0
+	if not bool(_pending_scene_data.get("brewhouse_primary_sold", false)):
+		best = int(_pending_scene_data.get("brewhouse_primary_size", 0))
+	for bh in _pending_scene_data.get("brewhouses", []):
+		best = maxi(best, int(bh.get("size_bbl", 0)))
+	return best
+
 ## Returns the saved coolship state (for self-restore in coolship._ready), or {}.
 func get_pending_coolship_data() -> Dictionary:
 	var d = _pending_scene_data.get("coolship", {})
@@ -1168,6 +1177,8 @@ func _restore_brewhouse_mgr(bm, mdata: Dictionary) -> void:
 			var vtype = Vessel.ContentsType.WORT
 			if vkey == "mash_tun" and bm.grain_out_pending:
 				vtype = Vessel.ContentsType.SPENT_GRAIN
+			elif vkey == "mash_tun" and bm.is_souring():
+				vtype = Vessel.ContentsType.MASH
 			bm.set_vessel_contents(vkey, vc[vkey], vtype)
 
 ## Called by TaproomFurnitureManager.load_placed_furniture() to get saved layout.

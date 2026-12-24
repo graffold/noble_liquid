@@ -32,7 +32,7 @@ const BUILDINGS := {
 		"exit_door": {"side": "S", "lo": 950.0, "hi": 1050.0},
 		"door_gap": Vector2(1050, 1150),            # south entrance opening (x range)
 		"service_gap": Vector2(120, 220),           # east taproom window opening (y range)
-		# Brewery now expands per-square (Build Room tool) — no fixed bays.
+		# Brewery expands per-square (Add to Building tool) — no fixed bays.
 		"bays": {},
 	},
 	"sour": {
@@ -72,11 +72,29 @@ const FLOOR_TYPES := {
 	"epoxy":    {"label": "Epoxy",    "color": Color(0.20, 0.34, 0.34), "cost": 120.0},
 }
 const WALL_ORDER := ["wood", "stone", "steel", "cinderblock"]
-const FLOOR_ORDER := ["concrete", "epoxy"]
+## Looks a finished ("epoxy") floor can have — same cost, tanks OK on all of them.
+const FLOOR_STYLE_NAMES := {"flake": "Flake Epoxy", "hex": "Hex Tile", "mosaic": "Hex Mosaic"}
+## What a new square's floor can be filled in with.
+const FLOOR_CHOICES := [
+	{"floor": "concrete", "style": "",       "label": "Concrete"},
+	{"floor": "epoxy",    "style": "flake",  "label": "Flake Epoxy"},
+	{"floor": "epoxy",    "style": "hex",    "label": "Hex Tile"},
+	{"floor": "epoxy",    "style": "mosaic", "label": "Hex Mosaic"},
+]
+
+## A square starts out BLANK: bare white walls and floor that slowly flash until the
+## player picks both (room_finish_menu.gd). Kept out of the tables above because
+## it's not something you can choose.
+const BLANK := "blank"
+const BLANK_COLOR := Color(0.90, 0.88, 0.83)
 
 static func wall_color(t: String) -> Color:
+	if t == BLANK:
+		return BLANK_COLOR
 	return WALL_TYPES.get(t, WALL_TYPES["wood"]).color
 static func floor_color(t: String) -> Color:
+	if t == BLANK:
+		return BLANK_COLOR
 	return FLOOR_TYPES.get(t, FLOOR_TYPES["concrete"]).color
 static func wall_cost(t: String) -> float:
 	return float(WALL_TYPES.get(t, {}).get("cost", 0.0))

@@ -1,13 +1,11 @@
-# tank_farm_placer.gd — the outside "Place Outside Tank Farm" flow.
+# tank_farm_placer.gd — the outdoor tank farm wing: where it fits, and drawing it.
 #
-# A HUD button arms a drag-ghost of the first tank-farm module footprint. It turns
-# GREEN only while it shares an edge with the brewery's outside Roof footprint (the
-# one connection point to the OG building), RED otherwise. Left-click places the
-# wing (a roof deck of roof-cut cylinders + a door into the cellar); right-click /
-# Esc cancels. Placements persist for the session (respawn on scene reload).
-#
-# The 100 BBL brewhouse gate is live: outdoor/roof tanks stay locked until the
-# owned brewhouse can fill them, and the pad needs reinforced heavy foundation.
+# Landscaping (watershed_editor.gd) offers it once the owned brewhouse can fill it
+# (TankFarm.available), and asks plan_at() where it would land under the cursor. The
+# wing covers a 6 x 5 block of ground squares, sits flush against the brewery (or
+# anything added on to it), and is a roof deck of roof-cut cylinders + a door into
+# the cellar. The reinforced foundation under it is part of the price.
+# Placed wings live in SiteGrid.tank_farms, so they're saved with the site.
 extends Node2D
 class_name TankFarmPlacer
 
@@ -21,129 +19,77 @@ const PAD_BOT: float = 54.0       # room for the cylinder + door on the south ed
 const MOD_W: float = PAD_X * 2.0 + PITCH_X * COLS          # deck footprint width
 const MOD_H: float = PAD_TOP + PAD_BOT + PITCH_Y * ROWS    # deck footprint height
 const TOL: float = 34.0
+const BLOCK := Vector2i(6, 5)      # ground squares under one wing
 const CELLAR_SCENE: String = "res://scenes/tank_farm_cellar.tscn"
 const CELLAR_SPAWN: Vector2 = Vector2(480, 545)   # cellar's south (outside) door entry
 
-## Session memory of placed wings (top-left positions). Persists across the
-## outside↔brewery scene reloads within a run.
-static var placements: Array[Vector2] = []
-## Matching interior door position (brewery scene coords) per placement — the
-## brewery-side cellar door lands here so it's on the edge the wing attaches to.
-static var door_infos: Array = []
-
-var _placing: bool = false
-var _ghost: ColorRect = null
-var _btn: Button = null
+static func cost() -> float:
+	return SiteGrid.HEAVY_FOUNDATION_COST * BLOCK.x * BLOCK.y
 
 func _ready() -> void:
-	var layer := CanvasLayer.new()
-	layer.name = "TFPlacerUI"
-	add_child(layer)
-	_btn = Button.new()
-	_btn.text = "Place Outside Tank Farm"
-	_btn.position = Vector2(20, 96)
-	_btn.pressed.connect(_start)
-	layer.add_child(_btn)
-	_refresh_lock()
-	for p in placements:
-		_spawn_wing(p)
+	for f in SiteGrid.tank_farms:
+		_spawn_wing(f.rect.position)
 
-func _refresh_lock() -> void:
-	if _btn == null:
-		return
-	var why := TankFarm.lock_reason(self)
-	_btn.disabled = why != ""
-	_btn.tooltip_text = why
-	if why != "":
-		_btn.text = "Place Outside Tank Farm (locked)"
+## Where a wing would go with the cursor at `at`: { rect, cells, why }. `why` is ""
+## when it fits, else what's wrong, in words for the player.
+func plan_at(at: Vector2) -> Dictionary:
+	var half := Vector2(BLOCK) * SiteGrid.BCELL * 0.5
+	var c0: Vector2i = SiteGrid.out_cell_at(at - half + Vector2.ONE * SiteGrid.BCELL * 0.5)
+	var block := Rect2(Vector2(c0) * SiteGrid.BCELL, half * 2.0)
+	var cells: Array = []
+	for y in BLOCK.y:
+		for x in BLOCK.x:
+			cells.append(c0 + Vector2i(x, y))
+	# Sit flush against whichever side touches the brewery.
+	var rect := Rect2(block.position, Vector2(MOD_W, MOD_H))
+	var touches := true
+	if _side_touches(c0, Vector2i(0, -1)) or _side_touches(c0, Vector2i(-1, 0)):
+		pass                                                  # top-left corner is right already
+	elif _side_touches(c0, Vector2i(1, 0)):
+		rect.position.x = block.end.x - MOD_W
 	else:
-		_btn.text = "Place Outside Tank Farm"
+		touches = false
+	return {"rect": rect, "cells": cells, "why": _problem(cells, rect, touches)}
 
-func _roof_rect() -> Rect2:
-	var scene := get_tree().current_scene
-	var roof := scene.get_node_or_null("World/Building/Roof") as Control
-	if roof == null:
-		roof = scene.find_child("Roof", true, false) as Control
-	if roof == null:
-		return Rect2()
-	return roof.get_global_rect()
+## Is there brewery along this whole-block side?
+func _side_touches(c0: Vector2i, dir: Vector2i) -> bool:
+	for i in (BLOCK.y if dir.x != 0 else BLOCK.x):
+		var c := c0 + (Vector2i(BLOCK.x if dir.x > 0 else -1, i) if dir.x != 0 else Vector2i(i, -1))
+		if SiteGrid.is_building_square("brewery", c):
+			return true
+	return false
 
-func _start() -> void:
-	if _placing:
-		return
-	_refresh_lock()
-	if not TankFarm.available(self):
-		_toast_lock()
-		return
-	_placing = true
-	_btn.visible = false
-	_ghost = ColorRect.new()
-	_ghost.size = Vector2(MOD_W, MOD_H)
-	_ghost.z_index = 4000
-	_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_ghost)
+func _problem(cells: Array, rect: Rect2, touches: bool) -> String:
+	for c in cells:
+		if SiteGrid.is_building_square("brewery", c):
+			return "The tank farm goes beside the brewery, not on it."
+		if SiteGrid._in_no_build(c):
+			return "The tank farm can't go on the street."
+	# Its own south door needs somewhere to walk up to.
+	var apron := Rect2(rect.position.x, rect.end.y, rect.size.x, SiteGrid.BCELL)
+	if SiteGrid.outside_building_blocks(apron):
+		return "The tank farm's door faces south. Leave room in front of it."
+	if not touches:
+		return "The tank farm has to touch the brewery."
+	if rect.has_point(SiteGrid.outside_entrance_pos("brewery")) or rect.has_point(SiteGrid.outside_exit_spawn("brewery")):
+		return "That would block the brewery's front door."
+	for i in FarmState.cell_count():
+		if FarmState.tile_world_rect(i).intersects(rect):
+			return "There's farmland in the way."
+	return ""
 
-func _process(_dt: float) -> void:
-	if _btn != null and not _placing:
-		_refresh_lock()
-	if not _placing or _ghost == null:
-		return
-	var raw := Rect2(get_global_mouse_position() - _ghost.size * 0.5, _ghost.size)
-	var snapped := _snap(raw)
-	_ghost.global_position = snapped.position
-	var ok := _roof_rect().size != Vector2.ZERO and _pad_ready(snapped)
-	_ghost.color = Color(0.30, 0.80, 0.35, 0.45) if ok else Color(0.85, 0.28, 0.25, 0.45)
-
-# Snap the footprint flush against the brewery's nearest edge (never overlapping),
-# sliding it along that edge (clamped to the edge's extent).
-func _snap(r: Rect2) -> Rect2:
-	var b := _roof_rect()
-	if b.size == Vector2.ZERO:
-		return r
-	var c := r.get_center()
-	var bc := b.get_center()
-	var dx := c.x - bc.x
-	var dy := c.y - bc.y
-	if absf(dy) >= absf(dx):
-		if dy >= 0.0:
-			r.position.y = b.position.y + b.size.y            # flush below south edge
-		else:
-			r.position.y = b.position.y - r.size.y            # flush above north edge
-		r.position.x = clampf(r.position.x, b.position.x, b.position.x + b.size.x - r.size.x)
-	else:
-		if dx >= 0.0:
-			r.position.x = b.position.x + b.size.x            # flush right of east edge
-		else:
-			r.position.x = b.position.x - r.size.x            # flush left of west edge
-		r.position.y = clampf(r.position.y, b.position.y, b.position.y + b.size.y - r.size.y)
-	return r
-
-func _input(event: InputEvent) -> void:
-	if not _placing or _ghost == null:
-		return
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			var r := Rect2(_ghost.global_position, _ghost.size)   # already snapped flush
-			if _roof_rect().size != Vector2.ZERO and _pad_ready(r):
-				placements.append(r.position)
-				door_infos.append(_compute_door(r))
-				_spawn_wing(r.position)
-				_move_player_clear(r)
-				_end()
-			elif not _pad_ready(r):
-				_toast_lock("Reinforce the earth first — Heavy Foundation on every square under the tank farm.")
-			get_viewport().set_input_as_handled()
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_end()
-			get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_cancel"):
-		_end()
-		get_viewport().set_input_as_handled()
+## Build it (the caller has checked `why` and taken the money).
+func place(plan: Dictionary) -> void:
+	for c in plan.cells:
+		SiteGrid.heavy_prep_square(c)
+	SiteGrid.add_tank_farm(plan.rect, _compute_door(plan.rect))
+	_spawn_wing(plan.rect.position)
+	_move_player_clear(plan.rect)
 
 # Map the wing's touch edge/point on the brewery footprint (outside coords) into
 # the brewery INTERIOR rect, so the brewery-side door lands on the matching wall.
-func _compute_door(w: Rect2) -> Dictionary:
-	var b := _roof_rect()
+func _compute_door(w: Rect2) -> Vector2:
+	var b: Rect2 = SiteGrid.outside_building_footprint("brewery")
 	var inr: Rect2 = ExpansionDefs.interior_rect("brewery")
 	if inr.size == Vector2.ZERO:
 		inr = Rect2(20, 20, 1980, 1180)
@@ -161,7 +107,7 @@ func _compute_door(w: Rect2) -> Dictionary:
 	else:                                                      # east
 		var tye: float = clampf((wc.y - b.position.y) / b.size.y, 0.06, 0.94)
 		pos = Vector2(inr.position.x + inr.size.x - 60.0, inr.position.y + tye * inr.size.y)
-	return {"pos": pos}
+	return pos
 
 # If the player is standing inside the new footprint, bump them just south of it
 # (clear of the walls) so they don't get trapped in the building they just placed.
@@ -169,33 +115,6 @@ func _move_player_clear(r: Rect2) -> void:
 	var player := get_tree().current_scene.find_child("Player", true, false) as Node2D
 	if player != null and r.grow(12.0).has_point(player.global_position):
 		player.global_position = Vector2(r.get_center().x, r.position.y + r.size.y + 72.0)
-
-## Every 100px square under the wing must be heavy-prepped (reinforced earth).
-func _pad_ready(r: Rect2) -> bool:
-	var sg = get_node_or_null("/root/SiteGrid")
-	if sg == null or not sg.has_method("is_heavy_prep"):
-		return false
-	var c0: Vector2i = sg.out_cell_at(r.position)
-	var c1: Vector2i = sg.out_cell_at(r.end - Vector2(1, 1))
-	for row in range(mini(c0.y, c1.y), maxi(c0.y, c1.y) + 1):
-		for col in range(mini(c0.x, c1.x), maxi(c0.x, c1.x) + 1):
-			if not sg.is_heavy_prep(Vector2i(col, row)):
-				return false
-	return true
-
-func _toast_lock(msg: String = "") -> void:
-	var gm = get_node_or_null("/root/GameManager")
-	var text := msg if msg != "" else TankFarm.lock_reason(self)
-	if gm and gm.has_method("show_toast") and text != "":
-		gm.show_toast(text)
-
-func _end() -> void:
-	_placing = false
-	if _ghost != null:
-		_ghost.queue_free()
-		_ghost = null
-	if _btn != null:
-		_btn.visible = true
 
 func _spawn_wing(top_left: Vector2) -> void:
 	var wing := Node2D.new()

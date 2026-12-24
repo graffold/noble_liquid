@@ -6,6 +6,8 @@
 # battery. Solar pumps run themselves off their battery bank.
 extends ForestMenuNode
 
+const Sprites := preload("res://scripts/forest/forest_water_sprites.gd")
+
 var water: String = "round"
 ## (12-02) This spring is the cave's underground copy of a forest water
 ## (CaveState.FOREST_SPRINGS): piping goes up through the cave, and no solar
@@ -63,6 +65,15 @@ func _fill(body: VBoxContainer) -> void:
 			if why != "":
 				body.add_child(_lbl(why, 11, Color(0.9, 0.55, 0.45)))
 			return
+		if not ts.spring_linked(water):
+			var plan: Dictionary = ts.plan_path_to_spring(water)
+			body.add_child(_lbl("First it needs a path. The pipe runs along it.", 13, Color(0.85, 0.8, 0.7)))
+			if plan.has("pts") and not plan.pts.is_empty():
+				body.add_child(_btn("Build the path from the brewery (%s · %s)" % [Trails.path_cost_text(plan), Trails.minutes_text(plan.minutes)],
+						func(): _do(ts.build_path(plan), "Path built. Now lay the pipe."), str(plan.why) != ""))
+			if str(plan.why) != "":
+				body.add_child(_lbl(str(plan.why), 11, Color(0.9, 0.55, 0.45)))
+			return
 		why = ts.pipe_block_reason(water)
 		body.add_child(_btn("Lay the pipe (%d ft of pipe · %d h)" % [int(sp.pipe), int(float(sp.minutes) / 60.0)],
 				func(): _do(ts.lay_pipe(water), "Piped back to the brewery. Now it needs a pump."), why != ""))
@@ -102,25 +113,13 @@ func _draw() -> void:
 	if ts == null or not ts.pumps.has(water):
 		return
 	var p: Dictionary = ts.pump(water)
-	var base := Vector2(-96, 8)
 	var running: bool = ts.pump_running(water)
-	var ch: float = ts.pump_charge(water) / 100.0
-	draw_line(base + Vector2(18, 0), Vector2(-48, 4), Color(0.6, 0.62, 0.66), 4.0)   # intake hose into the water
-	draw_rect(Rect2(base + Vector2(-14, -12), Vector2(30, 22)), Color(0.25, 0.42, 0.62))   # pump body
-	draw_circle(base + Vector2(1, -1), 7.0, Color(0.55, 0.58, 0.62))
-	var lit := running and fmod(_blink, 1.0) < 0.6
-	draw_circle(base + Vector2(11, -8), 3.0, Color(0.3, 1.0, 0.4) if lit else (Color(0.25, 0.4, 0.28) if ch > 0.0 else Color(0.9, 0.2, 0.15)))
+	var charge: float = ts.pump_charge(water)
+	var bars := clampi(ceili(charge / 25.0), 0, 4)
 	if str(p.kind) == "solar":
-		var pan := base + Vector2(-34, -52)
-		draw_colored_polygon(PackedVector2Array([pan, pan + Vector2(46, -6), pan + Vector2(52, 22), pan + Vector2(6, 28)]), Color(0.12, 0.2, 0.42))
-		for k in 3:
-			draw_line(pan + Vector2(15 + k * 12, -2 - k * 1.5), pan + Vector2(19 + k * 12, 26 - k * 1.5), Color(0.5, 0.6, 0.8), 1.0)
-		draw_line(pan + Vector2(3, 14), pan + Vector2(49, 8), Color(0.5, 0.6, 0.8), 1.0)
-		draw_line(pan + Vector2(26, 25), base + Vector2(0, -12), Color(0.4, 0.4, 0.42), 2.0)   # post
-		draw_rect(Rect2(base + Vector2(-34, -4), Vector2(16, 16)), Color(0.22, 0.22, 0.24))       # battery bank
-		draw_rect(Rect2(base + Vector2(-32, 10 - 12 * ch), Vector2(12, 12 * ch)), Color(0.4, 0.85, 0.4))
+		Sprites.draw(self, "solar_panel", Vector2(-168, -26))
+		Sprites.draw(self, "bank_%d" % bars, Vector2(-152, 22))
 	else:
-		draw_rect(Rect2(base + Vector2(-34, -6), Vector2(16, 18)), Color(0.18, 0.18, 0.2))       # battery
-		draw_rect(Rect2(base + Vector2(-29, -9), Vector2(6, 3)), Color(0.6, 0.6, 0.62))
-		var col := Color(0.4, 0.85, 0.4) if ch > 0.3 else (Color(0.95, 0.75, 0.2) if ch > 0.0 else Color(0.85, 0.2, 0.15))
-		draw_rect(Rect2(base + Vector2(-32, 10 - 14 * ch), Vector2(12, 14 * ch)), col)
+		Sprites.draw(self, "battery_%d" % bars, Vector2(-144, 14))
+	var lit := running and fmod(_blink, 2.0) < 1.4
+	Sprites.draw(self, "pump_flat" if charge <= 0.0 else ("pump_on" if lit else "pump_off"), Vector2(-100, 12))

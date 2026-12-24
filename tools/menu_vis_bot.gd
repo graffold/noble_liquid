@@ -144,6 +144,22 @@ func _pass() -> void:
 		return ColorDialog.open(current_scene, Color(0.8, 0.3, 0.2), "Brand Colour"))
 	await _run("livery_editor (logo)", "res://scripts/ui/livery/livery_editor.gd", func(): return _livery(0))
 	await _run("livery_editor (label)", "res://scripts/ui/livery/livery_editor.gd", func(): return _livery(1))
+	await _run("brew_add_popup (fruit)", "res://scripts/brewing/brew_add_popup.gd", func():
+		return load("res://scripts/brewing/brew_add_popup.gd").open(root, "Add Fruit — FMT #12",
+			"The yeast will eat this fruit's sugar. Add it after the yeast is cooled to keep it.\nFull flavor: 105 lb in this tank.",
+			[{"label": "Wild Persimmons: 32 °P (120 lb on hand)\nVery sweet: aim for half", "max": 24, "start": 2}, {"label": "Lemons: 9 °P (5 lb on hand)", "max": 1, "start": 1}],
+			func(_i, n): return "%d lb" % (n * 5),
+			func(_i, _n): return "Final gravity 12.3 → 12.6 °P   ·   ABV 4.9% → 4.8%\nAim for 16.0 °P. 3.4 °P too dry",
+			func(_i, _n): pass))
+	await _run("room_finish_menu", "res://scripts/ui/room_finish_menu.gd", func():
+		var sg = root.get_node("/root/SiteGrid")
+		for c in [Vector2i(6, 4), Vector2i(7, 4)]:
+			sg.claim_square("brewery", c, "blank", "blank")
+		root.get_node("/root/SkillTreeProgress").unlocked["Construction_blueprints_cinderblock_structures"] = true   # the widest it gets
+		var m = load("res://scripts/ui/room_finish_menu.gd").new()
+		m.setup("brewery", Vector2i(6, 4))
+		current_scene.add_child(m)
+		return m)
 	await _run("virtual_keyboard", "res://scripts/ui/virtual_keyboard.gd", func():
 		return VirtualKeyboard.open(current_scene, "Hoppy Moon", "Beer name"))
 	await _run("pallet_stack_view (loader)", "res://scripts/ui/pallet_stack_view.gd", _pallet_loader, func(o):
@@ -164,8 +180,46 @@ func _pass() -> void:
 		c.open(0)
 		c._open_paint()      # the Velvet Bubble has the most parts to paint
 		return c)
+	await _run("car_select_screen (lights)", "res://scripts/ui/car_select_screen.gd", func():
+		var c = load("res://scripts/ui/car_select_screen.gd").new()
+		current_scene.add_child(c)
+		c.open(0)
+		c._open_lights()
+		return c)
+	await _run("car_select_screen (upgrades)", "res://scripts/ui/car_select_screen.gd", func():
+		var c = load("res://scripts/ui/car_select_screen.gd").new()
+		current_scene.add_child(c)
+		c.open(7)            # the longest car name
+		c._open_upgrades()
+		return c)
 	await _run("color_dialog (beside)", "res://scripts/ui/color_dialog.gd", func():
 		return ColorDialog.open(current_scene, Color(0.8, 0.3, 0.2), "Wheels colour", false, true))
+	await _run("car door: orders", "res://scripts/ui/ticket_viewer.gd", func():
+		var t = load("res://scripts/ui/ticket_viewer.gd").new()
+		t.nh = true
+		t.next_text = "Next: plan the route"
+		current_scene.add_child(t)
+		return t)
+	await _run("car door: route", "res://scripts/ui/route_order_overlay.gd", func():
+		var r = load("res://scripts/ui/route_order_overlay.gd").new()
+		current_scene.add_child(r)
+		r.open(root.get_node("/root/DeliveryRoutes").plan_stops(true), true)
+		return r)
+	await _run("car door: menu", "res://scripts/logistics/car_door.gd", func():
+		var d = load("res://scripts/logistics/car_door.gd").new()
+		current_scene.add_child(d)
+		d._open_menu()
+		return d._layer, func(l):
+		l.get_parent()._open_elsewhere(l.get_parent()._destinations())
+		return "somewhere else")
+	await _run("deliveries done", "res://scripts/ui/deliveries_done_card.gd", func():
+		var info := { "money": 1234.0, "stops": [], "not_loaded": 3, "signed": ["Bluffside Stadium Concessions", "Hill Park Farmers' Market"], "shops": [] }
+		for i in 9:              # the longest card: more stops than it lists, new shops, three that need everything
+			info["stops"].append({ "name": "Bluffside Stadium Concessions", "paid": 190.0 })
+		for i in 3:
+			info["shops"].append({ "name": "Bluffside Stadium Concessions", "done": 0.8, "closer": true,
+				"needs": "12 more deliveries and brewery rep 38/50 and a beer rated ★4.5 (best: ★3.9)" })
+		return load("res://scripts/ui/deliveries_done_card.gd").open(current_scene, info))
 	await _run("delivery_phone", "res://scripts/ui/delivery_phone.gd", func():
 		var p = load("res://scripts/ui/delivery_phone.gd").new()
 		current_scene.add_child(p)

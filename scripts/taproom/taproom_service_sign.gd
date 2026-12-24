@@ -41,7 +41,7 @@ func _input(event: InputEvent) -> void:
 	if get_viewport().is_input_handled():
 		return
 	var ms = get_node_or_null("/root/MenuStack")
-	if ms and ms.has_method("is_open") and ms.is_open():
+	if ms and ms.has_method("is_open") and (ms.is_open() or ms.pointer_over_ui()):
 		return   # a menu is up — don't flip through it
 	# Local space: the sign hangs in the turned taproom (TaproomView).
 	if not Rect2(-W * 0.5, -H * 0.5, W, H).has_point(get_local_mouse_position()):

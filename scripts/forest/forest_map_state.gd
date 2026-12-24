@@ -9,6 +9,9 @@
 # The higher you are, the further you see (REVEAL_R by height). What you've sketched
 # stays on the map (saved, key "forest_map"); the rest stays blank parchment.
 #
+# WALKING fills it in too, just the bit around you (WALK_R), so the map, and the
+# forest loading screen that draws it, always shows where you've been.
+#
 # HEIGHT: the forest has no height map, so "high up" comes from the places that ARE
 # high in the world: forest_mountains.gd (the range: anywhere on it = 2, its two
 # summit lookouts = 3), the hunting stand (ForestLife "stand" = 2, a tree platform),
@@ -29,6 +32,8 @@ const COLS := 82          # ceil(9800 / 120)
 const ROWS := 50          # 6000 / 120
 ## How far you can see from each height (px of forest).
 const REVEAL_R: Array = [0.0, 950.0, 1700.0, 2800.0]
+## How much of the forest floor goes on the map around you as you walk (px).
+const WALK_R := 260.0
 const HEIGHT_WORDS: Array = ["the forest floor", "a rise", "high ground", "a summit"]
 
 const _MTN = preload("res://scripts/forest/forest_mountains.gd")
@@ -39,6 +44,7 @@ var _bits := PackedByteArray()      # COLS * ROWS, 1 = sketched
 var seen: Dictionary = {}           # lookout id → day first sketched from
 var last_new_cells: Array = []      # Vector2i cells from the latest scenic sketch
 var scenic_sketching: bool = false  # true while a lookout sketch cue is playing
+var _walked_cell := Vector2i(-1, -1)   # the cell you were last seen walking in
 
 func _ready() -> void:
 	reset()
@@ -49,6 +55,7 @@ func reset() -> void:
 	seen = {}
 	last_new_cells = []
 	scenic_sketching = false
+	_walked_cell = Vector2i(-1, -1)
 
 # ── where's high? ─────────────────────────────────────────────────────────────
 static var _lookouts: Array = []
@@ -133,6 +140,32 @@ func reveal(at: Vector2, radius: float) -> int:
 		changed.emit()
 	return n
 
+## Walking at `p` puts the ground around you on the map. Cheap to call every tick:
+## it only looks again when you step into a new cell. New cells, 0 if nothing new.
+func walk_reveal(p: Vector2) -> int:
+	var c := cell_of(p)
+	if c == _walked_cell:
+		return 0
+	_walked_cell = c
+	var from_lookout := last_new_cells   # that list is for the lookout sketch cue only
+	var n: int = reveal(cell_center(c), WALK_R)
+	last_new_cells = from_lookout
+	return n
+
+## Saves from before walking filled in the map: go by the footprints, tracks and
+## hidden taprooms TrailState remembers (it loads before this does).
+func _recall_walked() -> void:
+	var ts = get_node_or_null("/root/TrailState")
+	if ts == null:
+		return
+	for cells in [ts.wear, ts.surface]:
+		for k in cells:
+			walk_reveal(Trails.cell_center(Trails.key_cell(str(k))))
+	for id in HiddenTaproomSpots.SPOTS:
+		if ts.is_found(id):
+			walk_reveal(HiddenTaproomSpots.SPOTS[id].pos)
+	_walked_cell = Vector2i(-1, -1)
+
 ## Scenic-view hook: sketch from a lookout and flag the map-drawing cue.
 func scenic_sketch(l: Dictionary, at: Vector2 = Vector2.INF) -> int:
 	scenic_sketching = true
@@ -169,7 +202,7 @@ const WATER_INK := Color(0.2, 0.42, 0.68)
 ## [{kind, pos, name, ...}] — kind: spring / pond / shallows / creek / dam /
 ## tree (species, stage, stump) / plant (pid, rarity, known) / fruit / herb / hop / bees.
 func markers_in(world: Node, all: bool = false) -> Array:
-	var out: Array = []
+	var out: Array = taproom_markers()
 	for m in water_markers():
 		if all or is_revealed(m.pos):
 			out.append(m)
@@ -232,6 +265,19 @@ func _marker_for(n: Node, p: Vector2) -> Dictionary:
 			return {"kind": "fruit", "pos": p, "name": "Old orchard"}
 	return {}
 
+## The secret taprooms you've found: always on your map, with how much beer is left.
+func taproom_markers() -> Array:
+	var out: Array = []
+	var ts = get_node_or_null("/root/TrailState")
+	if ts == null:
+		return out
+	for id in HiddenTaproomSpots.SPOTS:
+		if ts.is_found(id):
+			var open: bool = ts.stops.has(id)
+			out.append({"kind": "taproom", "pos": HiddenTaproomSpots.SPOTS[id].pos, "open": open,
+					"name": "%s%s" % [Trails.spot_name(id), " (%d beers)" % ts.fridge_cans(id) if open else ""]})
+	return out
+
 ## Water you can mark from up high: springs, the pond, the shallows, a label on each
 ## creek (at its first sketched bend), the beaver's pond once it's built.
 func water_markers() -> Array:
@@ -272,7 +318,7 @@ func get_save_data() -> Dictionary:
 	for i in _bits.size():
 		if _bits[i] != 0:
 			packed[i >> 3] |= 1 << (i & 7)
-	return {"v": 1, "cols": COLS, "rows": ROWS, "bits": Marshalls.raw_to_base64(packed), "seen": seen.duplicate()}
+	return {"v": 2, "cols": COLS, "rows": ROWS, "bits": Marshalls.raw_to_base64(packed), "seen": seen.duplicate()}
 
 func load_save_data(d: Dictionary) -> void:
 	reset()
@@ -283,4 +329,6 @@ func load_save_data(d: Dictionary) -> void:
 		if (i >> 3) < packed.size() and (packed[i >> 3] >> (i & 7)) & 1:
 			_bits[i] = 1
 	seen = (d.get("seen", {}) as Dictionary).duplicate()
+	if int(d.get("v", 1)) < 2:
+		_recall_walked()
 	changed.emit()

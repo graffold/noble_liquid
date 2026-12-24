@@ -74,6 +74,12 @@ var pallets      : Array  = []   # Array[DeliveryLoad], up to spec().pallet_slot
 func _init(model_name: String = "") -> void:
 	vehicle_name = model_name
 
+## Fit the upgrades the player owns for this car: { "motor": level, "handling": level }.
+func wear_upgrades(owned: Dictionary) -> void:
+	power_level = maxi(power_level, int(owned.get("motor", 0)))
+	steer_level = maxi(steer_level, int(owned.get("handling", 0)))
+	brake_level = maxi(brake_level, int(owned.get("handling", 0)))
+
 func spec() -> VDB.VehicleType:
 	return VDB.find(vehicle_name)
 
@@ -188,6 +194,8 @@ func final_handling() -> Dictionary:
 	var brake_up  : float = 1.0 + VDB.BRAKE_PER_LEVEL  * brake_level
 	var steer_up  : float = 1.0 + VDB.STEER_RESPONSE_PER_LEVEL * steer_level
 	var grip_up   : float = 1.0 + VDB.STEER_GRIP_PER_LEVEL     * steer_level
+
+	ssf *= grip_up   # more grip corners harder: stiffer springs keep a tall pallet just as safe
 
 	# ── straight line (REAL units: m/s, m/s^2, mph) ──
 	const MPH60_MS : float = 26.8224   # 60 mph expressed in m/s

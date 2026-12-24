@@ -366,9 +366,9 @@ static func _build() -> void:
 		["process_water_chemistry", "process_mashing", "style_all"],
 		"Never adjusts water and can't work out why the hoppy beers land soft.",
 		"Hop expression and malt perception both mute; style match suffers on hop-forward and malt-forward styles alike.",
-		"NEEDS MECHANIC: no water chemistry / salt addition system exists",
+		"water_state.gd + brew_salts.gd → water_adj / salt_adj",
 		"Has brewed the same recipe on two water profiles.",
-		Status.NEEDS_MECHANIC,
+		Status.LIVE,
 		"Nothing obvious — your beers are just never quite as good as the reference."),
 	]
 

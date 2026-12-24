@@ -190,7 +190,7 @@ func _init() -> void:
 	else:
 		print("  %d PASS, %d FAIL  — see FAIL lines above" % [_passed, _failed])
 	print("=======================================\n")
-	quit()
+	quit(1 if _failed > 0 else 0)
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 

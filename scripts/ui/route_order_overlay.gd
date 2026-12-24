@@ -1,14 +1,15 @@
 # route_order_overlay.gd — plan today's drop-off order on a map of the borough.
 #
-# Opens at the parking-lot car right after the pallet is strapped down. Every shop
+# Opens at the parking-lot car after reading the orders, before picking a car. Every shop
 # with an open ticket is a pin; press the shops in the order you want to drive them
 # (A on the list, or click a pin) and they get 1, 2, 3… Press a numbered one again
 # to take it off. "Set route" hands the order back; the tickets are renumbered to
 # match (DeliveryRoutes.set_route_order). Planning is free — no game time passes.
 #
-#   open(stops)        stops = DeliveryRoutes.open_book_stops() (ticket order)
+#   open(stops, nh, planned)   stops = DeliveryRoutes.plan_stops() (ticket order);
+#                      planned = already picked: show that order, all numbered
 #   finished(order)    order = the same stop dictionaries, first drop-off first
-#   skipped            B with nothing numbered: keep the ticket order as it is
+#   skipped            Back, or B with nothing numbered: one step back, order unchanged
 #
 # Runs while the game is paused (the car's menu pauses it).
 class_name RouteOrderOverlay
@@ -50,11 +51,13 @@ var _btns: Array = []
 var _done_btn: Button = null
 var _info: Label = null
 
-func open(stops: Array, nh: bool = false) -> void:
+func open(stops: Array, nh: bool = false, planned: bool = false) -> void:
 	_nh = nh
 	layer = 61   # above outside-map HUDs (watershed buttons sit at 55)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().paused = true
+	var ms = get_node_or_null("/root/MenuStack")
+	if ms: ms.push()
 	_stops = stops
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
@@ -122,16 +125,25 @@ func open(stops: Array, nh: bool = false) -> void:
 	side.add_child(fill)
 	var reset := Button.new()
 	reset.text = "Start over"
-	reset.custom_minimum_size = Vector2(400, 34)
+	reset.custom_minimum_size = Vector2(0, 34)
+	reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reset.pressed.connect(func(): _order.clear(); _refresh())
-	side.add_child(reset)
+	var back := Button.new()
+	back.text = "Back"
+	back.custom_minimum_size = Vector2(0, 34)
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back.pressed.connect(_back)
+	var pair := HBoxContainer.new()
+	pair.add_child(back)
+	pair.add_child(reset)
+	side.add_child(pair)
 	_done_btn = Button.new()
 	_done_btn.custom_minimum_size = Vector2(400, 40)
 	_done_btn.add_theme_font_size_override("font_size", 18)
 	_done_btn.pressed.connect(_finish)
 	side.add_child(_done_btn)
 	var hint := Label.new()
-	hint.text = "A: number / un-number   ·   B: undo last (none = keep ticket order)"
+	hint.text = "A: number / un-number   ·   B: undo last, then back"
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.modulate = Color(0.75, 0.75, 0.75)
 	side.add_child(hint)
@@ -140,6 +152,8 @@ func open(stops: Array, nh: bool = false) -> void:
 	_refresh()
 	if not _btns.is_empty():
 		(_btns[0] as Button).grab_focus()
+	if planned:
+		_fill_rest()                         # the tickets are already in the order you picked
 
 ## Fit the shops + the start onto the map, then nudge pins that would sit on top
 ## of each other (a short leader line points back to the real spot).
@@ -248,7 +262,7 @@ func _refresh() -> void:
 		(_btns[i] as Button).modulate = Color(1, 0.92, 0.55) if n >= 0 else Color(1, 1, 1)
 	var all := _order.size() == _stops.size()
 	_done_btn.disabled = not all
-	_done_btn.text = "Set route ✔  (tickets 1–%d)" % _stops.size() if all \
+	_done_btn.text = "Next: pick your car" if all \
 		else "Set route  (%d of %d numbered)" % [_order.size(), _stops.size()]
 	var metres := 0.0
 	var at := _start
@@ -290,6 +304,10 @@ func _pin_at(pos: Vector2) -> int:
 			best = i
 	return best
 
+func _exit_tree() -> void:
+	var ms = get_node_or_null("/root/MenuStack")
+	if ms: ms.pop()
+
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel") or e.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
@@ -297,8 +315,11 @@ func _unhandled_input(e: InputEvent) -> void:
 			_order.pop_back()
 			_refresh()
 		else:
-			queue_free()
-			skipped.emit()
+			_back()
+
+func _back() -> void:
+	queue_free()
+	skipped.emit()
 
 func _draw_map() -> void:
 	var font := ThemeDB.fallback_font

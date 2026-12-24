@@ -40,6 +40,9 @@ static func bed_y(van: DeliveryVan3D) -> float:
 ## pass fills the depth first), so you don't see seats and engine through each other.
 ## Call it before render_cargo(): cargo added later stays solid.
 static func make_see_through(node: Node, alpha: float) -> void:
+	if node.is_in_group(DeliveryVan3D.CarLights.GROUP):
+		node.hide()                  # no lights on glass
+		return
 	if node is MeshInstance3D and node.mesh != null and not node is CPUParticles3D:
 		var mi := node as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

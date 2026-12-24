@@ -132,7 +132,7 @@ func _hide_road_helpers() -> void:
 		if n == null:
 			continue
 		var sc = n.get_script()
-		if sc is Script and (sc as Script).resource_path.ends_with("delivery_route_driver.gd"):
+		if sc is Script and (sc as Script).resource_path.ends_with("_route_driver.gd"):
 			if n.get("_arrow") is Node3D:
 				roots.append(n.get("_arrow"))
 			var mk = n.get("_markers")

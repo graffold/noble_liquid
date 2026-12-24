@@ -50,7 +50,7 @@ static func rate(guest: Dictionary, beer: Dictionary) -> float:
 	return clampf(s, 0.5, 10.0)
 
 static func _spoke(beer: Dictionary, spoke: String) -> float:
-	return FlavorRadar.from_profile(FlavorProfile.from_dict(beer.get("profile", {})), float(beer.get("ibu", -1.0))).spoke(spoke)
+	return FlavorRadar.from_profile(FlavorProfile.from_dict(beer.get("profile", {})), float(beer.get("ibu", -1.0)), float(beer.get("body", -1.0))).spoke(spoke)
 
 static func mood(score: float) -> String:
 	return "love" if score >= 8.5 else ("like" if score >= 7.0 else ("meh" if score >= 5.0 else "nope"))
@@ -77,6 +77,10 @@ static func opinion(guest: Dictionary, beer: Dictionary) -> String:
 
 ## "What would you change?" — the most useful true thing this person could say.
 static func advice(guest: Dictionary, beer: Dictionary) -> String:
+	return str(advice_note(guest, beer)["text"])
+
+## The same, with the recipe change it means: { text, fix } (see RecipeAdvice).
+static func advice_note(guest: Dictionary, beer: Dictionary) -> Dictionary:
 	var st = BeerStyleDatabase.get_style(str(beer.get("style", "")))
 	var nm := str(beer.get("style", "beer"))
 	if st:
@@ -84,23 +88,26 @@ static func advice(guest: Dictionary, beer: Dictionary) -> String:
 		var srm := float(beer.get("srm", 0.0))
 		var abv := float(beer.get("abv", 0.0))
 		if ibu > 0.0 and ibu > st.ibu_max + 2.0:
-			return "\"It's more bitter than a %s should be. Ease off the hops a bit.\"" % nm
+			return _tell("It's more bitter than a %s should be. Ease off the hops a bit." % nm, "less:bitter")
 		if ibu > 0.0 and ibu < st.ibu_min - 2.0:
-			return "\"It needs more bite. A %s should be more bitter than this.\"" % nm
+			return _tell("It needs more bite. A %s should be more bitter than this." % nm, "more:bitter")
 		if abv > 0.0 and abv > st.abv_max + 0.3:
-			return "\"Strong stuff! Too strong for a %s, if you ask me.\"" % nm
+			return _tell("Strong stuff! Too strong for a %s, if you ask me." % nm, "weaker")
 		if abv > 0.0 and abv < st.abv_min - 0.3:
-			return "\"Feels a little light. I'd expect a stronger %s.\"" % nm
+			return _tell("Feels a little light. I'd expect a stronger %s." % nm, "stronger")
 		if srm > 0.0 and srm > st.srm_max + 2.0:
-			return "\"It's darker than I expect a %s to be.\"" % nm
+			return _tell("It's darker than I expect a %s to be." % nm, "paler")
 		if srm > 0.0 and srm < st.srm_min - 2.0:
-			return "\"It looks pale for a %s.\"" % nm
-	var want: String = WANT[str(guest["likes"])]
-	if not (beer.get("profile", {}) as Dictionary).is_empty() and _spoke(beer, str(guest["likes"])) < 2.5:
-		return "\"It fits the style. But me, I always want %s.\"" % want
+			return _tell("It looks pale for a %s." % nm, "darker")
+	var likes := str(guest["likes"])
+	if not (beer.get("profile", {}) as Dictionary).is_empty() and _spoke(beer, likes) < 2.5:
+		return _tell("It fits the style. But me, I always want %s." % WANT[likes], "more:" + likes)
 	if float(beer.get("quality", 0.0)) < 75.0:
-		return "\"The idea's good. It just tastes a bit muddled. Brew it again, cleaner.\""
-	return "\"Honestly? Don't touch a thing.\""
+		return _tell("The idea's good. It just tastes a bit muddled. Brew it again, cleaner.", "ingredients")
+	return _tell("Honestly? Don't touch a thing.", "none")
+
+static func _tell(text: String, fix: String) -> Dictionary:
+	return {"text": "\"%s\"" % text, "fix": fix}
 
 ## "What's the best beer here today?" rows = the field, best first.
 static func favourite(guest: Dictionary, rows: Array, mine: Dictionary) -> String:

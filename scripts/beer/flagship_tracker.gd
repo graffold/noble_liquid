@@ -604,6 +604,9 @@ func _judge_fest(fest, cur_year: int, notes: Array) -> void:
 	var fh = get_node_or_null("/root/FestHosts")
 	if fh and fh.has_method("resolve_fest"):
 		var res: Dictionary = fh.resolve_fest(str(fest.event_name), entry_q, entry_style, cur_year, notes)
+		if entry_q >= 0.0 and fd and fd.has_method("record_result"):
+			var sent: Dictionary = placed if not placed.is_empty() else {"brand": entry_brand, "style": entry_style, "quality": entry_q}
+			fd.record_result(str(fest.event_name), cur_year, sent, notes)      # who said what about it
 		if bool(res.get("player_won", false)):
 			win_style = entry_style
 	elif entry_q >= FEST_WIN_QUALITY:

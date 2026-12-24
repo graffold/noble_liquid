@@ -1235,7 +1235,7 @@ func _build_supplies_tab() -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	page.add_child(title)
 	var sub := Label.new()
-	sub.text = "Malt and hops for brewing · seeds, hop rhizomes and fertilizer for the farm · cleaning chemicals."
+	sub.text = "Malt, hops and brewing salts · seeds, hop rhizomes and fertilizer for the farm · cleaning chemicals."
 	sub.add_theme_font_size_override("font_size", 12)
 	sub.add_theme_color_override("font_color", Color(0.7, 0.75, 0.7))
 	page.add_child(sub)
@@ -1244,6 +1244,8 @@ func _build_supplies_tab() -> void:
 	page.add_child(HSeparator.new())
 	_build_hop_suppliers_section(page)
 	page.add_child(HSeparator.new())
+	_build_brew_salts_section(page)
+	page.add_child(HSeparator.new())
 	_build_farm_supply_section(page)
 	page.add_child(HSeparator.new())
 	_build_chem_supplies_section(page)
@@ -1251,6 +1253,46 @@ func _build_supplies_tab() -> void:
 	_build_feed_coop_section(page)
 	page.add_child(HSeparator.new())
 	_build_general_store_section(page)
+
+
+## Brewing salts (BrewSalts): a bag at a time. You can dig them in the cave too.
+func _build_brew_salts_section(page: VBoxContainer) -> void:
+	var ci = get_node_or_null("/root/CraftingInventory")
+	if ci == null:
+		return
+	var hdr := Label.new()
+	hdr.text = "Brewing Salts — change your water to suit the beer. You're asked about them when you start a brew. Also found in the cave."
+	hdr.add_theme_font_size_override("font_size", 12)
+	hdr.add_theme_color_override("font_color", Color(0.7, 0.65, 0.55))
+	hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	page.add_child(hdr)
+	var gm = get_node_or_null("/root/GameManager")
+	var em = get_node_or_null("/root/EconomyManager")
+	for s in BrewSalts.ORDER:
+		var key: String = str(s)
+		var d: Dictionary = BrewSalts.SALTS[key]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var b := Button.new()
+		b.name = "Buy_" + key
+		b.custom_minimum_size = Vector2(280, 34)
+		b.text = "%s, %d lb ($%d)" % [d["name"], int(d["bag_lbs"]), int(d["price"])]
+		b.pressed.connect(func():
+			if em and not em.spend_money(float(d["price"])):
+				if gm: gm.show_toast("Not enough money.", 2.0)
+				return
+			ci.add(key, int(d["bag_lbs"]))
+			if gm:
+				gm.show_toast("%d lb of %s delivered." % [int(d["bag_lbs"]), str(d["name"]).to_lower()], 2.5)
+			_refresh_supplies_tab())
+		row.add_child(b)
+		var info := Label.new()
+		info.text = "%d lb on hand. %s" % [int(ci.get_count(key)), d["blurb"]]
+		info.add_theme_font_size_override("font_size", 12)
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		page.add_child(row)
 
 
 ## Cleaning chemicals (CipSupplies): stock, a pending delivery, or the order quotes.
@@ -2641,6 +2683,9 @@ func _refresh_recipes() -> void:
 			r.get("est_abv", "?"),
 			r.get("est_srm", "?"),
 		]
+		var said: int = get_node("/root/FestDay").notes_on(str(r.get("name", ""))).size()
+		if said > 0:
+			line += "   💬 %d FEST notes: open it to see them" % said
 		recipe_list.add_item(line)
 
 func _on_reopen_recipe() -> void:
@@ -4307,6 +4352,13 @@ func _get_additive_catalog() -> Array:
 			"description": "%s  [on hand: %.0f %s]" % [e["blurb"], on_hand, e["unit"]],
 			"available": true,
 		})
+	for s in SourBeer.SUPPLIES:   # lactic acid, lactose
+		out.append({
+			"type": "additive", "additive_var": s["var"], "amount": s["amount"], "unit": s["unit"],
+			"label": s["label"], "price": s["price"],
+			"description": "%s  [on hand: %.0f %s]" % [s["blurb"], float(ii.get(s["var"])) if ii else 0.0, s["unit"]],
+			"available": true,
+		})
 	return out
 
 
@@ -4420,7 +4472,7 @@ func _buy_equipment(item: Dictionary) -> void:
 				ii.inventory_changed.emit()
 		_refresh_equipment_balance()
 		_refresh_equipment_catalog()
-		_equip_toast("Bought %.0f oz — %s." % [amount, item["label"]])
+		_equip_toast("Bought %.0f %s — %s." % [amount, item.get("unit", "oz"), item["label"]])
 		return
 
 	# ── Buy an auto forklift (AGV) — docks beside the first automated line ──
@@ -5010,6 +5062,8 @@ func _build_calendar_tab() -> void:
 	note.text = "13 months x 28 days (Sol between June & July). Last day = big party."
 	note.add_theme_color_override("font_color", Color(0.75, 0.7, 0.55))
 	col.add_child(note)
+
+	NextFestStrip.add_to(col)
 
 	# ══════════════════════════════════════════════════════════════════════
 	#  MONTHLY GRID — 7 columns (Mon-Sun) x 4 rows = 28 days
@@ -5727,6 +5781,22 @@ func _open_brew_log_detail(batch: Dictionary) -> void:
 		h_row.add_theme_color_override("font_color", Color(0.95, 0.78, 0.35))
 		vbox.add_child(h_row)
 
+	# ── Souring + fruit (SourBeer) ──
+	var sour_lines: Array = []
+	if SourBeer.is_soured(batch):
+		sour_lines.append("• Soured to pH %.1f (%s)" % [_to_num(batch.get("beer_ph", 0.0)), SourBeer.method_text(batch)])
+	if batch.has("lactose_added_lbs"):
+		sour_lines.append("• Lactose — %.0f lb" % _to_num(batch["lactose_added_lbs"]))
+	for f_add in batch.get("fruit_additions", []):
+		sour_lines.append("• %s — %.0f lb  (FG %.1f °P)  [Day %d]" % [str(FruitDB.def(str(f_add.get("fruit", ""))).get("label", "Fruit")),
+			_to_num(f_add.get("lbs", 0.0)), _to_num(f_add.get("fg_after", 0.0)), int(f_add.get("day", 0))])
+	for s_line in sour_lines:
+		var s_row := Label.new()
+		s_row.text = s_line
+		s_row.add_theme_font_size_override("font_size", 12)
+		s_row.add_theme_color_override("font_color", Color(0.95, 0.6, 0.65))
+		vbox.add_child(s_row)
+
 	# ── Dry Hop Additions (biotrans / post-harvest / standard) ──
 	var dry_hops: Array = batch.get("dry_hop_additions", [])
 	if dry_hops.size() > 0:
@@ -6249,7 +6319,7 @@ func _build_general_store_section(page: VBoxContainer) -> void:
 	page.add_child(row)
 
 # --- Tab: Trails ---------------------------------------------------------------
-# Pack cases of cans to carry out to your hidden trail fridges (off the books —
+# Pack cases of cans / bottles to carry out to your hidden trail fridges + secret taprooms (off the books —
 # never on the delivery truck), and check on the trails + spots (TrailState).
 var _trails_body: VBoxContainer = null
 var _trails_msg: Label = null
@@ -6283,6 +6353,39 @@ func _trail_lbl(t: String, size: int = 13, col: Color = Color(0.85, 0.8, 0.7)) -
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 
+## Kegs for the taps at a legal taproom (LegalTaproom): out today, on tap tomorrow.
+func _trail_kegs(ts) -> void:
+	for s in ts.stops:
+		var spot := str(s)
+		if not LegalTaproom.has(ts, spot, "taps"):
+			continue
+		_trails_body.add_child(_trail_lbl("Kegs for %s" % Trails.spot_name(spot), 16, Color(0.9, 0.75, 0.45)))
+		var coming: int = (ts.stops[spot].coming as Array).size()
+		_trails_body.add_child(_trail_lbl("%d pints on tap%s. A keg sent today is on tap tomorrow." % [LegalTaproom.pints_left(ts, spot),
+				", %d keg(s) on the way" % coming if coming > 0 else ""], 12, Color(0.65, 0.62, 0.55)))
+		if LegalTaproom.worker(ts, spot) == null:
+			_trails_body.add_child(_trail_lbl("Nobody's there to pour. Pick someone at the taproom.", 12, Color(1.0, 0.7, 0.45)))
+		var kegs: Array = LegalTaproom.kegs_ready(get_tree())
+		if kegs.is_empty():
+			_trails_body.add_child(_trail_lbl("No full kegs free at the brewery.", 12, Color(0.75, 0.7, 0.6)))
+		var why := LegalTaproom.keg_block_reason(ts, spot)
+		for keg in kegs:
+			var row := HBoxContainer.new()
+			var beer := str(keg.batch_data.get("recipe_name", "Beer"))
+			var what := _trail_lbl("%s — %d pints" % [beer, int(keg.pints_in_keg)])
+			what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(what)
+			var b := Button.new()
+			b.text = "Send this keg"
+			b.disabled = why != ""
+			b.tooltip_text = why
+			b.pressed.connect(func():
+				var err := LegalTaproom.send_keg(ts, spot, keg)
+				_trails_msg.text = err if err != "" else "The %s is on its way. The empty keg needs washing." % beer
+				_refresh_trails_tab())
+			row.add_child(b)
+			_trails_body.add_child(row)
+
 func _refresh_trails_tab() -> void:
 	if _trails_body == null or not is_instance_valid(_trails_body):
 		return
@@ -6293,42 +6396,47 @@ func _refresh_trails_tab() -> void:
 		_trails_body.add_child(_trail_lbl("(Trails not loaded)"))
 		return
 	# ── carrying ──
-	_trails_body.add_child(_trail_lbl("Pack cans for the trail", 16, Color(0.9, 0.75, 0.45)))
-	_trails_body.add_child(_trail_lbl("Carrying %d cans (%d case(s) max on foot). Cans only — off the books, so it never rides the delivery truck." % [
-			ts.carried_cans(), Trails.CARRY_MAX_CASES], 12, Color(0.65, 0.62, 0.55)))
+	_trails_body.add_child(_trail_lbl("Pack beer for the trail", 16, Color(0.9, 0.75, 0.45)))
+	_trails_body.add_child(_trail_lbl("Carrying %d beers (on foot: %d cases of cans, or %d of bottles). Bottles are for secret taprooms only. Off the books, so it never rides the delivery truck." % [
+			ts.carried_cans(), Trails.CARRY_MAX_CASES, int(float(Trails.CARRY_MAX_CASES) / Trails.BOTTLE_SLOTS)], 12, Color(0.65, 0.62, 0.55)))
 	var va = get_node_or_null("/root/VenueAccounts")
 	var detail: Dictionary = va.stock_detail() if va else {}
 	var any := false
 	for beer in detail:
-		var cases: int = int(detail[beer].get("can_cases", 0))
-		if cases <= 0:
-			continue
-		any = true
-		var row := HBoxContainer.new()
-		row.add_child(_trail_lbl("%s — %d case(s) of cans" % [beer, cases]))
-		var b := Button.new()
-		b.text = "Pack 1 case"
-		b.disabled = ts.carry_room_cases() <= 0
-		var bn: String = str(beer)
-		b.pressed.connect(func():
-			var err: String = ts.pack_from_pallets(bn, 1)
-			_trails_msg.text = err if err != "" else "Packed a case of %s." % bn
-			_refresh_trails_tab())
-		row.add_child(b)
-		_trails_body.add_child(row)
+		for pkg in ["can", "bottle"]:
+			var cases: int = int(detail[beer].get("%s_cases" % pkg, 0))
+			if cases <= 0:
+				continue
+			any = true
+			var row := HBoxContainer.new()
+			var what := _trail_lbl("%s — %d case(s) of %ss" % [beer, cases, pkg])
+			what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(what)
+			var b := Button.new()
+			b.text = "Pack 1 case"
+			b.disabled = ts.carry_room_cases(pkg) <= 0
+			var bn: String = str(beer)
+			var pk: String = pkg
+			b.pressed.connect(func():
+				var err: String = ts.pack_from_pallets(bn, 1, pk)
+				_trails_msg.text = err if err != "" else "Packed a case of %s." % Trails.stock_key(bn, pk)
+				_refresh_trails_tab())
+			row.add_child(b)
+			_trails_body.add_child(row)
 	if not any:
-		_trails_body.add_child(_trail_lbl("No cases of cans on the pallets right now.", 12, Color(0.75, 0.7, 0.6)))
+		_trails_body.add_child(_trail_lbl("No cases on the pallets right now.", 12, Color(0.75, 0.7, 0.6)))
+	_trail_kegs(ts)
 	# ── trails ──
 	_trails_body.add_child(_trail_lbl("Trails", 16, Color(0.9, 0.75, 0.45)))
 	for t in Trails.TRAIL_ORDER:
 		var td: Dictionary = Trails.TRAILS[t]
 		_trails_body.add_child(_trail_lbl("%s (%s) — about %d hikers today · %s" % [td.name, td.crowd, ts.hikers_today(t),
-				"path built" if ts.is_connected_trail(t) else "no path yet (build it at the trailhead in the forest)"]))
+				"path built" if ts.is_connected_trail(t) else "no path yet (press T anywhere in the forest to build one)"]))
 	for s in ts.stops:
 		var st: Dictionary = ts.stop(str(s))
-		_trails_body.add_child(_trail_lbl("  • %s: %d/%d cans, jar ~$%d, %d cans on the ground%s" % [Trails.spot_name(str(s)),
-				ts.fridge_cans(str(s)), Trails.FRIDGE_CANS, int(round(float(st.cash))), int(st.litter),
-				" · ranger knows it" if bool(st.ranger_known) else ""], 12))
+		_trails_body.add_child(_trail_lbl("  • %s: %d/%d beers, %d drunk yesterday, jar ~$%d, %d empties on the ground%s" % [Trails.spot_name(str(s)),
+				ts.fridge_cans(str(s)), Trails.fridge_cap(str(s)), int(st.last_served), int(round(float(st.cash))), int(st.litter),
+				" · legal%s" % (", $%d sent home last night" % int(round(float(st.get("banked", 0.0)))) if float(st.get("banked", 0.0)) > 0.0 else "") if bool(st.get("permit", false)) else (" · ranger knows it" if bool(st.ranger_known) else "")], 12))
 	for w in Trails.SPRINGS:
 		if bool(ts.piped.get(w, false)):
 			_trails_body.add_child(_trail_lbl("  • %s piped to the Water Station" % Trails.SPRINGS[w].name, 12))

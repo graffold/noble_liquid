@@ -302,7 +302,7 @@ func _input(event: InputEvent) -> void:
 	# PERFORMANCE: skip the expensive menu scan on non-click events (mouse motion etc.)
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
-	if _any_menu_open():
+	if _any_menu_open() or MenuStack.pointer_over_ui():
 		return
 
 	# ── Mouse click on the tank visual ──
@@ -801,6 +801,18 @@ func _get_available_actions() -> Array:
 				"callback": func():
 					_open_honey_popup()
 			})
+		# ── Fruit, cold side (SourBeer) ──
+		var _fruit_have: Array = _fruit_on_hand()
+		if not _fruit_have.is_empty() and _tank.fruit_block_reason() == "":
+			actions.append({
+				"label": "Add Fruit",
+				"enabled": true,
+				"tooltip": ("The yeast is still working: it'll eat the fruit's sugar, so the beer ends drier and stronger."
+					if _tank.yeast_working() else "The yeast is done: the fruit's sugar and aroma stay in the beer.")
+					+ "\nBest beer: a final gravity that matches the fruit's sugar (half of it for very sweet fruit).",
+				"callback": func():
+					_open_fruit_popup()
+			})
 		# Lager option — only if the beer is a lager
 		if _tank.is_lager:
 			actions.append({
@@ -1148,6 +1160,14 @@ func _show_tank_reads() -> void:
 		var plato_arrow: String = "  ↓" if current_plato_val > fg_p * 1.02 else ""
 		_add_tank_read_row(vbox, "Gravity", "%.1f°P%s" % [current_plato_val, plato_arrow])
 		_add_tank_read_row(vbox, "OG / FG", "%.1f / %.1f°P" % [og_p, fg_p])
+		if SourBeer.is_soured(bd):
+			_add_tank_read_row(vbox, "pH", "%.1f (%s)" % [float(bd["beer_ph"]), SourBeer.method_text(bd)])
+		elif bd.has("beer_ph"):
+			_add_tank_read_row(vbox, "pH", "%.1f" % float(bd["beer_ph"]))
+		var fruit_p: float = SourBeer.fruit_aim(bd)
+		if fruit_p >= 0.0:
+			_add_tank_read_row(vbox, "Fruit", "%.0f lb, aim for %.1f°P" % [float(bd["fruit_lbs"]), fruit_p])
+			_add_tank_read_row_colored(vbox, "FG vs fruit", SourBeer.match_text(fg_p, fruit_p), SourBeer.match_color(fg_p, fruit_p))
 
 		# ── Secondary: ABV (derived from gravity drop) ──
 		var current_abv: float = bd.get("current_abv", 0.0)
@@ -3368,6 +3388,45 @@ Honey note +%.2f" % [
 				float(FermentorTank.honey_notes(float(p.share), "fermenter").honey)],
 		func(lbs: int) -> void:
 			t.add_honey(float(lbs)))
+
+
+## Fruit in the brewery's cold storage: [{key, lbs}].
+func _fruit_on_hand() -> Array:
+	var ci = _tank.get_node_or_null("/root/CraftingInventory")
+	var out: Array = []
+	if ci:
+		for k in SourBeer.fruit_keys():
+			var lbs: int = ci.get_count(str(FruitDB.def(k).item))
+			if lbs > 0:
+				out.append({"key": k, "lbs": lbs})
+	return out
+
+## Fruit picker, 5 lb at a time: shows the FG it leaves next to the gravity to aim for.
+func _open_fruit_popup() -> void:
+	var t = _tank
+	var have: Array = _fruit_on_hand()
+	var choices: Array = have.map(func(f): return {"max": ceili(f.lbs / 5.0), "start": mini(2, ceili(f.lbs / 5.0)),
+		"label": "%s: %.0f °P (%d lb on hand)%s" % [FruitDB.def(f.key).label, FruitDB.brix(f.key), f.lbs,
+			"\nVery sweet: aim for half" if SourBeer.aim_for(f.key) < FruitDB.brix(f.key) else ""]})
+	var lbs_of := func(i: int, n: int) -> int: return mini(n * 5, int(have[i].lbs))
+	BrewAddPopup.open(self, "Add Fruit — FMT #%d" % t.tank_id,
+		("The yeast will eat this fruit's sugar. Add it after the yeast is cooled to keep it." if t.yeast_working()
+			else "Hit the fruit's perfect final gravity and the beer tastes like the fruit itself.")
+			+ "\nFull flavor: %.0f lb in this tank." % (SourBeer.FRUIT_FULL_RATE * t.current_bbl)
+			+ ("\n%s" % FruitDB.def(have[0].key).label if have.size() == 1 else ""),
+		choices,
+		func(i: int, n: int) -> String: return "%d lb" % lbs_of.call(i, n),
+		func(i: int, n: int) -> String:
+			var lbs: float = float(lbs_of.call(i, n))
+			var p: Dictionary = t.fruit_preview(have[i].key, lbs)
+			var aim: float = SourBeer.fruit_aim(t.fruit_totals(have[i].key, lbs))
+			return "Final gravity %.1f → %.1f °P   ·   ABV %.1f%% → %.1f%%\n%s" % [t.fg_plato, float(p.fg), t.actual_abv, float(p.abv),
+				"" if aim < 0.0 else "Aim for %.1f °P. %s" % [aim, SourBeer.match_text(float(p.fg), aim)]],
+		func(i: int, n: int) -> void:
+			var lbs: int = lbs_of.call(i, n)
+			var ci = t.get_node_or_null("/root/CraftingInventory")
+			if ci and ci.remove(str(FruitDB.def(have[i].key).item), lbs):
+				t.add_fruit(have[i].key, float(lbs)))
 
 
 func _dry_hop_post_harvest() -> void:

@@ -16,6 +16,9 @@ var fail := 0
 var tm
 var al
 var cs
+# Loaded at run time: naming these classes here would compile them before the autoloads exist.
+var FoederScript
+var Timeline
 
 func _init() -> void:
 	_run.call_deferred()
@@ -66,6 +69,9 @@ func _run_days(days: int, pump_every: int, air_f: float) -> void:
 			al.deactivate()
 
 func _run() -> void:
+	await process_frame
+	FoederScript = load("res://scripts/brewing/foeder.gd")
+	Timeline = load("res://scripts/brewing/sour_timeline.gd")
 	tm = root.get_node("/root/TimeManager")
 	al = root.get_node("/root/CaveAirline")
 	cs = root.get_node("/root/CaveState")
@@ -90,10 +96,8 @@ func _run() -> void:
 	var wm = root.get_node("/root/WeatherManager")
 	_check(absf(al.warehouse_temp_f(summer) - (float(wm.air_temp_on_day(summer)) + dp)) < 0.01, "vents on: the warehouse is the weather pulled toward the cave air (%.0f°F)" % al.warehouse_temp_f(summer))
 	al.deactivate()
-	# Loaded here, not named: it needs the autoloads, which aren't up when this file compiles.
-	var timeline = load("res://scripts/brewing/sour_timeline.gd")
 	_check(al.room_shift_f(summer + 3) == 0.0, "vents off: no shift")
-	_check(al.warehouse_temp_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)) and timeline.warehouse_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)),
+	_check(al.warehouse_temp_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)) and Timeline.warehouse_f(summer + 3) == float(wm.air_temp_on_day(summer + 3)),
 		"vents off: inside the warehouse is the weather outside (%.0f°F)" % al.warehouse_temp_f(summer + 3))
 
 	# ── the building never freezes ───────────────────────────────────────────
@@ -108,7 +112,7 @@ func _run() -> void:
 	change_scene_to_file(SCENE)
 	for i in 8:
 		await process_frame
-	var foeders: Array = _find("oak_extraction").filter(func(n): return n.get_script() == load("res://scripts/brewing/foeder.gd"))
+	var foeders: Array = _find("oak_extraction").filter(func(n): return is_instance_of(n, FoederScript))
 	var racks: Array = get_nodes_in_group("barrel_pallets")
 	if not _check(foeders.size() >= 2 and racks.size() >= 1, "warehouse has foeders and barrel racks"):
 		quit(1)

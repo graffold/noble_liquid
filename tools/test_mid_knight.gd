@@ -11,6 +11,7 @@ var _van = null
 var _frame := 0
 var _a0 := {}
 var _slow_turn := 0.0
+var _wobbly := {}                                       # pulleys that tumbled instead of turning like a clock
 
 func _initialize() -> void:
 	var root3d := Node3D.new()
@@ -62,6 +63,10 @@ func _process(d: float) -> bool:
 		print("[TEST] idle: crank turned ", snappedf(_slow_turn, 0.001), " rad in 30 frames, tps=", snappedf(v._eng_tps, 0.01),
 			"  belt off ", snappedf(v._eng_belts[0]["off"], 0.0001) if v._eng_belts.size() > 0 else -1.0)
 		v.velocity = -v.global_transform.basis.z * 25.0    # pretend we're flying down the road
+	if _frame > 4:
+		for es in v._eng_spins:
+			if not _faces_back(es["node"]):
+				_wobbly[String(es["node"].name)] = true
 	if _frame > 34 and _frame < 95:
 		v.velocity = -v.global_transform.basis.z * 25.0
 	if _frame == 95:
@@ -72,9 +77,17 @@ func _process(d: float) -> bool:
 				alt = es
 		if alt:
 			print("[TEST] alternator basis changed: ", not alt["node"].basis.is_equal_approx(alt["base"]))
+		print("[TEST] pulleys turn like a clock: ", "ok" if _wobbly.is_empty() else "FAIL, tumbling: " + ", ".join(_wobbly.keys()))
 		print("[TEST] DONE")
-		quit()
+		quit(0 if _wobbly.is_empty() else 1)
 	return false
+
+## A pulley is a disc: its thin side must keep pointing along the truck the whole time it spins.
+func _faces_back(n: Node3D) -> bool:
+	var size : Vector3 = (n as MeshInstance3D).get_aabb().size
+	var axle := Vector3.ZERO
+	axle[size.min_axis_index()] = 1.0
+	return absf((_van.global_basis.inverse() * n.global_basis * axle).normalized().z) > 0.99
 
 func _find_any(n: Node, nm: String):
 	if String(n.name).begins_with(nm):

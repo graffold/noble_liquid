@@ -882,12 +882,16 @@ const HEIGHTS_MAP_POS := {
 func open_book_stops(nh: bool = false) -> Array:
 	return todays_book_stops(nh).filter(func(s): return s["status"] == "loaded")
 
+## The stops you can still plan a route for: loaded, or (Heights 2.0) waiting to be loaded.
+func plan_stops(nh: bool = false) -> Array:
+	return todays_book_stops(nh).filter(func(s): return s["status"] in ["pending", "loaded"])
+
 ## The player picked the drop-off order on the route map (`order` = stops from
-## open_book_stops(), first drop-off first): the open tickets trade their red
+## plan_stops(), first drop-off first): the open tickets trade their red
 ## numbers so page 1 is the first stop — the book, the drive's arrow and the
 ## phone pins all follow invoice order. Planning the route is free (no game time).
 func set_route_order(order: Array, nh: bool = false) -> void:
-	var open: Array = open_book_stops(nh)
+	var open: Array = plan_stops(nh)
 	var nos: Array = open.map(func(s): return int(s["invoice_no"]))
 	nos.sort()
 	var seq: Array = []
@@ -929,8 +933,30 @@ var van_loose: Dictionary = {}
 var van_vehicle: int = 0
 
 ## Your paint jobs: car name -> { paint slot: "#rrggbb", "finish" / "wheel_finish": id }.
-## Nothing in here = factory look. (Slots: the car's paint_slots; ids: DeliveryVan3D.FINISHES.)
+## and { "headlight", "underglow": "#rrggbb" } (see car_lights.gd). Nothing in here = factory look. (Slots: the car's paint_slots; ids: DeliveryVan3D.FINISHES.)
 var car_paint: Dictionary = {}
+
+## Upgrades you bought: car name -> { "motor": level, "handling": level } (DeliveryVehicleDatabase.UPGRADES).
+var car_upgrades: Dictionary = {}
+
+func upgrade_level(car: String, kind: String) -> int:
+	return int(car_upgrades.get(car, {}).get(kind, 0))
+
+## What the next level costs. 0 = it's already at the top.
+func upgrade_cost(car: String, kind: String) -> float:
+	var level: int = upgrade_level(car, kind)
+	return DeliveryVehicleDatabase.UPGRADE_COST[level] if level < DeliveryVehicleDatabase.MAX_UPGRADE else 0.0
+
+## Buy the next level for one car. False = at the top already, or not enough money.
+func buy_upgrade(car: String, kind: String) -> bool:
+	var cost: float = upgrade_cost(car, kind)
+	var em = get_node_or_null("/root/EconomyManager")
+	if cost <= 0.0 or em == null or not em.spend_money(cost):
+		return false
+	if not car_upgrades.has(car):
+		car_upgrades[car] = {}
+	car_upgrades[car][kind] = upgrade_level(car, kind) + 1
+	return true
 
 ## Switch delivery cars. If the new one carries fewer pallets than are packed, the beer on
 ## the extra pallets rides loose, ready to be packed again (nothing is lost).
@@ -1129,6 +1155,7 @@ func get_save_data() -> Dictionary:
 	return { "stops": stops.duplicate(true), "truck": truck.duplicate(true), "week_paid": week_paid,
 		"week_cases": week_cases, "week_bbl": week_bbl, "log_lines": log_lines.duplicate(),
 		"next_invoice": next_invoice, "van_pallets": van_pallets.duplicate(true), "van_loose": van_loose.duplicate(true), "van_vehicle": van_vehicle, "car_paint": car_paint.duplicate(true),
+		"car_upgrades": car_upgrades.duplicate(true),
 		"nh_accounts": nh_accounts.duplicate(true), "nh_last_built": nh_last_built,
 		"nh_unlocked": nh_unlocked.duplicate(true), "nh_messages": nh_messages.duplicate(true),
 		"pack_tutorial_seen": pack_tutorial_seen }
@@ -1145,6 +1172,7 @@ func load_save_data(data: Dictionary) -> void:
 	van_loose = (data.get("van_loose", {}) as Dictionary).duplicate(true)
 	van_vehicle = int(data.get("van_vehicle", 0))
 	car_paint = (data.get("car_paint", {}) as Dictionary).duplicate(true)
+	car_upgrades = (data.get("car_upgrades", {}) as Dictionary).duplicate(true)
 	nh_accounts = (data.get("nh_accounts", {}) as Dictionary).duplicate(true)
 	nh_last_built = int(data.get("nh_last_built", -999))
 	nh_unlocked = (data.get("nh_unlocked", {}) as Dictionary).duplicate(true)

@@ -391,7 +391,7 @@ func _input(event: InputEvent) -> void:
 	if _state == CustomerState.DRINKING:
 		# Click a drinking guest → "Ask how it is" (pad: Y via pad_y_use).
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
-				and not get_viewport().is_input_handled() and _click_hits_me():
+				and not get_viewport().is_input_handled() and not MenuStack.pointer_over_ui() and _click_hits_me():
 			var ms0 = get_node_or_null("/root/MenuStack")
 			var pl := get_tree().get_first_node_in_group("player") as Node2D
 			if not (ms0 and ms0.is_open()) and can_chat_now(pl):
@@ -410,7 +410,7 @@ func _input(event: InputEvent) -> void:
 	if get_viewport().is_input_handled():
 		return   # another customer / UI already took this click
 	var ms = get_node_or_null("/root/MenuStack")
-	if ms and ms.is_open():
+	if (ms and ms.is_open()) or MenuStack.pointer_over_ui():
 		return   # a menu/overlay is up — don't serve through it
 	if not _click_hits_me():
 		return

@@ -227,6 +227,8 @@ static func place_patches(sd: int) -> Array:
 					continue
 				if p.distance_to(Moonshine.STILL_POS) < 500.0:
 					continue
+				if HiddenTaproomSpots.in_clearing(p, 30.0):
+					continue
 				var crowd := false
 				for q in taken:
 					if (q as Vector2).distance_to(p) < PATCH_GAP:

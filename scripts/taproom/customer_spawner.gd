@@ -707,6 +707,9 @@ func _calculate_session_target() -> int:
 	var sfv = get_node_or_null("/root/SocialFeed")
 	if sfv and sfv.has_method("extra_guests_today"):
 		result += int(sfv.extra_guests_today())
+	var trails = get_node_or_null("/root/TrailState")   # people who had your beer at a secret taproom
+	if trails:
+		result += int(trails.curious_tonight)
 
 	# How many of tonight's guests are attributable to social media: campaign
 	# multipliers + the banked REACH bonus, vs. what a plain night would draw.

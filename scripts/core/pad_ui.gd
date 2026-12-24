@@ -101,6 +101,9 @@ func _input(event: InputEvent) -> void:
 
 	# R3 = left mouse button at the pad cursor
 	if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_RIGHT_STICK:
+		# …unless the place you're walking in uses R3 itself (the forest: the ground menu)
+		if _menu_depth() == 0 and _modal_root() == null and not _r3_down and get_tree().get_first_node_in_group("pad_r3_on_foot") != null:
+			return
 		if _cursor_enabled():
 			_click(event.pressed)
 			vp.set_input_as_handled()

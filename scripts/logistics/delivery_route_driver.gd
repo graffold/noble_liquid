@@ -20,6 +20,7 @@
 # paper truck, as before.
 extends Node3D
 
+const DoneCard := preload("res://scripts/ui/deliveries_done_card.gd")
 const DROP_RADIUS: float = 7.0       # metres from the curb point
 const STOP_SPEED: float = 2.5        # m/s — basically stopped
 const GLOW_RANGE: float = 70.0       # a stop's shop lights up when the van is this close
@@ -29,12 +30,7 @@ const REPACK_BASE: float = 5.0
 const REPACK_PER_PIECE: float = 1.5
 const BOROUGH := "the_heights"
 const CENTRAL_RADIUS: float = 160.0  # metres from the campus roundabout that count as "central"
-const ARROW_HEIGHT: float = 4.0      # over the van's origin — only used when there is no camera
-# (2026-10-31, user) the arrow rides the TOP-CENTRE of the screen, a fixed distance in front of the chase cam
-const ARROW_SCREEN_Y: float = 0.14   # 0 = top edge, 1 = bottom edge
-const ARROW_CAM_DIST: float = 9.0    # metres in front of the camera (sets its size on screen)
-const ARROW_SCALE: float = 0.95
-const ARROW_ALPHA: float = 0.55     # see-through (2026-10-31, user)
+const RouteArrow := preload("res://scripts/logistics/route_arrow.gd")
 const AUTO_FLIP_DELAY: float = 1.4   # after a drop-off, turn to the next open page
 
 var campus: Node = null              # heights_campus.gd (has _van, mill, main_st, _segs)
@@ -42,9 +38,7 @@ var _markers: Dictionary = {}        # stop name -> Node3D marker
 var _curbs: Dictionary = {}          # stop name -> Vector3
 var _book: InvoiceBook = null
 var _phone: DeliveryPhone = null
-var _arrow: Node3D = null
-var _arrow_dir := Vector3.FORWARD     # smoothed ground direction to the stop
-var _arrow_rot := Quaternion.IDENTITY # smoothed arrow orientation (eased, never snapped)
+var _arrow: RouteArrow = null
 var _hud: Label = null
 var _flash: String = ""
 var _flash_t: float = 0.0
@@ -357,84 +351,16 @@ func _district_blocks() -> Array:
 # ── the arrow over the van ───────────────────────────────────────────────────
 
 func _build_arrow() -> void:
-	_arrow = Node3D.new()
-	# placed from the DRAWN camera every frame: if physics interpolation also smoothed it, the two fought and the
-	# arrow hopped up and down (user 2026-11-02 "jumps up and down a lot ... looks janky")
-	_arrow.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_arrow = RouteArrow.new()
 	add_child(_arrow)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.78, 0.15)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.62, 0.08)
-	mat.emission_energy_multiplier = 0.35
-	mat.roughness = 0.45                          # lit, so its faces shade and it reads as a 3D arrow
-	mat.no_depth_test = true                      # stays visible through the roof / a pallet
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA   # see-through so it never hides the road ahead
-	mat.albedo_color.a = ARROW_ALPHA
-	mat.render_priority = 2
-	var edge := mat.duplicate() as StandardMaterial3D
-	edge.albedo_color = Color(0.12, 0.06, 0.0, ARROW_ALPHA * 0.6)
-	edge.emission_enabled = false
-	edge.render_priority = 1
-	for pass_i in 2:                              # a dark outline copy under the bright arrow
-		var grow: float = 1.18 if pass_i == 0 else 1.0
-		var m: Material = edge if pass_i == 0 else mat
-		var shaft := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.7, 0.35, 2.2) * grow
-		shaft.mesh = sm
-		shaft.material_override = m
-		shaft.position = Vector3(0, 0, 0.5)
-		shaft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_arrow.add_child(shaft)
-		var head := MeshInstance3D.new()
-		var hm := PrismMesh.new()
-		hm.size = Vector3(1.8, 1.5, 0.35) * grow
-		head.mesh = hm
-		head.material_override = m
-		head.rotation.x = -PI * 0.5               # the prism's apex (+Y) now points forward (-Z)
-		head.position = Vector3(0, 0, -1.35)
-		head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_arrow.add_child(head)
-	_arrow.scale = Vector3.ONE * ARROW_SCALE
-	_arrow.visible = false
 
-func _update_arrow(van: Node3D, t: float) -> void:
+func _update_arrow(van: Node3D) -> void:
 	var target: String = str(_arrow.get_meta("target", ""))
 	if target == "" or not _curbs.has(target):
 		_arrow.visible = false
 		_book.set_status("delivered ✔" if bool(_book.current().get("delivered", false)) else "")
 		return
-	_arrow.visible = true
-	var vp: Vector3 = van.get_global_transform_interpolated().origin
-	var c: Vector3 = _curbs[target]
-	var d := Vector3(c.x - vp.x, 0.0, c.z - vp.z)
-	var dist: float = d.length()
-	var cam: Camera3D = get_viewport().get_camera_3d()
-	if cam:
-		# the camera moves in physics and draws interpolated (Heights) — follow the DRAWN camera or the arrow judders
-		var ct: Transform3D = cam.get_global_transform_interpolated()
-		var ndc_y: float = 1.0 - 2.0 * ARROW_SCREEN_Y
-		var lift: float = tan(deg_to_rad(cam.fov) * 0.5) * ndc_y * ARROW_CAM_DIST
-		_arrow.position = ct * Vector3(0.0, lift + sin(t * 2.0) * 0.03, -ARROW_CAM_DIST)   # a slow, small bob
-	else:
-		_arrow.position = vp + Vector3(0, ARROW_HEIGHT + sin(t * 2.0) * 0.05, 0)
-	if dist > 0.5:
-		_arrow_dir = _arrow_dir.slerp(d / dist, 0.25).normalized()
-	# point along the ground toward the stop, dipping the nose at the curb as you
-	# arrive — and turn the arrow's flat face toward the chase cam (rolling and
-	# pitching about that heading) so it never reads edge-on
-	var fwd: Vector3 = _arrow_dir.lerp(Vector3.DOWN, 0.6 * clampf(1.0 - (dist - DROP_RADIUS) / 30.0, 0.0, 1.0)).normalized()
-	var up := Vector3.UP
-	if cam:
-		up = (Vector3.UP + (cam.get_global_transform_interpolated().origin - _arrow.position).normalized() * 1.6).normalized()
-	up = (up - fwd * up.dot(fwd)).normalized()
-	if up.length() < 0.5:
-		up = Vector3.UP
-	var z: Vector3 = -fwd
-	var want := Basis(up.cross(z).normalized(), up, z).get_rotation_quaternion()
-	_arrow_rot = _arrow_rot.slerp(want, clampf(get_process_delta_time() * 8.0, 0.0, 1.0)) if _arrow_rot != Quaternion.IDENTITY else want
-	_arrow.basis = Basis(_arrow_rot).scaled(Vector3.ONE * ARROW_SCALE)
+	var dist: float = _arrow.point_at(van, _curbs[target])
 	_book.set_status("%s  →  %.0f m" % [target, dist])
 
 # ── per frame ────────────────────────────────────────────────────────────────
@@ -503,13 +429,17 @@ func _process(delta: float) -> void:
 		_rebuild_pages()
 		if was_current:
 			_auto_flip_t = AUTO_FLIP_DELAY
-		if _pallet_mode():
+		if _markers.keys().all(func(n): return dr.loaded_stop_index_for(str(n)) < 0):
+			var card := DoneCard.open(self, DoneCard.summary(dr, false))
+			if campus.has_method("_exit_to_outside"):
+				card.head_back.connect(campus._exit_to_outside)
+		elif _pallet_mode():
 			_offer_repack(r)
 	if _auto_flip_t > 0.0:
 		_auto_flip_t -= delta
 		if _auto_flip_t <= 0.0:
 			_flip_to_next_open()
-	_update_arrow(van, Time.get_ticks_msec() / 1000.0)
+	_update_arrow(van)
 	var lines: Array = ["🚚 Heights deliveries — %d of %d left   (%s)" % [left, _book.pages.size(), DeliveryRoutes._clock(hour)]]
 	var page: Dictionary = _book.current()
 	if not page.is_empty() and not bool(page.get("delivered", false)):
