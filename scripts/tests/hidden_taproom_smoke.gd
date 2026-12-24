@@ -141,6 +141,7 @@ func _loop(ts) -> void:
 	_check(bool(ts.stop(id).og), "the OG's fridge has its bird stickers")
 	_check(is_equal_approx(ts.fridge_price("nat_pine_screen"), Trails.FRIDGE_PRICE), "he only had the one")
 	_check(ts.add_trash_can(id) == "", "trash can set out")
+	_fridge_colours()
 	_check(ts.pack("Hazy", 1, 80.0, "bottle") == "" and ts.pack("Hazy", 1, 80.0) != "", "a case of bottles fills your arms")
 	var r: Dictionary = ts.do_rounds("farm_creek")
 	ts.stops["farm_creek"] = ts._new_stop("farm_creek")
@@ -538,3 +539,21 @@ func _legal_place(ts, sr, e: Employee, id: String) -> void:
 
 func _says(n: Node, text: String) -> bool:
 	return n.find_children("*", "Label", true, false).any(func(l): return not l.is_queued_for_deletion() and l.text.find(text) >= 0)
+
+## The cans in the fridge wear the beer's own colours, and every beer in there shows.
+func _fridge_colours() -> void:
+	var P = load("res://scripts/forest/taproom_props.gd")
+	var rl = root.get_node("/root/RecipeLibrary")
+	rl.add_recipe({"name": "Colour Test", "label_color": "#112233", "livery": {"base_color": "ff2e7d32", "lid_color": "ffd4a72c", "crown_color": "ff1f4fa0", "glass": 1}})
+	var want: Dictionary = LiveryDesign.from_dict(rl.find_by_name("Colour Test").livery).to_dict()
+	var c: Dictionary = P.beer_colors("Colour Test", {"cans": 5})
+	_check(c.body.to_html() == want.base_color and c.lid.to_html() == want.lid_color, "a can has the label editor's can + lid colours")
+	c = P.beer_colors("Colour Test (bottles)", {"cans": 5, "pkg": "bottle"})
+	_check(c.lid.to_html() == want.crown_color and c.glass == P.GLASS[1], "a bottle has its cap + glass colours")
+	rl.find_by_name("Colour Test").erase("livery")
+	_check(P.beer_colors("Colour Test", {}).body == Color("#112233"), "no label designed: the brand colour")
+	rl.remove_recipe(rl.recipes.size() - 1)
+	_check(P.beer_colors("Colour Test", {"color": "#445566"}).body == Color("#445566"), "recipe gone: the colour it was packed in")
+	var places: Array = P.beer_places({"A": {"cans": 95}, "B": {"cans": 1}}, 96, 18)
+	_check(places.size() == 18 and places.count("B") == 1, "full fridge: the last B still shows")
+	_check(P.beer_places({"A": {"cans": 24}}, 96, 18).size() == 5 and P.beer_places({}, 96, 18).is_empty(), "a quarter full looks it; empty is empty")

@@ -67,9 +67,12 @@ func _draw() -> void:
 	var warm: bool = bool(s.get("warm", false))
 	draw_rect(Rect2(-18, -52, 36, 54), Color(0.85, 0.86, 0.88))
 	draw_rect(Rect2(-14, -48, 28, 44), Color(1.0, 0.75, 0.45, 0.8) if warm else Color(0.6, 0.85, 1.0, 0.85))
-	var cans: int = ts.fridge_cans(spot)
-	for i in mini(12, int(ceil(cans / 4.0))):
-		draw_rect(Rect2(-11 + (i % 4) * 6, -44 + int(i / 4.0) * 13, 4, 9), Color(0.75, 0.2, 0.15))
+	var places := TaproomProps.beer_places(s.fridge, Trails.FRIDGE_CANS, 12)
+	for i in places.size():
+		var c := TaproomProps.beer_colors(places[i], s.fridge[places[i]])
+		var at := Vector2(-11 + (i % 4) * 6, -44 + int(i / 4.0) * 13)
+		draw_rect(Rect2(at, Vector2(4, 9)), c.body)
+		draw_rect(Rect2(at, Vector2(4, 2)), c.lid)
 	draw_rect(Rect2(-20, -60, 40, 6), Color(0.15, 0.2, 0.35))             # solar panel
 	if bool(s.get("ranger_known", false)):
 		draw_rect(Rect2(6, -40, 9, 11), Color(0.98, 0.92, 0.6))            # ranger's note

@@ -4,7 +4,9 @@ and what the player sets up inside one (solar glass-door fridge, trash can, empt
 Trees come out like the rest of the forest's: a trunk sprite (with the whole tree's
 ground shadow) and a crown sprite on the same canvas, so TreeArt can fade the crown.
   tree_willow_<n>_trunk / _leaves / _fall / _bare     tree_pine_<n>_trunk / _leaves
-Props: fridge_empty / _some / _full, trash_can / trash_can_full, empty_can, empty_bottle
+Props: fridge_empty (+ fridge_og_empty, the one with the bird stickers) and its beer in white
+layers for the game to colour: fridge_can / _can_lid / _bottle / _bottle_label / _bottle_cap;
+trash_can / trash_can_full, empty_can, empty_bottle
 Once it's legal: permit_sign, solar_array, tap_bar, table, string_lights, stone_floor
 
 Run with Blender (4.2+ / 5.x):
@@ -189,13 +191,6 @@ def tree(kind, n):
 CANS = ["#c8452e", "#e0a030", "#2f7d8c", "#efe6cf", "#5b8a3c", "#8a4fa0"]
 
 
-def can(mb, x, y, z, col, r=0.05, h=0.15):
-    m = C.mat_basic("CanPaint", "#ffffff", rough=0.35, vcol=True, coat=0.4)
-    tin = C.mat_basic("Tin", "#cfd4d8", rough=0.3, metal=0.6, vcol=True)
-    mb.tube([V((x, y, z)), V((x, y, z + h))], [r, r], m, C.srgb(col), sides=10)
-    mb.tube([V((x, y, z + h)), V((x, y, z + h + 0.015))], [r * 0.86, r * 0.8], tin, sides=10)
-
-
 def bird(mb, x, y, z, s, body, wing, flip=False, tilt=0.0):
     """A die-cut bird sticker, flat on the fridge front (faces the camera): white edge, round
     body, head, tail, wing, beak, eye. `s` = body length in metres."""
@@ -225,8 +220,71 @@ def bird(mb, x, y, z, s, body, wing, flip=False, tilt=0.0):
     flat(oval(0.33, 0.29, 0.045, 0.045), 5, "#1d1a18")
 
 
-def fridge(fill, og=False):
-    """A solar fridge: a salvaged glass-door cooler with a panel on the roof. `og` = the OG's
+SHELVES, PER_SHELF, SHELF_GAP = 3, 6, 0.39      # roomy enough that the lids show
+
+
+def shelf_z(s):
+    """Where the beer stands on shelf s (0 = the bottom one)."""
+    return 0.296 + SHELF_GAP * s
+
+
+def beer_spots():
+    """Every place a can or bottle stands, top shelf first: the game fills them in this order."""
+    return [(-0.3 + i * 0.12, -0.09, shelf_z(s)) for s in reversed(range(SHELVES)) for i in range(PER_SHELF)]
+
+
+def beer_layers(kind):
+    """A fridge full of white cans / bottles, one mesh per part the game colours."""
+    white = C.mat_basic("Paint", "#ffffff", rough=0.4, vcol=True, coat=0.3)
+    parts = {k: C.MB(k) for k in (["can", "can_lid"] if kind == "can" else ["bottle", "bottle_label", "bottle_cap"])}
+
+    def ring(part, x, y, zs, rs):
+        parts[part].tube([V((x, y, z)) for z in zs], rs, white, sides=16)
+
+    for x, y, z in beer_spots():
+        if kind == "can":
+            ring("can", x, y, (z, z + 0.01, z + 0.138, z + 0.15), (0.042, 0.05, 0.05, 0.047))
+            ring("can_lid", x, y, (z + 0.15, z + 0.17), (0.049, 0.046))
+        else:
+            ring("bottle", x, y, (z, z + 0.1, z + 0.145, z + 0.185), (0.046, 0.046, 0.022, 0.02))
+            ring("bottle_label", x, y, (z + 0.02, z + 0.09), (0.048, 0.048))
+            ring("bottle_cap", x, y, (z + 0.185, z + 0.205), (0.03, 0.027))
+    return parts
+
+
+def fridge_beer(og):
+    """The beer inside the fridge, a sprite per part on the fridge's own canvas. What stands in
+    front (door, handle, stickers) is cut out, so the game just draws these over the empty one."""
+    pre = "fridge_og_" if og else "fridge_"
+    for kind in ("can", "bottle"):
+        C.reset()
+        C.set_samples(64)
+        rect = PROP_JOBS[pre + "empty"][1]
+        box = fridge(og).build()
+        obs = {k: mb.build() for k, mb in beer_layers(kind).items()}
+        w, h, a = C.frame(shadow_rect=rect, margin_px=6)
+        box.is_holdout = True
+        for k in obs:
+            for other in obs:
+                obs[other].is_holdout = other != k
+            C.render(os.path.join(PROPS, pre + k + ".png"))
+            meta(PROPS, "taproom_meta.json", pre + k, {"w": w, "h": h, "anchor": [round(a[0], 2), round(a[1], 2)]})
+        ox, oy = C.world_to_screen(0, 0, 0)
+
+        def px(x, y, z):
+            sx, sy = C.world_to_screen(x, y, z)
+            return a[0] + (sx - ox) * C.PXM, a[1] - (sy - oy) * C.PXM
+
+        cells = []      # the piece of canvas each spot has to itself: [x, y, w, h]
+        for x, y, z in beer_spots():
+            x0, y1 = px(x - 0.06, y - 0.055, z - 0.004)
+            x1, y0 = px(x + 0.06, y - 0.055, z - 0.004 + SHELF_GAP)
+            cells.append([round(v, 1) for v in (x0, y0, x1 - x0, y1 - y0)])
+        meta(PROPS, "taproom_meta.json", "beer_cells", cells)
+
+
+def fridge(og=False):
+    """An empty solar fridge: a salvaged glass-door cooler with a panel on the roof. `og` = the OG's
     old one, covered in bird stickers (why its guests say they've "gone birding")."""
     mb = C.MB("Fridge")
     shell = C.mat_basic("Shell", "#e9e1cd", rough=0.45, vcol=True, noise=0.08, noise_scale=6, coat=0.25)
@@ -258,16 +316,8 @@ def fridge(fill, og=False):
         mb.box((0, -d / 2 - 0.006, z0 + h - 0.09), (w * 0.62, 0.012, 0.1), brass)
     for i in range(4):      # vent slots
         mb.box((-0.18 + i * 0.12, -d / 2 - 0.006, z0 + 0.09), (0.07, 0.01, 0.035), dark)
-    shelves = 4
-    inner = h - 0.36
-    rng = C.rng_for("fridge", 1)
-    for s in range(shelves):
-        z = z0 + 0.18 + inner * s / shelves
-        mb.box((0, 0.0, z + 0.008), (w - 0.12, d - 0.08, 0.016), C.mat_basic("Rack", "#b9c2c4", rough=0.4, metal=0.4, vcol=True))
-        for i in range(6):
-            if (fill == "some" and (s >= 2 or (s == 1 and i > 3))) or fill == "empty":
-                continue
-            can(mb, -0.3 + i * 0.12, -0.05, z + 0.016, CANS[(s + i // 2) % len(CANS)] if rng.random() < 0.9 else CANS[3], 0.05, 0.2)
+    for s in range(SHELVES):
+        mb.box((0, 0.0, shelf_z(s) - 0.008), (w - 0.12, d - 0.08, 0.016), C.mat_basic("Rack", "#b9c2c4", rough=0.4, metal=0.4, vcol=True))
     for sx in (-1, 1):      # the door frame + handle; glass is left clear so the beer reads
         mb.box((sx * (w / 2 - 0.035), -d / 2 - 0.012, z0 + h / 2), (0.05, 0.024, h - 0.36), wood)
     mb.box((w / 2 - 0.13, -d / 2 - 0.05, z0 + h / 2), (0.025, 0.03, 0.42), brass)
@@ -478,12 +528,8 @@ def stone_floor():
 
 
 PROP_JOBS = {
-    "fridge_empty": (lambda: fridge("empty"), (-0.8, -0.5, 1.7, 1.3)),
-    "fridge_some": (lambda: fridge("some"), (-0.8, -0.5, 1.7, 1.3)),
-    "fridge_full": (lambda: fridge("full"), (-0.8, -0.5, 1.7, 1.3)),
-    "fridge_og_empty": (lambda: fridge("empty", True), (-0.8, -0.5, 1.7, 1.3)),
-    "fridge_og_some": (lambda: fridge("some", True), (-0.8, -0.5, 1.7, 1.3)),
-    "fridge_og_full": (lambda: fridge("full", True), (-0.8, -0.5, 1.7, 1.3)),
+    "fridge_empty": (lambda: fridge(), (-0.8, -0.5, 1.7, 1.3)),
+    "fridge_og_empty": (lambda: fridge(True), (-0.8, -0.5, 1.7, 1.3)),
     "trash_can": (lambda: trash(False), (-0.4, -0.35, 0.9, 0.7)),
     "trash_can_full": (lambda: trash(True), (-0.4, -0.35, 0.9, 0.7)),
     "empty_can": (lambda: litter(False), (-0.25, -0.15, 0.3, 0.2)),
@@ -538,6 +584,9 @@ def main():
     for name in PROP_JOBS:
         if only is None or name in only:
             prop(name)
+    for name, og in (("fridge_beer", False), ("fridge_og_beer", True)):
+        if only is None or name in only:
+            fridge_beer(og)
 
 
 if __name__ == "__main__":
