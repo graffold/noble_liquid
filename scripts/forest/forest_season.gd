@@ -54,7 +54,7 @@ func _snow_on_things(world: Node2D) -> void:
 	for n in world.find_children("*", "Node2D", true, false):
 		if _script_file(n) in SNOWY_SCRIPTS:
 			_coat(n, flat)
-		elif n is TreeArt or n is TrailArt or n is ForestGround or str(n.name) == "GroundArt":
+		elif n is TreeArt or n is TrailArt or n is ForestGround or n is HiddenTaproomSpot or str(n.name) == "GroundArt":
 			_coat(n, mat)
 
 static func _script_file(n: Node) -> String:

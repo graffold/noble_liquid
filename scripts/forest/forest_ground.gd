@@ -273,6 +273,8 @@ static func _keep_open_points() -> Array:
 			{"pos": Trails.CROSSROADS, "r": 250.0, "bare": false}]
 	for s in Trails.SPOTS:
 		out.append({"pos": Trails.SPOTS[s].pos, "r": 150.0, "bare": false})
+	for h in HiddenTaproomSpots.SPOTS:
+		out.append({"pos": HiddenTaproomSpots.SPOTS[h].pos, "r": HiddenTaproomSpots.SPOTS[h].conceal_r, "bare": true})
 	for w in Trails.SPRINGS:
 		out.append({"pos": Trails.SPRINGS[w].pos, "r": 150.0, "bare": true})
 	for t in Trails.TRAILS:
