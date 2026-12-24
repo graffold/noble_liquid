@@ -17,9 +17,14 @@ extends CanvasLayer
 const NLS = preload("res://scripts/ui/nl_style.gd")
 const Art = preload("res://scripts/ui/nl_place_art.gd")
 
-const MIN_SHOW := 1.2     # seconds, so the picture is always seen even on a fast load
+const READY_AT := 0.9     # loaded: the meter fills to here, then the scene swaps. A big place
+                          # freezes the game while it builds itself, so the meter only says
+                          # "full" after that (user 12-23: "it just sits there")
+const FILL_SPEED := 0.75  # meter per second: even an instant load shows for 1.2 s
+const MAX_STEP := 0.25    # seconds: one slow frame can't make the meter jump
+const FINISH := 0.25      # seconds to top the meter up once the new place is running
 const FADE := 0.4
-const CREEP_TOP := 0.92   # the meter heads for this until the load is really done
+const CREEP_TOP := 0.85   # the meter heads for this until the load is really done
 const CREEP_TAU := 1.6
 
 ## scene path → place key (see nl_place_art.gd).
@@ -123,6 +128,7 @@ var _place: String = ""
 var _before_swap: Callable = Callable()
 var _shown: float = 0.0
 var _progress: float = 0.0
+var _level: float = 0.0   # what the meter shows
 var _done: bool = false
 var _root: Control = null
 var _art = null
@@ -254,19 +260,26 @@ func _process(delta: float) -> void:
 		_progress = maxf(_progress, float(arr[0]))
 	# Godot's own progress sits near 0.5 and then jumps, so the meter runs on a
 	# steady clock that slows near the top, and only the real "loaded" finishes it.
+	# A finished load fills smoothly to READY_AT and swaps; _swap() does the rest.
 	var creep: float = CREEP_TOP * (1.0 - exp(-_shown / CREEP_TAU))
+	var step: float = minf(delta, MAX_STEP) * FILL_SPEED
 	if st == ResourceLoader.THREAD_LOAD_LOADED:
-		_set_progress(1.0)
-		if _shown >= MIN_SHOW:
+		if _level >= READY_AT:
 			_swap(ResourceLoader.load_threaded_get(_path) as PackedScene)
+			return
+		_set_progress(move_toward(_level, READY_AT, step))
+		if _level >= READY_AT and _meter_label:
+			_meter_label.text = "nearly there..."   # drawn before the swap can freeze
 	elif st == ResourceLoader.THREAD_LOAD_FAILED or st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 		push_warning("[NLPlaceLoading] threaded load failed for %s, changing scene directly" % _path)
 		_swap(null)
 	else:
-		_set_progress(maxf(creep, _progress * 0.5))
+		var target: float = maxf(creep, _progress * 0.5)
+		_set_progress(maxf(_level, minf(target, _level + step)))
 
 
 func _set_progress(p: float) -> void:
+	_level = p
 	if _art:
 		_art.progress = p
 	if _meter:
@@ -283,8 +296,11 @@ func _swap(ps: PackedScene) -> void:
 		get_tree().change_scene_to_packed(ps)
 	else:
 		get_tree().change_scene_to_file(_path)
+	# The new place's slow first frames pass here, so the top-up is seen moving.
+	for i in 3:
+		await get_tree().process_frame
 	var tw := create_tween()
-	tw.tween_interval(0.3)
+	tw.tween_method(_set_progress, _level, 1.0, FINISH)
 	tw.tween_property(_root, "modulate:a", 0.0, FADE)
 	tw.tween_callback(queue_free)
 

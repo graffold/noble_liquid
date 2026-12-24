@@ -49,3 +49,12 @@ def test_forest_screen_draws_the_players_own_map() -> None:
     art = read("scripts/ui/nl_place_art.gd")
     assert "ForestMapState" in art
     assert "cell_revealed" in art
+
+
+def test_meter_is_not_full_until_the_new_place_is_running() -> None:
+    loading = read("scripts/ui/nl_place_loading.gd")
+    process = loading.split("func _process", 1)[1].split("\nfunc ", 1)[0]
+    swap = loading.split("func _swap", 1)[1].split("\nfunc ", 1)[0]
+    assert "_set_progress(1.0)" not in process
+    assert "_level >= READY_AT" in process
+    assert swap.index("change_scene_to_packed") < swap.index("tween_method(_set_progress, _level, 1.0")
