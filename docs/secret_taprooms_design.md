@@ -17,6 +17,8 @@ A fun way to get people to taste your beer: the social media you walk to.
   taproom a menu asks: move the case, or take it to the trail (2 cases of cans, or 1 of
   bottles; put them back at a pallet). They're in the player's arms, a note says what's packed,
   and the fridge takes them. The brewery computer (Trails tab) packs them too.
+- The fridge shows your beer: cans in the label editor's can and lid colours, bottles with their
+  label, cap and glass. It empties as people drink (`TaproomProps.draw_fridge`).
 - Guests come while you are away (`TrailState.simulate_spot_day`, every night). The stop
   remembers what is in the fridge, how many drank, who found it empty, and which beers.
 - Guests leave about $5 a beer. Every restock tells you the money, and how many of them

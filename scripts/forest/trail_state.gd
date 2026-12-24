@@ -648,6 +648,8 @@ func do_rounds(spot: String) -> Dictionary:
 		fe["q"] = (float(fe.q) * int(fe.cans) + float(e.q) * n) / float(int(fe.cans) + n)
 		fe["cans"] = int(fe.cans) + n
 		fe["pkg"] = str(e.get("pkg", "can"))
+		if e.has("bd"):
+			fe["color"] = str(e.bd.get("label_color", ""))   # in case the recipe is gone later
 		s.fridge[b] = fe
 		e["cans"] = int(e.cans) - n
 		if int(e.cans) <= 0:

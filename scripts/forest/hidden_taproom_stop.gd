@@ -288,9 +288,7 @@ func _draw() -> void:
 	var s: Dictionary = ts.stop(spot) if ts else {}
 	if s.is_empty():
 		return
-	var n: int = ts.fridge_cans(spot)
-	var fill := "empty" if n == 0 else ("full" if n > int(Trails.fridge_cap(spot) * 0.5) else "some")
-	TaproomProps.draw(self, ("fridge_og_" if bool(s.get("og", false)) else "fridge_") + fill, Vector2.ZERO)
+	TaproomProps.draw_fridge(self, bool(s.get("og", false)), s.fridge, Trails.fridge_cap(spot), Vector2.ZERO)
 	for i in int(s.get("trash_cans", 0)):
 		var room := int(s.trash) - i * Trails.TRASH_CAN_HOLDS
 		TaproomProps.draw(self, "trash_can_full" if room >= int(Trails.TRASH_CAN_HOLDS * 0.8) else "trash_can", TRASH_AT + Vector2(-26 * i, 5 * i))
