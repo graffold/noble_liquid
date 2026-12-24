@@ -377,7 +377,7 @@ func _save_line() -> String:
 			if fm and fm.has_method("has_any"):
 				var any: bool = fm.has_any()
 				if not any:
-					return "your map is still blank paper. Find a lookout to start it"
+					return "your map is still blank paper. It fills in as you explore"
 				var share: float = fm.revealed_share()
 				var seen: Dictionary = fm.get("seen") if fm.get("seen") is Dictionary else {}
 				return "your map: %d%% sketched · %d lookout%s found" % [int(round(share * 100.0)), seen.size(), "" if seen.size() == 1 else "s"]

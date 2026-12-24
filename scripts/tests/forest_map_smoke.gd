@@ -5,6 +5,7 @@
 # certain trees or plants grow").
 # Checks: what counts as high (summits 3, overlook / stand / range 2, trail spots 1,
 # the forest floor nothing); higher sees further; the forest camera starts zoomed in;
+# walking puts the ground round you on the map (and on the forest loading screen);
 # walking onto a lookout sketches the area round it (and only that), with the hint;
 # the markers in it (water, trees with species + age, plants / fruit); the map opens
 # from the lookout (not from the floor), filters, takes pad focus, B closes it and
@@ -92,7 +93,16 @@ func _run() -> void:
 			cam = c
 	_check(cam != null and is_equal_approx(cam.zoom.x, forest.FOREST_ZOOM) and forest.FOREST_ZOOM > 1.0,
 			"the forest camera starts zoomed in (%.2f)" % (cam.zoom.x if cam else 0.0))
-	_check(not st.has_any() and st.markers_in(world).is_empty(), "nothing on the map before you've been up anywhere")
+	var spawn: Vector2 = player.global_position
+	_check(st.is_revealed(spawn) and st.seen.is_empty() and st.revealed_count() < 40,
+			"walking in puts just the ground around you on the map (%d cells)" % st.revealed_count())
+	var floor_spot := Vector2(4800, 2900)
+	_check(not st.is_revealed(floor_spot), "... and not places you haven't been")
+	player.global_position = floor_spot
+	await create_timer(0.35).timeout
+	_check(st.is_revealed(floor_spot) and st.is_revealed(spawn) and st.seen.is_empty(), "walking the forest floor fills the map in, no lookout needed")
+	player.global_position = spawn
+	await create_timer(0.35).timeout
 	var hint: Label = world.get_node_or_null("MapHint")
 	_check(hint != null and hint.visible and hint.text.contains("[M]"), "the forest floor still offers [M] for the map")
 	var floor_view = forest.open_map()
@@ -224,6 +234,23 @@ func _run() -> void:
 	for k in seen_before:
 		same_seen = same_seen and st.seen.has(k)
 	_check(same_seen, "the lookouts you've drawn from come back too (%s)" % str(st.seen.keys()))
+	_check(st.is_revealed(spawn) and st.is_revealed(floor_spot), "where you walked comes back from the save")
+	# the forest loading screen reads the loaded map
+	var art = load("res://scripts/ui/nl_place_art.gd").new()
+	art.place = "forest"
+	root.add_child(art)
+	var at_floor: Vector2 = art._map_pt(floor_spot)
+	var on_art := false
+	for r in art._map_cells:
+		on_art = on_art or (r as Rect2).has_point(at_floor)
+	_check(art._map_any and on_art, "the loading screen's map shows where you walked, after a load")
+	art.queue_free()
+	# a save from before walking counted: the footprints in it fill the map in
+	var wear_was: Dictionary = ts.wear.duplicate()
+	ts.wear = {Trails.cell_key(Trails.cell_of(floor_spot)): 20.0}
+	st.load_save_data({"v": 1, "bits": "", "seen": {}})
+	_check(st.is_revealed(floor_spot) and not st.is_revealed(spawn), "an older save's footprints fill in its map")
+	ts.wear = wear_was
 	var src := FileAccess.get_file_as_string("res://scripts/core/save_system.gd")
 	_check(src.count("\"forest_map\":             \"/root/ForestMapState\"") == 2 and src.contains("[\"forest_map\", \"/root/ForestMapState\"]"),
 			"SaveSystem saves + loads + resets key forest_map")

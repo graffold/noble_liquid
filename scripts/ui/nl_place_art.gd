@@ -4,8 +4,8 @@ extends Control
 ## in a 780 x 440 design space) or "meter" (352 wide). Everything animates off
 ## _t and fills off `progress` (0..1, how far the load is).
 ##
-## The forest picture is YOUR map: the parchment shows what you've sketched from
-## lookouts (ForestMapState), with the creeks, pond, springs and lookouts you've
+## The forest picture is YOUR map: the parchment shows where you've walked and
+## what you've sketched from lookouts (ForestMapState), with the creeks, pond, springs and lookouts you've
 ## seen. Blank paper and "?" where you haven't been.
 
 const NLS = preload("res://scripts/ui/nl_style.gd")
