@@ -21,7 +21,8 @@ The path needs open floor, and can be changed during the day as it gets busier o
 - People buy **from what's on the table**, a few seconds each, so the line lasts most of the
   shift. The player's job is quick trips between two spots, both one press of E: put out a
   **case of bottles** (once the table's half empty), and pour a **tray of pints** at the
-  serving station. An empty table holds everybody up; an empty tray gives no patience.
+  serving station. **Belts that lead right up to the station** sell many more pints (75% of
+  offers) than a station people just walk by (10%). An empty table holds everybody up; an empty tray gives no patience.
 - The table is stocked **straight off the pallet**. The next pallet only comes in once the
   whole pallet has sold.
 - Near the end the player **counts** bottles left against people in line. (The game

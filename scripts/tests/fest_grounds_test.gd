@@ -155,7 +155,7 @@ func _run() -> void:
 		fh.visiting = e["name"]
 		var s3 = (load("res://scenes/npc_brewery.tscn") as PackedScene).instantiate()
 		root.add_child(s3)
-		await _frames(2)
+		await _frames(5)     # it's still placing the player for the first few
 		if s3.garden == null or s3.fest_mode:
 			_check(false, "%s has a garden" % e["name"])
 		else:

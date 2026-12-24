@@ -86,6 +86,11 @@ func _run() -> void:
 	# ── The station needs a keg ──
 	st.global_position = q.point_at(100.0) + Vector2(70, 0)
 	_check(q.station_on_line() and st.find_keg() == null and q.perks().size() == 1, "on the line, but no keg yet")
+	_check(st.has_line() and st.drink_chance() == st.DRINK_CHANCE, "belts right up to it: people like to stop for a pint")
+	var beside: Vector2 = st.global_position
+	st.global_position += Vector2(60, 0)
+	_check(not st.has_line() and st.drink_chance() < st.DRINK_CHANCE * 0.5, "belts further off: most walk by")
+	st.global_position = beside
 	var keg = load("res://scenes/beer_keg.tscn").instantiate() if ResourceLoader.exists("res://scenes/beer_keg.tscn") else null
 	if keg == null:
 		for k in get_nodes_in_group("beer_kegs"):

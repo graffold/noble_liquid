@@ -11,7 +11,11 @@ class_name ReleaseStation
 
 const REACH := 96.0               # cart → person in line
 const KEG_REACH := 70.0           # cart edge → keg
-const DRINK_CHANCE := 0.6         # …each time they're offered one; flippers never drink
+## Chance of a pint each time they're offered one; flippers never drink. Belts that lead
+## right up to the cart sell a lot more than a cart people just walk by.
+const DRINK_CHANCE := 0.75
+const WALK_BY_CHANCE := 0.1
+const LINE_REACH := 60.0          # cart edge → belts, to count as leading up to it
 const OFFER_EVERY := 8.0          # seconds between offers to the same person
 const MAX_DRINKS := 4
 ## Chance a drink sells one more bottle: base × how easily they're tempted × less each time.
@@ -66,7 +70,7 @@ func status() -> String:
 	var k = find_keg()
 	if k == null:
 		return "No beer yet. Stand a full keg right beside the cart."
-	return "%d pints poured. %s: %d pints left in the keg." % [tray, str(k.batch_data.get("recipe_name", "beer")), int(k.pints_in_keg)]
+	return "%d pints poured. %s: %d pints left in the keg. %s" % [tray, str(k.batch_data.get("recipe_name", "beer")), int(k.pints_in_keg), line_tip()]
 
 ## The nearest full keg standing by the cart.
 func find_keg():
@@ -87,6 +91,27 @@ func find_keg():
 func near(p: Vector2) -> bool:
 	return p.distance_to(global_position) <= REACH
 
+## Do the player's belts lead right up to the cart?
+func has_line() -> bool:
+	var table = get_tree().get_first_node_in_group("folding_table")
+	if table == null or table.queue == null:
+		return false
+	var c: PackedVector2Array = table.queue.corners()
+	var half := footprint() * 0.5
+	for i in range(1, c.size()):
+		var at := Geometry2D.get_closest_point_to_segment(global_position, c[i - 1], c[i])
+		var gap := (at - global_position).abs() - half
+		if Vector2(maxf(gap.x, 0.0), maxf(gap.y, 0.0)).length() <= LINE_REACH:
+			return true
+	return false
+
+func drink_chance() -> float:
+	return DRINK_CHANCE if has_line() else WALK_BY_CHANCE
+
+func line_tip() -> String:
+	return "The line leads right up to it, so more people buy a pint." if has_line() \
+			else "Most people walk by. Run the belts right up to it to sell more pints."
+
 ## Someone in line is by the cart: offer them a drink. Returns true if they took one.
 func visit(g: ReleaseGuest, now: float) -> bool:
 	if now < g.next_offer:
@@ -95,7 +120,7 @@ func visit(g: ReleaseGuest, now: float) -> bool:
 		return false
 	g.next_offer = now + OFFER_EVERY
 	g.boost("station", ReleaseDay.STATION_BOOST)
-	if g.customer_type == CustomerBase.CustomerType.FLIPPER or g.drinks >= MAX_DRINKS or randf() > DRINK_CHANCE:
+	if g.customer_type == CustomerBase.CustomerType.FLIPPER or g.drinks >= MAX_DRINKS or randf() > drink_chance():
 		return false
 	tray -= 1
 	_rebuild_art()
