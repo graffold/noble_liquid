@@ -8,7 +8,6 @@ extends SceneTree
 const VIEW := Vector2i(1280, 720)
 const A := Vector2i(6, 4)          # touching the brewery's south side
 const B := Vector2i(7, 4)
-const D := Vector2i(8, 4)
 const E := Vector2i(9, 4)
 const FAR := Vector2i(6, 9)        # touching nothing
 const OPEN_SPOT := Vector2(700, 300)
@@ -150,29 +149,40 @@ func _run() -> void:
 	ed._flash.set_process(true)
 	_cam.zoom = Vector2.ONE
 
-	# -- outside: pick walls + a floor in the menu, and the blank squares fill in
+	# -- done with the footprint: pick floor + walls in one pop-up, all outside
 	await _click(sg.out_cell_rect(A).get_center())
-	_check(sg.is_square_blank("brewery", A) and not ms.is_open(), "clicking a blank square with nothing picked changes nothing")
+	_check(_menu() == null, "clicking a square twice doesn't interrupt the layout")
+	var pal_b: Rect2 = ed._palette.get_global_rect()
+	_check(ed._footprint_btn.is_visible_in_tree() and Rect2(Vector2.ZERO, VIEW).encloses(pal_b), "Done with Footprint shows, and fits %s" % pal_b)
+	ed._footprint_btn.pressed.emit()
+	await _frames(2)
+	var menu := _menu()
+	_check(menu != null and ms.is_open(), "it pops up the floor + wall choices")
+	await _shot("3_picker")
+	_button(menu, "Back").pressed.emit()
+	await _frames(2)
+	_check(_menu() == null and ed._editing and sg.is_square_blank("brewery", A), "Back returns to the layout")
+	ed._footprint_btn.pressed.emit()
+	await _frames(2)
+	menu = _menu()
 	cash = em.money
-	_pick(ed._finish, "Stone")
-	_check(sg.is_square_blank("brewery", A) and em.money == cash, "walls alone aren't enough")
-	_pick(ed._finish, "Hex Tile")
+	_pick(menu, "Stone")
+	_check(_button(menu, "Build It").disabled, "walls alone aren't enough")
+	_pick(menu, "Hex Tile")
+	_check(_button(menu, "✓ Stone") != null and _button(menu, "✓ Hex Tile") != null, "the picked ones get a tick")
+	await _shot("3b_picked")
+	em.money = 100.0
+	_button(menu, "Build It").pressed.emit()
+	await _frames(2)
+	_check(_menu() != null and sg.is_square_blank("brewery", A) and em.money == 100.0, "nothing built without the money for it")
+	em.money = cash
+	_button(menu, "Build It").pressed.emit()
 	await _frames(3)
-	_check(_button(ed._finish, "✓ Stone") != null and _button(ed._finish, "✓ Hex Tile") != null, "the picked ones get a tick")
 	for c in [A, B]:
 		_check(sg.square_wall("brewery", c) == "stone" and sg.square_floor_style("brewery", c) == "hex", "stone walls + hex tile go on %s" % c)
 	_check(is_equal_approx(cash - em.money, 360.0), "...for $%d" % int(cash - em.money))
-	_check(not ed._flash.visible, "nothing flashes any more")
-	var pal_b: Rect2 = ed._palette.get_global_rect()
-	_check(Rect2(Vector2.ZERO, VIEW).encloses(pal_b), "the choices fit the screen %s" % pal_b)
-	cash = em.money
-	await _click(sg.out_cell_rect(D).get_center())
-	_check(sg.square_wall("brewery", D) == "stone" and not sg.is_square_blank("brewery", D), "the next square goes up finished")
-	_check(is_equal_approx(cash - em.money, 330.0), "...for $%d" % int(cash - em.money))
-	em.money = 100.0
-	await _click(sg.out_cell_rect(E).get_center())
-	_check(not sg.is_claimed_square("brewery", E) and em.money == 100.0, "no square without the money for it")
-	em.money = 100000.0
+	_check(not ed._flash.visible and not ed._footprint_btn.visible, "nothing flashes any more")
+	_check(_menu() == null and not ms.is_open() and not ed._editing, "and you're back in the yard")
 	_cam.zoom = Vector2(0.6, 0.6)
 	_cam.global_position = Vector2(900, 300)
 	await _shot("4_filled")
@@ -191,7 +201,7 @@ func _run() -> void:
 	await _shot("5_inside_blank")
 	bi._apply_at(inside)
 	await _frames(2)
-	var menu := _menu()
+	menu = _menu()
 	_check(menu != null and ms.is_open(), "Build Mode opens the picker on a blank square")
 	_check(_button(menu, "This square").disabled, "nothing to buy until something is picked")
 	for pick in ["Wood", "Concrete"]:
