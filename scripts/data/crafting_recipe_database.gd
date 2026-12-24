@@ -176,6 +176,11 @@ static func _build() -> void:
 		_r("portable_battery",   "Portable Battery",    "metal", {"copper": 1, "zinc_ore": 1, "clay": 1}),
 		_r("silicon",            "Silicon",             "metal", {"quartz": 2, "charred_wood": 1}),
 		_r("small_solar_panel",  "Small Solar Panel",   "metal", {"silicon": 1, "glass_batch": 1, "copper": 1}),
+		# Solar fridge for the trail spots + secret taprooms (user 12-24): the panel runs it
+		# by day, the battery by night, the glass is the door.
+		_r("cooling_coil",       "Cooling Coil",        "metal", {"copper": 2, "pipe": 1}),
+		_r("solar_fridge",       "Solar Fridge",        "metal", {"small_solar_panel": 1, "portable_battery": 1, "cooling_coil": 1,
+				"steel_sheet": 2, "insulation": 2, "glass_batch": 1}),
 		_r("salt_battery",       "Salt Battery",        "metal", {"rock_salt": 2, "graphite": 1, "steel_sheet": 1}),
 		_r("lithium_battery",    "Lithium Battery",     "metal", {"lithium_ore": 2, "cobalt_ore": 1, "nickel_ore": 1, "graphite": 1}),
 		_r("brew_hose_part",    "Brew Hose (1.5\")", "metal", {"rubber_raw": 2, "gasket": 2}),

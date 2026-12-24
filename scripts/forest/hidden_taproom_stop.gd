@@ -79,15 +79,19 @@ func _fill_empty(body: VBoxContainer, ts) -> void:
 		body.add_child(_lbl("It's right near the trail, but nobody would ever know it's here.", 13, CREAM))
 	var fridge := "a solar powered fridge (the OG was working on one)" if not ts.og_fridge_used else "a solar powered fridge"
 	body.add_child(_lbl("It already has seats. All it needs is %s and a trash can. Then you just come by and restock it, and people get to taste your beer." % fridge, 13, CREAM))
-	var why: String = ts.setup_block_reason(spot)
-	var price := int(ts.fridge_price(spot))
-	body.add_child(_btn(("Finish the OG's solar fridge and carry it in ($%d in parts)" if not ts.og_fridge_used else "Carry in a solar fridge ($%d)") % price,
-			func(): _set_up(ts), why != ""))
+	var ogs: bool = ts.is_ogs(spot)
+	_option(body, ts, true, "Finish the OG's fridge with your own solar panel + battery" if ogs else "Carry in the solar fridge you made")
+	_option(body, ts, false, ("Buy the parts for the OG's fridge ($%d)" if ogs else "Buy a solar fridge ($%d)") % int(ts.fridge_price(spot)))
+	body.add_child(_lbl("Make solar panels, batteries and whole solar fridges in the metal shop.", 11, DIM))
+
+func _option(body: VBoxContainer, ts, made: bool, text: String) -> void:
+	var why: String = ts.setup_block_reason(spot, made)
+	body.add_child(_btn(text, func(): _set_up(ts, made), why != ""))
 	if why != "":
 		body.add_child(_lbl(why, 12, Color(0.9, 0.55, 0.45)))
 
-func _set_up(ts) -> void:
-	var err: String = ts.setup_offgrid(spot)
+func _set_up(ts, made: bool = false) -> void:
+	var err: String = ts.setup_offgrid(spot, made)
 	var pl = get_tree().get_first_node_in_group("player")
 	if err == "" and pl is Node2D and (pl as Node2D).global_position.distance_to(global_position) < 50.0:
 		(pl as Node2D).global_position = global_position + Vector2(0, 46)   # step back: the fridge goes where you stood

@@ -8,6 +8,9 @@ A fun way to get people to taste your beer: the social media you walk to.
   logs and stumps for seats. Walking in finds one, for good: it goes on your map.
 - The first visit says what it could be: a perfect spot for a beer. It needs a solar
   powered fridge (the OG was working on one, so the first only costs parts) and a trash can.
+- No path needed: a path would lead people to it. Guests leave no track either.
+- Fridges can be bought or made in the metal shop. The OG's needs a solar panel + battery;
+  a whole one is a solar panel, battery, cooling coil, 2 steel sheets, 2 insulation and glass.
 - Cans or bottles, no kegs, no ice. Carry beer out, fill the fridge, empty the jar, and
   take the empties back to the brewery to be recycled.
 - Guests come while you are away (`TrailState.simulate_spot_day`, every night). The stop

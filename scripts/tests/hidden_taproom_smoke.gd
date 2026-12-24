@@ -104,7 +104,6 @@ func _run() -> void:
 		ts.stops.erase(id)
 		ts.changed.emit()
 	var willow = world.get_node("HiddenTaproom_farm_willow").stop
-	ts.connected["farm"] = true
 	root.get_node("/root/EconomyManager").money = 5000.0
 	player.global_position = willow.global_position
 	await physics_frame
@@ -133,8 +132,8 @@ func _loop(ts) -> void:
 	ts.reset()
 	ts.mark_found(id)
 	_check(not ts.mark_found(id), "you only find it once")
-	_check(ts.setup_offgrid(id).find("path") >= 0, "needs a path to the trail first")
-	ts.connected["farm"] = true
+	_check(not ts.is_connected_trail("farm") and ts.setup_block_reason(id) == "", "no path needed: it would give the place away")
+	_make_fridges(ts, econ)
 	var m0: float = econ.money
 	_check(ts.setup_offgrid(id) == "" and is_equal_approx(econ.money, m0 - Trails.OG_FRIDGE_PRICE), "the OG's fridge costs the parts, no logs needed")
 	_check(is_equal_approx(ts.fridge_price("nat_pine_screen"), Trails.FRIDGE_PRICE), "he was only building one")
@@ -149,10 +148,12 @@ func _loop(ts) -> void:
 	ts.pack("Hazy", 2, 80.0)
 	ts.do_rounds(id)
 	_check(ts.fridge_cans(id) == 72 and ts.stop(id).fridge.size() == 2, "cans + bottles stocked (72)")
+	var worn: int = ts.wear.size()
 	var drank := 0
 	for i in 3:
 		ts._on_day_changed()
 		drank += int(ts.stop(id).last_served)
+	_check(ts.wear.size() <= worn, "guests leave no track to follow")
 	var s: Dictionary = ts.stop(id)
 	_check(drank > 0 and ts.fridge_cans(id) == 72 - drank, "3 days away: %d people drank, %d beers left" % [drank, ts.fridge_cans(id)])
 	_check(int(s.since.days) == 3 and int(s.since.drank) == drank and s.log.size() == 3 and int(s.served_total) == drank, "the counts add up")
@@ -180,3 +181,35 @@ func _loop(ts) -> void:
 			"litter": 0, "ranger_known": false, "warm": false, "served_total": 5, "last_served": 0, "last_missed": 0}
 	ts.simulate_spot_day("farm_creek", RandomNumberGenerator.new())
 	_check(int(ts.stop("farm_creek").served_total) > 5, "old saves' fridges keep working")
+
+## Metal shop: raw materials → solar panel + battery + coil → fridge → a taproom, no cash.
+func _make_fridges(ts, econ) -> void:
+	var inv = root.get_node("/root/CraftingInventory")
+	var shop = root.get_node("/root/MetalShopState")
+	var had: Dictionary = inv.counts.duplicate()
+	econ.money = 0.0
+	for k in ["small_solar_panel", "portable_battery", "cooling_coil", "solar_fridge"]:
+		inv.remove(k, inv.get_count(k))
+	_check(ts.setup_block_reason("farm_willow", true).find("1 Small Solar Panel, 1 Portable Battery") >= 0, "the OG's fridge only misses its power")
+	var raw := {"silicon": 2, "glass_batch": 3, "copper": 6, "zinc_ore": 2, "clay": 2, "pipe": 1, "steel_sheet": 2, "insulation": 2}
+	for k in raw:
+		inv.remove(k, inv.get_count(k))
+		inv.add(k, raw[k])
+	for job in [["small_solar_panel", 2], ["portable_battery", 2], ["cooling_coil", 1]]:
+		_craft(shop, job[0], job[1])
+	_check(ts.setup_offgrid("farm_willow", true) == "" and inv.get_count("small_solar_panel") == 1, "finished the OG's with a home-made panel + battery")
+	_check(ts.setup_offgrid("nat_fern_nook", true).find("Solar Fridge") >= 0, "the next one needs a whole fridge")
+	_craft(shop, "solar_fridge", 1)
+	_check(inv.get_count("steel_sheet") == 0 and ts.setup_offgrid("nat_fern_nook", true) == "" and inv.get_count("solar_fridge") == 0,
+			"built one in the metal shop and carried it in")
+	_check(is_zero_approx(econ.money), "no cash needed")
+	inv.counts = had
+	econ.money = 5000.0
+	ts.reset()
+	ts.mark_found("farm_willow")
+
+func _craft(shop, item: String, qty: int) -> void:
+	shop.batch = {}
+	var err: String = shop.start_batch(item, qty)
+	shop.batch["day_started"] = int(shop.batch.get("day_started", 0)) - 2
+	_check(err == "" and shop.collect() != "", "metal shop makes %d %s %s" % [qty, item, err])

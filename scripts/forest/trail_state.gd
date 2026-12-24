@@ -30,7 +30,8 @@
 #   • SECRET TAPROOMS (user 12-24): the four hidden clearings (HiddenTaproomSpots) are
 #     stops too, only bigger: found on foot (`found`, saved), cans AND bottles, a fridge
 #     that holds twice as much, more guests. The first fridge is the one the OG was
-#     building. Guests come while you're away: each night's count is kept on the stop.
+#     building; make your own in the metal shop. No path needed (it would give the place
+#     away) and guests don't beat a track to it. Guests come while you're away: each night's count is kept on the stop.
 #   • EMPTIES go home with you: the rounds bag them (`bagged`), the brewery recycles them.
 #
 # Later (designed, not built; docs/secret_taprooms_design.md): the legal Trail Stop (tapbox, fence, permit,
@@ -61,6 +62,8 @@ const TAPROOM_BEERS := 96                  # a secret taproom's fridge: two trip
 const TAPROOM_GUESTS := 1.4                # logs to sit on: more people stop than at a bare fridge
 const TAPROOM_WORD := 1.5                  # …and they talk about it
 const OG_FRIDGE_PRICE := 120.0             # parts to finish the solar fridge the OG was building (one)
+const OG_FRIDGE_PARTS := {"small_solar_panel": 1, "portable_battery": 1}   # …or make what it was missing
+const MADE_FRIDGE := {"solar_fridge": 1}   # metal shop
 const BOTTLE_SLOTS := 2                    # a case of bottles weighs like two of cans
 const BOTTLE_TIP := 1.3
 const TRASH_CARRY := 96                    # empties you can bag up on foot
@@ -500,30 +503,49 @@ func trash_room(spot: String) -> int:
 	var s := stop(spot)
 	return int(s.get("trash_cans", 0)) * TRASH_CAN_HOLDS - int(s.get("trash", 0))
 
-func setup_block_reason(spot: String) -> String:
+## `made`: with a fridge (or the OG's missing parts) from your metal shop instead of buying it.
+func setup_block_reason(spot: String, made: bool = false) -> String:
 	var sp := spot_def(spot)
 	if sp.is_empty():
 		return "No such spot."
-	if not is_connected_trail(str(sp.trail)):
+	if not is_taproom(spot) and not is_connected_trail(str(sp.trail)):   # a path would give a secret taproom away
 		return "Build a path to the %s first." % trail_name(str(sp.trail))
 	if stops.has(spot):
 		return "Already set up."
-	if is_taproom(spot):   # the logs + stumps are already there
-		var purse = get_node_or_null("/root/EconomyManager")
-		if purse and not purse.can_afford(fridge_price(spot)):
-			return ("The parts to finish the OG's fridge cost $%d." if not og_fridge_used else "A solar glass-door fridge costs $%d.") % int(fridge_price(spot))
-		return ""
 	var inv = get_node_or_null("/root/CraftingInventory")
-	if inv == null or int(inv.get_count("oak_wood")) < STUMP_SEATS:
+	if not is_taproom(spot) and (inv == null or int(inv.get_count("oak_wood")) < STUMP_SEATS):   # a taproom has its logs + stumps
 		return "Need %d oak logs for stump seats." % STUMP_SEATS
+	if made:
+		var parts := fridge_parts(spot)
+		for k in parts:
+			if inv == null or int(inv.get_count(k)) < int(parts[k]):
+				return "You still need: %s." % _missing_text(parts)
+		return ""
 	var econ = get_node_or_null("/root/EconomyManager")
-	if econ and not econ.can_afford(FRIDGE_PRICE):
-		return "A solar glass-door fridge costs $%d." % int(FRIDGE_PRICE)
+	if econ and not econ.can_afford(fridge_price(spot)):
+		return ("The parts to finish the OG's fridge cost $%d." if is_ogs(spot) else "A solar glass-door fridge costs $%d.") % int(fridge_price(spot))
 	return ""
+
+func _missing_text(parts: Dictionary) -> String:
+	var inv = get_node_or_null("/root/CraftingInventory")
+	var out: Array = []
+	for k in parts:
+		var short: int = int(parts[k]) - (int(inv.get_count(k)) if inv else 0)
+		if short > 0:
+			out.append("%d %s" % [short, CraftingRecipeDatabase.find_recipe("metal", k).display_name])
+	return ", ".join(out)
+
+## Would the fridge for this spot be the OG's half-built one?
+func is_ogs(spot: String) -> bool:
+	return is_taproom(spot) and not og_fridge_used
+
+## What a home-made setup uses up: the OG's fridge only misses its power, any other is a whole one.
+func fridge_parts(spot: String) -> Dictionary:
+	return OG_FRIDGE_PARTS if is_ogs(spot) else MADE_FRIDGE
 
 ## The first secret taproom gets the fridge the OG was building, for the price of the parts.
 func fridge_price(spot: String) -> float:
-	return OG_FRIDGE_PRICE if is_taproom(spot) and not og_fridge_used else FRIDGE_PRICE
+	return OG_FRIDGE_PRICE if is_ogs(spot) else FRIDGE_PRICE
 
 func is_found(id: String) -> bool:
 	return bool(found.get(id, false))
@@ -538,12 +560,16 @@ func mark_found(id: String) -> bool:
 	return true
 
 ## Hide a solar fridge at this spot (+ stump seats, unless there's something to sit on already).
-func setup_offgrid(spot: String) -> String:
-	var why := setup_block_reason(spot)
+func setup_offgrid(spot: String, made: bool = false) -> String:
+	var why := setup_block_reason(spot, made)
 	if why != "":
 		return why
 	var econ = get_node_or_null("/root/EconomyManager")
-	if econ:
+	if made:
+		var parts := fridge_parts(spot)
+		for k in parts:
+			get_node_or_null("/root/CraftingInventory").remove(k, int(parts[k]))
+	elif econ:
 		econ.spend_money(fridge_price(spot))
 	if is_taproom(spot):
 		og_fridge_used = true
@@ -1040,7 +1066,7 @@ func _wear_day() -> void:
 			wear[k] = w
 	for spot in stops:
 		var served := int(stops[spot].get("last_served", 0))
-		if served > 0:
+		if served > 0 and not is_taproom(str(spot)):   # taproom guests slip in quietly: no track to follow
 			var sp_pos: Vector2 = spot_def(spot).pos
 			var from := _closest_on(sp_pos, TRAILS[str(spot_def(spot).trail)].path)
 			_wear_line(from, sp_pos, served * HIKER_WEAR_PER_CAN)
