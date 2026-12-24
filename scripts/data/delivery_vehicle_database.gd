@@ -362,6 +362,30 @@ static func _build_grc_gettr() -> void:
 	v.paint_finish = "satin"   # satin black + see-through glass + clear lamp covers (purple halos glow through)
 
 
+static func _build_sliv() -> void:
+	# 12 ── SLIV — a '90s Geo Tracker-style mini 4x4 in Geo purple, slammed on deep-dish turbines with 16° of camber. Two seats, soft
+	#       top folded back on the hoop, SLIV splashed down the doors. The tailgate (spare bolted to it) is folded flat
+	#       and holds up the back of the pallet, which pokes out a little past it. Built by tools/blender/build_sliv.py.
+	var v = _v("SLIV", "'90s Geo Tracker, slammed")
+	v.blurb = "A tiny 90s cruiser, dropped to the floor. The pallet rides on the open tailgate."
+	v.drivetrain = "RWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 1
+	v.redline_rpm = 6500.0; v.gears = 5; v.induction = ""                         # 1.6 16v four, NA
+	v.empty_weight = 2500.0; v.base_power = 185.0; v.capacity = 1400.0
+	v.base_top_speed = 104.0; v.body_size = Vector2(80, 140)
+	# model is 4.167 m splitter → spare on the folded tailgate → length_m = that so it imports at scale 1.0
+	v.length_m = 4.167; v.width_m = 1.93; v.height_m = 1.45; v.wheelbase_m = 2.35; v.ride_height_m = 0.12
+	v.engine_bias = -0.35; v.mount_offset = 0.75; v.roll_stiffness = 1.05   # low + stiff, but short and light
+	v.traction_bias = 0.8; v.sway = 0.0                                        # load sits over the driven rear wheels
+	v.mesh_path = "res://assets/vehicles/sliv.glb"
+	v.paint_slots = [["body", "Body", "slv_paint_purple"], ["body2", "SLIV lettering", "slv_vinyl_pink"], ["wheel", "Wheels", "slv_wheel_teal"], ["wheel2", "Wheel lips", "slv_wheel_lip"]]
+	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
+	v.bed_height_m = 0.49    # load floor + folded tailgate (Blender z 0.48; the leaning wheels make the game seat the car 1 cm up)
+	v.pallet_view_z = 1.34   # pallet centre 1.34 m behind the origin: over the bay + tailgate, 8 cm out past it
+	v.body_color = Color(0.39, 0.16, 0.63)   # Geo purple — fallback only (GLB carries its own)
+	v.toon_shading = true
+	v.paint_finish = "satin"
+
+
 static func all_types() -> Array:
 	if _types.is_empty():
 		_build()
@@ -369,6 +393,7 @@ static func all_types() -> Array:
 		_build_vector_aero()
 		_build_tsunami_turbo()
 		_build_grc_gettr()
+		_build_sliv()
 	return _types
 
 static func at(index: int) -> VehicleType:
