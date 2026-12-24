@@ -606,11 +606,11 @@ func _h_at(hd: Dictionary, x0: float, z0: float, x: float, z: float) -> float:
 		"S": t = (z - z0) / C
 	return lerpf(hd.hi, hd.lo, clampf(t, 0.0, 1.0))
 
-## A square whose walls haven't been picked: low plain white walls, no roof, bare floor.
-const BLANK_H := 1.2
+## A square whose walls haven't been picked: full-height plain white walls, no roof.
 func _build_blank_square(c: Vector2i) -> void:
 	var x0 := cell_x0(c); var z0 := cell_z0(c); var x1 := x0 + C; var z1 := z0 + C
-	_grow(x0, z0, BLANK_H); _grow(x1, z1)
+	var hd := square_heights(c, ExpansionDefs.BLANK)
+	_grow(x0, z0, hd.hi); _grow(x1, z1)
 	var fl: Color = open_floors.get(c, ExpansionDefs.BLANK_COLOR)
 	m.quad("c:#" + fl.to_html(false) + ":0.9", Vector3(x0, 0.05, z0), Vector3(x1, 0.05, z0), Vector3(x1, 0.05, z1), Vector3(x0, 0.05, z1), Vector3.UP, "wall", 1.0)
 	var key := "c:#" + ExpansionDefs.BLANK_COLOR.to_html(false) + ":0.9"
@@ -618,7 +618,8 @@ func _build_blank_square(c: Vector2i) -> void:
 	for i in 4:
 		var out: Vector2i = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)][i]
 		if not is_bld(c + out):
-			m.wall_panel(key, corners[i], corners[(i + 1) % 4], BLANK_H, BLANK_H, 0.2, Vector2(out), 1.0)
+			var a: Vector2 = corners[i]; var b: Vector2 = corners[(i + 1) % 4]
+			m.wall_panel(key, a, b, _h_at(hd, x0, z0, a.x, a.y), _h_at(hd, x0, z0, b.x, b.y), 0.2, Vector2(out), 1.0)
 
 func _build_square(c: Vector2i, wall_type: String) -> void:
 	if wall_type == ExpansionDefs.BLANK:
