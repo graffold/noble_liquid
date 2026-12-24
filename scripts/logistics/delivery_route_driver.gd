@@ -20,6 +20,7 @@
 # paper truck, as before.
 extends Node3D
 
+const DoneCard := preload("res://scripts/ui/deliveries_done_card.gd")
 const DROP_RADIUS: float = 7.0       # metres from the curb point
 const STOP_SPEED: float = 2.5        # m/s — basically stopped
 const GLOW_RANGE: float = 70.0       # a stop's shop lights up when the van is this close
@@ -503,7 +504,11 @@ func _process(delta: float) -> void:
 		_rebuild_pages()
 		if was_current:
 			_auto_flip_t = AUTO_FLIP_DELAY
-		if _pallet_mode():
+		if _markers.keys().all(func(n): return dr.loaded_stop_index_for(str(n)) < 0):
+			var card := DoneCard.open(self, DoneCard.summary(dr, false))
+			if campus.has_method("_exit_to_outside"):
+				card.head_back.connect(campus._exit_to_outside)
+		elif _pallet_mode():
 			_offer_repack(r)
 	if _auto_flip_t > 0.0:
 		_auto_flip_t -= delta
