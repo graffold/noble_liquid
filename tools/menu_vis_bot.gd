@@ -177,6 +177,12 @@ func _pass() -> void:
 		c.open(0)
 		c._open_lights()
 		return c)
+	await _run("car_select_screen (upgrades)", "res://scripts/ui/car_select_screen.gd", func():
+		var c = load("res://scripts/ui/car_select_screen.gd").new()
+		current_scene.add_child(c)
+		c.open(7)            # the longest car name
+		c._open_upgrades()
+		return c)
 	await _run("color_dialog (beside)", "res://scripts/ui/color_dialog.gd", func():
 		return ColorDialog.open(current_scene, Color(0.8, 0.3, 0.2), "Wheels colour", false, true))
 	await _run("car door: orders", "res://scripts/ui/ticket_viewer.gd", func():
