@@ -239,7 +239,7 @@ func _fill_open(body: VBoxContainer, ts) -> void:
 	if int(s.served_total) > 0 and not legal:
 		body.add_child(_lbl(("The OG's bird stickers started it: " if bool(s.get("og", false)) else "") + "those in the know say \"%s\" on the feed. The feeder is your fridge." % SocialLines.CODE_WORD, 11, DIM))
 	if carried <= 0:
-		body.add_child(_lbl("You're not carrying any beer. Pack cans or bottles on the brewery computer (Trails tab).", 11, DIM))
+		body.add_child(_lbl("You're not carrying any beer. Press E at a pallet of cases in the brewery, or use the computer there (Trails tab).", 11, DIM))
 	if ts.bagged > 0:
 		body.add_child(_lbl("You're carrying %d empties. They get recycled when you walk into the brewery." % ts.bagged, 11, DIM))
 

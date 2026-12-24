@@ -423,7 +423,8 @@ static func stock_key(beer: String, pkg: String) -> String:
 
 ## Add `cases` of `beer` (quality q) to what the player is carrying. The caller
 ## takes the cases off the brewery pallets (VenueAccounts._take_cases).
-func pack(beer: String, cases: int, q: float, pkg: String = "can") -> String:
+## `bd` = the pallet's packaged_beer_data, so a case can go back and shows its label.
+func pack(beer: String, cases: int, q: float, pkg: String = "can", bd: Dictionary = {}) -> String:
 	if cases <= 0:
 		return "Nothing to pack."
 	if cases > carry_room_cases(pkg):
@@ -435,9 +436,33 @@ func pack(beer: String, cases: int, q: float, pkg: String = "can") -> String:
 	e["q"] = (float(e.q) * have + q * add) / float(have + add)
 	e["cans"] = have + add
 	e["pkg"] = pkg
+	if not bd.is_empty():
+		e["bd"] = bd.duplicate(true)
 	carried[key] = e
 	changed.emit()
 	return ""
+
+## What you're carrying: [{key, beer, pkg, cans, bd}].
+func carried_list() -> Array:
+	var out: Array = []
+	for k in carried:
+		var pkg := str(carried[k].get("pkg", "can"))
+		out.append({"key": k, "beer": str(k).trim_suffix(" (bottles)") if pkg == "bottle" else str(k),
+				"pkg": pkg, "cans": int(carried[k].cans), "bd": carried[k].get("bd", {})})
+	return out
+
+## Take one whole case back out of what you're carrying.
+func unpack_case(key: String) -> bool:
+	if int(carried.get(key, {}).get("cans", 0)) < CANS_PER_CASE:
+		return false
+	carried[key].cans = int(carried[key].cans) - CANS_PER_CASE
+	if int(carried[key].cans) <= 0:
+		carried.erase(key)
+	changed.emit()
+	return true
+
+func knows_a_taproom() -> bool:
+	return found.values().has(true)
 
 ## Pack from the brewery's real case pallets.
 func pack_from_pallets(beer: String, cases: int, pkg: String = "can") -> String:
@@ -450,10 +475,16 @@ func pack_from_pallets(beer: String, cases: int, pkg: String = "can") -> String:
 	var stock: int = int(e.get("bottle_cases" if pkg == "bottle" else "can_cases", 0))
 	if stock <= 0:
 		return "No cases of %s %ss on the pallets." % [beer, pkg]
+	var bd := {}
+	for p in get_tree().get_nodes_in_group("pallets"):
+		var d: Dictionary = p.get_meta("packaged_beer_data", {})
+		if str(d.get("recipe_name", "")) == beer and str(d.get("package_type", "can")) == pkg:
+			bd = d.duplicate(true)
+			break
 	var got: int = int(va._take_cases(beer, mini(cases, stock), {}, pkg))
 	if got <= 0:
 		return "No %ss of %s on the pallets." % [pkg, beer]
-	return pack(beer, got, float(e.get("quality", 70.0)), pkg)
+	return pack(beer, got, float(e.get("quality", 70.0)), pkg, bd)
 
 ## Walking into the brewery: the empties you brought back get recycled.
 func recycle_empties() -> float:
