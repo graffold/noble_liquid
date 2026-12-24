@@ -79,6 +79,8 @@ func _fill_empty(body: VBoxContainer, ts) -> void:
 		body.add_child(_lbl("It's right near the trail, but nobody would ever know it's here.", 13, CREAM))
 	var fridge := "a solar powered fridge (the OG was working on one)" if not ts.og_fridge_used else "a solar powered fridge"
 	body.add_child(_lbl("It already has seats. All it needs is %s and a trash can. Then you just come by and restock it, and people get to taste your beer." % fridge, 13, CREAM))
+	if _just_found:
+		body.add_child(_lbl("\"Now this is my type of social media.\"", 15, Color(0.95, 0.8, 0.5)))
 	var ogs: bool = ts.is_ogs(spot)
 	_option(body, ts, true, "Finish the OG's fridge with your own solar panel + battery" if ogs else "Carry in the solar fridge you made")
 	_option(body, ts, false, ("Buy the parts for the OG's fridge ($%d)" if ogs else "Buy a solar fridge ($%d)") % int(ts.fridge_price(spot)))
