@@ -386,6 +386,31 @@ static func _build_sliv() -> void:
 	v.paint_finish = "satin"
 
 
+static func _build_co_op() -> void:
+	# 13 ── Co-op — Mini Clubman-style hatch in racing green with a cream roof, eight-spoke rally wheels and
+	#       CO-OP painted on the doors.
+	#       Barn doors at the back, held open at 90°: they stand along both sides of the pallet, which rides half in the car and
+	#       half on a slide-out wooden deck. Roof open behind the front seats. Built by tools/blender/build_co_op.py.
+	var v = _v("Co-op", "Mini Clubman, barn doors open")
+	v.blurb = "Small car, big barn doors. They stay open and hug the pallet on both sides."
+	v.drivetrain = "FWD"; v.pallet_mount = "rear_bed"; v.pallet_slots = 1
+	v.redline_rpm = 6800.0; v.gears = 6; v.induction = "blower"; v.max_boost_psi = 11.0   # little supercharged four
+	v.empty_weight = 2700.0; v.base_power = 190.0; v.capacity = 1400.0
+	v.base_top_speed = 112.0; v.body_size = Vector2(80, 145)
+	# model is 4.354 m front bumper → ends of the open doors → length_m = that so it imports at scale 1.0
+	v.length_m = 4.354; v.width_m = 1.75; v.height_m = 1.45; v.wheelbase_m = 2.46; v.ride_height_m = 0.15
+	v.engine_bias = -0.45; v.mount_offset = 0.85; v.roll_stiffness = 1.05   # go-kart stiff
+	v.traction_bias = -0.8; v.sway = 0.0                                       # load hangs off the back, lifting the driven front wheels
+	v.mesh_path = "res://assets/vehicles/co_op.glb"
+	v.paint_slots = [["body", "Body", "cop_paint_green"], ["body2", "Roof and mirrors", "cop_roof_cream"], ["wheel", "Wheels", "cop_wheel_cream"], ["wheel2", "Wheel lips", "cop_wheel_lip"]]
+	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
+	v.bed_height_m = 0.46    # wooden load floor (Blender z 0.46)
+	v.pallet_view_z = 1.52   # pallet centre 1.52 m behind the origin: its back edge stops 15 cm short of the door ends
+	v.body_color = Color(0.03, 0.37, 0.26)   # racing green — fallback only (GLB carries its own)
+	v.toon_shading = true
+	v.paint_finish = "satin"
+
+
 static func all_types() -> Array:
 	if _types.is_empty():
 		_build()
@@ -394,6 +419,7 @@ static func all_types() -> Array:
 		_build_tsunami_turbo()
 		_build_grc_gettr()
 		_build_sliv()
+		_build_co_op()
 	return _types
 
 static func at(index: int) -> VehicleType:
