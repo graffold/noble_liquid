@@ -148,7 +148,16 @@ func _squares() -> Dictionary:
 	if grid == null or not grid.has_method("claimed_squares"):
 		return out
 	for c in grid.claimed_squares(BUILDING):
-		out[c] = String(grid.square_wall(BUILDING, c))
+		out[c] = String(grid.square_wall_look(BUILDING, c))
+	return out
+
+## Floor colours of the squares with no walls yet: they have no roof, so you see in.
+func _open_floors() -> Dictionary:
+	var out := {}
+	var grid = get_node_or_null("/root/SiteGrid")
+	if grid:
+		for c in grid.claimed_squares(BUILDING):
+			out[c] = ExpansionDefs.floor_color(grid.square_floor(BUILDING, c))
 	return out
 
 # ── day/night ───────────────────────────────────────────────────────────────
@@ -393,6 +402,7 @@ func _rebuild() -> void:
 	if outbuilding:
 		b.build_outbuilding(day_geo, style, kind, base, false, id_flags)
 	else:
+		b.open_floors = _open_floors()
 		b.build(day_geo, style, nm, base, sq, false)
 	if BreweryVenue.snow_today(self) > 0.0:
 		_snow_on_roofs(day_geo)
@@ -420,7 +430,9 @@ func _rebuild() -> void:
 	if outbuilding:
 		ExteriorBuilder.new().build_outbuilding(night_geo, style, kind, base, true, id_flags)
 	else:
-		ExteriorBuilder.new().build(night_geo, style, nm, base, sq, true)
+		var nb := ExteriorBuilder.new()
+		nb.open_floors = _open_floors()
+		nb.build(night_geo, style, nm, base, sq, true)
 	_night_root.add_child(_env(Color.html("#141826"), 0.05))
 
 	# framing (in "screen metres": x, and ground-z shifted north by projected height)

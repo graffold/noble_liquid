@@ -405,7 +405,7 @@ func outside_building_blocks(rect: Rect2) -> bool:
 		for cell in claimed_squares(b):
 			if out_cell_rect(cell).intersects(rect):
 				return true
-	return false
+	return tank_farm_blocks(rect)
 
 # ─── Per-square building expansion (100px OUTSIDE cells) ─────────────────────
 # The player grows a building one 100px square at a time (outside is canonical —
@@ -417,14 +417,16 @@ const _DIRS4 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1
 # Claimed expansion squares per building: building -> { "col,row": true }.
 var room_squares: Dictionary = {}
 
-# Standard brewery-adjacent prep (same cash as Build Room). Heavy outdoor/roof
-# tank pads cost more; existing roof squares need a paid retrofit before tanks.
-const PREPARE_EXPANSION_COST := 150.0
+# Reinforced ground under the outside tank farm (per square), and the paid retrofit
+# an existing roof square needs before it can carry a big tank.
 const HEAVY_FOUNDATION_COST := 450.0
 const ROOF_RETROFIT_COST := 350.0
 
 # Reinforced earth under outdoor / roof-supported tank pads: "col,row" -> true.
 var heavy_prep: Dictionary = {}
+# Outside tank farm wings: [{ "rect": Rect2 (outside px), "door": Vector2 (where the
+# way down to it sits inside the brewery) }]. Placed by TankFarmPlacer.
+var tank_farms: Array = []
 # Tank-ready roof sections: building -> { "col,row": true }.
 var tank_roofs: Dictionary = {}
 ## 11-30 the sour warehouse moved north by this many outside cells (BCELL px each)
@@ -469,50 +471,17 @@ func building_squares(building: String) -> Array:
 				out.append(cell)
 	return out
 
-## True if `cell` sits just outside the CURRENT brewery footprint. Recalculated
-## from live building squares so newly claimed tiles expose a fresh outer ring.
-func is_near_brewery(cell: Vector2i) -> bool:
-	if is_building_square("brewery", cell):
-		return false
-	return is_near_building("brewery", cell)
-
-func is_near_building(building: String, cell: Vector2i) -> bool:
-	if is_building_square(building, cell):
-		return false
-	if _in_no_build(cell):
-		return false
-	for d in _DIRS4:
-		if is_building_square(building, cell + d):
+## True if `rect` overlaps a tank farm wing. `door_room` also keeps the walk-up to its
+## south door clear.
+func tank_farm_blocks(rect: Rect2, door_room: float = 0.0) -> bool:
+	for f in tank_farms:
+		if (f.rect as Rect2).grow_individual(0.0, 0.0, 0.0, door_room).intersects(rect):
 			return true
 	return false
 
-## Unclaimed squares orthogonally adjacent to the brewery right now.
-func brewery_adjacent_squares() -> Array:
-	var seen: Dictionary = {}
-	var out: Array = []
-	for cell in building_squares("brewery"):
-		for d in _DIRS4:
-			var nb: Vector2i = cell + d
-			var key := _bkey(nb)
-			if seen.has(key):
-				continue
-			seen[key] = true
-			if is_near_brewery(nb):
-				out.append(nb)
-	return out
-
-## Buttons for an outside plot: brewery-adjacent ground uses one Prepare action
-## instead of Dig / Level Ground. Far plots keep the landscaping pair.
-func plot_actions_for(cell: Vector2i) -> Array:
-	if is_near_brewery(cell):
-		return ["Prepare for Expansion"]
-	return ["Dig", "Level Ground"]
-
-## Immediately add a brewery-adjacent square to the building (standard expansion).
-func prepare_for_expansion(cell: Vector2i, wall: String = "wood", floor: String = "concrete", style: String = "") -> bool:
-	if not can_claim_square("brewery", cell):
-		return false
-	return claim_square("brewery", cell, wall, floor, style)
+func add_tank_farm(rect: Rect2, door: Vector2) -> void:
+	tank_farms.append({"rect": rect, "door": door})
+	changed.emit()
 
 func is_heavy_prep(cell: Vector2i) -> bool:
 	return heavy_prep.has(_bkey(cell))
@@ -542,17 +511,20 @@ func retrofit_tank_roof(building: String, cell: Vector2i) -> bool:
 	changed.emit()
 	return true
 
-## True if the interior/outside point sits on a retrofitted tank-ready roof square.
-func is_tank_roof_at(building: String, world_pos: Vector2) -> bool:
+## The building square whose INTERIOR tile holds this indoor point, or null.
+func square_at_interior(building: String, world_pos: Vector2):
 	var sq = expansion_square_at(building, world_pos)
 	if sq != null:
-		return is_tank_roof(building, sq)
+		return sq
 	for cell in building_squares(building):
 		if interior_cell_rect(building, cell).has_point(world_pos):
-			return is_tank_roof(building, cell)
-		if out_cell_rect(cell).has_point(world_pos):
-			return is_tank_roof(building, cell)
-	return false
+			return cell
+	return null
+
+## True if the interior point sits under a retrofitted tank-ready roof square.
+func is_tank_roof_at(building: String, world_pos: Vector2) -> bool:
+	var sq = square_at_interior(building, world_pos)
+	return sq != null and is_tank_roof(building, sq)
 
 # Zones the player can't build on (the street/off-map — everything west of x80).
 const NO_BUILD_ZONES := [Rect2(-8000.0, -8000.0, 8080.0, 20000.0)]
@@ -582,6 +554,8 @@ func can_claim_square(building: String, cell: Vector2i) -> bool:
 	for b in ExpansionDefs.buildings():
 		if b != building and _is_core_square(b, cell):
 			return false
+	if tank_farm_blocks(out_cell_rect(cell), BCELL):
+		return false
 	var outside_adjacent: bool = false
 	for d in _DIRS4:
 		if is_building_square(building, cell + d):
@@ -694,6 +668,55 @@ func set_square_finish(building: String, cell: Vector2i, style: String, color_he
 	room_squares[building][_bkey(cell)] = data
 	changed.emit()
 
+# ─── Blank squares ───────────────────────────────────────────────────────────
+# A square the player just added has blank walls + a blank floor (ExpansionDefs.BLANK)
+# until both are picked. Squares with no outside edge have no walls to pick.
+
+func is_floor_blank(building: String, cell: Vector2i) -> bool:
+	return is_claimed_square(building, cell) and square_floor(building, cell) == ExpansionDefs.BLANK
+
+func is_wall_blank(building: String, cell: Vector2i) -> bool:
+	if not is_claimed_square(building, cell) or square_wall(building, cell) != ExpansionDefs.BLANK:
+		return false
+	for d in _DIRS4:
+		if _wall_on_edge(building, cell, d):
+			return true
+	return false
+
+func is_square_blank(building: String, cell: Vector2i) -> bool:
+	return is_floor_blank(building, cell) or is_wall_blank(building, cell)
+
+## Every square still waiting for walls or a floor.
+func blank_squares(building: String) -> Array:
+	return claimed_squares(building).filter(func(c): return is_square_blank(building, c))
+
+## Fill in the blank parts of these squares ("" leaves that part blank). Anything
+## already picked is kept.
+func fill_squares(building: String, cells: Array, wall: String, floor: String, style: String = "") -> void:
+	for cell in cells:
+		if not is_claimed_square(building, cell):
+			continue
+		var data := _square_data(building, cell).duplicate()
+		if wall != "" and is_wall_blank(building, cell):
+			data["wall"] = wall
+		if floor != "" and is_floor_blank(building, cell):
+			data["floor"] = floor
+			if style in FLOOR_STYLES:
+				data["style"] = style
+		room_squares[building][_bkey(cell)] = data
+	changed.emit()
+
+## What a square looks like from outside. One that's boxed in on every side never gets
+## walls of its own, so it takes after a neighbour.
+func square_wall_look(building: String, cell: Vector2i) -> String:
+	var own := square_wall(building, cell)
+	if own != ExpansionDefs.BLANK or is_wall_blank(building, cell):
+		return own
+	for d in _DIRS4:
+		if is_claimed_square(building, cell + d) and square_wall(building, cell + d) != ExpansionDefs.BLANK:
+			return square_wall(building, cell + d)
+	return own
+
 func claimed_squares(building: String) -> Array:
 	var out: Array = []
 	for k in room_squares.get(building, {}):
@@ -723,12 +746,15 @@ func expansion_perimeter(building: String) -> Array:
 	var edges: Array = []
 	for cell in claimed_squares(building):
 		for d in _DIRS4:
-			var nb: Vector2i = cell + d
-			if not is_building_square(building, nb):
-				edges.append({"cell": cell, "dir": d})
-			elif is_claimed_square(building, nb) and not _interior_edge_adjacent(building, cell, nb):
+			if _wall_on_edge(building, cell, d):
 				edges.append({"cell": cell, "dir": d})
 	return edges
+
+func _wall_on_edge(building: String, cell: Vector2i, d: Vector2i) -> bool:
+	var nb: Vector2i = cell + d
+	if not is_building_square(building, nb):
+		return true
+	return is_claimed_square(building, nb) and not _interior_edge_adjacent(building, cell, nb)
 
 # ─── Interior mapping (outside square → interior floor rect) ─────────────────
 # NOT an affine stretch (that made the interior look narrow-and-long because the
@@ -1135,6 +1161,8 @@ func get_save_data() -> Dictionary:
 		"room_squares": room_squares.duplicate(true),
 		"heavy_prep": heavy_prep.keys(),
 		"tank_roofs": tank_roofs.duplicate(true),
+		"tank_farms": tank_farms.map(func(f): return [f.rect.position.x, f.rect.position.y, f.rect.size.x, f.rect.size.y, f.door.x, f.door.y]),
+		"cellar_slots": CellarSlots.get_save_data(),
 		"sour_moved_v": 1,
 		"interior_floor": interior_floor.duplicate(true),
 		"interior_floor_color": interior_floor_color.duplicate(true),
@@ -1182,6 +1210,10 @@ func load_save_data(d: Dictionary) -> void:
 	for hk in d.get("heavy_prep", []):
 		heavy_prep[String(hk)] = true
 	tank_roofs = d.get("tank_roofs", {}).duplicate(true)
+	tank_farms.clear()
+	for f in d.get("tank_farms", []):
+		tank_farms.append({"rect": Rect2(f[0], f[1], f[2], f[3]), "door": Vector2(f[4], f[5])})
+	CellarSlots.load_save_data(d.get("cellar_slots", {}))
 	# The sour warehouse moved 400 px north (user 11-30): its expansion squares go with it.
 	if int(d.get("sour_moved_v", 0)) < 1 and room_squares.has("sour"):
 		var moved := {}

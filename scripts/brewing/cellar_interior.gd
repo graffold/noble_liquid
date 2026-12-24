@@ -70,14 +70,14 @@ func _same(a: Vector2, b: Vector2, edge: Array) -> bool:
 	return edge.size() == 2 and a.is_equal_approx(edge[0]) and b.is_equal_approx(edge[1])
 
 func _brew_spawn() -> Vector2:
-	if TankFarmPlacer.door_infos.size() > 0:
-		return TankFarmPlacer.door_infos[0]["pos"]
+	if SiteGrid.tank_farms.size() > 0:
+		return SiteGrid.tank_farms[0].door
 	return BREW_FALLBACK
 
 func _out_spawn() -> Vector2:
-	if TankFarmPlacer.placements.size() > 0:
-		var tl: Vector2 = TankFarmPlacer.placements[0]
-		return tl + Vector2(TankFarmPlacer.MOD_W * 0.5, TankFarmPlacer.MOD_H + 70.0)
+	if SiteGrid.tank_farms.size() > 0:
+		var r: Rect2 = SiteGrid.tank_farms[0].rect
+		return Vector2(r.get_center().x, r.end.y + 70.0)
 	return OUT_FALLBACK
 
 func _wall_seg(a: Vector2, b: Vector2) -> void:

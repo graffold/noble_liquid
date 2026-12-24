@@ -1,5 +1,5 @@
 # The floor of built-on (expansion) squares can be chosen like the original room's:
-#   outside - the Build Room floor picker offers every finish, and the square keeps it
+#   outside - a square filled in with Hex Tile keeps it (picking it: landscaping_test.gd)
 #   inside  - Lay Floor, Restyle Square and Restyle All Floor work on new squares
 #   godot --headless --path . --script res://scripts/tests/expansion_floor_test.gd
 # With a display, add `-- <out_dir>` to also save screenshots.
@@ -69,21 +69,11 @@ func _run() -> void:
 	em.money = 50000.0
 	sg.room_squares = {}
 
-	# -- outside: the picker
+	# -- outside
 	change_scene_to_file("res://scenes/outside.tscn")
 	await _frames(30)
-	var ed = _find(current_scene, "_build_floor")
-	_check(ed != null, "outside scene has the Build Room editor")
-	var seen := []
-	for i in ed._floor_btn.item_count:
-		ed._floor_btn.item_selected.emit(i)
-		seen.append([ed._build_floor, ed._build_style])
-	_check(seen == [["concrete", ""], ["epoxy", "flake"], ["epoxy", "hex"], ["epoxy", "mosaic"]], "floor picker offers %s" % [seen])
-	ed._floor_btn.select(2)
-	ed._floor_btn.item_selected.emit(2)
-	ed._toggle_edit()
-	await _shot("outside_picker", Vector2(400, 0), 1.0)
-	_check(sg.prepare_for_expansion(SOUTH, "wood", ed._build_floor, ed._build_style), "build a south square with Hex Tile")
+	_check(sg.claim_square("brewery", SOUTH, "blank", "blank"), "add a blank south square")
+	sg.fill_squares("brewery", [SOUTH], "wood", "epoxy", "hex")
 	_check(sg.square_floor_style("brewery", SOUTH) == "hex", "the new square remembers Hex Tile")
 	# A square as older saves store it: bare concrete, no style.
 	sg.room_squares["brewery"]["2,-5"] = {"wall": "stone", "floor": "concrete"}
