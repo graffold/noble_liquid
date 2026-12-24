@@ -541,5 +541,191 @@
    33.36,
    68.97
   ]
+ },
+ "tree_pine_0_trunk": {
+  "w": 392,
+  "h": 370,
+  "anchor": [
+   157.94,
+   295.33
+  ]
+ },
+ "tree_willow_0_trunk": {
+  "w": 434,
+  "h": 340,
+  "anchor": [
+   143.04,
+   275.33
+  ]
+ },
+ "tree_pine_0_leaves": {
+  "w": 392,
+  "h": 370,
+  "anchor": [
+   157.94,
+   295.33
+  ]
+ },
+ "tree_pine_0": {
+  "canopy": [
+   0.0,
+   -78.0,
+   56.0
+  ]
+ },
+ "tree_willow_0_leaves": {
+  "w": 434,
+  "h": 340,
+  "anchor": [
+   143.04,
+   275.33
+  ]
+ },
+ "tree_willow_0_bare": {
+  "w": 434,
+  "h": 340,
+  "anchor": [
+   143.04,
+   275.33
+  ]
+ },
+ "tree_willow_0_fall": {
+  "w": 434,
+  "h": 340,
+  "anchor": [
+   143.04,
+   275.33
+  ]
+ },
+ "tree_willow_0": {
+  "canopy": [
+   0.0,
+   -68.0,
+   60.0
+  ]
+ },
+ "tree_pine_1_trunk": {
+  "w": 392,
+  "h": 378,
+  "anchor": [
+   152.62,
+   302.05
+  ]
+ },
+ "tree_willow_2_trunk": {
+  "w": 434,
+  "h": 336,
+  "anchor": [
+   147.72,
+   274.19
+  ]
+ },
+ "tree_willow_1_trunk": {
+  "w": 431,
+  "h": 350,
+  "anchor": [
+   135.32,
+   276.15
+  ]
+ },
+ "tree_pine_1_leaves": {
+  "w": 392,
+  "h": 378,
+  "anchor": [
+   152.62,
+   302.05
+  ]
+ },
+ "tree_pine_1": {
+  "canopy": [
+   0.0,
+   -78.0,
+   56.0
+  ]
+ },
+ "tree_willow_2_leaves": {
+  "w": 434,
+  "h": 336,
+  "anchor": [
+   147.72,
+   274.19
+  ]
+ },
+ "tree_willow_1_leaves": {
+  "w": 431,
+  "h": 350,
+  "anchor": [
+   135.32,
+   276.15
+  ]
+ },
+ "tree_pine_2_trunk": {
+  "w": 389,
+  "h": 372,
+  "anchor": [
+   150.06,
+   301.66
+  ]
+ },
+ "tree_willow_2_bare": {
+  "w": 434,
+  "h": 336,
+  "anchor": [
+   147.72,
+   274.19
+  ]
+ },
+ "tree_willow_1_bare": {
+  "w": 431,
+  "h": 350,
+  "anchor": [
+   135.32,
+   276.15
+  ]
+ },
+ "tree_pine_2_leaves": {
+  "w": 389,
+  "h": 372,
+  "anchor": [
+   150.06,
+   301.66
+  ]
+ },
+ "tree_pine_2": {
+  "canopy": [
+   0.0,
+   -78.0,
+   56.0
+  ]
+ },
+ "tree_willow_2_fall": {
+  "w": 434,
+  "h": 336,
+  "anchor": [
+   147.72,
+   274.19
+  ]
+ },
+ "tree_willow_2": {
+  "canopy": [
+   0.0,
+   -68.0,
+   60.0
+  ]
+ },
+ "tree_willow_1_fall": {
+  "w": 431,
+  "h": 350,
+  "anchor": [
+   135.32,
+   276.15
+  ]
+ },
+ "tree_willow_1": {
+  "canopy": [
+   0.0,
+   -68.0,
+   60.0
+  ]
  }
 }

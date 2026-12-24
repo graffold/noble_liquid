@@ -6319,7 +6319,7 @@ func _build_general_store_section(page: VBoxContainer) -> void:
 	page.add_child(row)
 
 # --- Tab: Trails ---------------------------------------------------------------
-# Pack cases of cans to carry out to your hidden trail fridges (off the books —
+# Pack cases of cans / bottles to carry out to your hidden trail fridges + secret taprooms (off the books —
 # never on the delivery truck), and check on the trails + spots (TrailState).
 var _trails_body: VBoxContainer = null
 var _trails_msg: Label = null
@@ -6363,31 +6363,35 @@ func _refresh_trails_tab() -> void:
 		_trails_body.add_child(_trail_lbl("(Trails not loaded)"))
 		return
 	# ── carrying ──
-	_trails_body.add_child(_trail_lbl("Pack cans for the trail", 16, Color(0.9, 0.75, 0.45)))
-	_trails_body.add_child(_trail_lbl("Carrying %d cans (%d case(s) max on foot). Cans only — off the books, so it never rides the delivery truck." % [
-			ts.carried_cans(), Trails.CARRY_MAX_CASES], 12, Color(0.65, 0.62, 0.55)))
+	_trails_body.add_child(_trail_lbl("Pack beer for the trail", 16, Color(0.9, 0.75, 0.45)))
+	_trails_body.add_child(_trail_lbl("Carrying %d beers (on foot: %d cases of cans, or %d of bottles). Bottles are for secret taprooms only. Off the books, so it never rides the delivery truck." % [
+			ts.carried_cans(), Trails.CARRY_MAX_CASES, int(float(Trails.CARRY_MAX_CASES) / Trails.BOTTLE_SLOTS)], 12, Color(0.65, 0.62, 0.55)))
 	var va = get_node_or_null("/root/VenueAccounts")
 	var detail: Dictionary = va.stock_detail() if va else {}
 	var any := false
 	for beer in detail:
-		var cases: int = int(detail[beer].get("can_cases", 0))
-		if cases <= 0:
-			continue
-		any = true
-		var row := HBoxContainer.new()
-		row.add_child(_trail_lbl("%s — %d case(s) of cans" % [beer, cases]))
-		var b := Button.new()
-		b.text = "Pack 1 case"
-		b.disabled = ts.carry_room_cases() <= 0
-		var bn: String = str(beer)
-		b.pressed.connect(func():
-			var err: String = ts.pack_from_pallets(bn, 1)
-			_trails_msg.text = err if err != "" else "Packed a case of %s." % bn
-			_refresh_trails_tab())
-		row.add_child(b)
-		_trails_body.add_child(row)
+		for pkg in ["can", "bottle"]:
+			var cases: int = int(detail[beer].get("%s_cases" % pkg, 0))
+			if cases <= 0:
+				continue
+			any = true
+			var row := HBoxContainer.new()
+			var what := _trail_lbl("%s — %d case(s) of %ss" % [beer, cases, pkg])
+			what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(what)
+			var b := Button.new()
+			b.text = "Pack 1 case"
+			b.disabled = ts.carry_room_cases(pkg) <= 0
+			var bn: String = str(beer)
+			var pk: String = pkg
+			b.pressed.connect(func():
+				var err: String = ts.pack_from_pallets(bn, 1, pk)
+				_trails_msg.text = err if err != "" else "Packed a case of %s." % Trails.stock_key(bn, pk)
+				_refresh_trails_tab())
+			row.add_child(b)
+			_trails_body.add_child(row)
 	if not any:
-		_trails_body.add_child(_trail_lbl("No cases of cans on the pallets right now.", 12, Color(0.75, 0.7, 0.6)))
+		_trails_body.add_child(_trail_lbl("No cases on the pallets right now.", 12, Color(0.75, 0.7, 0.6)))
 	# ── trails ──
 	_trails_body.add_child(_trail_lbl("Trails", 16, Color(0.9, 0.75, 0.45)))
 	for t in Trails.TRAIL_ORDER:
@@ -6396,8 +6400,8 @@ func _refresh_trails_tab() -> void:
 				"path built" if ts.is_connected_trail(t) else "no path yet (press T anywhere in the forest to build one)"]))
 	for s in ts.stops:
 		var st: Dictionary = ts.stop(str(s))
-		_trails_body.add_child(_trail_lbl("  • %s: %d/%d cans, jar ~$%d, %d cans on the ground%s" % [Trails.spot_name(str(s)),
-				ts.fridge_cans(str(s)), Trails.FRIDGE_CANS, int(round(float(st.cash))), int(st.litter),
+		_trails_body.add_child(_trail_lbl("  • %s: %d/%d beers, %d drunk yesterday, jar ~$%d, %d empties on the ground%s" % [Trails.spot_name(str(s)),
+				ts.fridge_cans(str(s)), Trails.fridge_cap(str(s)), int(st.last_served), int(round(float(st.cash))), int(st.litter),
 				" · ranger knows it" if bool(st.ranger_known) else ""], 12))
 	for w in Trails.SPRINGS:
 		if bool(ts.piped.get(w, false)):

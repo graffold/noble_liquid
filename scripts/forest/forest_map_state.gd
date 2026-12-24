@@ -169,7 +169,7 @@ const WATER_INK := Color(0.2, 0.42, 0.68)
 ## [{kind, pos, name, ...}] — kind: spring / pond / shallows / creek / dam /
 ## tree (species, stage, stump) / plant (pid, rarity, known) / fruit / herb / hop / bees.
 func markers_in(world: Node, all: bool = false) -> Array:
-	var out: Array = []
+	var out: Array = taproom_markers()
 	for m in water_markers():
 		if all or is_revealed(m.pos):
 			out.append(m)
@@ -231,6 +231,19 @@ func _marker_for(n: Node, p: Vector2) -> Dictionary:
 		if ff.kind == "orchard":
 			return {"kind": "fruit", "pos": p, "name": "Old orchard"}
 	return {}
+
+## The secret taprooms you've found: always on your map, with how much beer is left.
+func taproom_markers() -> Array:
+	var out: Array = []
+	var ts = get_node_or_null("/root/TrailState")
+	if ts == null:
+		return out
+	for id in HiddenTaproomSpots.SPOTS:
+		if ts.is_found(id):
+			var open: bool = ts.stops.has(id)
+			out.append({"kind": "taproom", "pos": HiddenTaproomSpots.SPOTS[id].pos, "open": open,
+					"name": "%s%s" % [Trails.spot_name(id), " (%d beers)" % ts.fridge_cans(id) if open else ""]})
+	return out
 
 ## Water you can mark from up high: springs, the pond, the shallows, a label on each
 ## creek (at its first sketched bend), the beaver's pond once it's built.

@@ -1,6 +1,6 @@
 # tree_art.gd — top-down art for a forest tree (Oak / Cherry / Cork / Rubber),
 # drawn in code: a soft shadow, the trunk, and a layered canopy lit from the
-# top-left. The CANOPY is its own child node so it alone can fade out when the
+# top-left. Willow + Pine only ring the secret taprooms (HiddenTaproomSpots). The CANOPY is its own child node so it alone can fade out when the
 # player walks behind / under it (forest_scene_controller drives update_state;
 # the whole tree fades, trunk included) —
 # you can see yourself, and whatever's hidden back there, through the leaves.
@@ -100,6 +100,7 @@ func _season_now() -> int:
 func _pick_art() -> void:
 	art_load()
 	var sp := species.to_lower()
+	var turns: bool = sp in ["oak", "cherry", "willow"]   # colours in fall, bare in winter
 	var k := "tree_%s_%d" % [sp, absi(seed_i) % VARIANTS]
 	if not (_tex.has(k + "_trunk") and _tex.has(k + "_leaves")):
 		return
@@ -107,7 +108,7 @@ func _pick_art() -> void:
 	_trunk = k + "_trunk"
 	_crown = k + "_leaves"
 	var se := _season_now()
-	if sp == "oak" or sp == "cherry":
+	if turns:
 		if se == 0 and _tex.has(k + "_bare"):
 			_trunk = k + "_bare"
 			_crown = ""
@@ -119,9 +120,9 @@ func _pick_art() -> void:
 	var sk := "sapling_" + sp
 	if _tex.has(sk):
 		_sapling = sk
-		if (sp == "oak" or sp == "cherry") and se == 0 and _tex.has(sk + "_bare"):
+		if turns and se == 0 and _tex.has(sk + "_bare"):
 			_sapling = sk + "_bare"
-		elif (sp == "oak" or sp == "cherry") and se == 3 and _tex.has(sk + "_fall"):
+		elif turns and se == 3 and _tex.has(sk + "_fall"):
 			_sapling = sk + "_fall"
 
 var _sapling: String = ""

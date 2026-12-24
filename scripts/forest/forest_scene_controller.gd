@@ -82,11 +82,11 @@ func _ready() -> void:
 	_life.name = "ForestLife"
 	_world.add_child(_life)
 	_life.setup(self, _world, _ground)
+	_spawn_hidden_taprooms()   # before the season, so they get their snow
 	# the light, the air and the snow of the season (by path: works before the editor has rescanned class names)
 	var season = load("res://scripts/forest/forest_season.gd").new()
 	_world.add_child(season)
 	season.setup(_world, ForestGround._season(), ForestGround.visit_snowy)
-	_spawn_hidden_taprooms()
 	_resume_theo.call_deferred()
 
 var _life: ForestLifeLayer = null
@@ -569,6 +569,8 @@ func _build_trails() -> void:
 	keep_clear.append({"pos": Trails.CROSSROADS, "r": 110.0})
 	for s in Trails.SPOTS:
 		keep_clear.append({"pos": Trails.SPOTS[s].pos, "r": 95.0})
+	for h in HiddenTaproomSpots.SPOTS:   # room for the ring of trees, the seats and a crowd
+		keep_clear.append({"pos": HiddenTaproomSpots.SPOTS[h].pos, "r": HiddenTaproomSpots.SPOTS[h].conceal_r})
 	for w in Trails.SPRINGS:
 		keep_clear.append({"pos": Trails.SPRINGS[w].pos, "r": 80.0})
 	for n in _world.get_children():

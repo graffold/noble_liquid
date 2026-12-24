@@ -1,0 +1,29 @@
+# Secret taprooms
+
+A fun way to get people to taste your beer: the social media you walk to.
+
+## Stage 1: secret (built)
+
+- Four hidden clearings (`HiddenTaproomSpots`), near a trail but out of sight, with
+  logs and stumps for seats. Walking in finds one, for good: it goes on your map.
+- The first visit says what it could be: a perfect spot for a beer. It needs a solar
+  powered fridge (the OG was working on one, so the first only costs parts) and a trash can.
+- Cans or bottles, no kegs, no ice. Carry beer out, fill the fridge, empty the jar, and
+  take the empties back to the brewery to be recycled.
+- Guests come while you are away (`TrailState.simulate_spot_day`, every night). The stop
+  remembers what is in the fridge, how many drank, who found it empty, and which beers.
+- Litter is what gives you away: the ranger reports a messy spot.
+
+## Stage 2: legal (not built)
+
+Once it is legal the player can expand a clearing, piece by piece:
+
+- taps (kegs allowed, on the delivery manifest)
+- tables
+- hipster string lights
+- stone floors
+- bigger solar panels (the taps and lights need the power)
+- a worker to run it
+
+Open questions: how it becomes legal (permit, reputation, the ranger?), and whether
+every clearing can go legal or the player picks which stay secret.
