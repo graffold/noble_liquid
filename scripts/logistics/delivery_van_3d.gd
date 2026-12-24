@@ -209,7 +209,7 @@ var _wheel_fr : Node3D = null
 var _wheel_turn : float = 0.0
 var _spin_wheels : Array = []               # imported wheels that roll: {node, axis, r, sgn, base, ang}
 # engine-bay animation for imported models: nodes named EngSpin_<part>_r<ratio x100 vs crank> spin about
-# their local X; EngBelt_<name>_s<crank radius mm> belts (u = arc length in m) get scrolling ribs.
+# the model's X (nose to tail), however the part itself is turned; EngBelt_<name>_s<crank radius mm> belts (u = arc length in m) get scrolling ribs.
 const ENG_IDLE_TPS : float = 0.6              # crank turns/sec SHOWN at idle (visual scale, not real rpm)
 const ENG_MAX_TPS  : float = 6.0              # ...at top speed (kept low so the eye can follow it — no strobing)
 const ENG_REV_TPS  : float = 2.0              # extra on the gas (revs even at a standstill)
@@ -959,7 +959,7 @@ func _physics_process(delta: float) -> void:
 			es["ang"] = fmod(es["ang"] + crank_w * es["ratio"] * delta, TAU)
 			var en : Node3D = es["node"]
 			var eb0 : Basis = es["base"]
-			en.basis = eb0 * Basis(Vector3.RIGHT, es["ang"])
+			en.basis = Basis(Vector3.RIGHT, es["ang"]) * eb0    # about the ENGINE's X: some parts are modelled lying on their side
 		for eb in _eng_belts:
 			eb["off"] = fmod(eb["off"] + crank_w * eb["r"] * delta, BELT_RIB_SPACING)
 			var bm : ShaderMaterial = eb["mat"]
