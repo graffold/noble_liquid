@@ -431,6 +431,108 @@ func _birding_posts(day: int) -> Array:
 	return []
 
 
+# ── Someone asks what "gone birding" is about ───────────────────────────────
+
+## How likely each kind of person is to keep a secret (before how much they like you).
+const KEEPS := {"fan": 0.4, "local": 0.45, "tourist": 0.2, "troll": 0.0, "snob": 0.15, "whale": 0.3,
+	"collector": 0.35, "industry": 0.25, "seeker": 0.4}
+const ASK_CHANCE := 0.35       # a night, once the code word is going round
+const ASK_DAYS := 4            # they give up waiting
+
+func is_asking(p: Dictionary) -> bool:
+	return not (p.get("bird_ask", {}) as Dictionary).is_empty() and _birding_spot() != ""
+
+
+## The secret taproom people are talking about: the busiest one that's open.
+func _birding_spot() -> String:
+	var ts = get_node_or_null("/root/TrailState")
+	var best := ""
+	if ts:
+		for spot in ts.stops:
+			if Trails.is_taproom(str(spot)) and (best == "" or int(ts.stops[spot].get("served_total", 0)) > int(ts.stops[best].get("served_total", 0))):
+				best = str(spot)
+	return best
+
+
+func _birding_asks(day: int) -> Array:
+	var waiting := false
+	for p: Dictionary in people:
+		var a: Dictionary = p.get("bird_ask", {})
+		if a.is_empty():
+			continue
+		if day - int(a.get("day", day)) >= ASK_DAYS or _birding_spot() == "":
+			p.erase("bird_ask")
+		else:
+			waiting = true
+	var buzz := feed.filter(func(q): return str((q as Dictionary).get("kind", "")) == "birding").size()
+	if waiting or buzz < 2 or _birding_spot() == "" or _rng.randf() > ASK_CHANCE:
+		return []
+	var pool: Array = people.filter(func(q): return not bool(q.get("birder", false)) and not bool(q.get("bird_asked", false)))
+	if pool.is_empty():
+		return []
+	return [_ask_birding(pool[_rng.randi() % pool.size()], day)]
+
+
+## `p` messages you about it. Whether they can keep it to themselves is settled now, and
+## usually shows in how they ask.
+func _ask_birding(p: Dictionary, day: int) -> Dictionary:
+	var kind := str(p.get("kind", "fan"))
+	var keeps: bool = kind != "troll" and _rng.randf() < float(KEEPS.get(kind, 0.3)) + float(p.get("warmth", 0.0)) * 0.006
+	var lines: Array = L.BIRD_ASK_SAFE if keeps else L.BIRD_ASK_LOUD
+	if _rng.randf() < 0.3:
+		lines = L.BIRD_ASK_UNSURE
+	p["bird_asked"] = true
+	p["bird_ask"] = {"day": day, "keeps": keeps}
+	_say(str(p["id"]), "them", L.pick(_rng, lines))
+	return {"tone": "neutral", "text": "📱 %s (%s) messaged you about \"%s\". Tell them or shrug it off (Marketing → Feed → Messages)." % [
+			p["name"], KIND_LABEL.get(kind, ""), L.CODE_WORD]}
+
+
+func _answer_birding(p: Dictionary, tell: bool) -> Dictionary:
+	var pid := str(p["id"])
+	var keeps: bool = bool(p["bird_ask"].get("keeps", false))
+	var spot := _birding_spot()
+	p.erase("bird_ask")
+	if not tell:
+		_say(pid, "you", L.BIRD_SHRUG)
+		_say(pid, "them", L.pick(_rng, L.BIRD_SHRUG_BACK))
+		if float(p.get("warmth", 0.0)) >= 50.0:
+			_warm(pid, -4.0, false)
+			return {"ok": true, "text": "The secret's safe. %s could tell you were dodging, though." % str(p["name"])}
+		return {"ok": true, "text": "The secret's safe. %s let it go." % str(p["name"])}
+	_say(pid, "you", L.fill(L.BIRD_TELL, {"trail": Trails.trail_name(str(Trails.spot_def(spot).trail))}))
+	if keeps:
+		_say(pid, "them", L.pick(_rng, L.BIRD_TOLD_BACK))
+		p["birder"] = true
+		p["follows_you"] = true
+		_warm(pid, 20.0, false)
+		_schedule_visit(pid, _today() + _rng.randi_range(1, 3), "")
+		return {"ok": true, "text": "You and %s are closer now. They're coming by the taproom, too." % str(p["name"])}
+	_say(pid, "them", L.pick(_rng, L.BIRD_TOLD_LOUD))
+	p["bird_blab"] = {"day": _today() + _rng.randi_range(1, 2), "spot": spot}
+	return {"ok": true, "text": "You told %s. Hopefully they can keep a secret..." % str(p["name"])}
+
+
+## The wrong people post it for everyone, a day or two after you told them.
+func _birding_blabs(day: int) -> Array:
+	var ts = get_node_or_null("/root/TrailState")
+	var out: Array = []
+	for p: Dictionary in people:
+		var b: Dictionary = p.get("bird_blab", {})
+		if b.is_empty() or day < int(b.get("day", day)):
+			continue
+		p.erase("bird_blab")
+		var spot := str(b.get("spot", ""))
+		if ts == null or not ts.stops.has(spot):
+			continue
+		_person_post(p, day, "life", L.fill(L.pick(_rng, L.BIRD_BLAB), {"trail": Trails.trail_name(str(Trails.spot_def(spot).trail))}), {})["commented"] = true
+		var r: Dictionary = ts.word_got_out(spot)
+		var what := "The ranger found it full of litter and hauled the fridge away." if bool(r.hauled) \
+				else "A crowd took %d beers and left a mess, and the ranger knows the spot. Clean it up before he comes back." % int(r.taken)
+		out.append({"tone": "bad", "text": "📱 %s told everyone about %s. %s" % [p["name"], Trails.spot_name(spot), what]})
+	return out
+
+
 func _people_with(flag: String) -> Array:
 	return people.filter(func(p): return bool((p as Dictionary).get(flag, false)))
 
@@ -956,6 +1058,9 @@ func dm_options(pid: String) -> Array:
 	var out: Array = []
 	if p.is_empty():
 		return out
+	if is_asking(p):   # they want to know about "gone birding"
+		out.append({"id": "bird_tell", "label": "Tell them the truth", "hint": "a real friend keeps a secret, the wrong person won't", "ready": true})
+		out.append({"id": "bird_shrug", "label": "Shrug it off", "hint": "the secret stays safe", "ready": true})
 	var cool: Dictionary = p.get("dm_cool", {})
 	var today := _today()
 	out.append({"id": "thanks", "label": "Say thanks for the support", "hint": "+ warmth", "ready": today >= int(cool.get("thanks", -1))})
@@ -1024,6 +1129,8 @@ func message(pid: String, action: String) -> Dictionary:
 	var warmth := float(p.get("warmth", 0.0))
 	var fam := BreweryReputation.family_display(str(p.get("fav", "hoppy"))).to_lower()
 	match action:
+		"bird_tell", "bird_shrug":
+			return _answer_birding(p, action == "bird_tell")
 		"thanks":
 			_say(pid, "you", "Hey, thanks for the support — means a lot!")
 			_say(pid, "them", L.pick(_rng, L.DM_THANKS_BACK))
@@ -1234,7 +1341,9 @@ func process_day(sres: Dictionary = {}) -> Dictionary:
 	_crowd_posts(today)
 	_resolve_visits(today, fb)
 	_plan_visits(today)
+	fb.append_array(_birding_blabs(today))
 	fb.append_array(_birding_posts(today))
+	fb.append_array(_birding_asks(today))
 	# Broken promises draw a nitpicker onto the post that made them.
 	for pr in sres.get("broken", []):
 		var mine := _latest_your_post()

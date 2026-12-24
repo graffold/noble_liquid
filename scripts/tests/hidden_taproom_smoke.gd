@@ -109,7 +109,9 @@ func _run() -> void:
 	await physics_frame
 	willow.open_menu()
 	willow._set_up(ts)
+	_check(willow._stickers and _says(willow._menu, "Bird stickers, huh?"), "you notice the bird stickers when you set down the OG's fridge")
 	willow._close()
+	_check(not willow._stickers, "...once")
 	paused = false
 	for i in 3:
 		await physics_frame
@@ -262,4 +264,67 @@ func _pay_and_word(ts, id: String) -> void:
 	_check(feed._people_with("birder").size() <= 12, "a small circle knows (%d)" % feed._people_with("birder").size())
 	for l in SocialLines.BIRD_EMPTY + SocialLines.BIRD_MESS:
 		_check(l.to_lower().find(SocialLines.CODE_WORD) >= 0, "has the code word")
+	_secret_asked(ts, feed, id)
 	feed.reset()
+
+## Someone messages you about "gone birding": tell a friend, tell the wrong person, or shrug.
+func _secret_asked(ts, feed, id: String) -> void:
+	var today: int = feed._today()
+	var out: Array = []
+	for i in 40:
+		out.append_array(feed._birding_asks(today))
+	_check(out.size() == 1, "one person at a time asks")
+	var who: Array = feed.people.filter(func(p): return feed.is_asking(p))
+	_check(who.size() == 1 and feed.dm_options(who[0].id)[0].id == "bird_tell" and feed.dm_options(who[0].id)[1].id == "bird_shrug", "you can tell them or shrug it off")
+	_check(feed._birding_asks(today + 4).size() <= 1 and not (who[0].get("bird_ask", {"day": today + 4}).day == today), "they give up after a few days")
+	for p in feed.people:
+		p.erase("bird_ask")
+	var fans: Array = feed.people.filter(func(p): return p.kind == "fan" and not p.get("birder", false))
+	var loud: Array = SocialLines.BIRD_ASK_LOUD
+	var troll: Dictionary = feed._people_of(["troll"])[0]
+	feed._ask_birding(troll, today)
+	_check(not troll.bird_ask.keeps, "a nitpicker never keeps it quiet")
+	# a friend who can keep it
+	var pal: Dictionary = fans[0]
+	pal["warmth"] = 40.0
+	pal["bird_ask"] = {"day": today, "keeps": true}
+	var r: Dictionary = feed.message(pal.id, "bird_tell")
+	_check(r.ok and float(pal.warmth) == 60.0 and pal.birder and not feed.is_asking(pal), "telling a real friend: %s" % r.text)
+	# shrug
+	var other: Dictionary = fans[1]
+	other["warmth"] = 20.0
+	other["bird_ask"] = {"day": today, "keeps": false}
+	r = feed.message(other.id, "bird_shrug")
+	_check(r.ok and float(other.warmth) == 20.0 and not other.has("bird_blab"), "shrugging it off is safe: %s" % r.text)
+	# the wrong person, tidy spot
+	ts.stops[id]["fridge"] = {"Hazy": {"cans": 40, "q": 75.0}}
+	ts.stops[id]["litter"] = 0
+	ts.stops[id]["ranger_known"] = false
+	r = feed.message(troll.id, "bird_tell")
+	_check(r.ok and troll.has("bird_blab") and feed._birding_blabs(today).is_empty(), "the wrong person: nothing happens yet...")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(feed.get_save_data()))
+	feed.load_save_data(saved)
+	out = feed._birding_blabs(today + 2)
+	_check(out.size() == 1 and ts.fridge_cans(id) == 40 - Trails.BLAB_CROWD and int(ts.stop(id).litter) == Trails.BLAB_CROWD and ts.stop(id).ranger_known,
+			"...then (even after a save): %s" % out[0].text)
+	_check(feed._birding_blabs(today + 3).is_empty(), "only once")
+	# a messy spot loses its fridge
+	troll = feed._people_of(["troll"])[1]
+	troll["bird_ask"] = {"day": today, "keeps": false}
+	feed.message(troll.id, "bird_tell")
+	out = feed._birding_blabs(today + 2)
+	_check(not ts.stops.has(id) and out.size() == 1, "messy spot: %s" % out[0].text)
+	_check(feed._birding_asks(today).is_empty() and feed._birding_spot() == "", "no taproom, no questions")
+	ts.stops[id] = ts._new_stop(id)
+	# how they ask is an honest clue
+	var honest := true
+	for i in 60:
+		var p: Dictionary = feed.people[i]
+		feed._ask_birding(p, today)
+		var said: String = feed.thread(p.id)[-1].text
+		if (said in loud and p.bird_ask.keeps) or (said in SocialLines.BIRD_ASK_SAFE and not p.bird_ask.keeps):
+			honest = false
+	_check(honest, "loud askers can't keep it, quiet ones can")
+
+func _says(n: Node, text: String) -> bool:
+	return n.find_children("*", "Label", true, false).any(func(l): return not l.is_queued_for_deletion() and l.text.find(text) >= 0)

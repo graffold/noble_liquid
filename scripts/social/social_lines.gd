@@ -27,6 +27,24 @@ const BIRD_EMPTY := ["Gone birding. Feeder was empty. Sad little walk home.", "G
 const BIRD_MESS := ["Gone birding. Folks, please pick up your crumbs under the feeder.", "Gone birding. Lovely spot, messy feeder. Let's keep it nice so it stays ours."]
 const BIRD_COMMENT := ["Which trail? Never mind. I know.", "I don't own binoculars either.", "See you out there.", "Shhh. You'll scare the birds.",
 	"Heard the seed is really good this week."]
+## Someone outside the circle asks you about it in a message. HOW they ask is the clue: the
+## quiet ones can keep a secret, the loud ones can't, and some don't give much away.
+const BIRD_ASK_SAFE := ["I think I get the \"gone birding\" thing. Just between us: is it you? I won't say a word.",
+	"No pressure, but is \"gone birding\" what I think it is? I'd keep it to myself.",
+	"A friend winked at me and said \"gone birding\". I haven't told anyone. Is it yours?"]
+const BIRD_ASK_UNSURE := ["What's with everyone saying \"gone birding\" on here?", "Is \"gone birding\" a you thing? Half my feed is birds.",
+	"Since when does this town like birds so much? \"Gone birding\"?"]
+const BIRD_ASK_LOUD := ["OK what is \"gone birding\"?? Tell me and I'll post it, my followers will LOVE it.",
+	"My cousin's a park ranger and he hasn't seen any birders out there. So what's \"gone birding\"?",
+	"Everyone at work wants to know what \"gone birding\" means. I told them I'd find out by lunch!"]
+const BIRD_TELL := "OK, between us: look for a fridge with bird stickers, hidden just off the {trail}. Leave something in the jar and take your empties home."
+const BIRD_SHRUG := "Birding? Sounds relaxing. I've got tanks to clean."
+const BIRD_TOLD_BACK := ["That's the best thing I've heard all year. My lips are sealed.", "I knew it! Not a word, I promise. See you out there.",
+	"You trusted me with that. Thank you. I'm buying binoculars."]
+const BIRD_TOLD_LOUD := ["No WAY. This is huge.", "Ha! Amazing. I mean, I'll TRY to keep it quiet.", "Wait till they hear this."]
+const BIRD_SHRUG_BACK := ["Ha. Okay, keep your birds.", "Hm. Okay then.", "Fine, be mysterious."]
+const BIRD_BLAB := ["Solved it! \"Gone birding\" is a secret beer fridge off the {trail}. You're welcome, everybody!",
+	"So \"gone birding\" isn't birds. It's BEER. In the woods, off the {trail}. Who's coming?"]
 
 
 # ── Names ─────────────────────────────────────────────────────────────────────

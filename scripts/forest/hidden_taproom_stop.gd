@@ -10,6 +10,7 @@ const TRASH_AT := Vector2(-52, -4)
 
 var spot: String = ""
 var _just_found := false
+var _stickers := false         # you just set down the OG's fridge
 var _report: Dictionary = {}   # what the rounds you just did brought in
 var _body_solid: StaticBody2D = null
 
@@ -56,6 +57,7 @@ func show_discovery() -> void:
 func _close() -> void:
 	super._close()
 	_just_found = false
+	_stickers = false
 	_report = {}
 
 func _title() -> String:
@@ -99,7 +101,9 @@ func _option(body: VBoxContainer, ts, made: bool, text: String) -> void:
 		body.add_child(_lbl(why, 12, Color(0.9, 0.55, 0.45)))
 
 func _set_up(ts, made: bool = false) -> void:
+	var ogs: bool = ts.is_ogs(spot) and not made
 	var err: String = ts.setup_offgrid(spot, made)
+	_stickers = ogs and err == ""
 	var pl = get_tree().get_first_node_in_group("player")
 	if err == "" and pl is Node2D and (pl as Node2D).global_position.distance_to(global_position) < 50.0:
 		(pl as Node2D).global_position = global_position + Vector2(0, 46)   # step back: the fridge goes where you stood
@@ -108,6 +112,8 @@ func _set_up(ts, made: bool = false) -> void:
 func _fill_open(body: VBoxContainer, ts) -> void:
 	var s: Dictionary = ts.stop(spot)
 	var beers: int = ts.fridge_cans(spot)
+	if _stickers:   # the first fridge, the first time
+		body.add_child(_lbl("\"Bird stickers, huh? I guess that really works now.\"", 15, GOLD))
 	body.add_child(_lbl("Fridge: %d / %d beers%s" % [beers, Trails.fridge_cap(spot), "  (running warm: cloudy days)" if bool(s.warm) else ""], 16, CREAM))
 	var inside: Array = []
 	for b in s.fridge:
@@ -134,7 +140,8 @@ func _fill_open(body: VBoxContainer, ts) -> void:
 	if int(s.trash_cans) < Trails.MAX_TRASH_CANS:
 		body.add_child(_btn("Set out a%s trash can ($%d)" % ["" if int(s.trash_cans) == 0 else "nother", int(Trails.TRASH_CAN_PRICE)],
 				func(): _do(ts.add_trash_can(spot), "Trash can set out.")))
-	body.add_child(_lbl(("The OG's bird stickers started it: " if bool(s.get("og", false)) else "") + "those in the know say \"%s\" on the feed. The feeder is your fridge." % SocialLines.CODE_WORD, 11, DIM))
+	if int(s.served_total) > 0:
+		body.add_child(_lbl(("The OG's bird stickers started it: " if bool(s.get("og", false)) else "") + "those in the know say \"%s\" on the feed. The feeder is your fridge." % SocialLines.CODE_WORD, 11, DIM))
 	if carried <= 0:
 		body.add_child(_lbl("You're not carrying any beer. Pack cans or bottles on the brewery computer (Trails tab).", 11, DIM))
 	if ts.bagged > 0:

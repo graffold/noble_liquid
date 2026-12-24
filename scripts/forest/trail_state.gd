@@ -64,6 +64,7 @@ const TAPROOM_WORD := 1.5                  # …and they talk about it
 const OG_FRIDGE_PRICE := 120.0             # a little TLC for the OG's old solar fridge (there's one)
 const TAPROOM_PAY := 5.0                   # what a guest leaves per beer, on average (good beer, kept cold)
 const CURIOUS_PER_GUEST := 8               # about 1 in 8 who got interested turns up at the brewery taproom…
+const BLAB_CROWD := 15                     # beers a crowd takes when somebody blabs
 const CURIOUS_MAX := 4                     # …at most this many a night
 const MADE_FRIDGE := {"solar_fridge": 1}   # metal shop
 const BOTTLE_SLOTS := 2                    # a case of bottles weighs like two of cans
@@ -751,6 +752,29 @@ func ranger_arrives(spot: String) -> void:
 	elif not bool(s.ranger_known):
 		s["ranger_known"] = true
 		_note("A ranger found your fridge at %s. It was tidy, so he let it be — but he knows it's there now." % spot_name(spot))
+
+## Someone you told about a secret taproom posted it for everyone (SocialFeed). The ranger
+## hears and comes to look; if the fridge survives that, a crowd helps itself, pays nothing
+## and drops its empties. Clean up before he checks in again. Returns {hauled, taken}.
+func word_got_out(spot: String) -> Dictionary:
+	if not stops.has(spot):
+		return {"hauled": false, "taken": 0}
+	ranger_arrives(spot)
+	if not stops.has(spot):
+		changed.emit()
+		return {"hauled": true, "taken": 0}
+	var s: Dictionary = stops[spot]
+	var taken := 0
+	for b in s.fridge.keys():
+		var n: int = mini(BLAB_CROWD - taken, int(s.fridge[b].cans))
+		s.fridge[b]["cans"] = int(s.fridge[b].cans) - n
+		if int(s.fridge[b].cans) <= 0:
+			s.fridge.erase(b)
+		taken += n
+	s["litter"] = int(s.litter) + taken
+	_note("A crowd found %s: %d beers gone, nothing in the jar, empties on the ground." % [spot_name(spot), taken])
+	changed.emit()
+	return {"hauled": false, "taken": taken}
 
 func _ranger_report(spot: String) -> void:
 	ranger_warnings += 1
