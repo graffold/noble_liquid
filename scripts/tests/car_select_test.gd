@@ -285,6 +285,44 @@ func _run() -> void:
 		_check(b["speed"] > a["speed"] and b["quick"] < a["quick"] and b["grip"] > a["grip"] and b["stop_ft"] < a["stop_ft"] and b["steady"] > a["steady"],
 			"%s: every upgrade does something (%.0f → %.0f mph, %.1f → %.1f s)" % [v.display_name, a["speed"], b["speed"], a["quick"], b["quick"]])
 	dr.car_upgrades = {}
+
+	print("— reflections —")
+	var street := Node3D.new()                    # one shiny window and one brick wall
+	root.add_child(street)
+	var walls := {}
+	for nm in ["hb_glass", "hb_brick"]:
+		var wall := MeshInstance3D.new()
+		wall.mesh = BoxMesh.new()
+		var wm := StandardMaterial3D.new()
+		wm.resource_name = nm
+		wall.material_override = wm
+		street.add_child(wall)
+		walls[nm] = wm
+	dr.car_paint = { "Velvet Bubble": { "headlight": "#ff40b0" } }
+	var first := DeliveryVan3D.new()
+	first.vehicle = DeliveryVehicle.new("Velvet Bubble")
+	street.add_child(first)
+	var glow = first._lights._town_mat
+	_check(walls["hb_glass"].next_pass == glow and walls["hb_brick"].next_pass == null, "windows reflect the headlights, brick doesn't")
+	_check(glow.get_shader_parameter("tint").is_equal_approx(Color("#ff40b0")) and glow.get_shader_parameter("lit") == Vector2(1, 1), "in the colour you picked, from both lamps")
+	_check(first._lights._shining.any(func(s): return s[1] == first._lights._own_mat), "the car's own chrome does too")
+	var shown = display.make(street, "SLIV")
+	shown.apply_paint({ "headlight": "#28f040" })
+	_check(glow.get_shader_parameter("tint").is_equal_approx(Color("#ff40b0")), "a car in a menu doesn't light up the street")
+	var second := DeliveryVan3D.new()             # swapping cars: the new one arrives before the old one is gone
+	second.vehicle = DeliveryVehicle.new("Velvet Bubble")
+	street.add_child(second)
+	first.free()
+	_check(walls["hb_glass"].next_pass == glow, "swap cars: the windows follow the new one")
+	second.apply_paint({ "headlight": "#2050ff", "finish": "chrome" })
+	second.apply_paint({})
+	_check(walls["hb_glass"].next_pass == null and second._lights._shining.is_empty(), "stock headlights: no reflections")
+	second.apply_paint({ "headlight": "#2050ff" })
+	street.remove_child(second)
+	_check(walls["hb_glass"].next_pass == null, "drive away and the windows are clean again")
+	second.free()
+	street.queue_free()
+	dr.car_paint = {}
 	tuned.queue_free()
 	plain.queue_free()
 	cs._close()

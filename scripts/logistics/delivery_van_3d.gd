@@ -1784,7 +1784,7 @@ static func finish_key(slot: String) -> String:
 ## { "headlight": "#rrggbb", "underglow": "#rrggbb" }. Anything that isn't in there keeps its factory look.
 func apply_paint(colors: Dictionary) -> void:
 	if _lights != null:
-		_lights.apply(colors)
+		_lights.dull()
 	for slot in _paint_parts:
 		var finish: String = str(colors.get(finish_key(slot), ""))
 		var painted := {}                    # one new material per factory one
@@ -1803,6 +1803,8 @@ func apply_paint(colors: Dictionary) -> void:
 					painted[mat] = m
 				mat = painted[mat]
 			part["mesh"].set_surface_override_material(part["surface"], mat)
+	if _lights != null:
+		_lights.apply(colors)                # after the paint: shiny parts reflect the headlights
 
 ## The colour a slot left the factory with.
 func factory_color(slot: String) -> Color:
