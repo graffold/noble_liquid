@@ -128,7 +128,8 @@ func _run() -> void:
 		if rd.selling:
 			break
 	_check(rd.selling, "a pallet behind the table starts sales")
-	_check(rd.line == early and early.all(func(g): return g.came_at == 0.0), "the same %d people are first in line" % early.size())
+	# (someone new may already have joined the back)
+	_check(rd.line.slice(0, early.size()) == early and early.all(func(g): return g.came_at == 0.0), "the same %d people are first in line" % early.size())
 	_check(not rd._arrivals.is_empty(), "%d more on the way" % rd._arrivals.size())
 	for i in 200:
 		await process_frame

@@ -12,6 +12,7 @@ extends Node
 
 const DRD := preload("res://scripts/logistics/delivery_route_driver.gd")
 const RouteArrow := preload("res://scripts/logistics/route_arrow.gd")
+const DoneCard := preload("res://scripts/ui/deliveries_done_card.gd")
 const DROP_RADIUS: float = 9.0        # metres from the curb point
 const STOP_SPEED: float = 3.0         # m/s — basically stopped
 const UNLOAD_MINUTES: float = 15.0    # game time per drop-off (dolly + paperwork + chat)
@@ -272,6 +273,10 @@ func _drop(nm: String) -> void:
 		for i in range(msgs0, dr.nh_messages.size()):
 			said += "\n" + str(dr.nh_messages[i]["text"])
 		_say(said, 6.0 if dr.nh_messages.size() == msgs0 else 12.0)
+		if left == 0:
+			var card := DoneCard.open(self, DoneCard.summary(dr, true))
+			if nh.has_method("_exit_to_outside"):
+				card.head_back.connect(nh._exit_to_outside)
 	else:
 		_blocked[nm] = true
 		_say(str(r.get("text", "")), 5.0)

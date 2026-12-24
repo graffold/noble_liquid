@@ -163,6 +163,8 @@ func _run() -> void:
 		if i % 200 == 0:
 			print("[RELEASE]   t=%.0f line %d, %d still to come, %d sold, stock %d %s" % [rd._t, rd.line.size(), rd._arrivals.size(), served, rd.stock_units(), "" if rd.line.is_empty() else [rd.line[0].step, rd.line[0].wants, rd.line[0].global_position, rd.line[0]._path]])
 		max_line = maxi(max_line, rd.line.size())
+		if rd._arrivals.is_empty():       # some always find $8 too dear, so keep people coming until it's sold out
+			rd._arrivals.append(rd._t)
 		var now := int(tes.bottle_release.get("sold", 0))
 		over_limit = over_limit or now - served > 3
 		served = now

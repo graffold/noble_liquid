@@ -110,12 +110,13 @@ func _run() -> void:
 	var last := {}
 	var front_moved := false
 	for i in 200:
+		var dt := root.get_process_delta_time()      # the step they're about to walk (after the await it's the next one's)
 		for g in rd.line:
 			last[g] = g.global_position
 		await process_frame
 		for g in rd.line:
 			if last.has(g):
-				biggest = maxf(biggest, last[g].distance_to(g.global_position) / (95.0 * root.get_process_delta_time()))
+				biggest = maxf(biggest, last[g].distance_to(g.global_position) / (95.0 * dt))
 		front_moved = front_moved or rd.line[0].global_position.distance_to(q.front_spot()) > 1.0
 	_check(biggest < 1.6, "they walk over, nobody teleports (%.2f × walking pace)" % biggest)
 	_check(not front_moved, "the person at the table stays put")
