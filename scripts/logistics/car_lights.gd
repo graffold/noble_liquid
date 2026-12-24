@@ -17,7 +17,7 @@ const COLORS := [["White", "#ffffff"], ["Red", "#ff2020"], ["Orange", "#ff7a10"]
 
 const GROUP := "car_glow"            # every glow mesh is in it (a see-through car hides them)
 const SPILL := 1.1                   # how far underglow reaches past the car, metres
-const BEAM := 18.0                   # how far headlight colour reaches down the road, metres (long, to show past the car from the driving camera)
+const BEAM := 25.0                   # how far headlight colour reaches down the road, metres (long, to show past the car from the driving camera)
 const BEAM_ON_SHOW := 4.5            # ...for a car on show in a menu
 const LAMP_SPREAD := 0.28            # lamp pieces closer than this share one halo, metres
 const FADE_HEIGHT := 1.6             # in a jump the glow is gone by this height, metres
@@ -32,15 +32,15 @@ uniform vec4 beam : source_color = vec4(0.0);
 uniform vec2 half_size = vec2(0.9, 2.2);
 uniform vec2 lamps = vec2(-0.6, 0.6);                      // how far left and right they sit; 0 = none there
 uniform float spill = 1.1;
-uniform float reach = 18.0;
+uniform float reach = 25.0;
 uniform float strength = 1.0;
 varying vec2 p;
 float fan(float lamp_x) {                                   // one headlight's light on the road
 	vec2 v = vec2(p.x - lamp_x, -half_size.y - p.y);         // sideways, ahead
 	float d = length(v);
-	float angle = atan(v.x, max(v.y, 0.001));
-	float spread = exp(-angle * angle * 3.2);                // a wide cone with soft edges (half as bright 27 degrees out)
-	float fade = 1.0 / (1.0 + 9.0 * d * d / (reach * reach)) * (1.0 - smoothstep(reach * 0.5, reach, d));   // ever fainter, then gone
+	float angle = abs(atan(v.x, max(v.y, 0.001)));
+	float spread = 1.0 - smoothstep(0.42, 0.78, angle);      // a wide fan: even to 24 degrees each side, gone by 45
+	float fade = 1.0 / (1.0 + 5.0 * d * d / (reach * reach)) * (1.0 - smoothstep(reach * 0.5, reach, d));   // ever fainter, then gone
 	return spread * fade * smoothstep(-0.1, 0.5, v.y);
 }
 void vertex() {
@@ -174,7 +174,7 @@ func setup(model: Node3D, body: Node3D, bounds: AABB) -> void:
 	_ground_mat.set_shader_parameter("spill", SPILL)
 	_ground_mat.set_shader_parameter("reach", beam)
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(half.x + maxf(SPILL, beam * 0.8), half.y + beam) * 2.0
+	plane.size = Vector2(half.x + maxf(SPILL, beam), half.y + beam) * 2.0
 	_ground = _glow_mesh(plane, _ground_mat)
 	_ground.position = Vector3(0.0, 0.03, 0.0)
 	add_child(_ground)
