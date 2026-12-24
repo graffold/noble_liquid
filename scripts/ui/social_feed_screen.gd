@@ -297,8 +297,6 @@ func _list_people(messages_only: bool) -> void:
 			continue
 		arr.append(p)
 	arr.sort_custom(func(a, b):
-		if _sf.is_asking(a) != _sf.is_asking(b):   # someone's waiting on an answer
-			return _sf.is_asking(a)
 		var fa := (2 if bool(a.get("regular", false)) else 0) + (1 if bool(a.get("followed", false)) else 0)
 		var fb := (2 if bool(b.get("regular", false)) else 0) + (1 if bool(b.get("followed", false)) else 0)
 		if fa != fb:
@@ -319,7 +317,7 @@ func _list_people(messages_only: bool) -> void:
 		var th: Array = _sf.thread(str(p["id"]))
 		if not th.is_empty():
 			tags += "  · ✉ %d" % th.size()
-		btn.text = "%s%s  %s   —   %s  ·  warmth %d%s" % ["❗ " if _sf.is_asking(p) else "", p["name"], p["handle"], SocialFeed.KIND_LABEL.get(str(p["kind"]), ""),
+		btn.text = "%s  %s   —   %s  ·  warmth %d%s" % [p["name"], p["handle"], SocialFeed.KIND_LABEL.get(str(p["kind"]), ""),
 			int(p.get("warmth", 0)), tags]
 		var id := str(p["id"])
 		btn.pressed.connect(func(): _open({"kind": "person", "id": id}))

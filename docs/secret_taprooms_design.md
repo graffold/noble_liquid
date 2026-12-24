@@ -19,10 +19,11 @@ A fun way to get people to taste your beer: the social media you walk to.
   now want to see the brewery; about 1 in 8 of those turns up at your taproom.
 - The code word is "gone birding", from the bird stickers all over the OG's fridge. On the feed the feeder is the fridge, so posts also
   hint that it's empty or messy (`SocialLines.CODE_WORD`).
-- People outside the circle message you on Lauter to ask what "gone birding" is. Tell the
-  truth or shrug it off. How they ask is the clue: the quiet ones keep it (closer friend,
-  they join the circle and visit), the loud ones post it a day or two later (the ranger
-  comes to look, a crowd takes beer, pays nothing and leaves a mess).
+- The hype brewers (Thuban, Warwick, Jace, Sloane) live on Lauter. After 6
+  posts from at least 4 people they notice. Talk to one and they may ask what "gone birding" is:
+  tell the truth or shrug it off, in person only (`BirdingTalk`). It depends on who they are
+  and how you stand. The right one becomes a closer friend. The wrong one posts it a day or
+  two later: the ranger comes to look, a crowd takes beer, pays nothing and leaves a mess.
 - Litter is what gives you away: the ranger reports a messy spot.
 
 ## Stage 2: legal (not built)

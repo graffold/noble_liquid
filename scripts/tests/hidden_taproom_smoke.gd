@@ -120,7 +120,7 @@ func _run() -> void:
 	forest.queue_free()
 	current_scene = null
 	await process_frame
-	_loop(ts)
+	await _loop(ts)
 	ts.reset()
 	print("[TAPSPOT] %s" % ("ALL OK" if fail == 0 else "%d FAILED" % fail))
 	quit(mini(fail, 1))
@@ -180,7 +180,7 @@ func _loop(ts) -> void:
 	ts.stops[id]["fridge"] = {}
 	ts._on_day_changed()
 	_check(int(ts.stop(id).since.missed) > 0, "an empty fridge lets people down")
-	_pay_and_word(ts, id)
+	await _pay_and_word(ts, id)
 	var old: Dictionary = JSON.parse_string(JSON.stringify(ts.get_save_data()))
 	old.stops[id].erase("og")
 	ts.load_save_data(old)
@@ -264,67 +264,96 @@ func _pay_and_word(ts, id: String) -> void:
 	_check(feed._people_with("birder").size() <= 12, "a small circle knows (%d)" % feed._people_with("birder").size())
 	for l in SocialLines.BIRD_EMPTY + SocialLines.BIRD_MESS:
 		_check(l.to_lower().find(SocialLines.CODE_WORD) >= 0, "has the code word")
-	_secret_asked(ts, feed, id)
+	await _secret_asked(ts, feed, id)
 	feed.reset()
 
-## Someone messages you about "gone birding": tell a friend, tell the wrong person, or shrug.
+## A hype brewer asks about "gone birding" in person: tell a friend, tell the wrong one, or shrug.
 func _secret_asked(ts, feed, id: String) -> void:
-	var today: int = feed._today()
-	var out: Array = []
-	for i in 40:
-		out.append_array(feed._birding_asks(today))
-	_check(out.size() == 1, "one person at a time asks")
-	var who: Array = feed.people.filter(func(p): return feed.is_asking(p))
-	_check(who.size() == 1 and feed.dm_options(who[0].id)[0].id == "bird_tell" and feed.dm_options(who[0].id)[1].id == "bird_shrug", "you can tell them or shrug it off")
-	_check(feed._birding_asks(today + 4).size() <= 1 and not (who[0].get("bird_ask", {"day": today + 4}).day == today), "they give up after a few days")
-	for p in feed.people:
-		p.erase("bird_ask")
-	var fans: Array = feed.people.filter(func(p): return p.kind == "fan" and not p.get("birder", false))
-	var loud: Array = SocialLines.BIRD_ASK_LOUD
-	var troll: Dictionary = feed._people_of(["troll"])[0]
-	feed._ask_birding(troll, today)
-	_check(not troll.bird_ask.keeps, "a nitpicker never keeps it quiet")
-	# a friend who can keep it
-	var pal: Dictionary = fans[0]
-	pal["warmth"] = 40.0
-	pal["bird_ask"] = {"day": today, "keeps": true}
-	var r: Dictionary = feed.message(pal.id, "bird_tell")
-	_check(r.ok and float(pal.warmth) == 60.0 and pal.birder and not feed.is_asking(pal), "telling a real friend: %s" % r.text)
-	# shrug
-	var other: Dictionary = fans[1]
-	other["warmth"] = 20.0
-	other["bird_ask"] = {"day": today, "keeps": false}
-	r = feed.message(other.id, "bird_shrug")
-	_check(r.ok and float(other.warmth) == 20.0 and not other.has("bird_blab"), "shrugging it off is safe: %s" % r.text)
-	# the wrong person, tidy spot
+	var BT = load("res://scripts/social/birding_talk.gd")
+	var rel = root.get_node("/root/BrewerRelations")
+	var sloane := "Sloane Archer"
+	var warwick := "Hipster Warwick"
+	var thuban := "Hipster Thuban"
+	var voices: Dictionary = feed.bird_voices.duplicate()
+	feed.bird_voices = {"p1": 5, "p2": 5}
+	var few: bool = feed.birding_buzz()
+	feed.bird_voices = {"p1": 1, "p2": 1, "p3": 1, "p4": 1}
+	_check(not few and not feed.birding_buzz(), "a couple of loud people, or a few posts, isn't buzz")
+	feed.bird_voices = {"p1": 2, "p2": 1, "p3": 1, "p4": 1}
+	ts.stops[id]["last_served"] = 5
+	var news: Array = []
+	for i in 30:
+		news.append_array(feed._birding_posts(feed._today()))
+	_check(feed.birding_buzz() and news.size() == 1, "6 posts from 4 people is: %s" % str(news))
+	_check(voices.size() >= 4, "posts are counted by who wrote them (%d people)" % voices.size())
+	feed.bird_talk.clear()
+	_check(not BT.wants_to_ask(rel, warwick), "a brewer you haven't met says hello first")
+	for b in BT.TALK:
+		rel._met[b] = true
+	_check(feed.birding_buzz() and BT.TALK.keys().all(func(b): return BT.wants_to_ask(rel, b)), "the hype brewers have seen the buzz")
+	_check(not BT.wants_to_ask(rel, "Taproom Ron") and not BT.wants_to_ask(rel, "Farmer Otis"), "...the others aren't on Lauter all day")
+	_check(feed.dm_options(feed.people[0].id).all(func(o): return not str(o.id).begins_with("bird")), "you never talk about it online")
+	for who in BT.TALK:
+		_check(NpcBreweryCatalog.all().any(func(b): return b.brewer == who) and BT.KEEPS_AT.has(who) and BT.TALK[who].kept != "" and BT.TALK[who].loud != "", "%s has lines" % who)
+	var before: float = rel.get_rapport(sloane)
+	var line: String = BT.answer(rel, sloane, true)
+	_check(rel.get_rapport(sloane) > before and not feed.bird_talk[sloane].has("blab_day"), "Sloane keeps it: %s" % line)
+	_check(not BT.wants_to_ask(rel, warwick), "one brewer a day")
+	feed.bird_talk[sloane].day = -50
+	_check(not BT.wants_to_ask(rel, sloane) and BT.wants_to_ask(rel, warwick), "she knows now, someone else can ask")
+	before = rel.get_rapport(warwick)
+	BT.answer(rel, warwick, false)
+	_check(rel.get_rapport(warwick) == before and not feed.bird_talk[warwick].has("blab_day"), "shrugging it off is safe")
+	feed.bird_talk[warwick].day = feed._today() - 14
+	_check(BT.wants_to_ask(rel, warwick), "...and he may ask again later")
+	# the wrong one, tidy spot
 	ts.stops[id]["fridge"] = {"Hazy": {"cans": 40, "q": 75.0}}
 	ts.stops[id]["litter"] = 0
 	ts.stops[id]["ranger_known"] = false
-	r = feed.message(troll.id, "bird_tell")
-	_check(r.ok and troll.has("bird_blab") and feed._birding_blabs(today).is_empty(), "the wrong person: nothing happens yet...")
-	var saved: Dictionary = JSON.parse_string(JSON.stringify(feed.get_save_data()))
-	feed.load_save_data(saved)
-	out = feed._birding_blabs(today + 2)
+	line = BT.answer(rel, thuban, true)
+	var today: int = feed._today()
+	_check(feed.bird_talk[thuban].has("blab_day") and feed._birding_blabs(today).is_empty(), "Thuban can't: %s" % line)
+	feed.load_save_data(JSON.parse_string(JSON.stringify(feed.get_save_data())))
+	var out: Array = feed._birding_blabs(today + 2)
 	_check(out.size() == 1 and ts.fridge_cans(id) == 40 - Trails.BLAB_CROWD and int(ts.stop(id).litter) == Trails.BLAB_CROWD and ts.stop(id).ranger_known,
 			"...then (even after a save): %s" % out[0].text)
+	_check(feed.feed[-1].author_kind == "brewery" and feed.brewery_info(feed.feed[-1].author_id).brewer == thuban, "his brewery posted it: %s" % feed.feed[-1].text)
 	_check(feed._birding_blabs(today + 3).is_empty(), "only once")
 	# a messy spot loses its fridge
-	troll = feed._people_of(["troll"])[1]
-	troll["bird_ask"] = {"day": today, "keeps": false}
-	feed.message(troll.id, "bird_tell")
+	BT.answer(rel, "Jace Kim", true)
 	out = feed._birding_blabs(today + 2)
 	_check(not ts.stops.has(id) and out.size() == 1, "messy spot: %s" % out[0].text)
-	_check(feed._birding_asks(today).is_empty() and feed._birding_spot() == "", "no taproom, no questions")
+	_check(not feed.birding_buzz(), "no taproom, no questions")
+	# the real thing: walk up to a brewer, press E, pick, hear them out (a waiting lesson goes first)
 	ts.stops[id] = ts._new_stop(id)
-	# how they ask is an honest clue
-	var honest := true
-	for i in 60:
-		var p: Dictionary = feed.people[i]
-		feed._ask_birding(p, today)
-		var said: String = feed.thread(p.id)[-1].text
-		if (said in loud and p.bird_ask.keeps) or (said in SocialLines.BIRD_ASK_SAFE and not p.bird_ask.keeps):
-			honest = false
-	_check(honest, "loud askers can't keep it, quiet ones can")
+	feed.bird_talk.clear()
+	var gated: Array = root.get_node("/root/LessonRunner").gated_visitors()
+	print("[TAPSPOT] lessons waiting: ", gated)
+	var who := sloane
+	_check(not gated.has(who), "Sloane has no lesson waiting")
+	rel._met[who] = true
+	rel.rapport[who] = 20.0
+	var pd = root.get_node("/root/PortraitDialogue")
+	var world := Node2D.new()
+	root.add_child(world)
+	var npc = load("res://scenes/npcs/npc_brewer.tscn").instantiate()
+	npc.npc_name = who
+	world.add_child(npc)
+	await process_frame
+	npc.interact(null)
+	await process_frame
+	_check(pd.is_open() and str(pd._lines[0]).to_lower().find("gone birding") >= 0 and pd._choices.size() == 2, "she asks you face to face")
+	pd._index = pd._lines.size() - 1
+	pd._pick(0)
+	for i in 3:
+		await process_frame
+	_check(pd.is_open() and pd._lines[0] == BT.TALK[who].kept, "...and answers")
+	pd._close()
+	await process_frame
+	_check(feed.bird_talk[who].told and not npc._talking, "...then gets on with the day")
+	world.queue_free()
+	paused = false
+
 
 func _says(n: Node, text: String) -> bool:
 	return n.find_children("*", "Label", true, false).any(func(l): return not l.is_queued_for_deletion() and l.text.find(text) >= 0)
