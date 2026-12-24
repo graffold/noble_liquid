@@ -207,12 +207,20 @@ func _open_pause_menu() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_STOP
 	_pause_layer.add_child(bg)
 
+	var columns := HBoxContainer.new()   # the buttons, then the controls for this place
+	columns.add_theme_constant_override("separation", 40)
+	columns.set_anchors_preset(Control.PRESET_CENTER)
+	columns.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	columns.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_pause_layer.add_child(columns)
+
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
-	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	box.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_pause_layer.add_child(box)
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	columns.add_child(box)
+	var controls := ControlsPanel.new()
+	controls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	columns.add_child(controls)
 
 	var title := Label.new()
 	title.text = "PAUSED"

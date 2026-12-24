@@ -779,6 +779,7 @@ func _build_pause_menu() -> void:
 		get_tree().paused = false
 		get_tree().change_scene_to_file("res://scenes/crystal_oasis.tscn"))
 	_menu_button("Exit to Parking Lot", box).pressed.connect(_exit_to_outside)
+	ControlsPanel.attach_left_of(box)
 
 	var hint = Label.new()
 	hint.text = "Start / Esc to resume   ·   A / Enter to select"
