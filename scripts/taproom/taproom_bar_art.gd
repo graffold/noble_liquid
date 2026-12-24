@@ -292,9 +292,12 @@ static func _add_wood_floor(main: Node) -> void:
 		# keep the floor in step with the cold box (connect once per scene)
 		if not main.has_meta("wood_floor_tracks_cold") and sg.has_signal("changed"):
 			main.set_meta("wood_floor_tracks_cold", true)
-			sg.changed.connect(func():
+			# static function: nothing disconnects this lambda for us when the scene goes
+			var on_changed := func():
 				if is_instance_valid(main) and main.is_inside_tree():
-					_add_wood_floor(main))
+					_add_wood_floor(main)
+			sg.changed.connect(on_changed)
+			main.tree_exiting.connect(func(): sg.changed.disconnect(on_changed), CONNECT_ONE_SHOT)
 	var gm := main.get_node_or_null("/root/GameManager")
 	var tex := floor_tex_for(str(gm.bar_style) if gm else "rustic")
 	var idx := tint.get_index()

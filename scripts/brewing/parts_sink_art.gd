@@ -70,7 +70,11 @@ static func ensure_glass_sink(scene_root: Node) -> void:
 		s.offset = -Vector2(float(an[0]), float(an[1]))
 	fx.facing_changed.connect(func(_f): show.call())
 	if tv:
-		tv.view_swapped.connect(func(_t): show.call())
+		# A static function's lambda has no owner, so Godot won't disconnect it when the
+		# room is freed: do it here, or the next view turn runs it on a dead sink.
+		var on_swap := func(_t): show.call()
+		tv.view_swapped.connect(on_swap)
+		s.tree_exiting.connect(func(): tv.view_swapped.disconnect(on_swap), CONNECT_ONE_SHOT)
 	show.call()
 
 static func ensure(scene_root: Node) -> void:
