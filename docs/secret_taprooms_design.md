@@ -17,7 +17,7 @@ A fun way to get people to taste your beer: the social media you walk to.
   remembers what is in the fridge, how many drank, who found it empty, and which beers.
 - Guests leave about $5 a beer. Every restock tells you the money, and how many of them
   now want to see the brewery; about 1 in 8 of those turns up at your taproom.
-- The code word is "gone birding". On the feed the feeder is the fridge, so posts also
+- The code word is "gone birding", from the bird stickers all over the OG's fridge. On the feed the feeder is the fridge, so posts also
   hint that it's empty or messy (`SocialLines.CODE_WORD`).
 - Litter is what gives you away: the ranger reports a messy spot.
 

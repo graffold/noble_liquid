@@ -427,7 +427,7 @@ func _birding_posts(day: int) -> Array:
 			_add_comment(post, {"who_kind": "person", "who": str(other["id"]), "name": str(other["name"]), "text": L.pick(_rng, L.BIRD_COMMENT), "tone": "fan"})
 		n += 1
 	if first and n > 0:
-		return [{"tone": "good", "text": "📱 Someone posted \"%s\". They found your secret taproom, and that's the code." % L.CODE_WORD}]
+		return [{"tone": "good", "text": "📱 Someone posted \"%s\". They saw the bird stickers on the OG's fridge: that's the code for your secret taproom." % L.CODE_WORD}]
 	return []
 
 

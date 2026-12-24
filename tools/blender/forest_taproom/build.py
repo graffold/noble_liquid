@@ -195,8 +195,38 @@ def can(mb, x, y, z, col, r=0.05, h=0.15):
     mb.tube([V((x, y, z + h)), V((x, y, z + h + 0.015))], [r * 0.86, r * 0.8], tin, sides=10)
 
 
-def fridge(fill):
-    """The OG's solar fridge: a salvaged glass-door cooler with a panel on the roof."""
+def bird(mb, x, y, z, s, body, wing, flip=False, tilt=0.0):
+    """A die-cut bird sticker, flat on the fridge front (faces the camera): white edge, round
+    body, head, tail, wing, beak, eye. `s` = body length in metres."""
+    m = C.mat_basic("Sticker", "#ffffff", rough=0.4, vcol=True, coat=0.3)
+    ct, st = math.cos(tilt), math.sin(tilt)
+    k = -1 if flip else 1
+
+    def flat(pts, depth, col):
+        out = [V((x + k * s * (px * ct - pz * st), y - depth * 0.003, z + s * (px * st + pz * ct))) for px, pz in pts]
+        mb.add(out[::k], [tuple(range(len(out)))], m, C.srgb(col), False)
+
+    def oval(cx, cz, rx, rz, a=0.0):
+        return [(cx + rx * math.cos(t) * math.cos(a) - rz * math.sin(t) * math.sin(a),
+                 cz + rx * math.cos(t) * math.sin(a) + rz * math.sin(t) * math.cos(a))
+                for t in (math.tau * i / 20 for i in range(20))]
+
+    e = 0.075
+    flat(oval(0, 0, 0.36 + e, 0.27 + e, 0.25), 1, "#fffdf4")
+    flat(oval(0.27, 0.25, 0.19 + e, 0.18 + e), 1.3, "#fffdf4")
+    flat([(-0.72, -0.14), (-0.2, -0.3), (-0.2, 0.2), (-0.7, 0.14)], 1.6, "#fffdf4")
+    flat([(0.36, 0.1), (0.72, 0.24), (0.36, 0.42)], 1.6, "#fffdf4")
+    flat([(-0.64, -0.07), (-0.22, -0.17), (-0.22, 0.1), (-0.62, 0.08)], 2, wing)
+    flat([(0.42, 0.17), (0.62, 0.24), (0.42, 0.33)], 2, "#f0a020")
+    flat(oval(0, 0, 0.36, 0.27, 0.25), 3, body)
+    flat(oval(0.27, 0.25, 0.19, 0.18), 3.5, body)
+    flat(oval(-0.08, 0.02, 0.23, 0.13, -0.2), 5, wing)
+    flat(oval(0.33, 0.29, 0.045, 0.045), 5, "#1d1a18")
+
+
+def fridge(fill, og=False):
+    """A solar fridge: a salvaged glass-door cooler with a panel on the roof. `og` = the OG's
+    old one, covered in bird stickers (why its guests say they've "gone birding")."""
     mb = C.MB("Fridge")
     shell = C.mat_basic("Shell", "#e9e1cd", rough=0.45, vcol=True, noise=0.08, noise_scale=6, coat=0.25)
     dark = C.mat_basic("Inside", "#31424a", rough=0.7, vcol=True)
@@ -214,7 +244,17 @@ def fridge(fill):
         mb.box((sx * (w / 2 - 0.03), 0, z0 + h / 2), (0.06, d, h), shell)
     mb.box((0, 0, z0 + 0.09), (w, d, 0.18), shell)
     mb.box((0, 0, z0 + h - 0.09), (w, d, 0.18), shell)
-    mb.box((0, -d / 2 - 0.006, z0 + h - 0.09), (w * 0.62, 0.012, 0.1), brass)
+    if og:
+        f = -d / 2 - 0.03
+        mb.box((0, -d / 2 - 0.01, z0 + h - 0.13), (w - 0.02, 0.02, 0.26), C.mat_basic("Sign", "#3f7f86", rough=0.5, vcol=True))
+        bird(mb, -0.26, f, z0 + h - 0.15, 0.19, "#d23a2c", "#8e1f1c")
+        bird(mb, 0.0, f, z0 + h - 0.15, 0.19, "#f2c230", "#4a4438", tilt=0.12)
+        bird(mb, 0.26, f, z0 + h - 0.15, 0.19, "#4d8fd6", "#27549c", flip=True)
+        bird(mb, -0.14, f - 0.01, z0 + 0.27, 0.36, "#3c86d8", "#1f4c96", tilt=0.1)
+        bird(mb, 0.22, f - 0.01, z0 + 0.11, 0.25, "#ee7b2e", "#7a4426", flip=True, tilt=-0.1)
+        bird(mb, 0.23, f - 0.05, z0 + 0.98, 0.24, "#d23a2c", "#8e1f1c", flip=True, tilt=0.15)
+    else:
+        mb.box((0, -d / 2 - 0.006, z0 + h - 0.09), (w * 0.62, 0.012, 0.1), brass)
     for i in range(4):      # vent slots
         mb.box((-0.18 + i * 0.12, -d / 2 - 0.006, z0 + 0.09), (0.07, 0.01, 0.035), dark)
     shelves = 4
@@ -292,6 +332,9 @@ PROP_JOBS = {
     "fridge_empty": (lambda: fridge("empty"), (-0.8, -0.5, 1.7, 1.3)),
     "fridge_some": (lambda: fridge("some"), (-0.8, -0.5, 1.7, 1.3)),
     "fridge_full": (lambda: fridge("full"), (-0.8, -0.5, 1.7, 1.3)),
+    "fridge_og_empty": (lambda: fridge("empty", True), (-0.8, -0.5, 1.7, 1.3)),
+    "fridge_og_some": (lambda: fridge("some", True), (-0.8, -0.5, 1.7, 1.3)),
+    "fridge_og_full": (lambda: fridge("full", True), (-0.8, -0.5, 1.7, 1.3)),
     "trash_can": (lambda: trash(False), (-0.4, -0.35, 0.9, 0.7)),
     "trash_can_full": (lambda: trash(True), (-0.4, -0.35, 0.9, 0.7)),
     "empty_can": (lambda: litter(False), (-0.25, -0.15, 0.3, 0.2)),

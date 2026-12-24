@@ -82,7 +82,7 @@ func _fill_empty(body: VBoxContainer, ts) -> void:
 		body.add_child(_lbl("It's right near the trail, but nobody would ever know it's here.", 13, CREAM))
 	var ogs: bool = ts.is_ogs(spot)
 	if ogs:
-		body.add_child(_lbl("The OG had an old solar fridge for a spot like this. It still runs, it just needs a little TLC.", 13, CREAM))
+		body.add_child(_lbl("The OG had an old solar fridge for a spot like this. It's covered in bird stickers and it still runs, it just needs a little TLC.", 13, CREAM))
 	var fridge := "that fridge" if ogs else "a solar powered fridge"
 	body.add_child(_lbl("It already has seats. All it needs is %s and a trash can. Then you just come by and restock it, and people get to taste your beer." % fridge, 13, CREAM))
 	if _just_found:
@@ -134,7 +134,7 @@ func _fill_open(body: VBoxContainer, ts) -> void:
 	if int(s.trash_cans) < Trails.MAX_TRASH_CANS:
 		body.add_child(_btn("Set out a%s trash can ($%d)" % ["" if int(s.trash_cans) == 0 else "nother", int(Trails.TRASH_CAN_PRICE)],
 				func(): _do(ts.add_trash_can(spot), "Trash can set out.")))
-	body.add_child(_lbl("Those in the know say \"%s\" on the feed. The feeder is your fridge." % SocialLines.CODE_WORD, 11, DIM))
+	body.add_child(_lbl(("The OG's bird stickers started it: " if bool(s.get("og", false)) else "") + "those in the know say \"%s\" on the feed. The feeder is your fridge." % SocialLines.CODE_WORD, 11, DIM))
 	if carried <= 0:
 		body.add_child(_lbl("You're not carrying any beer. Pack cans or bottles on the brewery computer (Trails tab).", 11, DIM))
 	if ts.bagged > 0:
@@ -182,7 +182,8 @@ func _draw() -> void:
 	if s.is_empty():
 		return
 	var n: int = ts.fridge_cans(spot)
-	TaproomProps.draw(self, "fridge_empty" if n == 0 else ("fridge_full" if n > int(Trails.fridge_cap(spot) * 0.5) else "fridge_some"), Vector2.ZERO)
+	var fill := "empty" if n == 0 else ("full" if n > int(Trails.fridge_cap(spot) * 0.5) else "some")
+	TaproomProps.draw(self, ("fridge_og_" if bool(s.get("og", false)) else "fridge_") + fill, Vector2.ZERO)
 	for i in int(s.get("trash_cans", 0)):
 		var room := int(s.trash) - i * Trails.TRASH_CAN_HOLDS
 		TaproomProps.draw(self, "trash_can_full" if room >= int(Trails.TRASH_CAN_HOLDS * 0.8) else "trash_can", TRASH_AT + Vector2(-26 * i, 5 * i))

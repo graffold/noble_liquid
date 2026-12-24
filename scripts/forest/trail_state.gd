@@ -570,12 +570,14 @@ func setup_offgrid(spot: String, made: bool = false) -> String:
 	elif econ:
 		econ.spend_money(fridge_price(spot))
 	if is_taproom(spot):
-		if not made:
-			og_fridge_used = true
 		found[spot] = true
 	else:
 		get_node_or_null("/root/CraftingInventory").remove("oak_wood", STUMP_SEATS)
+	var ogs := is_ogs(spot) and not made
+	if ogs:
+		og_fridge_used = true
 	stops[spot] = _new_stop(spot)
+	stops[spot]["og"] = ogs   # the one covered in bird stickers
 	_spend_minutes(60.0)
 	_note("Hid a solar fridge at %s." % spot_name(spot))
 	changed.emit()
@@ -1689,6 +1691,10 @@ func load_save_data(d: Dictionary) -> void:
 	found = (d.get("found", {}) as Dictionary).duplicate()
 	og_fridge_used = bool(d.get("og_fridge_used", false))
 	bagged = int(d.get("bagged", 0))
+	if og_fridge_used:   # saved before the OG's fridge had its bird stickers: it's the first taproom's
+		var rooms: Array = stops.keys().filter(func(k): return is_taproom(str(k)))
+		if not rooms.is_empty() and rooms.all(func(k): return not stops[k].has("og")):
+			stops[rooms[0]]["og"] = true
 	curious = int(d.get("curious", 0))
 	curious_tonight = int(d.get("curious_tonight", 0))
 	ranger_warnings = int(d.get("ranger_warnings", 0))

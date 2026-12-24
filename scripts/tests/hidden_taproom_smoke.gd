@@ -136,6 +136,7 @@ func _loop(ts) -> void:
 	_make_fridges(ts, econ)
 	var m0: float = econ.money
 	_check(ts.setup_offgrid(id) == "" and is_equal_approx(econ.money, m0 - Trails.OG_FRIDGE_PRICE), "fixed up the OG's fridge, no logs needed")
+	_check(bool(ts.stop(id).og), "the OG's fridge has its bird stickers")
 	_check(is_equal_approx(ts.fridge_price("nat_pine_screen"), Trails.FRIDGE_PRICE), "he only had the one")
 	_check(ts.add_trash_can(id) == "", "trash can set out")
 	_check(ts.pack("Hazy", 1, 80.0, "bottle") == "" and ts.pack("Hazy", 1, 80.0) != "", "a case of bottles fills your arms")
@@ -178,6 +179,10 @@ func _loop(ts) -> void:
 	ts._on_day_changed()
 	_check(int(ts.stop(id).since.missed) > 0, "an empty fridge lets people down")
 	_pay_and_word(ts, id)
+	var old: Dictionary = JSON.parse_string(JSON.stringify(ts.get_save_data()))
+	old.stops[id].erase("og")
+	ts.load_save_data(old)
+	_check(bool(ts.stop(id).get("og", false)), "a save from before the stickers gets them")
 	# an older save: a stop with none of the new counts
 	ts.stops["farm_creek"] = {"spot": "farm_creek", "fridge": {"Old": {"cans": 40.0, "q": 70.0}}, "cash": 0.0, "trash_cans": 0, "trash": 0,
 			"litter": 0, "ranger_known": false, "warm": false, "served_total": 5, "last_served": 0, "last_missed": 0}
@@ -201,7 +206,7 @@ func _make_fridges(ts, econ) -> void:
 	_check(ts.setup_offgrid("nat_fern_nook").find("$120") >= 0, "the OG's fridge needs $120 of TLC")
 	_check(ts.setup_offgrid("nat_fern_nook", true).find("1 Solar Fridge") >= 0, "or a whole fridge of your own")
 	_craft(shop, "solar_fridge", 1)
-	_check(inv.get_count("steel_sheet") == 0 and ts.setup_offgrid("nat_fern_nook", true) == "" and not ts.og_fridge_used and inv.get_count("solar_fridge") == 0,
+	_check(inv.get_count("steel_sheet") == 0 and ts.setup_offgrid("nat_fern_nook", true) == "" and not ts.og_fridge_used and not bool(ts.stop("nat_fern_nook").og) and inv.get_count("solar_fridge") == 0,
 			"built one in the metal shop and carried it in")
 	_check(is_zero_approx(econ.money), "no cash needed")
 	inv.counts = had
