@@ -84,23 +84,25 @@ func _ready() -> void:
 		_finish(cfg_had, cfg_was)
 		return
 	await _shot("hud_default.png")
-	# drag the tickets panel 300 right, 120 down
+	# drag the tickets panel 300 left, 120 down
 	var a: Rect2 = _on_screen(gt)
 	var p0 := a.get_center()
 	await _move(p0, false)
 	await _mouse(MOUSE_BUTTON_LEFT, true, p0)
 	for i in 6:
-		await _move(p0 + Vector2(50, 20) * (i + 1))
-	await _mouse(MOUSE_BUTTON_LEFT, false, p0 + Vector2(300, 120))
+		await _move(p0 + Vector2(-50, 20) * (i + 1))
+	await _mouse(MOUSE_BUTTON_LEFT, false, p0 + Vector2(-300, 120))
 	var b: Rect2 = _on_screen(gt)
-	_check("drag moves the order tickets", b.position.distance_to(a.position + Vector2(300, 120)) < 3.0, "%s → %s" % [a.position, b.position])
-	# wheel over it: bigger, top-left stays put
+	_check("drag moves the order tickets", b.position.distance_to(a.position + Vector2(-300, 120)) < 3.0, "%s → %s" % [a.position, b.position])
+	# wheel over it: bigger, top-right stays put
 	for i in 4:
 		await _mouse(MOUSE_BUTTON_WHEEL_UP, true, b.get_center())
 		await _mouse(MOUSE_BUTTON_WHEEL_UP, false, b.get_center())     # a real wheel sends both
 	var c: Rect2 = _on_screen(gt)
 	_check("wheel makes it bigger", gt.s > 1.3 and c.size.x > b.size.x * 1.3, "s=%.2f" % gt.s)
-	_check("growing keeps its top-left corner", c.position.distance_to(b.position) < 3.0, "%s vs %s" % [c.position, b.position])
+	var cr := Vector2(c.end.x, c.position.y)
+	var br := Vector2(b.end.x, b.position.y)
+	_check("growing keeps its top-right corner", cr.distance_to(br) < 3.0, "%s vs %s" % [cr, br])
 	# pints panel: drag its corner out → bigger, bottom-centre stays put
 	var d: Rect2 = _on_screen(gp)
 	var corner := d.end - Vector2(4, 4)
@@ -117,7 +119,7 @@ func _ready() -> void:
 	await _shot("hud_moved_sized.png")
 	# remembered between sessions
 	var cf := ConfigFile.new()
-	_check("layout saved", cf.load(HudGrip.CFG) == OK and absf(float(cf.get_value("order_tickets", "scale", 1.0)) - gt.s) < 0.01)
+	_check("layout saved", cf.load(HudGrip.CFG) == OK and absf(float(cf.get_value("order_tickets_right", "scale", 1.0)) - gt.s) < 0.01)
 	# shrink limit + reset
 	gt.set_scale_factor(0.1)
 	_check("can't shrink past 60%", absf(gt.s - HudGrip.MIN_S) < 0.001)
