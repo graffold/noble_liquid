@@ -13,6 +13,10 @@ A fun way to get people to taste your beer: the social media you walk to.
 - Fridges can be bought or made in the metal shop. One is a solar panel, battery, cooling coil, 2 steel sheets, 2 insulation and glass.
 - Cans or bottles, no kegs, no ice. Carry beer out, fill the fridge, empty the jar, and
   take the empties back to the brewery to be recycled.
+- Getting beer there: press E at a pallet of cases in the brewery. Once you've found a secret
+  taproom a menu asks: move the case, or take it to the trail (2 cases of cans, or 1 of
+  bottles; put them back at a pallet). They're in the player's arms, a note says what's packed,
+  and the fridge takes them. The brewery computer (Trails tab) packs them too.
 - Guests come while you are away (`TrailState.simulate_spot_day`, every night). The stop
   remembers what is in the fridge, how many drank, who found it empty, and which beers.
 - Guests leave about $5 a beer. Every restock tells you the money, and how many of them
