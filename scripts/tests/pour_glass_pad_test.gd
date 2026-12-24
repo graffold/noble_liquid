@@ -1,5 +1,5 @@
-# pour_glass_pad_test.gd — on the pour screen a pad picks the glass with D-pad up / down
-# (the keyboard's [G]), the hints say so, and the glass locks once beer is in it.
+# pour_glass_pad_test.gd — on the pour screen a pad picks the glass with D-pad left / right
+# (the keyboard's [G]) without tilting it, the left stick tilts, the hints say so, and the glass locks once beer is in it.
 # Run:  Godot --headless --path . -s res://scripts/tests/pour_glass_pad_test.gd
 extends SceneTree
 
@@ -40,14 +40,14 @@ func _run() -> void:
 		{"var": "pilsner_glass", "name": "Pilsner", "count": 2},
 		{"var": "tulip_glass", "name": "Tulip", "count": 3}])
 	await _frames(5)
-	_check(mg._instr_label.text.contains("[D-pad ▲/▼] change") and not mg._instr_label.text.contains("[G]"), "the hint shows the D-pad")
-	await _pad(JOY_BUTTON_DPAD_DOWN)
-	_check(mg._selected_glass_var() == "pilsner_glass", "down: next glass, skipping the one with none clean (%s)" % mg._selected_glass_var())
+	_check(mg._instr_label.text.contains("[D-pad ◀/▶] change") and not mg._instr_label.text.contains("[G]"), "the hint shows the D-pad")
+	await _pad(JOY_BUTTON_DPAD_RIGHT)
+	_check(mg._selected_glass_var() == "pilsner_glass", "right: next glass, skipping the one with none clean (%s)" % mg._selected_glass_var())
 	_check(mg._instr_label.text.contains("Glass: Pilsner") and mg._title_label.text.contains("Pilsner"), "the screen names the new glass")
-	await _pad(JOY_BUTTON_DPAD_UP)
-	_check(mg._selected_glass_var() == "shaker_pint", "up: back again (%s)" % mg._selected_glass_var())
-	await _pad(JOY_BUTTON_DPAD_UP)
-	_check(mg._selected_glass_var() == "tulip_glass", "up from the first wraps to the last (%s)" % mg._selected_glass_var())
+	await _pad(JOY_BUTTON_DPAD_LEFT)
+	_check(mg._selected_glass_var() == "shaker_pint", "left: back again (%s)" % mg._selected_glass_var())
+	await _pad(JOY_BUTTON_DPAD_LEFT)
+	_check(mg._selected_glass_var() == "tulip_glass", "left from the first wraps to the last (%s)" % mg._selected_glass_var())
 	var k := InputEventKey.new()
 	k.keycode = KEY_G
 	k.pressed = true
@@ -55,8 +55,34 @@ func _run() -> void:
 	await _frames(2)
 	_check(mg._selected_glass_var() == "shaker_pint", "[G] still works (%s)" % mg._selected_glass_var())
 
+	# D-pad held: the glass changes but doesn't tilt. The stick tilts and doesn't change it.
+	mg._tilt_deg = 20.0
+	var e := InputEventJoypadButton.new()
+	e.button_index = JOY_BUTTON_DPAD_RIGHT
+	e.pressed = true
+	Input.parse_input_event(e)
+	await _frames(15)
+	_check(mg._tilt_deg == 20.0, "holding the D-pad doesn't tilt it")
+	e = e.duplicate()
+	e.pressed = false
+	Input.parse_input_event(e)
+	await _pad(JOY_BUTTON_DPAD_LEFT)
+	for dir in [-1.0, 1.0]:
+		mg._tilt_deg = 20.0
+		var held: String = mg._selected_glass_var()
+		var m := InputEventJoypadMotion.new()
+		m.axis = JOY_AXIS_LEFT_X
+		m.axis_value = dir
+		Input.parse_input_event(m)
+		await _frames(15)
+		_check((mg._tilt_deg - 20.0) * dir > 0.0 and mg._selected_glass_var() == held, "left stick %s tilts it (%.1f)" % ["left" if dir < 0 else "right", mg._tilt_deg])
+		m = m.duplicate()
+		m.axis_value = 0.0
+		Input.parse_input_event(m)
+		await _frames(2)
+
 	mg._has_poured = true
-	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_DPAD_RIGHT)
 	_check(mg._selected_glass_var() == "shaker_pint" and mg._result_label.visible, "locked once beer is in it, and says so")
 	_check(is_instance_valid(mg) and not mg._closed, "still on the pour screen")
 	paused = false

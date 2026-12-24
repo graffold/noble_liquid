@@ -2450,7 +2450,7 @@ class PourDraw extends Control:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	layer = 90
-	set_meta("pad_prompts", {"[R]": "[X]", "[Space]": "[Y]", "[Z]/[C]": "[LB]/[RB]", "[G]": "[D-pad ▲/▼]"})   # PadUI: dump X, serve Y, bar pick LB/RB, glass D-pad
+	set_meta("pad_prompts", {"[R]": "[X]", "[Space]": "[Y]", "[Z]/[C]": "[LB]/[RB]", "[G]": "[D-pad ◀/▶]"})   # PadUI: dump X, serve Y, bar pick LB/RB, glass D-pad
 	var ms = get_node_or_null("/root/MenuStack")
 	if ms and ms.has_method("push"):
 		ms.push()
@@ -3194,10 +3194,14 @@ func _process(delta: float) -> void:
 	_tick_service_clock(delta)
 
 	# Tilt steering: left/A straightens toward 0°, right/D tilts toward 45°.
+	# On a pad it's the left stick only: ui_left / ui_right would also be the D-pad,
+	# which changes the glass here.
 	var steer: float = 0.0
-	if Input.is_action_pressed("ui_left") or Input.is_key_pressed(KEY_A):
+	var pad_ui := get_node_or_null("/root/PadUI")
+	var stick_x: float = pad_ui.stick(false).x if pad_ui else 0.0
+	if stick_x < -0.3 or Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
 		steer -= 1.0
-	if Input.is_action_pressed("ui_right") or Input.is_key_pressed(KEY_D):
+	if stick_x > 0.3 or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
 		steer += 1.0
 	_tilt_deg = clampf(_tilt_deg + steer * TILT_SPEED_DEG * delta, 0.0, MAX_TILT_DEG)
 
@@ -3306,14 +3310,14 @@ func _input(event: InputEvent) -> void:
 	if _has_poured and _handle_dump_key(event):
 		get_viewport().set_input_as_handled()
 		return
-	# [G] / pad D-pad up + down → cycle which glass type to use (only matters with >1 stocked). LOCKED
+	# [G] / pad D-pad left + right → cycle which glass type to use (only matters with >1 stocked). LOCKED
 	# once beer has started flowing into this glass — finish/dump for a fresh one.
 	var glass_dir: int = 0
 	if event is InputEventKey and event.pressed and event.keycode == KEY_G and not event.echo:
 		glass_dir = 1
 	elif event is InputEventJoypadButton and event.pressed:
-		if event.button_index == JOY_BUTTON_DPAD_DOWN: glass_dir = 1
-		elif event.button_index == JOY_BUTTON_DPAD_UP: glass_dir = -1
+		if event.button_index == JOY_BUTTON_DPAD_RIGHT: glass_dir = 1
+		elif event.button_index == JOY_BUTTON_DPAD_LEFT: glass_dir = -1
 	if glass_dir != 0:
 		if _has_poured:
 			if _result_label:
