@@ -160,6 +160,11 @@ func _pass() -> void:
 		m.setup("brewery", Vector2i(6, 4))
 		current_scene.add_child(m)
 		return m)
+	await _run("room_finish_footprint", "res://scripts/ui/room_finish_menu.gd", func():
+		var m = load("res://scripts/ui/room_finish_menu.gd").new()
+		m.setup("brewery")
+		current_scene.add_child(m)
+		return m)
 	await _run("virtual_keyboard", "res://scripts/ui/virtual_keyboard.gd", func():
 		return VirtualKeyboard.open(current_scene, "Hoppy Moon", "Beer name"))
 	await _run("pallet_stack_view (loader)", "res://scripts/ui/pallet_stack_view.gd", _pallet_loader, func(o):

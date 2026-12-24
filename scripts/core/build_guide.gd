@@ -4,7 +4,7 @@
 # moment they open a build mode (signalling intent), then shows a single banner
 # naming the next action, following the real state across BOTH scenes:
 #
-#   outside: Landscaping → Add to Building → pick walls + floor → click a square
+#   outside: Landscaping → Add to Building → click squares → Done with Footprint
 #
 # It reads everything off SiteGrid (the persisted authority) plus which scene is
 # loaded, so it resumes correctly after a save/scene change and never has to store
@@ -116,7 +116,7 @@ func _next_step_text() -> String:
 	if _blank_count() > 0:
 		if _in_brewery():
 			return "Your new squares are flashing because they're blank. Open Build Mode and click one to pick its walls and floor."
-		return "The new square flashes until it's finished. Pick walls and a floor in Landscaping, under Add to Building."
+		return "The new square flashes until it's finished. In Landscaping, press Done with Footprint to pick its floor and walls."
 	if _in_brewery():
 		return "To grow the building, head OUTSIDE and open Landscaping."
-	return "In Landscaping, pick Add to Building, choose walls and a floor, then click a square touching the brewery."
+	return "In Landscaping, pick Add to Building, then click squares touching the brewery."

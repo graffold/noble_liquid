@@ -1,20 +1,22 @@
-# room_finish_menu.gd — pick the walls + floor of a blank building square (the ones
-# that flash). Opened by clicking one inside in Build Mode; outside, the same choices
-# sit in the Landscaping menu (room_finish_picker.gd).
-# Fills just that square, or every blank square at once.
+# room_finish_menu.gd — pick the walls + floor of blank building squares (the ones
+# that flash). Outside, Landscaping's "Done with Footprint" opens it for the whole
+# footprint at once. Inside, clicking a blank square in Build Mode opens it for that
+# square, or every blank one.
 extends CanvasLayer
+
+signal built     # the whole footprint has its walls + floor
 
 const Picker := preload("res://scripts/ui/room_finish_picker.gd")
 
 var _building := ""
-var _cell := Vector2i.ZERO
+var _cell = null                # the square clicked, null = the whole footprint
 var _pick: Picker
 
 var _one_btn: Button
 var _all_btn: Button
 var _msg: Label
 
-func setup(building: String, cell: Vector2i) -> void:
+func setup(building: String, cell = null) -> void:
 	_building = building
 	_cell = cell
 
@@ -34,7 +36,7 @@ func _ready() -> void:
 	vb.add_theme_constant_override("separation", 10)
 	panel.add_child(vb)
 
-	var title := _label(vb, "Finish the new room", 24)
+	var title := _label(vb, "Pick a floor and walls" if _cell == null else "Finish the new room", 24)
 	title.add_theme_color_override("font_color", NLStyle.GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -54,9 +56,10 @@ func _ready() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
 	vb.add_child(row)
-	_one_btn = _button(row, func(): _fill([_cell]))
+	if _cell != null:
+		_one_btn = _button(row, func(): _fill([_cell]))
 	_all_btn = _button(row, func(): _fill(SiteGrid.blank_squares(_building)))
-	_button(row, queue_free).text = "Close"
+	_button(row, queue_free).text = "Back" if _cell == null else "Close"
 	_refresh()
 	MenuStack.push()   # PadUI highlights the first button for controller players
 
@@ -86,6 +89,11 @@ func _button(parent: Node, on_press: Callable) -> Button:
 
 func _refresh() -> void:
 	var blank: Array = SiteGrid.blank_squares(_building)
+	if _cell == null:
+		_all_btn.text = "Build It  $%d" % int(_pick.total(blank))
+		_all_btn.disabled = not _pick.is_complete()
+		_msg.text = "For all %d new squares." % blank.size() if blank.size() > 1 else "For your new square."
+		return
 	_one_btn.text = "This square  $%d" % int(_pick.cost(_cell))
 	_one_btn.disabled = not _pick.changes(_cell)
 	_all_btn.text = "All %d blank squares  $%d" % [blank.size(), int(_pick.total(blank))]
@@ -96,6 +104,9 @@ func _refresh() -> void:
 func _fill(cells: Array) -> void:
 	if not _pick.buy(cells):
 		_msg.text = "Not enough money. You need $%d." % int(_pick.total(cells))
+	elif _cell == null:
+		built.emit()
+		queue_free()
 	elif not SiteGrid.is_square_blank(_building, _cell):
 		queue_free()
 	else:
