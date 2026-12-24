@@ -359,8 +359,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if not (event is InputEventMouseButton or event is InputEventMouseMotion):
 		return
-	if _over_my_ui(get_viewport().get_mouse_position()):
-		return   # pointer is over MY palette/buttons — let the UI handle it
+	if _over_my_ui(get_viewport().get_mouse_position()) or MenuStack.pointer_over_ui():
+		return   # pointer is over a palette/button — let the UI handle it
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_painting = true

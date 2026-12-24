@@ -101,7 +101,7 @@ func _input(event: InputEvent) -> void:
 
 	# ── Mouse click on vessel ──
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if _is_click_on_vessel(event.position):
+		if not MenuStack.pointer_over_ui() and _is_click_on_vessel(event.position):
 			# During a hose drag, don't consume clicks — the Attach/Drop button handles it
 			if _find_active_hose_drag() != null:
 				return
