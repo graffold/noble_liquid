@@ -151,6 +151,15 @@ func _pass() -> void:
 			func(_i, n): return "%d lb" % (n * 5),
 			func(_i, _n): return "Final gravity 12.3 → 12.6 °P   ·   ABV 4.9% → 4.8%\nAim for 16.0 °P. 3.4 °P too dry",
 			func(_i, _n): pass))
+	await _run("room_finish_menu", "res://scripts/ui/room_finish_menu.gd", func():
+		var sg = root.get_node("/root/SiteGrid")
+		for c in [Vector2i(6, 4), Vector2i(7, 4)]:
+			sg.claim_square("brewery", c, "blank", "blank")
+		root.get_node("/root/SkillTreeProgress").unlocked["Construction_blueprints_cinderblock_structures"] = true   # the widest it gets
+		var m = load("res://scripts/ui/room_finish_menu.gd").new()
+		m.setup("brewery", Vector2i(6, 4))
+		current_scene.add_child(m)
+		return m)
 	await _run("virtual_keyboard", "res://scripts/ui/virtual_keyboard.gd", func():
 		return VirtualKeyboard.open(current_scene, "Hoppy Moon", "Beer name"))
 	await _run("pallet_stack_view (loader)", "res://scripts/ui/pallet_stack_view.gd", _pallet_loader, func(o):

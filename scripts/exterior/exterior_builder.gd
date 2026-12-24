@@ -19,6 +19,7 @@ var base: Rect2                   # outside_base in world px
 var BW: float
 var BD: float
 var squares: Dictionary = {}      # Vector2i -> wall type
+var open_floors: Dictionary = {}  # Vector2i -> floor Color, seen where a square has no walls yet
 var core_c0: int; var core_c1: int; var core_r0: int; var core_r1: int
 var collisions: Array[Rect2] = [] # world-px rects for protrusions (cross-gable, dock)
 var max_h := 0.0
@@ -605,7 +606,24 @@ func _h_at(hd: Dictionary, x0: float, z0: float, x: float, z: float) -> float:
 		"S": t = (z - z0) / C
 	return lerpf(hd.hi, hd.lo, clampf(t, 0.0, 1.0))
 
+## A square whose walls haven't been picked: low plain white walls, no roof, bare floor.
+const BLANK_H := 1.2
+func _build_blank_square(c: Vector2i) -> void:
+	var x0 := cell_x0(c); var z0 := cell_z0(c); var x1 := x0 + C; var z1 := z0 + C
+	_grow(x0, z0, BLANK_H); _grow(x1, z1)
+	var fl: Color = open_floors.get(c, ExpansionDefs.BLANK_COLOR)
+	m.quad("c:#" + fl.to_html(false) + ":0.9", Vector3(x0, 0.05, z0), Vector3(x1, 0.05, z0), Vector3(x1, 0.05, z1), Vector3(x0, 0.05, z1), Vector3.UP, "wall", 1.0)
+	var key := "c:#" + ExpansionDefs.BLANK_COLOR.to_html(false) + ":0.9"
+	var corners := [Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1)]
+	for i in 4:
+		var out: Vector2i = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)][i]
+		if not is_bld(c + out):
+			m.wall_panel(key, corners[i], corners[(i + 1) % 4], BLANK_H, BLANK_H, 0.2, Vector2(out), 1.0)
+
 func _build_square(c: Vector2i, wall_type: String) -> void:
+	if wall_type == ExpansionDefs.BLANK:
+		_build_blank_square(c)
+		return
 	var tex: Array = st.walls.get(wall_type, st.walls.wood)
 	var wkey := "t:" + String(tex[0]); var wtile := float(tex[1])
 	var hd := square_heights(c, wall_type)
@@ -676,14 +694,16 @@ func _build_south_facade() -> void:
 		if absf(zf - BD) < 0.01:
 			return e
 		var c := Vector2i(col, int(round((base.position.y + zf * PXM) / 100.0)) - 1)
+		if squares.get(c, "") == ExpansionDefs.BLANK:
+			return 0.0             # nothing to hang a window on
 		var hd := square_heights(c, String(squares.get(c, "wood")))
 		return hd.hf if hd.masonry else hd.lo
 	var door_x := lx(1100.0)
 	var door_col := 11
 	var dock_x := 5.2
 	var dock_col := int(floor((base.position.x + dock_x * PXM) / 100.0))
-	enter_door(door_x, south_z(door_col), face_h.call(door_col))
-	prod_door(dock_x, south_z(dock_col), face_h.call(dock_col))
+	enter_door(door_x, south_z(door_col), maxf(face_h.call(door_col), 3.7))   # the way in stands even before the walls do
+	prod_door(dock_x, south_z(dock_col), maxf(face_h.call(dock_col), 3.7))
 	var skip := [dock_col - 1, dock_col, dock_col + 1, door_col]
 	for col in range(core_c0, 15):
 		if col in skip:
@@ -694,6 +714,8 @@ func _build_south_facade() -> void:
 		if absf(zf - BD) < 0.01:
 			if col == 8 or col == 13:
 				win(cx, zf, 2.0, 1.8, minf(1.8, e - 2.6), 2, 2, st.frame, 0.12)
+		elif h <= 0.0:
+			continue
 		elif col == 9:
 			door(st.enter if st.enter != "deco" else "#1f6a50", cx, zf, 1.0, minf(2.2, h - 0.6))
 			lamp(cx, minf(2.7, h - 0.2), zf)

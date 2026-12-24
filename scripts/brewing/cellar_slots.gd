@@ -2,8 +2,7 @@
 #
 # Each module has 6 slots (index 0..5). A slot is empty until the player buys an
 # FV or BBT into it; the type is then fixed (with a stable tank_id) until removed.
-# Static so it survives the outside↔cellar scene reloads within a run. (Save-file
-# persistence is a later step.)
+# Static so it survives the outside↔cellar scene reloads; saved along with SiteGrid.
 class_name CellarSlots
 
 static var types: Dictionary = {}     # "mx_my_i" -> "fv" | "bbt"
@@ -42,3 +41,12 @@ static func remove(m: Vector2i, i: int) -> void:
 	types.erase(k)
 	sizes.erase(k)
 	ids.erase(k)
+
+static func get_save_data() -> Dictionary:
+	return {"types": types.duplicate(), "sizes": sizes.duplicate(), "ids": ids.duplicate(), "next_id": _next_id}
+
+static func load_save_data(d: Dictionary) -> void:
+	types = d.get("types", {}).duplicate()
+	sizes = d.get("sizes", {}).duplicate()
+	ids = d.get("ids", {}).duplicate()
+	_next_id = int(d.get("next_id", 1))

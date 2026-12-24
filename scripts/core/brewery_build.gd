@@ -29,6 +29,7 @@ const CORE_INTERIOR := Rect2(20, 20, 1980, 1180)
 
 const DOOR_COST := 120.0
 const DOOR_MIN := 15.0
+const ROOF_MIN := 35.0
 const COLDEXT_COST := 700.0
 const COLDEXT_MIN := 45.0
 const COLD_EXT_STEP := 100.0   # px the cold box grows per $700 extend
@@ -129,6 +130,7 @@ func _sync_bounds() -> void:
 
 func _add_extra_tools(vb: VBoxContainer) -> void:
 	_add_tool_btn(vb, "Cold Door  ($%d)" % int(DOOR_COST), "door")
+	_add_tool_btn(vb, "Reinforce Roof  ($%d)" % int(_grid.ROOF_RETROFIT_COST), "roof")
 	# Extend the cold box in whichever direction the player wants — longer (N/S) or
 	# wider (E/W). Each press buys one COLD_EXT_STEP-deep strip for $700; the strip's
 	# area (sq ft) depends on the side's length, so the player shapes the room.
@@ -163,14 +165,41 @@ func _add_extra_tools(vb: VBoxContainer) -> void:
 func _tool_info(tool_id: String) -> String:
 	if tool_id == "door":
 		return "Door: click a cold-box wall that faces the brewery."
+	if tool_id == "roof":
+		return "Reinforce Roof: click a square so tanks of %d BBL and up can stand there." % TankFarm.OUTDOOR_ROOF_MIN_BBL
 	return super._tool_info(tool_id)
 
 func _apply_extra(pos: Vector2) -> void:
 	if _tool == "door":
 		_do_door(pos)
+	elif _tool == "roof":
+		_do_roof(pos)
+
+func _do_roof(pos: Vector2) -> void:
+	var sq = _grid.square_at_interior(_building, pos)
+	if sq == null:
+		_flash("Click a square inside the brewery."); return
+	if _grid.is_tank_roof(_building, sq):
+		_flash("The roof over that square is already reinforced."); return
+	if not _spend(_grid.ROOF_RETROFIT_COST, ROOF_MIN):
+		return
+	_grid.retrofit_tank_roof(_building, sq)
+	_flash("Roof reinforced. Big tanks can stand here now.")
+
+## Reinforced squares in blue, the one under the cursor outlined.
+func _draw_roof_squares() -> void:
+	for cell in _grid.building_squares(_building):
+		if _grid.is_tank_roof(_building, cell):
+			draw_rect(_grid.interior_cell_rect(_building, cell).grow(-3.0), Color(0.45, 0.75, 0.95, 0.25))
+	var sq = _grid.square_at_interior(_building, _pad_pos if _pad_active else get_global_mouse_position())
+	if sq != null:
+		var ok: bool = not _grid.is_tank_roof(_building, sq)
+		draw_rect(_grid.interior_cell_rect(_building, sq), Color(0.35, 0.9, 0.5) if ok else Color(0.95, 0.35, 0.3), false, 2.5)
 
 func _draw_extra() -> void:
 	_draw_block_highlight()
+	if _tool == "roof":
+		_draw_roof_squares()
 	if _tool != "door":
 		return
 	var cr: Array = _grid.cold_rect

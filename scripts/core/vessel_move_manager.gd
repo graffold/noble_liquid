@@ -626,7 +626,7 @@ func _is_placement_valid(world_pos: Vector2) -> bool:
 	# Outdoor / roof tanks (400 BBL+) may only sit on a retrofitted tank roof.
 	if sg != null and _is_outdoor_or_roof_vessel(_moving_vessel):
 		if not sg.has_method("is_tank_roof_at") or not sg.is_tank_roof_at("brewery", world_pos):
-			_reject_reason = "needs a reinforced tank roof — retrofit this roof section first"
+			_reject_reason = "needs a reinforced tank roof — use Build Mode > Reinforce Roof here first"
 			return false
 
 	# Check overlap with other vessels (FermentorTanks, BrightTanks, Vessels, filters, swing panels, etc.)

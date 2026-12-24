@@ -12,12 +12,16 @@ const MIN_BREWHOUSE_BBL: int = 100
 const OUTDOOR_ROOF_MIN_BBL: int = 400
 const BREWHOUSE_TIERS: Array = [5, 15, 30, 50, 100, 250]
 
-## Largest brewhouse the player owns (scans the brewhouse_site group). 0 if none.
+## Largest brewhouse the player owns. 0 if none. The rigs themselves only exist while
+## the brewery is loaded, so outside (or down in the cellar) ask the brewery snapshot.
 static func max_brewhouse_bbl(ctx: Node) -> int:
 	var best: int = 0
 	if ctx != null and ctx.is_inside_tree():
 		for s in ctx.get_tree().get_nodes_in_group("brewhouse_site"):
 			best = maxi(best, int(s.get("size_bbl")))
+		var ss = ctx.get_node_or_null("/root/SaveSystem")
+		if best == 0 and ss != null:
+			best = ss.get_pending_max_brewhouse_bbl()
 	return best
 
 ## Is the tank-farm expansion available to the player yet?
