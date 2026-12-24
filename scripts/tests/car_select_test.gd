@@ -80,6 +80,8 @@ func _run() -> void:
 	_check(car != null, "the car is parked in the packer")
 	var solid := 0
 	for m in car.find_children("*", "MeshInstance3D", true, false):
+		if not m.visible:
+			continue                     # its lights are off in here
 		for s in (m.mesh.get_surface_count() if m.mesh else 0):
 			if m.get_active_material(s).transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
 				solid += 1
@@ -148,7 +150,7 @@ func _run() -> void:
 	var chrome = _paint_of(bubble, "wheel")
 	cs._paint_btn.grab_focus()
 	await _press("ui_accept")
-	_check(cs._paint_card != null and not cs._card.visible, "Paint this car opens the colours")
+	_check(cs._paint_card != null and not cs._card.visible, "Paint opens the colours")
 	await _press("ui_right")
 	_check(cs.index == 0, "left / right no longer flips cars")
 	var sw = root.gui_get_focus_owner()
@@ -192,6 +194,55 @@ func _run() -> void:
 		cs._paint(slot, bubble.factory_color(slot))
 	cs._remember("finish", "")
 	_check(dr.car_paint.is_empty() and _paint_of(bubble, "wheel") == chrome, "factory look brings the chrome back")
+
+	print("— lights —")
+	for i in vdb.all_types().size():
+		cs._show_car(i)
+		var li = cs._cars[i]._lights
+		_check(li._lamps.size() > 0 and li._halos.size() >= 1 and li._halos.size() <= 10 and not li._ground.visible,
+			"%s: has headlights to colour (%d halos), and no glow from the factory" % [vdb.at(i).display_name, li._halos.size()])
+		var sides: Vector2 = li._ground_mat.get_shader_parameter("lamps")
+		var both: bool = sides.x < -0.2 and sides.y > 0.2
+		var one_lamp: bool = vdb.at(i).display_name == "Tsunami Turbo"      # its turbo sits in the other one's place
+		_check(both != one_lamp and li._halos.all(func(h): return h.position.z < 0.0),
+			"…on %s, all at the front" % ("one side" if one_lamp else "both sides"))
+	cs._show_car(0)
+	var lights = bubble._lights
+	var lamp: Dictionary = lights._lamps[0]
+	cs._lights_btn.grab_focus()
+	await _press("ui_accept")
+	_check(cs._paint_card != null and not cs._card.visible, "Lights opens the light colours")
+	await _press("ui_right")
+	await _press("ui_right")
+	await _press("ui_accept")
+	_check(dr.car_paint["Velvet Bubble"] == { "headlight": "#ff2020" }, "right, right, A: red headlights")
+	_check(lamp["mesh"].get_surface_override_material(lamp["surface"]) != lamp["factory"] and lights._halos[0].visible, "the lamps change")
+	cs._remember("underglow", "#9a30ff")
+	_check(lights._ground.visible and lights._ground_mat.get_shader_parameter("glow").a == 1.0, "purple underglow lights the road")
+	lights.follow_ground(0.8, Basis.IDENTITY)
+	_check(is_equal_approx(lights._ground_mat.get_shader_parameter("strength"), 0.5) and is_equal_approx(lights.position.y, -0.8),
+		"halfway up a jump the glow stays on the road and dims")
+	lights.follow_ground(INF, Basis.IDENTITY)
+	_check(lights._ground_mat.get_shader_parameter("strength") == 0.0, "nothing underneath: no glow")
+	lights.follow_ground(0.0, Basis.IDENTITY)
+	var lit = display.make(root, "Velvet Bubble")
+	_check(lit._lights._ground.visible and lit._lights._halos[0].visible, "the car you drive wears the same lights")
+	display.make_see_through(lit, 0.3)
+	_check(not lit._lights._ground.visible and not lit._lights._halos[0].visible, "a see-through car (pallet packer) has no glow")
+	lit.queue_free()
+	cs._remember("headlight", "")
+	cs._remember("underglow", "")
+	_check(dr.car_paint.is_empty() and not lights._ground.visible
+		and lamp["mesh"].get_surface_override_material(lamp["surface"]) == lamp["factory"], "none: back to the factory lamps")
+	var mix = cs._paint_card.find_children("*", "ColorSwatchButton", true, false)[1]
+	mix.grab_focus()
+	await _press("ui_accept")
+	mix._dialog.changed.emit(Color("#123456"))
+	_check(dr.car_paint["Velvet Bubble"]["underglow"] == "#123456", "Mix changes the car while you choose")
+	await _press("ui_cancel")
+	_check(dr.car_paint.is_empty() and cs._paint_card != null, "B in the mixer: still no underglow")
+	await _press("ui_cancel")
+	_check(cs._paint_card == null and root.gui_get_focus_owner() == cs._lights_btn, "B goes back to the stats, on Lights")
 	cs._close()
 	again.queue_free()
 	other.queue_free()

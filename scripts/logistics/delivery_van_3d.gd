@@ -12,6 +12,8 @@
 extends CharacterBody3D
 class_name DeliveryVan3D
 
+const CarLights := preload("res://scripts/logistics/car_lights.gd")
+
 # ── Scale: body_size px -> 3D metres (handling numbers are already real m/s) ──
 const MESH_SCALE  : float = 0.022    # body_size px -> m (90px -> ~2 m wide)
 
@@ -237,6 +239,7 @@ var _air_yaw_vel   : float = 0.0     # rad/s air spin
 var _air_spin_sum  : float = 0.0     # total yaw turned this jump (for trick count)
 var last_air_result : String = ""    # "CLEAN" / "SKETCHY" / "CRASH" (read by the HUD)
 var last_air_tricks : Array = []     # e.g. ["BACKFLIP", "360 SPIN"]
+var _lights : CarLights = null                 # custom headlights + underglow (null = no imported model)
 var _paint_parts : Dictionary = {}            # paint slot -> [{mesh, surface, factory material}] (see apply_paint)
 var _brake_mats : Array = []                 # brake-light materials (model lens or fallback boxes) to glow
 var _smoke      : Array = []                 # CPUParticles3D at the rear wheels (handbrake)
@@ -928,6 +931,10 @@ func _physics_process(delta: float) -> void:
 	# (on_dirt is set by the environment/map zone; _update_surface() is available
 	#  as a collider-group fallback for maps that mark dirt bodies directly)
 
+	if _lights != null:
+		var road_y : float = _ground_y + _ground_vel * delta      # where the road is NOW: the wheels felt it before this frame's move
+		_lights.follow_ground(global_position.y - road_y if _ground_ok else INF, Basis.from_euler(Vector3(_terr_pitch, 0.0, _terr_roll)))
+
 	# ── steer the front wheels visually (positive input = left) ──
 	if _wheel_fl and _wheel_fr:
 		var s : float = Input.get_axis("move_right", "move_left")
@@ -1480,6 +1487,9 @@ func _mount_glb(v, inst: Node3D, w: float, l: float, ht: float, rh: float, wb: f
 	_apply_glb_look(inst, v)
 	_paint_parts = {}
 	_collect_paint(inst, v.paint_slots, false)
+	_lights = CarLights.new()
+	add_child(_lights)
+	_lights.setup(inst, _body, _mesh_aabb)
 	var dr = get_node_or_null("/root/DeliveryRoutes")
 	if dr != null:
 		apply_paint(dr.car_paint.get(v.display_name, {}))
@@ -1767,9 +1777,11 @@ static func _shine(finish: String, color: Color) -> ShaderMaterial:
 static func finish_key(slot: String) -> String:
 	return "wheel_finish" if slot.begins_with("wheel") else "finish"
 
-## Paint the car: { slot: "#rrggbb", "finish": id, "wheel_finish": id }. Anything that isn't in
-## there keeps its factory look.
+## Paint the car: { slot: "#rrggbb", "finish": id, "wheel_finish": id }, and its lights:
+## { "headlight": "#rrggbb", "underglow": "#rrggbb" }. Anything that isn't in there keeps its factory look.
 func apply_paint(colors: Dictionary) -> void:
+	if _lights != null:
+		_lights.apply(colors)
 	for slot in _paint_parts:
 		var finish: String = str(colors.get(finish_key(slot), ""))
 		var painted := {}                    # one new material per factory one
