@@ -2450,7 +2450,7 @@ class PourDraw extends Control:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	layer = 90
-	set_meta("pad_prompts", {"[R]": "[X]", "[Space]": "[Y]", "[Z]/[C]": "[LB]/[RB]", "[G]": "[D-pad ◀/▶]"})   # PadUI: dump X, serve Y, bar pick LB/RB, glass D-pad
+	set_meta("pad_prompts", {"[R]": "[X]", "[Space]": "[Y]", "[Z]/[C]": "[LB]/[RB]", "[G]": "[D-pad ◀/▶] or [X]"})   # PadUI: dump X, serve Y, bar pick LB/RB, glass D-pad
 	var ms = get_node_or_null("/root/MenuStack")
 	if ms and ms.has_method("push"):
 		ms.push()
@@ -3310,13 +3310,13 @@ func _input(event: InputEvent) -> void:
 	if _has_poured and _handle_dump_key(event):
 		get_viewport().set_input_as_handled()
 		return
-	# [G] / pad D-pad left + right → cycle which glass type to use (only matters with >1 stocked). LOCKED
+	# [G] / pad D-pad left + right (or X, which dumps once there's beer in it) → cycle which glass type to use (only matters with >1 stocked). LOCKED
 	# once beer has started flowing into this glass — finish/dump for a fresh one.
 	var glass_dir: int = 0
 	if event is InputEventKey and event.pressed and event.keycode == KEY_G and not event.echo:
 		glass_dir = 1
 	elif event is InputEventJoypadButton and event.pressed:
-		if event.button_index == JOY_BUTTON_DPAD_RIGHT: glass_dir = 1
+		if event.button_index in [JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_X]: glass_dir = 1
 		elif event.button_index == JOY_BUTTON_DPAD_LEFT: glass_dir = -1
 	if glass_dir != 0:
 		if _has_poured:
