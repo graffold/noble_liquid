@@ -40,7 +40,7 @@ func _run() -> void:
 		{"var": "pilsner_glass", "name": "Pilsner", "count": 2},
 		{"var": "tulip_glass", "name": "Tulip", "count": 3}])
 	await _frames(5)
-	_check(mg._instr_label.text.contains("[D-pad ◀/▶] change") and not mg._instr_label.text.contains("[G]"), "the hint shows the D-pad")
+	_check(mg._instr_label.text.contains("[D-pad ◀/▶] or [X] change") and not mg._instr_label.text.contains("[G]"), "the hint shows the D-pad")
 	await _pad(JOY_BUTTON_DPAD_RIGHT)
 	_check(mg._selected_glass_var() == "pilsner_glass", "right: next glass, skipping the one with none clean (%s)" % mg._selected_glass_var())
 	_check(mg._instr_label.text.contains("Glass: Pilsner") and mg._title_label.text.contains("Pilsner"), "the screen names the new glass")
@@ -81,8 +81,18 @@ func _run() -> void:
 		Input.parse_input_event(m)
 		await _frames(2)
 
+	# X: changes an empty glass, dumps one with beer in it.
+	var dumps := [0]
+	mg.pour_dumped.connect(func(_oz): dumps[0] += 1)
 	await _pad(JOY_BUTTON_X)
-	_check(mg._selected_glass_var() == "shaker_pint", "X leaves the glass alone")
+	_check(mg._selected_glass_var() == "pilsner_glass" and dumps[0] == 0, "X changes an empty glass (%s)" % mg._selected_glass_var())
+	mg._has_poured = true
+	mg._liquid_oz = 5.0
+	await _pad(JOY_BUTTON_X)
+	_check(dumps[0] == 1 and not mg._has_poured, "X dumps one with beer in it")
+	_check(mg._selected_glass_var() == "pilsner_glass", "and keeps the same kind of glass")
+	await _pad(JOY_BUTTON_DPAD_LEFT)
+
 	mg._has_poured = true
 	await _pad(JOY_BUTTON_DPAD_RIGHT)
 	_check(mg._selected_glass_var() == "shaker_pint" and mg._result_label.visible, "locked once beer is in it, and says so")
