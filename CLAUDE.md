@@ -52,6 +52,7 @@ Godot binary: `GODOT=<path to Godot 4.6.2 console build>`.
 ## UI rules
 
 - **Controller-only play must work everywhere.** New menus get pad support for free when they `MenuStack.push()` and have a Close/Back button (`scripts/core/pad_ui.gd`). New minigames or keys need a pad path too.
+- Anything in the world that takes mouse clicks in `_input()` must check `MenuStack.pointer_over_ui()` first, or it reacts through menus drawn over it. Checked by `scripts/tests/click_through_test.gd` (the Click-through Bot) and `tests/test_click_through.py`.
 - Colour picking always goes through `ColorSwatchButton` → `ColorDialog`, never `ColorPickerButton`.
 - A menu that asks the player to pick something in the world must not cover what is being picked. Use `WorldPickHighlight.attach(...)`, which highlights the matching thing.
 

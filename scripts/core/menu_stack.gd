@@ -32,6 +32,22 @@ func pop() -> void:
 func is_open() -> bool:
 	return _depth > 0
 
+## True when the mouse is on a button or panel drawn over the world: Build Mode's
+## palette, the HUD... These don't pause the game, so is_open() is false for them.
+## Anything in the world that takes mouse clicks in _input() must check this first:
+## _input() runs before the UI gets the click, so it would steal it.
+func pointer_over_ui() -> bool:
+	var c: Control = get_viewport().gui_get_hovered_control()
+	if c == null or c.get_canvas_layer_node() == null:
+		return false   # nothing there, or a label / sign that's part of the world
+	while c != null and c.mouse_filter != Control.MOUSE_FILTER_STOP:
+		c = c.get_parent() as Control
+	if c == null:
+		return false
+	# Full-screen catchers and tints aren't something you aim at.
+	var screen: Vector2 = c.get_viewport_rect().size
+	return c.size.x < screen.x * 0.95 or c.size.y < screen.y * 0.95
+
 ## Call AFTER the menu's UI has been built. Walks the tree and focuses
 ## the first focusable Control that isn't a close/X button.
 func focus_first_control(root: Node) -> void:

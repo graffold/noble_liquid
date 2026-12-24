@@ -124,14 +124,14 @@ func _input(event: InputEvent) -> void:
 		elif event is InputEventMouseMotion:
 			_ghost.global_position = get_viewport().get_mouse_position()
 
-		elif event is InputEventMouseButton and event.pressed:
+		elif event is InputEventMouseButton and event.pressed and not MenuStack.pointer_over_ui():
 			if event.button_index == MOUSE_BUTTON_LEFT:
 				_confirm_placement()
 			elif event.button_index == MOUSE_BUTTON_RIGHT:
 				_cancel_placement()
 
 	# Move mode — pick up a placed item on click
-	elif _move_mode and event is InputEventMouseButton and event.pressed:
+	elif _move_mode and event is InputEventMouseButton and event.pressed and not MenuStack.pointer_over_ui():
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_try_pick_up_at(get_viewport().get_mouse_position())
 

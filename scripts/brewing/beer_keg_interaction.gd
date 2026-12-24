@@ -90,7 +90,7 @@ func _input(event: InputEvent) -> void:
 	# every input event — a pallet of kegs made moving the mouse/walking lag hard.
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
-	if _any_menu_open():
+	if _any_menu_open() or MenuStack.pointer_over_ui():
 		return
 	if _is_click_on_keg(event.position):
 		_open_keg_menu()

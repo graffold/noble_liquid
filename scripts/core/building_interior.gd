@@ -836,7 +836,7 @@ func _input(event: InputEvent) -> void:
 		_set_pad_active(false)
 	elif _pad_active:
 		return   # pad cursor owns the hover; PadUI's right-stick pointer warps land here
-	if _over_my_ui(get_viewport().get_mouse_position()):
+	if _over_my_ui(get_viewport().get_mouse_position()) or MenuStack.pointer_over_ui():
 		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_apply_at(get_global_mouse_position())

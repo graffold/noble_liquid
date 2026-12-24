@@ -177,7 +177,7 @@ func _input(event: InputEvent) -> void:
 	# PERFORMANCE: skip the expensive menu scan on non-click events (mouse motion etc.)
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
-	if _any_menu_open():
+	if _any_menu_open() or MenuStack.pointer_over_ui():
 		return
 
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

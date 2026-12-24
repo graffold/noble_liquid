@@ -122,6 +122,8 @@ func _input(event: InputEvent) -> void:
 	if not _placing or _ghost == null:
 		return
 	if event is InputEventMouseButton and event.pressed:
+		if MenuStack.pointer_over_ui():
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var r := Rect2(_ghost.global_position, _ghost.size)   # already snapped flush
 			if _roof_rect().size != Vector2.ZERO and _pad_ready(r):
