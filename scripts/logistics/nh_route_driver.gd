@@ -11,6 +11,7 @@
 extends Node
 
 const DRD := preload("res://scripts/logistics/delivery_route_driver.gd")
+const RouteArrow := preload("res://scripts/logistics/route_arrow.gd")
 const DROP_RADIUS: float = 9.0        # metres from the curb point
 const STOP_SPEED: float = 3.0         # m/s — basically stopped
 const UNLOAD_MINUTES: float = 15.0    # game time per drop-off (dolly + paperwork + chat)
@@ -23,7 +24,7 @@ var nh: Node = null                   # new_heights.gd (data, _van, _ground_y)
 var _curbs: Dictionary = {}           # stop name -> Vector3 drop-off point
 var _beams: Dictionary = {}           # stop name -> MeshInstance3D beam
 var _labels: Dictionary = {}          # stop name -> Label3D
-var _arrow: Node3D = null
+var _arrow: RouteArrow = null
 var _hud: Label = null
 var _flash: String = ""
 var _flash_t: float = 0.0
@@ -164,24 +165,8 @@ static func _order_text(s: Dictionary) -> String:
 
 # ── arrow over the van ───────────────────────────────────────────────────────
 func _build_arrow() -> void:
-	_arrow = Node3D.new()
+	_arrow = RouteArrow.new()
 	add_child(_arrow)
-	var cone := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.0
-	cm.bottom_radius = 0.9
-	cm.height = 2.4
-	cone.mesh = cm
-	cone.rotation.x = -PI * 0.5           # +Y tip → -Z (look_at's forward)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = COL_LOADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color.a = 0.8
-	cone.material_override = m
-	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_arrow.add_child(cone)
-	_arrow.visible = false
 
 ## The nearest loaded stop to `from` (or {}).
 func _next_stop(from: Vector3) -> Dictionary:
@@ -251,12 +236,7 @@ func _process(delta: float) -> void:
 	var vpos: Vector3 = (van as Node3D).global_position
 	var nxt: Dictionary = _next_stop(vpos)
 	if not nxt.is_empty():
-		var target: Vector3 = _curbs[nxt["name"]]
-		_arrow.visible = true
-		_arrow.global_position = vpos + Vector3(0, 4.6, 0)
-		var flat := Vector3(target.x, _arrow.global_position.y, target.z)
-		if flat.distance_to(_arrow.global_position) > 0.5:
-			_arrow.look_at(flat, Vector3.UP)
+		_arrow.point_at(van, _curbs[nxt["name"]])
 	else:
 		_arrow.visible = false
 	var vel: Vector3 = van.get("velocity") if van.get("velocity") != null else Vector3.ZERO
