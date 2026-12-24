@@ -8,6 +8,8 @@ extends SceneTree
 const VIEW := Vector2i(1280, 720)
 const A := Vector2i(6, 4)          # touching the brewery's south side
 const B := Vector2i(7, 4)
+const D := Vector2i(8, 4)
+const E := Vector2i(9, 4)
 const FAR := Vector2i(6, 9)        # touching nothing
 const OPEN_SPOT := Vector2(700, 300)
 
@@ -80,6 +82,11 @@ func _button(from: Node, text: String) -> Button:
 			return b
 	return null
 
+func _pick(from: Node, text: String) -> void:
+	var b := _button(from, text)
+	b.button_pressed = true
+	b.pressed.emit()
+
 func _tools(ed) -> Array:
 	return ed._tool_buttons.keys().filter(func(k): return ed._tool_buttons[k].visible)
 
@@ -143,48 +150,56 @@ func _run() -> void:
 	ed._flash.set_process(true)
 	_cam.zoom = Vector2.ONE
 
-	# -- fill one in, then the rest
+	# -- outside: pick walls + a floor in the menu, and the blank squares fill in
 	await _click(sg.out_cell_rect(A).get_center())
-	var menu := _menu()
-	_check(menu != null and ms.is_open(), "clicking a flashing square opens the picker")
-	await _shot("3_picker")
-	_check(_button(menu, "This square").disabled, "nothing to buy until something is picked")
+	_check(sg.is_square_blank("brewery", A) and not ms.is_open(), "clicking a blank square with nothing picked changes nothing")
 	cash = em.money
-	for pick in ["Stone", "Hex Tile"]:
-		var b := _button(menu, pick)
-		b.button_pressed = true
-		b.pressed.emit()
-	_check(_button(menu, "✓ Stone") != null and _button(menu, "✓ Hex Tile") != null, "the picked ones get a tick")
-	await _shot("3b_picked")
-	_button(menu, "This square").pressed.emit()
+	_pick(ed._finish, "Stone")
+	_check(sg.is_square_blank("brewery", A) and em.money == cash, "walls alone aren't enough")
+	_pick(ed._finish, "Hex Tile")
 	await _frames(3)
-	_check(sg.square_wall("brewery", A) == "stone" and sg.square_floor_style("brewery", A) == "hex" and not sg.is_square_blank("brewery", A), "stone walls + hex tile go on")
-	_check(is_equal_approx(cash - em.money, 180.0), "...for $%d" % int(cash - em.money))
-	_check(sg.is_square_blank("brewery", B) and ed._flash.visible, "the other square is still blank and flashing")
-	_check(not ms.is_open() and not paused, "the picker closes itself")
+	_check(_button(ed._finish, "✓ Stone") != null and _button(ed._finish, "✓ Hex Tile") != null, "the picked ones get a tick")
+	for c in [A, B]:
+		_check(sg.square_wall("brewery", c) == "stone" and sg.square_floor_style("brewery", c) == "hex", "stone walls + hex tile go on %s" % c)
+	_check(is_equal_approx(cash - em.money, 360.0), "...for $%d" % int(cash - em.money))
+	_check(not ed._flash.visible, "nothing flashes any more")
+	var pal_b: Rect2 = ed._palette.get_global_rect()
+	_check(Rect2(Vector2.ZERO, VIEW).encloses(pal_b), "the choices fit the screen %s" % pal_b)
+	cash = em.money
+	await _click(sg.out_cell_rect(D).get_center())
+	_check(sg.square_wall("brewery", D) == "stone" and not sg.is_square_blank("brewery", D), "the next square goes up finished")
+	_check(is_equal_approx(cash - em.money, 330.0), "...for $%d" % int(cash - em.money))
+	em.money = 100.0
+	await _click(sg.out_cell_rect(E).get_center())
+	_check(not sg.is_claimed_square("brewery", E) and em.money == 100.0, "no square without the money for it")
+	em.money = 100000.0
 	_cam.zoom = Vector2(0.6, 0.6)
 	_cam.global_position = Vector2(900, 300)
-	await _shot("4_one_filled")
+	await _shot("4_filled")
 	_cam.zoom = Vector2.ONE
 
-	# -- inside: the blank one flashes there too, and Build Mode fills it
+	# -- inside: a blank square flashes there too, and Build Mode fills it
+	sg.claim_square("brewery", E, "blank", "blank")
 	await _enter("res://scenes/main.tscn")
 	var bi = null
 	for n in current_scene.find_children("*", "Node2D", true, false):
 		if "_epoxy_color_btn" in n:
 			bi = n
 	bi._toggle_edit()
-	var inside: Vector2 = sg.interior_cell_rect("brewery", B).get_center()
+	var inside: Vector2 = sg.interior_cell_rect("brewery", E).get_center()
 	_cam.global_position = inside
 	await _shot("5_inside_blank")
 	bi._apply_at(inside)
 	await _frames(2)
-	menu = _menu()
-	_check(menu != null, "Build Mode opens the picker on a blank square")
+	var menu := _menu()
+	_check(menu != null and ms.is_open(), "Build Mode opens the picker on a blank square")
+	_check(_button(menu, "This square").disabled, "nothing to buy until something is picked")
 	for pick in ["Wood", "Concrete"]:
-		_button(menu, pick).pressed.emit()
+		_pick(menu, pick)
+	await _shot("5b_inside_picker")
 	_button(menu, "This square").pressed.emit()
 	await _frames(3)
+	_check(not ms.is_open() and not paused, "the picker closes itself")
 	_check(sg.blank_squares("brewery").is_empty(), "nothing is blank any more")
 
 	# -- reinforcing a roof for big tanks (it used to be on the Landscaping menu)
@@ -207,7 +222,7 @@ func _run() -> void:
 	_check(Rect2(Vector2.ZERO, VIEW).encloses(pal) and not pal.intersects(ed._topo_btn.get_global_rect()), "the full menu fits the screen %s" % pal)
 	ed._select_tool("tankfarm")
 	cash = em.money
-	for bad in [["away from the brewery", Vector2(1500, 1000)], ["on the brewery", Vector2(1300, -200)], ["north, door against the wall", Vector2(1300, -1050)], ["over the front door", Vector2(1100, 650)]]:
+	for bad in [["away from the brewery", Vector2(1500, 1000)], ["on the brewery", Vector2(1300, -200)], ["north, door against the wall", Vector2(1300, -1050)], ["over the front door", Vector2(1290, 650)]]:
 		await _click(bad[1])
 		_check(sg.tank_farms.is_empty() and em.money == cash, "tank farm refused %s: %s" % [bad[0], placer.plan_at(bad[1]).why])
 	var east := Vector2(2600, -450)
@@ -227,13 +242,13 @@ func _run() -> void:
 	_check(sg.bay_claimed("sour:east"), "one click builds the sour warehouse's east wing")
 
 	# -- save + load, through JSON like a real save
-	sg.claim_square("brewery", Vector2i(8, 4), "blank", "blank")
+	sg.claim_square("brewery", Vector2i(3, 4), "blank", "blank")
 	var data = JSON.parse_string(JSON.stringify(sg.get_save_data()))
 	var farm: Dictionary = sg.tank_farms[0].duplicate()
 	sg.room_squares = {}
 	sg.tank_farms = []
 	sg.load_save_data(data)
-	_check(sg.is_square_blank("brewery", Vector2i(8, 4)) and sg.square_wall("brewery", A) == "stone", "blank and finished squares survive a save")
+	_check(sg.is_square_blank("brewery", Vector2i(3, 4)) and sg.square_wall("brewery", A) == "stone", "blank and finished squares survive a save")
 	_check(sg.tank_farms.size() == 1 and sg.tank_farms[0] == farm, "the tank farm survives a save")
 
 	print("RESULT: %s (%d failed)" % ["PASS" if _fails == 0 else "FAIL", _fails])

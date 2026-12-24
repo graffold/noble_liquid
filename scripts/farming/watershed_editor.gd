@@ -2,16 +2,16 @@
 #
 # The ground outside can only become two things, plus a third once you brew big:
 #   • Farmland         — click / drag tiles to turn them into farm plots.
-#   • Add to Building  — click squares touching the brewery. Each new square starts
-#                        BLANK (white walls + floor, slowly flashing: see
-#                        blank_square_flash.gd) until the player clicks it and picks
-#                        its walls + floor (room_finish_menu.gd). The sour warehouse
-#                        grows here too, one whole wing at a time.
+#   • Add to Building  — pick walls + a floor (room_finish_picker.gd), then click
+#                        squares touching the brewery. Squares added before both are
+#                        picked go up BLANK (white, slowly flashing: see
+#                        blank_square_flash.gd) and fill in once they are. The sour
+#                        warehouse grows here too, one whole wing at a time.
 #   • Outside Tank Farm — only shown once the brewhouse can fill it (TankFarm).
 # Everything costs money (EconomyManager) + a little in-game time.
 extends Node2D
 
-const RoomFinishMenu := preload("res://scripts/ui/room_finish_menu.gd")
+const RoomFinishPicker := preload("res://scripts/ui/room_finish_picker.gd")
 const BlankSquareFlash := preload("res://scripts/core/blank_square_flash.gd")
 const BUILDING := "brewery"
 
@@ -31,6 +31,7 @@ var _open_squares: Array = []             # squares the brewery could grow onto 
 var _hud: CanvasLayer
 var _palette: PanelContainer
 var _hint: Label
+var _finish: RoomFinishPicker       # walls + floor for new squares
 var _balance_lbl: Label
 var _topo_legend: PanelContainer
 var _toggle_btn: Button             # "Landscaping"
@@ -40,7 +41,7 @@ var _topo_btn: Button               # "Topographic View"
 const FARMLAND_COST := 15.0
 const FARMLAND_MIN := 3.0
 
-# Grow the brewery one 100px square at a time (walls + floor are picked after).
+# Grow the brewery one 100px square at a time (walls + floor can add to this).
 const BUILD_COST := 150.0
 const BUILD_MIN := 20.0
 
@@ -52,7 +53,7 @@ const TANK_FARM_MIN := 135.0
 const HINTS := {
 	"": "Pick what this ground should become.",
 	"farmland": "Click or drag over open ground to make farm tiles.",
-	"build": "Click a square touching the brewery. Then click a flashing square to pick its walls and floor.",
+	"build": "Pick walls and a floor, then click squares touching the brewery.",
 	"tankfarm": "Point at open ground touching the brewery, then click. Its door faces south.",
 }
 
@@ -154,6 +155,15 @@ func _build_hud() -> void:
 	_hint.add_theme_font_size_override("font_size", 14)
 	vb.add_child(_hint)
 
+	_finish = RoomFinishPicker.new()
+	_finish.building = BUILDING
+	_finish.compact = true
+	_finish.visible = false
+	_finish.add_walls()
+	_finish.add_floors()
+	_finish.picked.connect(_on_finish_picked)
+	vb.add_child(_finish)
+
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -232,6 +242,7 @@ func _arm(tool_id: String) -> void:
 	for id in _tool_buttons:
 		(_tool_buttons[id] as Button).set_pressed_no_signal(id == _tool)
 	_hint.text = HINTS[_tool]
+	_finish.visible = _tool == "build"
 	queue_redraw()
 
 func _process(_delta: float) -> void:
@@ -284,21 +295,40 @@ func _paint_at_cursor() -> void:
 		"build": _paint_build()
 		"tankfarm": _place_tank_farm()
 
-## Clicked a flashing square: pick its walls + floor.
+## Clicked a flashing square: fill it in with the picked walls + floor.
 func _finish_square_at_cursor() -> bool:
 	if _tool not in ["", "build"]:
 		return false
 	var cell: Vector2i = _grid.out_cell_at(get_global_mouse_position())
 	if not _grid.is_square_blank(BUILDING, cell):
 		return false
-	var menu := RoomFinishMenu.new()
-	menu.setup(BUILDING, cell)
-	menu.tree_exited.connect(_refresh_balance)
-	get_tree().current_scene.add_child(menu)
+	if _tool == "":
+		_arm("build")   # show the choices
+	if _finish.is_complete():
+		_fill_in([cell])
+	else:
+		_toast("Pick its walls and floor in the menu below.")
 	return true
 
-## Add the 100px square under the cursor to the brewery, blank, or pour the sour
-## warehouse wing under it.
+## Once walls and a floor are both picked, every flashing square gets them.
+func _on_finish_picked() -> void:
+	if not _finish.is_complete():
+		return
+	(_tool_buttons["build"] as Button).text = "Add to Building  $%d/sq" % int(BUILD_COST + _finish.new_square_cost())
+	var blank: Array = _grid.blank_squares(BUILDING)
+	if not blank.is_empty():
+		_fill_in(blank)
+
+func _fill_in(cells: Array) -> void:
+	var cost: float = _finish.total(cells)
+	if _finish.buy(cells):
+		_refresh_balance()
+		_toast("Walls and floor are in.")
+	else:
+		_toast("Not enough money for the walls and floor. You need $%d." % int(cost))
+
+## Add the 100px square under the cursor to the brewery (blank if no walls + floor are
+## picked yet), or pour the sour warehouse wing under it.
 func _paint_build() -> void:
 	var cell: Vector2i = _grid.out_cell_at(get_global_mouse_position())
 	if _stroke.has(cell):
@@ -322,19 +352,23 @@ func _paint_build() -> void:
 		_toast("Move off that spot first — you'd wall yourself in.")
 		return
 	var free_square: bool = _roll("QUALITY")
-	var cost: float = 0.0 if free_square else BUILD_COST * (1.0 - _construction_pct("EFFICIENCY") / 100.0)
+	var cost: float = 0.0 if free_square else (BUILD_COST + _finish.new_square_cost()) * (1.0 - _construction_pct("EFFICIENCY") / 100.0)
 	if not _charge(cost, _build_minutes()):
 		_painting = false
 		return
 	_grid.claim_square(BUILDING, cell, ExpansionDefs.BLANK, ExpansionDefs.BLANK)
-	var msg := "Square added. Click it while it flashes to pick its walls and floor."
+	var added := [cell]
+	var msg := "Square added." if _finish.is_complete() else "Square added. Pick its walls and floor to finish it."
 	if free_square:
 		msg += "  Free — nice build!"
 	# QUANTITY: chance to also get the next square over, free.
 	var bonus_cell: Vector2i = cell + Vector2i(1, 0)
 	if _grid.can_claim_square(BUILDING, bonus_cell) and _roll("QUANTITY"):
 		_grid.claim_square(BUILDING, bonus_cell, ExpansionDefs.BLANK, ExpansionDefs.BLANK)
+		added.append(bonus_cell)
 		msg += "  Bonus square, free!"
+	if _finish.is_complete():
+		_finish.apply(added)
 	_refresh_balance()
 	_toast(msg)
 
