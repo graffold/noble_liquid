@@ -6,8 +6,9 @@ class_name HiddenTaproomSpots
 extends RefCounted
 
 ## Off-trail clearings. `pos` is forest-scene pixels; everything else is a local
-## offset: `trees` / `bushes` form the concealing ring (`bush_art` = which
-## ForestGround prop the bushes are), `seats` = [sprite, offset] round the middle.
+## offset: `trees` / `bushes` form the concealing ring (`tree_art` = TreeArt species,
+## `bush_art` = which ForestGround prop the bushes are), `seats` = [sprite, offset] round the middle.
+## `exposure`: how easily the ranger finds it (as in Trails.SPOTS), low = tucked away.
 ## Distinct from Trails.SPOTS fridge sites and from the trail polylines themselves.
 const SPOTS: Dictionary = {
 	"farm_willow": {
@@ -17,6 +18,8 @@ const SPOTS: Dictionary = {
 		"clear_r": 150.0,
 		"conceal_r": 240.0,
 		"kind": "taproom",
+		"exposure": 0.4,
+		"tree_art": ["Willow", "Willow", "Oak"],
 		"bush_art": "bramble",
 		"trees": [
 			Vector2(-30, -166), Vector2(98, -158), Vector2(-183, -85), Vector2(216, -30),
@@ -42,6 +45,8 @@ const SPOTS: Dictionary = {
 		"clear_r": 150.0,
 		"conceal_r": 240.0,
 		"kind": "taproom",
+		"exposure": 0.45,
+		"tree_art": ["Oak", "Oak", "Cork"],
 		"bush_art": "rock_b",
 		"trees": [
 			Vector2(55, -164), Vector2(-105, -162), Vector2(195, -77), Vector2(-188, -66),
@@ -67,6 +72,8 @@ const SPOTS: Dictionary = {
 		"clear_r": 150.0,
 		"conceal_r": 240.0,
 		"kind": "taproom",
+		"exposure": 0.35,
+		"tree_art": ["Pine"],
 		"bush_art": "bramble",
 		"trees": [
 			Vector2(-98, -163), Vector2(62, -162), Vector2(193, -95), Vector2(-199, -68),
@@ -80,8 +87,8 @@ const SPOTS: Dictionary = {
 		],
 		"seats": [
 			["log_b_135", Vector2(-108, -62)], ["log_b_45", Vector2(108, -62)],
-			["log_b_0", Vector2(0, 104)], ["stump_oak", Vector2(-112, 24)],
-			["stump_cherry", Vector2(112, 24)], ["stump_cork", Vector2(4, -94)],
+			["log_b_0", Vector2(0, 116)], ["stump_oak", Vector2(-122, 8)],
+			["stump_cherry", Vector2(122, 8)], ["stump_cork", Vector2(4, -94)],
 		],
 	},
 	"nat_fern_nook": {
@@ -91,6 +98,8 @@ const SPOTS: Dictionary = {
 		"clear_r": 150.0,
 		"conceal_r": 240.0,
 		"kind": "taproom",
+		"exposure": 0.35,
+		"tree_art": ["Oak", "Oak", "Cork"],
 		"bush_art": "fern",
 		"trees": [
 			Vector2(80, -158), Vector2(-95, -147), Vector2(189, -64), Vector2(-195, -47),

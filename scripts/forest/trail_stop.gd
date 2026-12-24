@@ -45,8 +45,7 @@ func _fill(body: VBoxContainer) -> void:
 	body.add_child(_btn("Do the rounds (restock %d cans you're carrying · jar · trash · litter · %d min)" % [mini(carried, Trails.FRIDGE_CANS - fridge), int(Trails.ROUNDS_MINUTES)],
 			func():
 				var r: Dictionary = ts.do_rounds(spot)
-				_do("", "Stocked %d cans, collected $%d, emptied %d from the trash, picked up %d off the ground." % [
-						int(r.stocked), int(round(float(r.cash))), int(r.trash), int(r.litter)])))
+				_do("", HiddenTaproomStop.rounds_text(r))))
 	if carried <= 0:
 		body.add_child(_lbl("You're not carrying any cans — pack cases on the brewery computer (Trails tab).", 11, Color(0.75, 0.7, 0.6)))
 	body.add_child(_btn("Add a trash can ($%d)" % int(Trails.TRASH_CAN_PRICE),

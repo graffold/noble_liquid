@@ -27,7 +27,13 @@
 #     on the delivery truck.
 #   • SPRINGS: build a path to one, lay a pipe back along it → WaterState.connect_source().
 #
-# Later (designed, not built): the legal Trail Stop (tapbox, fence, permit,
+#   • SECRET TAPROOMS (user 12-24): the four hidden clearings (HiddenTaproomSpots) are
+#     stops too, only bigger: found on foot (`found`, saved), cans AND bottles, a fridge
+#     that holds twice as much, more guests. The first fridge is the one the OG was
+#     building. Guests come while you're away: each night's count is kept on the stop.
+#   • EMPTIES go home with you: the rounds bag them (`bagged`), the brewery recycles them.
+#
+# Later (designed, not built; docs/secret_taprooms_design.md): the legal Trail Stop (tapbox, fence, permit,
 # employee, kegs on the delivery manifest), the other borough trails, an ATV,
 # trusted staff doing off-grid runs.
 class_name Trails
@@ -51,6 +57,15 @@ const RANGER_FINE := 150.0
 const ROUNDS_MINUTES := 20.0
 const WARM_AFTER_GREY_DAYS := 2
 const NEWS_MAX := 12
+const TAPROOM_BEERS := 96                  # a secret taproom's fridge: two trips' worth
+const TAPROOM_GUESTS := 1.4                # logs to sit on: more people stop than at a bare fridge
+const TAPROOM_WORD := 1.5                  # …and they talk about it
+const OG_FRIDGE_PRICE := 120.0             # parts to finish the solar fridge the OG was building (one)
+const BOTTLE_SLOTS := 2                    # a case of bottles weighs like two of cans
+const BOTTLE_TIP := 1.3
+const TRASH_CARRY := 96                    # empties you can bag up on foot
+const EMPTY_REFUND := 0.05                 # recycling money per empty
+const LOG_DAYS := 7
 
 ## path = forest-scene points (the forest room is ~9660 × 5880 — 3× each way, user 11-20; exit on the west
 ## wall at (160, 5600) — the bottom-left corner; the still in the far bottom-right at Moonshine.STILL_POS).
@@ -268,6 +283,9 @@ var piped: Dictionary = {}           # spring water id → true
 var pumps: Dictionary = {}           # spring water id → {kind, on, charge, last_min, scheduled, schedule}
 var has_timer: bool = false          # Pump Timer upgrade (computer)
 var news: Array = []                 # latest first
+var found: Dictionary = {}           # hidden taproom id → true once you've walked into it
+var og_fridge_used: bool = false     # the OG's half-built solar fridge went to a taproom
+var bagged: int = 0                  # empties you're carrying home
 
 # ── Lookups ──────────────────────────────────────────────────────────────────
 
@@ -275,7 +293,17 @@ static func trail_name(t: String) -> String:
 	return str((TRAILS.get(t, {}) as Dictionary).get("name", t))
 
 static func spot_name(s: String) -> String:
-	return str((SPOTS.get(s, {}) as Dictionary).get("name", s))
+	return str(spot_def(s).get("name", s))
+
+static func is_taproom(s: String) -> bool:
+	return HiddenTaproomSpots.SPOTS.has(s)
+
+## A fridge spot or a hidden taproom clearing: {trail, name, pos, exposure, …}.
+static func spot_def(s: String) -> Dictionary:
+	return HiddenTaproomSpots.SPOTS[s] if is_taproom(s) else SPOTS.get(s, {})
+
+static func fridge_cap(s: String) -> int:
+	return TAPROOM_BEERS if is_taproom(s) else FRIDGE_CANS
 
 ## Can you get to this trail from the brewery on paths: its own connector, or any path you built?
 func is_connected_trail(t: String) -> bool:
@@ -368,46 +396,87 @@ func carried_cans() -> int:
 		n += int(carried[b].cans)
 	return n
 
-func carry_room_cases() -> int:
-	return maxi(0, CARRY_MAX_CASES - int(ceil(float(carried_cans()) / CANS_PER_CASE)))
+## How many more cases of `pkg` ("can" / "bottle") you can take on foot.
+func carry_room_cases(pkg: String = "can") -> int:
+	var cans := 0
+	var bottles := 0
+	for b in carried:
+		if str(carried[b].get("pkg", "can")) == "bottle":
+			bottles += int(carried[b].cans)
+		else:
+			cans += int(carried[b].cans)
+	var used: int = int(ceil(float(cans) / CANS_PER_CASE)) + int(ceil(float(bottles) / CANS_PER_CASE)) * BOTTLE_SLOTS
+	return maxi(0, int(float(CARRY_MAX_CASES - used) / (BOTTLE_SLOTS if pkg == "bottle" else 1)))
+
+## What a beer is called in `carried` / a fridge: cans and bottles are kept apart.
+static func stock_key(beer: String, pkg: String) -> String:
+	return beer + " (bottles)" if pkg == "bottle" else beer
 
 ## Add `cases` of `beer` (quality q) to what the player is carrying. The caller
 ## takes the cases off the brewery pallets (VenueAccounts._take_cases).
-func pack(beer: String, cases: int, q: float) -> String:
+func pack(beer: String, cases: int, q: float, pkg: String = "can") -> String:
 	if cases <= 0:
 		return "Nothing to pack."
-	if cases > carry_room_cases():
-		return "You can only carry %d cases on foot." % CARRY_MAX_CASES
-	var e: Dictionary = carried.get(beer, {"cans": 0, "q": q})
+	if cases > carry_room_cases(pkg):
+		return "You can only carry %d cases of cans, or %d of bottles, on foot." % [CARRY_MAX_CASES, int(float(CARRY_MAX_CASES) / BOTTLE_SLOTS)]
+	var key := stock_key(beer, pkg)
+	var e: Dictionary = carried.get(key, {"cans": 0, "q": q})
 	var have: int = int(e.cans)
 	var add: int = cases * CANS_PER_CASE
 	e["q"] = (float(e.q) * have + q * add) / float(have + add)
 	e["cans"] = have + add
-	carried[beer] = e
+	e["pkg"] = pkg
+	carried[key] = e
 	changed.emit()
 	return ""
 
-## Pack from the brewery's real case pallets (brewery scene only).
-func pack_from_pallets(beer: String, cases: int) -> String:
-	if cases > carry_room_cases():
-		return "You can only carry %d cases on foot." % CARRY_MAX_CASES
+## Pack from the brewery's real case pallets.
+func pack_from_pallets(beer: String, cases: int, pkg: String = "can") -> String:
+	if cases > carry_room_cases(pkg):
+		return "You can only carry %d cases of cans, or %d of bottles, on foot." % [CARRY_MAX_CASES, int(float(CARRY_MAX_CASES) / BOTTLE_SLOTS)]
 	var va = get_node_or_null("/root/VenueAccounts")
 	if va == null:
 		return "No stock."
-	var detail: Dictionary = va.stock_detail()
-	var e: Dictionary = detail.get(beer, {})
-	if int(e.get("can_cases", 0)) <= 0:
-		return "No cases of %s cans on the pallets (cans only on the trail)." % beer
-	var got: int = int(va._take_cases(beer, mini(cases, int(e.can_cases))))
+	var e: Dictionary = va.stock_detail().get(beer, {})
+	var stock: int = int(e.get("bottle_cases" if pkg == "bottle" else "can_cases", 0))
+	if stock <= 0:
+		return "No cases of %s %ss on the pallets." % [beer, pkg]
+	var got: int = int(va._take_cases(beer, mini(cases, stock), {}, pkg))
 	if got <= 0:
-		return "No cans of %s on the pallets." % beer
-	return pack(beer, got, float(e.get("quality", 70.0)))
+		return "No %ss of %s on the pallets." % [pkg, beer]
+	return pack(beer, got, float(e.get("quality", 70.0)), pkg)
+
+## Walking into the brewery: the empties you brought back get recycled.
+func recycle_empties() -> float:
+	if bagged <= 0:
+		return 0.0
+	var pay := bagged * EMPTY_REFUND
+	var econ = get_node_or_null("/root/EconomyManager")
+	if econ:
+		econ.add_money(pay)
+	_toast("Recycled the %d empties you carried back (+$%.2f)." % [bagged, pay])
+	bagged = 0
+	changed.emit()
+	return pay
+
+const BREWERY_SCENE := "res://scenes/main.tscn"
+var _last_scene: String = ""
+
+func _process(_dt: float) -> void:
+	var cs := get_tree().current_scene
+	var p: String = cs.scene_file_path if cs else ""
+	if p == _last_scene:
+		return
+	_last_scene = p
+	if p == BREWERY_SCENE:
+		recycle_empties()
 
 # ── Off-grid spots ───────────────────────────────────────────────────────────
 
 func _new_stop(spot: String) -> Dictionary:
 	return {"spot": spot, "fridge": {}, "cash": 0.0, "trash_cans": 0, "trash": 0, "litter": 0,
-			"ranger_known": false, "warm": false, "served_total": 0, "last_served": 0, "last_missed": 0}
+			"ranger_known": false, "warm": false, "served_total": 0, "last_served": 0, "last_missed": 0,
+			"since": {"days": 0, "drank": 0, "missed": 0}, "log": [], "beers": {}}
 
 func stop(spot: String) -> Dictionary:
 	return stops.get(spot, {})
@@ -432,12 +501,18 @@ func trash_room(spot: String) -> int:
 	return int(s.get("trash_cans", 0)) * TRASH_CAN_HOLDS - int(s.get("trash", 0))
 
 func setup_block_reason(spot: String) -> String:
-	if not SPOTS.has(spot):
+	var sp := spot_def(spot)
+	if sp.is_empty():
 		return "No such spot."
-	if not is_connected_trail(str(SPOTS[spot].trail)):
-		return "Build a path to the %s first." % trail_name(str(SPOTS[spot].trail))
+	if not is_connected_trail(str(sp.trail)):
+		return "Build a path to the %s first." % trail_name(str(sp.trail))
 	if stops.has(spot):
 		return "Already set up."
+	if is_taproom(spot):   # the logs + stumps are already there
+		var purse = get_node_or_null("/root/EconomyManager")
+		if purse and not purse.can_afford(fridge_price(spot)):
+			return ("The parts to finish the OG's fridge cost $%d." if not og_fridge_used else "A solar glass-door fridge costs $%d.") % int(fridge_price(spot))
+		return ""
 	var inv = get_node_or_null("/root/CraftingInventory")
 	if inv == null or int(inv.get_count("oak_wood")) < STUMP_SEATS:
 		return "Need %d oak logs for stump seats." % STUMP_SEATS
@@ -446,15 +521,35 @@ func setup_block_reason(spot: String) -> String:
 		return "A solar glass-door fridge costs $%d." % int(FRIDGE_PRICE)
 	return ""
 
-## Hide a solar fridge + stump seats at this spot.
+## The first secret taproom gets the fridge the OG was building, for the price of the parts.
+func fridge_price(spot: String) -> float:
+	return OG_FRIDGE_PRICE if is_taproom(spot) and not og_fridge_used else FRIDGE_PRICE
+
+func is_found(id: String) -> bool:
+	return bool(found.get(id, false))
+
+## You walked into a hidden clearing. True the first time.
+func mark_found(id: String) -> bool:
+	if not is_taproom(id) or is_found(id):
+		return false
+	found[id] = true
+	_note("Found a hidden clearing: %s." % spot_name(id))
+	changed.emit()
+	return true
+
+## Hide a solar fridge at this spot (+ stump seats, unless there's something to sit on already).
 func setup_offgrid(spot: String) -> String:
 	var why := setup_block_reason(spot)
 	if why != "":
 		return why
 	var econ = get_node_or_null("/root/EconomyManager")
 	if econ:
-		econ.spend_money(FRIDGE_PRICE)
-	get_node_or_null("/root/CraftingInventory").remove("oak_wood", STUMP_SEATS)
+		econ.spend_money(fridge_price(spot))
+	if is_taproom(spot):
+		og_fridge_used = true
+		found[spot] = true
+	else:
+		get_node_or_null("/root/CraftingInventory").remove("oak_wood", STUMP_SEATS)
 	stops[spot] = _new_stop(spot)
 	_spend_minutes(60.0)
 	_note("Hid a solar fridge at %s." % spot_name(spot))
@@ -473,22 +568,25 @@ func add_trash_can(spot: String) -> String:
 	changed.emit()
 	return ""
 
-## The rounds: restock from what you carried, collect the jar, empty the trash,
-## pick up litter. Returns a summary {stocked, cash, trash, litter}.
+## The rounds: restock from what you carried, collect the jar, bag the litter + the
+## trash to take home (what you can carry). Returns {stocked, cash, trash, litter, left}.
 func do_rounds(spot: String) -> Dictionary:
-	var out := {"stocked": 0, "cash": 0.0, "trash": 0, "litter": 0}
+	var out := {"stocked": 0, "cash": 0.0, "trash": 0, "litter": 0, "left": 0}
 	if not stops.has(spot):
 		return out
 	var s: Dictionary = stops[spot]
-	var room: int = FRIDGE_CANS - fridge_cans(spot)
+	var room: int = fridge_cap(spot) - fridge_cans(spot)
 	for b in carried.keys():
 		if room <= 0:
 			break
 		var e: Dictionary = carried[b]
+		if str(e.get("pkg", "can")) == "bottle" and not is_taproom(spot):
+			continue   # glass stays off the bare trail spots
 		var n: int = mini(room, int(e.cans))
 		var fe: Dictionary = s.fridge.get(b, {"cans": 0, "q": float(e.q)})
 		fe["q"] = (float(fe.q) * int(fe.cans) + float(e.q) * n) / float(int(fe.cans) + n)
 		fe["cans"] = int(fe.cans) + n
+		fe["pkg"] = str(e.get("pkg", "can"))
 		s.fridge[b] = fe
 		e["cans"] = int(e.cans) - n
 		if int(e.cans) <= 0:
@@ -501,10 +599,14 @@ func do_rounds(spot: String) -> Dictionary:
 		if econ:
 			econ.add_money(float(s.cash))   # off the books: cash in a jar, not a sale
 	s["cash"] = 0.0
-	out.trash = int(s.trash)
-	out.litter = int(s.litter)
-	s["trash"] = 0
-	s["litter"] = 0
+	out.litter = mini(int(s.litter), TRASH_CARRY - bagged)
+	bagged += int(out.litter)
+	out.trash = mini(int(s.trash), TRASH_CARRY - bagged)
+	bagged += int(out.trash)
+	s["litter"] = int(s.litter) - int(out.litter)
+	s["trash"] = int(s.trash) - int(out.trash)
+	out.left = int(s.litter) + int(s.trash)
+	s["since"] = {"days": 0, "drank": 0, "missed": 0}
 	_spend_minutes(ROUNDS_MINUTES * (0.5 if spot_has_path(spot) else 1.0))
 	changed.emit()
 	return out
@@ -537,20 +639,24 @@ func simulate_spot_day(spot: String, r: RandomNumberGenerator) -> void:
 	if not stops.has(spot):
 		return
 	var s: Dictionary = stops[spot]
-	var sp: Dictionary = SPOTS[spot]
+	var sp: Dictionary = spot_def(spot)
 	var t: String = str(sp.trail)
 	var td: Dictionary = TRAILS[t]
 	var exposure: float = spot_exposure(spot)
 	s["warm"] = grey_streak >= WARM_AFTER_GREY_DAYS
-	var visitors: int = int(round(hikers_today(t) * 0.35 * (0.6 + 0.4 * exposure)))
+	var visitors: int = int(round(hikers_today(t) * 0.35 * (0.6 + 0.4 * exposure) * (TAPROOM_GUESTS if is_taproom(spot) else 1.0)))
 	var q: float = fridge_quality(spot)
 	var cans: int = mini(visitors, fridge_cans(spot))
 	# take cans out of the fridge
 	var left: int = cans
+	var tips := 0.0            # bottles tip a little better
+	var beers: Dictionary = s.get("beers", {})
 	for b in s.fridge.keys():
 		if left <= 0:
 			break
 		var n: int = mini(left, int(s.fridge[b].cans))
+		tips += n * (BOTTLE_TIP if str(s.fridge[b].get("pkg", "can")) == "bottle" else 1.0)
+		beers[b] = int(beers.get(b, 0)) + n
 		s.fridge[b]["cans"] = int(s.fridge[b].cans) - n
 		if int(s.fridge[b].cans) <= 0:
 			s.fridge.erase(b)
@@ -559,10 +665,20 @@ func simulate_spot_day(spot: String, r: RandomNumberGenerator) -> void:
 	s["last_served"] = cans
 	s["last_missed"] = missed
 	s["served_total"] = int(s.served_total) + cans
+	s["beers"] = beers
+	var since: Dictionary = s.get("since", {})
+	s["since"] = {"days": int(since.get("days", 0)) + 1, "drank": int(since.get("drank", 0)) + cans, "missed": int(since.get("missed", 0)) + missed}
+	var days: Array = s.get("log", [])
+	days.append({"day": _day(), "drank": cans, "missed": missed})
+	s["log"] = days.slice(-LOG_DAYS)
+	if is_taproom(spot) and cans > 0 and fridge_cans(spot) == 0:
+		_note("The fridge at %s ran dry." % spot_name(spot))
 	var warm_mult: float = 0.5 if bool(s.warm) else 1.0
 	var q_mult: float = 0.5 + q / 100.0
-	s["cash"] = float(s.cash) + float(cans) * float(td.tip) * r.randf_range(0.6, 1.4) * warm_mult * q_mult
+	s["cash"] = float(s.cash) + tips * float(td.tip) * r.randf_range(0.6, 1.4) * warm_mult * q_mult
 	var w: float = float(cans) * float(td.word) * warm_mult * q_mult - float(missed) * 0.5
+	if is_taproom(spot):
+		w *= TAPROOM_WORD
 	word[t] = maxf(0.0, float(word.get(t, 0.0)) + w)
 	var brep = get_node_or_null("/root/BreweryReputation")
 	if brep and brep.has_method("boost") and w > 0.0:
@@ -577,7 +693,7 @@ func simulate_spot_day(spot: String, r: RandomNumberGenerator) -> void:
 
 func _ranger_visit(spot: String, r: RandomNumberGenerator) -> void:
 	var s: Dictionary = stops[spot]
-	var sp: Dictionary = SPOTS[spot]
+	var sp: Dictionary = spot_def(spot)
 	var visits := false
 	if bool(s.ranger_known):
 		visits = r.randf() < RANGER_CHECKIN_CHANCE
@@ -858,12 +974,13 @@ func track_signal(pos: Vector2, radius: float = 110.0) -> int:
 
 ## Rounds go quicker when a gravel / boardwalk track reaches the spot.
 func spot_has_path(spot: String) -> bool:
-	return track_signal(SPOTS[spot].pos) == 4
+	return track_signal(spot_def(spot).pos) == 4
 
 ## How easy a fridge spot is to find (where it is + how worn the ground round it is).
 func spot_exposure(spot: String) -> float:
-	var e := float(SPOTS[spot].exposure) + ForestGround.cover_adj(SPOTS[spot].pos)   # brambles / tall grass hide it, a meadow doesn't
-	return clampf(e + float(TRACK_SIGNAL.get(track_signal(SPOTS[spot].pos), 0.0)), 0.0, 1.0)
+	var at: Vector2 = spot_def(spot).pos
+	var e := float(spot_def(spot).exposure) + ForestGround.cover_adj(at)   # brambles / tall grass hide it, a meadow doesn't
+	return clampf(e + float(TRACK_SIGNAL.get(track_signal(at), 0.0)), 0.0, 1.0)
 
 ## Wear a line of cells (hikers beating a track from the trail to a busy spot).
 func _wear_line(a: Vector2, b: Vector2, amount: float) -> void:
@@ -924,8 +1041,8 @@ func _wear_day() -> void:
 	for spot in stops:
 		var served := int(stops[spot].get("last_served", 0))
 		if served > 0:
-			var sp_pos: Vector2 = SPOTS[spot].pos
-			var from := _closest_on(sp_pos, TRAILS[str(SPOTS[spot].trail)].path)
+			var sp_pos: Vector2 = spot_def(spot).pos
+			var from := _closest_on(sp_pos, TRAILS[str(spot_def(spot).trail)].path)
 			_wear_line(from, sp_pos, served * HIKER_WEAR_PER_CAN)
 	wear_changed.emit()
 
@@ -1519,6 +1636,7 @@ func get_save_data() -> Dictionary:
 	return {"connected": connected.duplicate(), "stops": stops.duplicate(true), "carried": carried.duplicate(true),
 			"word": word.duplicate(), "ranger_warnings": ranger_warnings, "grey_streak": grey_streak,
 			"piped": piped.duplicate(), "news": news.duplicate(),
+			"found": found.duplicate(), "og_fridge_used": og_fridge_used, "bagged": bagged,
 			"pumps": pumps.duplicate(true), "has_timer": has_timer, "wear": wear.duplicate(), "wear_dir": wear_dir.duplicate(), "surface": surface.duplicate(),
 			"last_walked": last_walked.duplicate(),
 			"built_paths": built_paths.duplicate(true), "pipe_routes": pipe_routes.duplicate(true), "cave_piped": cave_piped.duplicate(),
@@ -1530,6 +1648,9 @@ func load_save_data(d: Dictionary) -> void:
 	stops = (d.get("stops", {}) as Dictionary).duplicate(true)
 	carried = (d.get("carried", {}) as Dictionary).duplicate(true)
 	word = (d.get("word", {}) as Dictionary).duplicate()
+	found = (d.get("found", {}) as Dictionary).duplicate()
+	og_fridge_used = bool(d.get("og_fridge_used", false))
+	bagged = int(d.get("bagged", 0))
 	ranger_warnings = int(d.get("ranger_warnings", 0))
 	grey_streak = int(d.get("grey_streak", 0))
 	piped = (d.get("piped", {}) as Dictionary).duplicate()
@@ -1558,6 +1679,9 @@ func reset() -> void:
 	stops = {}
 	carried = {}
 	word = {}
+	found = {}
+	og_fridge_used = false
+	bagged = 0
 	ranger_warnings = 0
 	grey_streak = 0
 	piped = {}

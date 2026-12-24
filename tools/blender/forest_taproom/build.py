@@ -1,0 +1,346 @@
+"""Render the secret taproom art: the willow + pine trees that hide the clearings,
+and what the player sets up inside one (solar glass-door fridge, trash can, empties).
+
+Trees come out like the rest of the forest's: a trunk sprite (with the whole tree's
+ground shadow) and a crown sprite on the same canvas, so TreeArt can fade the crown.
+  tree_willow_<n>_trunk / _leaves / _fall / _bare     tree_pine_<n>_trunk / _leaves
+Props: fridge_empty / _some / _full, trash_can / trash_can_full, empty_can, empty_bottle
+
+Run with Blender (4.2+ / 5.x):
+  blender -b --factory-startup -P tools/blender/forest_taproom/build.py -- [--only name,name]
+or with the `bpy` module from PyPI:
+  python tools/blender/forest_taproom/build.py [--only name,name]
+
+Trees land in assets/forest/trees/ (forest_trees_meta.json, read by tree_art.gd),
+props in assets/forest/taproom/ (taproom_meta.json, read by taproom_props.gd).
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "hop_nursery"))
+
+import bpy  # noqa: E402
+import common as C  # noqa: E402
+from mathutils import Matrix, Vector as V  # noqa: E402
+
+ASSETS = os.path.abspath(os.path.join(HERE, "..", "..", "..", "assets", "forest"))
+TREES = os.path.join(ASSETS, "trees")
+PROPS = os.path.join(ASSETS, "taproom")
+VARIANTS = 3
+DEEP = 0.62          # crowns are flattened front to back, or the camera stretches them
+
+
+def blade(mb, a, b, half, mat, col, face=V((0, -0.8, 0.6))):
+    """One leaf / needle tuft: a thin diamond from a to b, turned to the camera."""
+    t = b - a
+    s = t.cross(face)
+    if s.length < 1e-6:
+        return
+    s = s.normalized() * half
+    m = a + t * 0.45
+    mb.add([a, m + s, b, m - s], [(0, 1, 2, 3)], mat, col, False)
+
+
+def shade(rng, lo, hi):
+    k = rng.uniform(lo, hi)
+    return (k, k * rng.uniform(0.96, 1.05), k * rng.uniform(0.85, 1.0))
+
+
+# ── willow: a leaning trunk, arching boughs, long curtains of leaves ─────────
+def willow(n):
+    rng = C.rng_for("willow", n)
+    bark = C.mat_basic("WillowBark", "#7d6a50", rough=0.85, vcol=True, noise=0.35, noise_scale=9, bump=0.5, bump_scale=14)
+    wood, crown = C.MB("Trunk"), C.MB("Crown")
+    lean = rng.uniform(-0.18, 0.18)
+    top = V((lean, 0, 1.75))
+    wood.tube([V((0, 0, -0.05)), V((0, 0, 0.12)), V((lean * 0.3, 0, 0.6)), V((lean * 0.7, 0, 1.2)), top],
+              [0.4, 0.27, 0.2, 0.18, 0.16], bark, sides=12)
+    for i in range(6):      # root flare
+        a = math.tau * i / 6 + rng.uniform(-0.3, 0.3)
+        d = V((math.cos(a), math.sin(a) * DEEP, 0))
+        wood.tube([V((0, 0, 0.3)) + d * 0.1, d * 0.3 + V((0, 0, 0.08)), d * 0.52 + V((0, 0, -0.03))], [0.13, 0.09, 0.03], bark, sides=7)
+    boughs = []
+    count = 13
+    for i in range(count):
+        a = math.tau * i / count + rng.uniform(-0.15, 0.15)
+        reach = rng.uniform(0.75, 1.1) if i % 2 else rng.uniform(0.35, 0.62)
+        rise = rng.uniform(2.95, 3.3) if i % 2 == 0 else rng.uniform(2.55, 2.95)
+        d = V((math.cos(a), math.sin(a) * DEEP, 0))
+        p = [top - V((0, 0, 0.15)), top + d * reach * 0.35 + V((0, 0, (rise - 1.75) * 0.72)),
+             V((lean, 0, rise)) + d * reach * 0.75, V((lean, 0, rise - 0.28)) + d * reach * 1.12]
+        wood.tube(p, [0.09, 0.06, 0.035, 0.012], bark, sides=7)
+        boughs.append(p)
+    leaf = C.mat_leaf("WillowLeaf", "#7fa548", rough=0.5, trans=0.3)
+    # a soft dome under the strands so no sky shows through the top
+    for i in range(16):
+        a = i * 2.39996
+        r = 0.72 * math.sqrt(i / 15.0)
+        crown.ellipsoid((lean + math.cos(a) * r, math.sin(a) * r * DEEP, 2.84 - r * 0.45), (0.36, 0.24, 0.22), leaf, shade(rng, 0.42, 0.52))
+    for i in range(1500):   # sprigs lying over the crown
+        a = rng.uniform(0, math.tau)
+        r = 1.0 * math.sqrt(rng.random())
+        out = V((math.cos(a), math.sin(a) * DEEP, 0))
+        p = V((lean, 0, 3.24 - 0.5 * r * r + rng.uniform(-0.04, 0.06))) + out * r
+        k = rng.uniform(0.72, 1.18)
+        blade(crown, p, p + out * rng.uniform(0.08, 0.17) + V((rng.uniform(-0.05, 0.05), 0, -rng.uniform(0.05, 0.13))), 0.032,
+              leaf, (k, k, k * 0.9))
+    for i in range(330):    # the curtains
+        a = rng.uniform(0, math.tau)
+        r = 1.14 * math.sqrt(rng.uniform(0.02, 1.0))
+        x, y = lean + math.cos(a) * r, math.sin(a) * r * DEEP
+        z = 3.22 - 0.62 * (r / 1.14) ** 2 + rng.uniform(-0.05, 0.1)
+        drop = (0.55 + 1.35 * (r / 1.14)) * rng.uniform(0.72, 1.12)
+        out = V((math.cos(a), math.sin(a) * DEEP, 0))
+        light = rng.uniform(0.7, 1.15) * (0.82 + 0.18 * (z - 2.4))
+        steps = max(4, int(drop / 0.085))
+        for s in range(steps):
+            t = s / steps
+            sway = 0.16 * math.sin(t * 2.2) * (r / 1.14)
+            p = V((x, y, z)) + out * sway + V((0, 0, -drop * t))
+            side = 1 if s % 2 else -1
+            tip = p + V((side * rng.uniform(0.03, 0.07), -0.01, -rng.uniform(0.13, 0.19)))
+            k = light * (1.0 - 0.22 * t) * rng.uniform(0.9, 1.1)
+            blade(crown, p, tip, 0.026, leaf, (k, k, k * 0.9))
+    return wood, crown
+
+
+# ── pine: a straight trunk and tiers of drooping needle boughs ───────────────
+def pine(n):
+    rng = C.rng_for("pine", n)
+    bark = C.mat_basic("PineBark", "#7a4f35", rough=0.9, vcol=True, noise=0.4, noise_scale=11, bump=0.6, bump_scale=18)
+    needle = C.mat_basic("PineNeedle", "#33663f", rough=0.62, vcol=True, spec=0.35)
+    wood, crown = C.MB("Trunk"), C.MB("Crown")
+    height = rng.uniform(3.75, 4.05)
+    wood.tube([V((0, 0, -0.05)), V((0, 0, 0.15)), V((0, 0, 1.2)), V((0, 0, height - 0.25))], [0.3, 0.19, 0.15, 0.03], bark, sides=11)
+    for i in range(5):
+        a = math.tau * i / 5 + rng.uniform(-0.3, 0.3)
+        d = V((math.cos(a), math.sin(a) * DEEP, 0))
+        wood.tube([V((0, 0, 0.22)) + d * 0.08, d * 0.24 + V((0, 0, 0.06)), d * 0.38 + V((0, 0, -0.03))], [0.1, 0.07, 0.02], bark, sides=6)
+    tiers = 9
+    for t in range(tiers):
+        f = t / (tiers - 1)
+        z = 0.95 + (height - 1.2) * f ** 0.92
+        r = (1.02 * (1.0 - f) ** 0.85 + 0.14) * rng.uniform(0.94, 1.06)
+        crown.ellipsoid((0, 0, z + 0.05), (r * 0.62, r * 0.62 * DEEP, 0.2), needle, (0.42, 0.44, 0.42))
+        arms = max(6, int(15 - 8 * f))
+        for i in range(arms):
+            a = math.tau * (i + 0.5 * (t % 2)) / arms + rng.uniform(-0.12, 0.12)
+            d = V((math.cos(a), math.sin(a) * DEEP, 0))
+            across = V((-math.sin(a), math.cos(a) * DEEP, 0))
+            ln = r * rng.uniform(0.88, 1.1)
+            base = rng.uniform(0.75, 1.1)
+            for s in range(11):
+                u = (s + 1) / 11.0
+                p = d * ln * u + V((0, 0, z + 0.12 - 0.3 * u * u * (0.6 + r * 0.5)))
+                w = 0.2 * (1.0 - u * 0.62) * (0.55 + 0.5 * r)
+                k = base * (0.62 + 0.55 * u)
+                for side in (-1, 1):
+                    tip = p + across * side * w + d * 0.12 + V((0, 0, -0.07))
+                    blade(crown, p, tip, 0.034, needle, (k, k, k), V((0, -0.5, 0.86)))
+                    blade(crown, p + V((0, 0, 0.03)), p + d * 0.13 + across * side * w * 0.45 + V((0, 0, 0.03)), 0.03, needle,
+                          (k * 1.14, k * 1.12, k), V((0, -0.5, 0.86)))
+    crown.ellipsoid((0, 0, height - 0.05), (0.06, 0.04, 0.24), needle, (0.95, 1.0, 0.9), taper=0.8)
+    return wood, crown
+
+
+def recolour(hexcol):
+    """Turn the willow for autumn: new base + translucent tint on the leaf material."""
+    c = C.srgb(hexcol)
+    for nd in bpy.data.materials["WillowLeaf"].node_tree.nodes:
+        if nd.type == "RGB":
+            nd.outputs[0].default_value = (*c, 1.0)
+
+
+def tree(kind, n):
+    C.reset()
+    C.set_samples(48)
+    wood, crown = (willow if kind == "willow" else pine)(n)
+    wo, co = wood.build(), crown.build()
+    shadow = (-1.5, -1.0, 2.7, 2.1)
+    ground = C.shadow_plane(*shadow) or [o for o in bpy.data.objects if o.is_shadow_catcher][0]
+    w, h, a = C.frame(shadow_rect=shadow, margin_px=6)
+    key = "tree_%s_%d" % (kind, n)
+
+    def shot(suffix, trunk, leaves, shade_on, leaf_shadow=True):
+        wo.visible_camera = trunk
+        co.visible_camera = leaves
+        co.hide_render = not (leaves or leaf_shadow)
+        ground.hide_render = not shade_on
+        C.render(os.path.join(TREES, key + suffix + ".png"))
+        meta(TREES, "forest_trees_meta.json", key + suffix, {"w": w, "h": h, "anchor": [round(a[0], 2), round(a[1], 2)]})
+
+    shot("_trunk", True, False, True)
+    shot("_leaves", False, True, False)
+    if kind == "willow":
+        shot("_bare", True, False, True, leaf_shadow=False)
+        recolour("#c9a23a")
+        shot("_fall", False, True, False)
+    # crown centre + radius in game px, for the "you're behind it" fade
+    meta(TREES, "forest_trees_meta.json", key, {"canopy": [0.0, -68.0, 60.0] if kind == "willow" else [0.0, -78.0, 56.0]})
+
+
+# ── props ────────────────────────────────────────────────────────────────────
+CANS = ["#c8452e", "#e0a030", "#2f7d8c", "#efe6cf", "#5b8a3c", "#8a4fa0"]
+
+
+def can(mb, x, y, z, col, r=0.05, h=0.15):
+    m = C.mat_basic("CanPaint", "#ffffff", rough=0.35, vcol=True, coat=0.4)
+    tin = C.mat_basic("Tin", "#cfd4d8", rough=0.3, metal=0.6, vcol=True)
+    mb.tube([V((x, y, z)), V((x, y, z + h))], [r, r], m, C.srgb(col), sides=10)
+    mb.tube([V((x, y, z + h)), V((x, y, z + h + 0.015))], [r * 0.86, r * 0.8], tin, sides=10)
+
+
+def fridge(fill):
+    """The OG's solar fridge: a salvaged glass-door cooler with a panel on the roof."""
+    mb = C.MB("Fridge")
+    shell = C.mat_basic("Shell", "#e9e1cd", rough=0.45, vcol=True, noise=0.08, noise_scale=6, coat=0.25)
+    dark = C.mat_basic("Inside", "#31424a", rough=0.7, vcol=True)
+    lit = C.mat_basic("Lit", "#a9d3d8", rough=0.6, vcol=True)
+    brass = C.mat_basic("Brass", "#c79a45", rough=0.35, metal=0.5, vcol=True)
+    wood = C.mat_basic("Oak", "#9a6b3e", rough=0.7, vcol=True, noise=0.25, noise_scale=8)
+    pv = C.mat_basic("Cells", "#1d3d78", rough=0.22, vcol=True, coat=0.7)
+    w, d, h = 0.86, 0.34, 1.62
+    for sx in (-1, 1):      # sits on two oak blocks
+        mb.box((sx * 0.28, 0, 0.05), (0.18, d, 0.1), wood)
+    z0 = 0.1
+    mb.box((0, d * 0.42, z0 + h / 2), (w, 0.05, h), shell)
+    mb.box((0, d * 0.34, z0 + h / 2), (w - 0.1, 0.02, h - 0.16), lit)
+    for sx in (-1, 1):
+        mb.box((sx * (w / 2 - 0.03), 0, z0 + h / 2), (0.06, d, h), shell)
+    mb.box((0, 0, z0 + 0.09), (w, d, 0.18), shell)
+    mb.box((0, 0, z0 + h - 0.09), (w, d, 0.18), shell)
+    mb.box((0, -d / 2 - 0.006, z0 + h - 0.09), (w * 0.62, 0.012, 0.1), brass)
+    for i in range(4):      # vent slots
+        mb.box((-0.18 + i * 0.12, -d / 2 - 0.006, z0 + 0.09), (0.07, 0.01, 0.035), dark)
+    shelves = 4
+    inner = h - 0.36
+    rng = C.rng_for("fridge", 1)
+    for s in range(shelves):
+        z = z0 + 0.18 + inner * s / shelves
+        mb.box((0, 0.0, z + 0.008), (w - 0.12, d - 0.08, 0.016), C.mat_basic("Rack", "#b9c2c4", rough=0.4, metal=0.4, vcol=True))
+        for i in range(6):
+            if (fill == "some" and (s >= 2 or (s == 1 and i > 3))) or fill == "empty":
+                continue
+            can(mb, -0.3 + i * 0.12, -0.05, z + 0.016, CANS[(s + i // 2) % len(CANS)] if rng.random() < 0.9 else CANS[3], 0.05, 0.2)
+    for sx in (-1, 1):      # the door frame + handle; glass is left clear so the beer reads
+        mb.box((sx * (w / 2 - 0.035), -d / 2 - 0.012, z0 + h / 2), (0.05, 0.024, h - 0.36), wood)
+    mb.box((w / 2 - 0.13, -d / 2 - 0.05, z0 + h / 2), (0.025, 0.03, 0.42), brass)
+    # solar panel, tipped to the south on a little stand
+    R = Matrix.Rotation(math.radians(24), 3, "X")
+    c = V((0, 0.02, z0 + h + 0.24))
+
+    def panel(center, size, mat, col=(1, 1, 1)):
+        pts = []
+        for z in (-0.5, 0.5):
+            for x, y in ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)):
+                pts.append(c + R @ (V(center) + V((x * size[0], y * size[1], z * size[2]))))
+        mb.add(pts, [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat, col, False)
+
+    for sx in (-1, 1):
+        mb.tube([V((sx * 0.3, 0.06, z0 + h - 0.02)), c + V((sx * 0.3, 0.06, 0.0))], [0.022, 0.022], brass, sides=6)
+    panel((0, 0, 0), (1.14, 0.56, 0.05), C.mat_basic("Frame", "#d9dcdc", rough=0.35, metal=0.4, vcol=True))
+    for ix in range(4):
+        for iy in range(2):
+            panel((-0.405 + ix * 0.27, -0.125 + iy * 0.25, 0.03), (0.25, 0.23, 0.012), pv, (1, 1, 1) if (ix + iy) % 2 else (1.25, 1.2, 1.15))
+    # the honesty jar on a stump of its own
+    mb.tube([V((0.66, -0.1, 0)), V((0.66, -0.1, 0.36))], [0.17, 0.14], C.mat_basic("Bark", "#6b4a30", rough=0.9, vcol=True, noise=0.3), sides=12)
+    mb.tube([V((0.66, -0.1, 0.36)), V((0.66, -0.1, 0.375))], [0.14, 0.135], C.mat_basic("Cut", "#d3a566", rough=0.7, vcol=True), sides=12)
+    mb.tube([V((0.66, -0.1, 0.375)), V((0.66, -0.1, 0.6))], [0.085, 0.085], C.mat_basic("Jar", "#bcd9d2", rough=0.12, vcol=True, coat=0.6), sides=12)
+    mb.tube([V((0.66, -0.1, 0.38)), V((0.66, -0.1, 0.47))], [0.088, 0.088], C.mat_basic("Bills", "#6f9a5a", rough=0.8, vcol=True), sides=12)
+    mb.tube([V((0.66, -0.1, 0.6)), V((0.66, -0.1, 0.645))], [0.09, 0.09], brass, sides=12)
+    return mb
+
+
+def trash(full):
+    mb = C.MB("Trash")
+    green = C.mat_basic("Barrel", "#3f7350", rough=0.5, vcol=True, noise=0.12, noise_scale=7, coat=0.2)
+    rim = C.mat_basic("Rim", "#a8b0ac", rough=0.35, metal=0.5, vcol=True)
+    mb.tube([V((0, 0, 0)), V((0, 0, 0.3)), V((0, 0, 0.8))], [0.21, 0.235, 0.25], green, sides=18, cap=False)
+    for z, r in ((0.03, 0.222), (0.3, 0.245), (0.56, 0.252), (0.8, 0.262)):
+        mb.tube([V((0, 0, z - 0.018)), V((0, 0, z + 0.018))], [r, r], rim, sides=18, cap=False)
+    mb.tube([V((0, 0, 0.6)), V((0, 0, 0.62))], [0.235, 0.235], C.mat_basic("Hollow", "#1d2420", rough=0.9, vcol=True), sides=18)
+    if full:
+        rng = C.rng_for("trash", 2)
+        m = C.mat_basic("CanPaint", "#ffffff", rough=0.35, vcol=True, coat=0.4)
+        for i in range(17):
+            a, r = i * 2.4, 0.19 * math.sqrt(i / 16.0)
+            p = V((math.cos(a) * r, math.sin(a) * r, 0.98 - r * 0.9))
+            q = V((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.3, 0.6))).normalized() * 0.09
+            mb.tube([p - q, p + q], [0.055, 0.055], m, C.srgb(CANS[i % len(CANS)]), sides=9)
+    return mb
+
+
+def litter(bottle):
+    mb = C.MB("Litter")
+    if bottle:
+        g = C.mat_basic("Amber", "#8a4a1c", rough=0.15, vcol=True, coat=0.6)
+        mb.tube([V((-0.17, 0, 0.055)), V((0.04, 0.02, 0.055)), V((0.1, 0.025, 0.05)), V((0.2, 0.03, 0.045))], [0.055, 0.055, 0.025, 0.022], g, sides=10)
+        mb.tube([V((-0.12, 0.004, 0.055)), V((0.0, 0.016, 0.055))], [0.058, 0.058], C.mat_basic("Label", "#efe0bd", rough=0.7, vcol=True), sides=10)
+    else:
+        m = C.mat_basic("CanPaint", "#ffffff", rough=0.35, vcol=True, coat=0.4)
+        mb.tube([V((-0.1, -0.02, 0.055)), V((0.0, 0, 0.048)), V((0.1, 0.03, 0.055))], [0.055, 0.044, 0.055], m, C.srgb("#c8452e"), sides=10)
+        mb.tube([V((0.1, 0.03, 0.055)), V((0.112, 0.034, 0.055))], [0.047, 0.044], C.mat_basic("Tin", "#cfd4d8", rough=0.3, metal=0.6, vcol=True), sides=10)
+    return mb
+
+
+PROP_JOBS = {
+    "fridge_empty": (lambda: fridge("empty"), (-0.8, -0.5, 1.7, 1.3)),
+    "fridge_some": (lambda: fridge("some"), (-0.8, -0.5, 1.7, 1.3)),
+    "fridge_full": (lambda: fridge("full"), (-0.8, -0.5, 1.7, 1.3)),
+    "trash_can": (lambda: trash(False), (-0.4, -0.35, 0.9, 0.7)),
+    "trash_can_full": (lambda: trash(True), (-0.4, -0.35, 0.9, 0.7)),
+    "empty_can": (lambda: litter(False), (-0.25, -0.15, 0.3, 0.2)),
+    "empty_bottle": (lambda: litter(True), (-0.3, -0.15, 0.35, 0.2)),
+}
+
+
+def prop(name):
+    C.reset()
+    C.set_samples(64)
+    build, rect = PROP_JOBS[name]
+    build().build()
+    C.shadow_plane(*rect)
+    w, h, a = C.frame(shadow_rect=rect, margin_px=6)
+    C.render(os.path.join(PROPS, name + ".png"))
+    meta(PROPS, "taproom_meta.json", name, {"w": w, "h": h, "anchor": [round(a[0], 2), round(a[1], 2)]})
+
+
+def meta(folder, fname, key, val):
+    """Several copies of this script can run side by side: lock, merge, write."""
+    path = os.path.join(folder, fname)
+    lock = open(os.path.join(HERE, "." + fname + ".lock"), "w")
+    try:
+        import fcntl
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    except ImportError:
+        pass
+    d = {}
+    if os.path.exists(path):
+        with open(path) as f:
+            d = json.load(f)
+    d[key] = val
+    with open(path, "w", newline="\n") as f:
+        json.dump(d, f, indent=1)
+    lock.close()
+
+
+def main():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+    only = set(argv[argv.index("--only") + 1].split(",")) if "--only" in argv else None
+    os.makedirs(PROPS, exist_ok=True)
+    for kind in ("willow", "pine"):
+        for n in range(VARIANTS):
+            if only is None or "%s_%d" % (kind, n) in only:
+                tree(kind, n)
+    for name in PROP_JOBS:
+        if only is None or name in only:
+            prop(name)
+
+
+if __name__ == "__main__":
+    main()

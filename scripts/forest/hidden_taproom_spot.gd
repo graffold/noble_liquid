@@ -1,10 +1,12 @@
 # hidden_taproom_spot.gd — a secret outdoor "taproom" clearing off a forest trail.
 # Trees + bushes frame the clearing; walking behind / through that foliage discovers
 # it. Fallen logs + stumps round the middle are the seats. Placement metadata lives
-# on HiddenTaproomSpots.SPOTS.
+# on HiddenTaproomSpots.SPOTS; what you found and set up is saved in TrailState, and the
+# fridge in the middle is a HiddenTaproomStop.
 class_name HiddenTaproomSpot
 extends Area2D
 
+const FRIDGE_AT := Vector2(0, -46)   # just behind the middle
 const FOLIAGE_RANGE := 700.0      # further off than this the foliage can't need fading
 
 var spot_id: String = ""
@@ -12,6 +14,7 @@ var discovered: bool = false
 var _foliage: Node2D = null
 var _label: Label = null
 var _trees: Array = []
+var stop: HiddenTaproomStop = null
 
 func setup(id: String) -> void:
 	spot_id = id
@@ -31,13 +34,19 @@ func setup(id: String) -> void:
 	_foliage.z_index = 2
 	add_child(_foliage)
 	_foliage.draw.connect(_draw_bushes)
+	var kinds: Array = meta.get("tree_art", ["Oak"])
 	for t in meta.get("trees", []):
 		var tree := TreeArt.new()
-		tree.species = "Cork" if _trees.size() % 3 == 2 else "Oak"
+		tree.species = kinds[_trees.size() % kinds.size()]
 		tree.seed_i = absi(hash("%s:%d" % [id, _trees.size()]))
 		tree.position = t
 		_foliage.add_child(tree)
 		_trees.append(tree)
+	stop = HiddenTaproomStop.new()
+	stop.name = "Stop"
+	stop.spot = id
+	stop.position = FRIDGE_AT
+	add_child(stop)
 	_label = Label.new()
 	_label.name = "SpotMeta"
 	_label.visible = false
@@ -47,6 +56,11 @@ func setup(id: String) -> void:
 	set_meta("kind", "taproom")
 	set_meta("trail", str(meta.get("trail", "")))
 	set_meta("placement", meta.duplicate(true))
+
+func _ready() -> void:
+	var ts = get_node_or_null("/root/TrailState")
+	discovered = ts != null and ts.is_found(spot_id)
+	set_meta("discovered", discovered)
 
 ## Logs + stumps are solid: you walk round them.
 func _build_seats(seats: Array) -> void:
@@ -77,10 +91,12 @@ func _on_body_entered(body: Node2D) -> void:
 		return
 	discovered = true
 	set_meta("discovered", true)
-	var gm = get_node_or_null("/root/GameManager")
-	if gm and gm.has_method("show_toast"):
-		var meta: Dictionary = HiddenTaproomSpots.SPOTS.get(spot_id, {})
-		gm.show_toast("A hidden clearing behind the trees — %s." % str(meta.get("name", "a quiet taproom spot")), 2.8)
+	_found.call_deferred()   # not inside the physics callback: it opens a menu and the ground listens
+
+func _found() -> void:
+	var ts = get_node_or_null("/root/TrailState")
+	if ts and ts.mark_found(spot_id):
+		stop.show_discovery()
 
 func _process(_delta: float) -> void:
 	var pl = get_tree().get_first_node_in_group("player")
