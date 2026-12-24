@@ -29,6 +29,9 @@ func _fill(body: VBoxContainer) -> void:
 				func(): _do(ts.setup_offgrid(spot), "Fridge hidden. Bring cans out to stock it."), why != ""))
 		if why != "":
 			body.add_child(_lbl(why, 11, Color(0.9, 0.55, 0.45)))
+		if ts.setup_block_reason(spot, true) == "":
+			body.add_child(_btn("Set it up with the solar fridge you made (+ %d oak logs)" % Trails.STUMP_SEATS,
+					func(): _do(ts.setup_offgrid(spot, true), "Fridge hidden. Bring cans out to stock it.")))
 		return
 	var s: Dictionary = ts.stop(spot)
 	var fridge: int = ts.fridge_cans(spot)

@@ -5,6 +5,7 @@ Trees come out like the rest of the forest's: a trunk sprite (with the whole tre
 ground shadow) and a crown sprite on the same canvas, so TreeArt can fade the crown.
   tree_willow_<n>_trunk / _leaves / _fall / _bare     tree_pine_<n>_trunk / _leaves
 Props: fridge_empty / _some / _full, trash_can / trash_can_full, empty_can, empty_bottle
+Once it's legal: permit_sign, solar_array, tap_bar, table, string_lights, stone_floor
 
 Run with Blender (4.2+ / 5.x):
   blender -b --factory-startup -P tools/blender/forest_taproom/build.py -- [--only name,name]
@@ -195,8 +196,38 @@ def can(mb, x, y, z, col, r=0.05, h=0.15):
     mb.tube([V((x, y, z + h)), V((x, y, z + h + 0.015))], [r * 0.86, r * 0.8], tin, sides=10)
 
 
-def fridge(fill):
-    """The OG's solar fridge: a salvaged glass-door cooler with a panel on the roof."""
+def bird(mb, x, y, z, s, body, wing, flip=False, tilt=0.0):
+    """A die-cut bird sticker, flat on the fridge front (faces the camera): white edge, round
+    body, head, tail, wing, beak, eye. `s` = body length in metres."""
+    m = C.mat_basic("Sticker", "#ffffff", rough=0.4, vcol=True, coat=0.3)
+    ct, st = math.cos(tilt), math.sin(tilt)
+    k = -1 if flip else 1
+
+    def flat(pts, depth, col):
+        out = [V((x + k * s * (px * ct - pz * st), y - depth * 0.003, z + s * (px * st + pz * ct))) for px, pz in pts]
+        mb.add(out[::k], [tuple(range(len(out)))], m, C.srgb(col), False)
+
+    def oval(cx, cz, rx, rz, a=0.0):
+        return [(cx + rx * math.cos(t) * math.cos(a) - rz * math.sin(t) * math.sin(a),
+                 cz + rx * math.cos(t) * math.sin(a) + rz * math.sin(t) * math.cos(a))
+                for t in (math.tau * i / 20 for i in range(20))]
+
+    e = 0.075
+    flat(oval(0, 0, 0.36 + e, 0.27 + e, 0.25), 1, "#fffdf4")
+    flat(oval(0.27, 0.25, 0.19 + e, 0.18 + e), 1.3, "#fffdf4")
+    flat([(-0.72, -0.14), (-0.2, -0.3), (-0.2, 0.2), (-0.7, 0.14)], 1.6, "#fffdf4")
+    flat([(0.36, 0.1), (0.72, 0.24), (0.36, 0.42)], 1.6, "#fffdf4")
+    flat([(-0.64, -0.07), (-0.22, -0.17), (-0.22, 0.1), (-0.62, 0.08)], 2, wing)
+    flat([(0.42, 0.17), (0.62, 0.24), (0.42, 0.33)], 2, "#f0a020")
+    flat(oval(0, 0, 0.36, 0.27, 0.25), 3, body)
+    flat(oval(0.27, 0.25, 0.19, 0.18), 3.5, body)
+    flat(oval(-0.08, 0.02, 0.23, 0.13, -0.2), 5, wing)
+    flat(oval(0.33, 0.29, 0.045, 0.045), 5, "#1d1a18")
+
+
+def fridge(fill, og=False):
+    """A solar fridge: a salvaged glass-door cooler with a panel on the roof. `og` = the OG's
+    old one, covered in bird stickers (why its guests say they've "gone birding")."""
     mb = C.MB("Fridge")
     shell = C.mat_basic("Shell", "#e9e1cd", rough=0.45, vcol=True, noise=0.08, noise_scale=6, coat=0.25)
     dark = C.mat_basic("Inside", "#31424a", rough=0.7, vcol=True)
@@ -214,7 +245,17 @@ def fridge(fill):
         mb.box((sx * (w / 2 - 0.03), 0, z0 + h / 2), (0.06, d, h), shell)
     mb.box((0, 0, z0 + 0.09), (w, d, 0.18), shell)
     mb.box((0, 0, z0 + h - 0.09), (w, d, 0.18), shell)
-    mb.box((0, -d / 2 - 0.006, z0 + h - 0.09), (w * 0.62, 0.012, 0.1), brass)
+    if og:
+        f = -d / 2 - 0.03
+        mb.box((0, -d / 2 - 0.01, z0 + h - 0.13), (w - 0.02, 0.02, 0.26), C.mat_basic("Sign", "#3f7f86", rough=0.5, vcol=True))
+        bird(mb, -0.26, f, z0 + h - 0.15, 0.19, "#d23a2c", "#8e1f1c")
+        bird(mb, 0.0, f, z0 + h - 0.15, 0.19, "#f2c230", "#4a4438", tilt=0.12)
+        bird(mb, 0.26, f, z0 + h - 0.15, 0.19, "#4d8fd6", "#27549c", flip=True)
+        bird(mb, -0.14, f - 0.01, z0 + 0.27, 0.36, "#3c86d8", "#1f4c96", tilt=0.1)
+        bird(mb, 0.22, f - 0.01, z0 + 0.11, 0.25, "#ee7b2e", "#7a4426", flip=True, tilt=-0.1)
+        bird(mb, 0.23, f - 0.05, z0 + 0.98, 0.24, "#d23a2c", "#8e1f1c", flip=True, tilt=0.15)
+    else:
+        mb.box((0, -d / 2 - 0.006, z0 + h - 0.09), (w * 0.62, 0.012, 0.1), brass)
     for i in range(4):      # vent slots
         mb.box((-0.18 + i * 0.12, -d / 2 - 0.006, z0 + 0.09), (0.07, 0.01, 0.035), dark)
     shelves = 4
@@ -288,14 +329,171 @@ def litter(bottle):
     return mb
 
 
+# ── once it's legal ──────────────────────────────────────────────────────────
+def solar_array():
+    """A big panel on a post: enough sun for taps and lights."""
+    mb = C.MB("Array")
+    steel = C.mat_basic("Post", "#8f979a", rough=0.4, metal=0.5, vcol=True)
+    pv = C.mat_basic("Cells", "#1d3d78", rough=0.22, vcol=True, coat=0.7)
+    frame = C.mat_basic("Frame", "#d9dcdc", rough=0.35, metal=0.4, vcol=True)
+    mb.tube([V((0, 0, -0.02)), V((0, 0, 0.1))], [0.2, 0.17], C.mat_basic("Footing", "#9b978c", rough=0.9, vcol=True, noise=0.2), sides=14)
+    mb.tube([V((0, 0, 0.1)), V((0, 0, 2.35))], [0.05, 0.045], steel, sides=10)
+    R = Matrix.Rotation(math.radians(38), 3, "X")
+    c = V((0, -0.05, 2.45))
+
+    def panel(center, size, mat, col=(1, 1, 1)):
+        pts = [c + R @ (V(center) + V((x * size[0], y * size[1], z * size[2]))) for z in (-0.5, 0.5)
+               for x, y in ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5))]
+        mb.add(pts, [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat, col, False)
+
+    panel((0, 0, 0), (2.0, 1.16, 0.06), frame)
+    for ix in range(6):
+        for iy in range(3):
+            panel((-0.8 + ix * 0.32, -0.36 + iy * 0.36, 0.036), (0.295, 0.335, 0.014), pv, (1, 1, 1) if (ix + iy) % 2 else (1.25, 1.2, 1.15))
+    return mb
+
+
+def tap_bar():
+    """An oak slab on two barrels with a brass tap tower, seen from the guests' side."""
+    mb = C.MB("Bar")
+    stave = C.mat_basic("Stave", "#8f5c33", rough=0.6, vcol=True, noise=0.3, noise_scale=9)
+    hoop = C.mat_basic("Hoop", "#55595b", rough=0.4, metal=0.5, vcol=True)
+    slab = C.mat_basic("Slab", "#c08a4e", rough=0.45, vcol=True, noise=0.3, noise_scale=5, coat=0.3)
+    brass = C.mat_basic("Brass", "#c79a45", rough=0.3, metal=0.5, vcol=True)
+    paint = C.mat_basic("Handle", "#ffffff", rough=0.4, vcol=True, coat=0.4)
+    for sx in (-1, 1):
+        x = sx * 0.56
+        mb.tube([V((x, 0, 0)), V((x, 0, 0.2)), V((x, 0, 0.42)), V((x, 0, 0.64)), V((x, 0, 0.84))], [0.2, 0.245, 0.26, 0.245, 0.2], stave, sides=18)
+        for z, r in ((0.05, 0.215), (0.24, 0.255), (0.6, 0.255), (0.79, 0.215)):
+            mb.tube([V((x, 0, z - 0.025)), V((x, 0, z + 0.025))], [r, r], hoop, sides=18, cap=False)
+    mb.box((0, 0, 0.89), (1.7, 0.46, 0.09), slab)
+    mb.box((0, 0.1, 0.3), (0.62, 0.05, 0.5), stave)
+    for sx in (-1, 1):
+        mb.tube([V((sx * 0.3, 0.02, 0.93)), V((sx * 0.3, 0.02, 1.2))], [0.035, 0.035], brass, sides=10)
+    mb.tube([V((-0.4, 0.02, 1.22)), V((0.4, 0.02, 1.22))], [0.055, 0.055], brass, sides=12)
+    for i, col in enumerate(("#c8452e", "#e0a030", "#2f7d8c")):
+        x = -0.24 + i * 0.24
+        mb.tube([V((x, -0.02, 1.22)), V((x, -0.12, 1.2)), V((x, -0.13, 1.12))], [0.02, 0.02, 0.016], brass, sides=8)
+        mb.tube([V((x, -0.05, 1.24)), V((x, -0.06, 1.33)), V((x, -0.07, 1.5))], [0.018, 0.034, 0.045], paint, C.srgb(col), sides=10)
+    glass = C.mat_basic("Beer", "#e2a02c", rough=0.15, vcol=True, coat=0.6)
+    foam = C.mat_basic("Foam", "#fff6e0", rough=0.8, vcol=True)
+    for x, y in ((-0.62, -0.08), (0.6, -0.1), (0.72, 0.04)):
+        mb.tube([V((x, y, 0.935)), V((x, y, 1.09))], [0.042, 0.054], glass, sides=12)
+        mb.tube([V((x, y, 1.09)), V((x, y, 1.125))], [0.056, 0.05], foam, sides=12)
+    return mb
+
+
+def table():
+    """A barrel with a round oak top."""
+    mb = C.MB("Table")
+    stave = C.mat_basic("Stave", "#8f5c33", rough=0.6, vcol=True, noise=0.3, noise_scale=9)
+    hoop = C.mat_basic("Hoop", "#55595b", rough=0.4, metal=0.5, vcol=True)
+    slab = C.mat_basic("Slab", "#c08a4e", rough=0.45, vcol=True, noise=0.3, noise_scale=5, coat=0.3)
+    mb.tube([V((0, 0, 0)), V((0, 0, 0.18)), V((0, 0, 0.36)), V((0, 0, 0.54)), V((0, 0, 0.7))], [0.17, 0.21, 0.225, 0.21, 0.17], stave, sides=18)
+    for z, r in ((0.05, 0.185), (0.22, 0.222), (0.5, 0.222), (0.66, 0.185)):
+        mb.tube([V((0, 0, z - 0.022)), V((0, 0, z + 0.022))], [r, r], hoop, sides=18, cap=False)
+    mb.tube([V((0, 0, 0.7)), V((0, 0, 0.77))], [0.37, 0.37], slab, sides=26)
+    can(mb, -0.12, -0.06, 0.77, "#c8452e", 0.045, 0.14)
+    can(mb, 0.13, 0.05, 0.77, "#efe6cf", 0.045, 0.14)
+    return mb
+
+
+def permit_sign():
+    """The ranger's sign: a post, a green board, a little brass badge."""
+    mb = C.MB("Sign")
+    wood = C.mat_basic("Oak", "#8a5f37", rough=0.75, vcol=True, noise=0.25, noise_scale=8)
+    green = C.mat_basic("Board", "#3c6b48", rough=0.55, vcol=True, coat=0.2)
+    cream = C.mat_basic("Cream", "#f1e6c8", rough=0.6, vcol=True)
+    brass = C.mat_basic("Brass", "#d3a544", rough=0.3, metal=0.4, vcol=True)
+    mb.box((0, 0, 0.5), (0.09, 0.09, 1.0), wood)
+    mb.box((0, -0.06, 0.86), (0.62, 0.04, 0.44), cream)
+    mb.box((0, -0.085, 0.86), (0.56, 0.03, 0.38), green)
+    mb.box((0, -0.05, 1.12), (0.7, 0.14, 0.05), wood)
+    # a pint: cream mug with a brass fill
+    mb.box((-0.13, -0.105, 0.85), (0.14, 0.012, 0.2), brass)
+    mb.box((-0.13, -0.108, 0.965), (0.17, 0.014, 0.05), cream)
+    mb.box((-0.045, -0.105, 0.86), (0.025, 0.012, 0.11), cream)
+    # the badge: a five-point star
+    pts = []
+    for i in range(10):
+        a, r = math.pi / 2 + i * math.pi / 5, 0.105 if i % 2 == 0 else 0.045
+        pts.append(V((0.14 + r * math.cos(a), -0.106, 0.86 + r * math.sin(a))))
+    mb.add([V((0.14, -0.106, 0.86))] + pts[::-1], [(0, i + 1, (i + 1) % 10 + 1) for i in range(10)], brass, (1.15, 1.1, 1), False)
+    return mb
+
+
+LIGHTS_Z = 2.35
+
+
+def string_lights():
+    """A long swag of warm bulbs between two slim posts."""
+    mb = C.MB("Lights")
+    wood = C.mat_basic("Oak", "#7a5230", rough=0.8, vcol=True, noise=0.25, noise_scale=8)
+    wire = C.mat_basic("Wire", "#26221d", rough=0.7, vcol=True)
+    bulb = C.mat_basic("Bulb", "#ffd98a", rough=0.3, vcol=True)
+    bsdf = [n for n in bulb.node_tree.nodes if n.type == "BSDF_PRINCIPLED"][0]
+    bsdf.inputs["Emission Color"].default_value = (1.0, 0.62, 0.2, 1.0)
+    bsdf.inputs["Emission Strength"].default_value = 1.6
+    posts = (-2.2, 2.2)
+    for x in posts:
+        mb.tube([V((x, 0, -0.02)), V((x, 0, LIGHTS_Z + 0.06))], [0.045, 0.035], wood, sides=9)
+    for a, b in zip(posts, posts[1:]):
+        def at(t):
+            return V((a + (b - a) * t, -0.02, LIGHTS_Z - 0.5 * 4 * t * (1 - t)))
+        mb.tube([at(i / 30) for i in range(31)], [0.011] * 31, wire, sides=5)
+        for i in range(1, 15):
+            p = at(i / 15)
+            mb.tube([p, p - V((0, 0, 0.055))], [0.02, 0.022], wire, sides=7)
+            mb.ellipsoid(p - V((0, 0, 0.1)), (0.05, 0.05, 0.06), bulb, (1, 1, 1))
+    return mb
+
+
+def stone_floor():
+    """Flagstones for the middle of the clearing, thinning out at the edge."""
+    mb = C.MB("Floor")
+    stone = C.mat_basic("Flag", "#a39c8c", rough=0.85, vcol=True, noise=0.22, noise_scale=5, bump=0.35, bump_scale=9)
+    rng = C.rng_for("flagstones", 3)
+    rx, ry, step = 1.95, 1.62, 0.44
+    for iy in range(-4, 5):
+        for ix in range(-5, 6):
+            cx = (ix + (0.5 if iy % 2 else 0.0)) * step
+            cy = iy * step * 0.88
+            d = math.hypot(cx / rx, cy / ry)
+            if d > 1.0 or (d > 0.86 and rng.random() < 0.3):
+                continue
+            n = rng.choice((5, 6, 6, 7))
+            turn = rng.uniform(0, math.tau)
+            top, low = [], []
+            for i in range(n):
+                a = turn + math.tau * i / n
+                r = step * 0.53 * rng.uniform(0.86, 1.03)
+                x, y = cx + math.cos(a) * r, cy + math.sin(a) * r * 0.9
+                low.append(V((x, y, 0.0)))
+                top.append(V((cx + (x - cx) * 0.93, cy + (y - cy) * 0.93, 0.035)))
+            k = rng.uniform(0.78, 1.14)
+            col = (k * rng.uniform(0.97, 1.06), k, k * rng.uniform(0.92, 1.05))
+            faces = [tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
+            mb.add(low + top, faces, stone, col, False)
+    return mb
+
+
 PROP_JOBS = {
     "fridge_empty": (lambda: fridge("empty"), (-0.8, -0.5, 1.7, 1.3)),
     "fridge_some": (lambda: fridge("some"), (-0.8, -0.5, 1.7, 1.3)),
     "fridge_full": (lambda: fridge("full"), (-0.8, -0.5, 1.7, 1.3)),
+    "fridge_og_empty": (lambda: fridge("empty", True), (-0.8, -0.5, 1.7, 1.3)),
+    "fridge_og_some": (lambda: fridge("some", True), (-0.8, -0.5, 1.7, 1.3)),
+    "fridge_og_full": (lambda: fridge("full", True), (-0.8, -0.5, 1.7, 1.3)),
     "trash_can": (lambda: trash(False), (-0.4, -0.35, 0.9, 0.7)),
     "trash_can_full": (lambda: trash(True), (-0.4, -0.35, 0.9, 0.7)),
     "empty_can": (lambda: litter(False), (-0.25, -0.15, 0.3, 0.2)),
     "empty_bottle": (lambda: litter(True), (-0.3, -0.15, 0.35, 0.2)),
+    "solar_array": (solar_array, (-1.1, -0.7, 2.4, 1.6)),
+    "tap_bar": (tap_bar, (-1.0, -0.4, 1.6, 0.9)),
+    "table": (table, (-0.5, -0.4, 1.0, 0.8)),
+    "permit_sign": (permit_sign, (-0.4, -0.2, 0.9, 0.6)),
+    "string_lights": (string_lights, (-2.4, -0.2, 3.5, 0.9)),
+    "stone_floor": (stone_floor, (-2.15, -1.8, 2.25, 1.85)),
 }
 
 

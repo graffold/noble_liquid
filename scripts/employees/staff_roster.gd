@@ -1167,8 +1167,10 @@ func get_by_role(role: int) -> Array:
 ## Everyone who can run the bar: hired as a bartender, or on front of house this week.
 func bartenders() -> Array:
 	var wp = get_node_or_null("/root/WeeklyPlan")
-	return employees.values().filter(func(e): return e.role == Employee.Role.BARTENDER \
-			or (wp != null and str(wp.get_worker_focus(e.id)) == "front"))
+	var ts = get_node_or_null("/root/TrailState")
+	return employees.values().filter(func(e): return (e.role == Employee.Role.BARTENDER \
+			or (wp != null and str(wp.get_worker_focus(e.id)) == "front")) \
+			and not (ts != null and LegalTaproom.is_posted(ts, e.id)))   # not if they're out at a trail taproom
 
 
 func average_happiness() -> float:
