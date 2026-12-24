@@ -243,6 +243,50 @@ func _run() -> void:
 	_check(dr.car_paint.is_empty() and cs._paint_card != null, "B in the mixer: still no underglow")
 	await _press("ui_cancel")
 	_check(cs._paint_card == null and root.gui_get_focus_owner() == cs._lights_btn, "B goes back to the stats, on Lights")
+
+	print("— upgrades —")
+	var em: Node = root.get_node("EconomyManager")
+	var stock: Dictionary = cs._fleet[0].duplicate()
+	var bar_before: float = cs._bars["speed"]["bar"].value
+	dr.car_upgrades = {}
+	em.money = 1800.0
+	cs._upgrades_btn.grab_focus()
+	await _press("ui_accept")
+	_check(cs._paint_card != null and root.gui_get_focus_owner().text == "Buy Street for $500", "Upgrades opens on the first motor level")
+	await _press("ui_accept")
+	await _press("ui_accept")
+	_check(dr.upgrade_level("Velvet Bubble", "motor") == 1 and em.money == 1300.0, "a double press buys one level: $500, once")
+	cs._bought_at = -1000
+	await _press("ui_accept")
+	_check(dr.upgrade_level("Velvet Bubble", "motor") == 2 and em.money == 100.0, "the next one costs $1,200")
+	var buy = root.gui_get_focus_owner()
+	_check(buy.disabled and buy.text.contains("$2,400 short"), "not enough left: it says how much you're short")
+	cs._bought_at = -1000
+	await _press("ui_accept")
+	_check(dr.upgrade_level("Velvet Bubble", "motor") == 2 and em.money == 100.0, "…and doesn't sell it")
+	_check(cs._fleet[0]["speed"] > stock["speed"] and cs._fleet[0]["quick"] < stock["quick"] and cs._bars["speed"]["bar"].value > bar_before,
+		"faster, quicker, and the bars show it")
+	em.money = 100000.0
+	for i in 3:
+		_check(dr.buy_upgrade("Velvet Bubble", "handling"), "handling level %d" % (i + 1))
+	_check(not dr.buy_upgrade("Velvet Bubble", "handling") and em.money == 95800.0, "three levels ($4,200), then no more")
+	await _press("ui_cancel")
+	var up: Dictionary = JSON.parse_string(JSON.stringify(dr.get_save_data()))
+	dr.car_upgrades = {}
+	dr.load_save_data(up)
+	var tuned = display.make(root, "Velvet Bubble")
+	var plain = display.make(root, "Sky-Wagon")
+	_check(tuned.vehicle.power_level == 2 and tuned.vehicle.steer_level == 3 and tuned.vehicle.brake_level == 3,
+		"after save and load the car you drive has its upgrades")
+	_check(plain.vehicle.power_level == 0 and plain.vehicle.steer_level == 0, "other cars stay stock")
+	for v in vdb.all_types():
+		var a: Dictionary = cs.stats_for(v)
+		var b: Dictionary = cs.stats_for(v, cs.FULL_UPGRADES)
+		_check(b["speed"] > a["speed"] and b["quick"] < a["quick"] and b["grip"] > a["grip"] and b["stop_ft"] < a["stop_ft"] and b["steady"] > a["steady"],
+			"%s: every upgrade does something (%.0f → %.0f mph, %.1f → %.1f s)" % [v.display_name, a["speed"], b["speed"], a["quick"], b["quick"]])
+	dr.car_upgrades = {}
+	tuned.queue_free()
+	plain.queue_free()
 	cs._close()
 	again.queue_free()
 	other.queue_free()

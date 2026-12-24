@@ -23,6 +23,12 @@ const BRAKE_PER_LEVEL          : float = 0.12   # -12% stopping distance per lev
 const STEER_GRIP_PER_LEVEL     : float = 0.08   # +8% cornering grip per level
 const STEER_RESPONSE_PER_LEVEL : float = 0.12   # +12% steer response per level
 
+# What the player buys, per car (CarSelectScreen → Upgrades; owned levels: DeliveryRoutes.car_upgrades).
+# "motor" raises power; "handling" raises steering AND brakes.
+const UPGRADES                 : Dictionary = { "motor": "Motor", "handling": "Handling" }
+const UPGRADE_NAMES            : Array = ["Stock", "Street", "Sport", "Race"]     # level 0..MAX_UPGRADE
+const UPGRADE_COST             : Array = [500.0, 1200.0, 2500.0]                  # $ to reach level 1, 2, 3
+
 class VehicleType:
 	var display_name  : String  = ""
 	var inspired_by   : String  = ""

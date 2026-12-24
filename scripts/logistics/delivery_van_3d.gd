@@ -357,6 +357,9 @@ func _ready() -> void:
 	floor_snap_length = 0.6
 	if vehicle == null:
 		vehicle = DeliveryVehicle.new("Velvet Bubble")
+	var dr = get_node_or_null("/root/DeliveryRoutes")
+	if dr != null:
+		vehicle.wear_upgrades(dr.car_upgrades.get(vehicle.vehicle_name, {}))
 	refresh()
 	_build_visual()
 	# dash cluster (tach / MPH / gear / boost), bottom-right corner
