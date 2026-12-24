@@ -20,7 +20,7 @@ run/main_scene="res://scenes/title_screen.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 boot_splash/bg_color=Color(0.243, 0.525, 0.659, 1)
 boot_splash/stretch_mode=0
-boot_splash/image="res://assets/branding/logo.svg"
+boot_splash/image="res://assets/branding/boot_splash.png"
 config/icon="res://assets/branding/logo.svg"
 
 [autoload]
