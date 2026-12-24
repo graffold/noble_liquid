@@ -146,14 +146,26 @@ func _permit(ts) -> void:
 func _fill_build(body: VBoxContainer, ts) -> void:
 	for id in LegalTaproom.UPGRADES:
 		var u: Dictionary = LegalTaproom.UPGRADES[id]
-		var why := LegalTaproom.build_block_reason(ts, spot, id)
-		var done := LegalTaproom.has(ts, spot, id)
-		body.add_child(_btn("✓  %s" % u.name if done else "%s ($%d)" % [u.name, int(u.price)],
-				func(): _build(ts, id), why != ""))
-		body.add_child(_lbl(u.text if why == "" or done else "%s %s" % [u.text, why], 11, DIM))
+		if LegalTaproom.has(ts, spot, id):
+			body.add_child(_btn("✓  %s" % u.name, func(): pass, true))
+			body.add_child(_lbl(u.text, 11, DIM))
+			continue
+		var row := HBoxContainer.new()
+		var make := _btn("Build: %s" % u.name, func(): _build(ts, id, true), LegalTaproom.build_block_reason(ts, spot, id, true) != "")
+		make.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(make)
+		row.add_child(_btn("or buy it ($%d)" % int(u.price), func(): _build(ts, id, false), LegalTaproom.build_block_reason(ts, spot, id) != ""))
+		body.add_child(row)
+		var parts: Array = LegalTaproom.parts_of(ts, id)
+		var ready := parts.all(func(p): return p.have >= p.need)
+		body.add_child(_lbl(" · ".join(parts.map(func(p): return "%s %d/%d" % [p.name, mini(p.have, p.need), p.need])), 12, Color(0.6, 0.85, 0.55) if ready else CREAM))
+		var t := str(u.text)
+		if u.has("needs") and not LegalTaproom.has(ts, spot, str(u.needs)):
+			t += " " + LegalTaproom.build_block_reason(ts, spot, id)
+		body.add_child(_lbl(t, 11, DIM))
 
-func _build(ts, id: String) -> void:
-	var err := LegalTaproom.build(ts, spot, id)
+func _build(ts, id: String, made: bool) -> void:
+	var err := LegalTaproom.build(ts, spot, id, made)
 	var pl = get_tree().get_first_node_in_group("player")
 	if err == "" and pl is Node2D and (pl as Node2D).global_position.distance_to(global_position) < 130.0:
 		# come round to the guests' side: the bar goes where you stood

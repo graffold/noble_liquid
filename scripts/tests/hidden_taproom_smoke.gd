@@ -400,6 +400,26 @@ func _gone_legal(ts, econ, id: String) -> void:
 	for up in L.UPGRADES:
 		_check(L.build(ts, id, up) == "" and L.build(ts, id, up) != "", "built: %s, once" % up)
 	_check(is_equal_approx(econ.money, 4500.0 - 2350.0) and L.crowd(ts, id) > crowd, "$2350 for the lot, and it draws a bigger crowd")
+	# the same again from your own materials, no cash
+	var inv = root.get_node("/root/CraftingInventory")
+	var had: Dictionary = inv.counts.duplicate()
+	var known: Array = CraftingDatabase.all_items().map(func(i): return i.inventory_var)
+	var cash: float = econ.money
+	econ.money = 0.0
+	s["up"] = {}
+	for up in L.UPGRADES:
+		var parts: Dictionary = L.UPGRADES[up].parts
+		_check(parts.keys().all(func(k): return k in known), "%s: made of real materials" % up)
+		for k in parts:
+			inv.remove(k, inv.get_count(k))
+			inv.add(k, int(parts[k]))
+		inv.remove(parts.keys()[0], 1)
+		_check(L.build(ts, id, up, true) != "" and inv.get_count(parts.keys()[0]) == int(parts[parts.keys()[0]]) - 1, "...one short: nothing used up")
+		inv.add(parts.keys()[0], 1)
+		_check(L.build(ts, id, up, true) == "" and parts.keys().all(func(k): return inv.get_count(k) == 0), "...built from your inventory")
+	_check(is_zero_approx(econ.money), "no cash needed")
+	inv.counts = had
+	econ.money = cash
 	hazy.call()
 	ts.simulate_spot_day(id, rng)
 	_check(int(s.last_served) > secret * 2, "from about %d guests a day to %d" % [secret, int(s.last_served)])
@@ -497,12 +517,13 @@ func _legal_place(ts, sr, e: Employee, id: String) -> void:
 	player.global_position = st.global_position + Vector2(0, 30)   # by the fridge
 	ts.stops[id].up.erase("taps")
 	econ.money = 5000.0
-	st._build(ts, "taps")
+	st._build(ts, "taps", false)
 	for i in 3:
 		await physics_frame
 	_check(st.overlaps_body(player), "...and use the fridge from there")
 	_check(player.global_position.y > node_y.call(id) and _way_in(player, player.global_position, 240.0), "building the bar doesn't box you in behind it")
 	st.open_menu()
+	ts.stops[id].up = {}   # the longest the building page gets
 	for page in ["", "build", "staff"]:
 		st._go(page)
 		await process_frame

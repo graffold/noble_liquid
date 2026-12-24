@@ -34,15 +34,16 @@ The ranger writes the permit (`LegalTaproom`), one clearing at a time. The rest 
   brewery. Then it's $500. It can't be undone.
 - A legal spot is on the trail map: about half again as many guests, a track to it, and no
   more "gone birding". The ranger never hauls the fridge, but fines $150 for a mess.
-- Build it up in any order, except that lights and taps need the power:
+- Build it up in any order, except that lights and taps need the power. Make each piece from
+  what's in your inventory, or buy it:
 
-| Piece | Price | What it does |
-|---|---|---|
-| Big solar panel | $600 | power; the fridge stays cold on grey days |
-| Barrel tables | $250 | +25% guests |
-| Stone floor | $400 | +15% guests |
-| Hipster string lights | $200 | +25% guests, glow at night |
-| Tap bar | $900 | pours kegs, about $6 a pint |
+| Piece | Materials | Or buy | What it does |
+|---|---|---|---|
+| Big solar panel | 3 small solar panels, 1 portable battery, 2 pipes | $600 | power; the fridge stays cold on grey days |
+| Barrel tables | 8 planks, 4 iron hoops | $250 | +25% guests |
+| Stone floor | 10 large stones, 10 gravel | $400 | +15% guests |
+| Hipster string lights | 2 beams, 4 copper, 2 glass batches | $200 | +25% guests, glow at night |
+| Tap bar | 8 planks, 4 iron hoops, 3 taps, 2 pipes | $900 | pours kegs, about $6 a pint |
 
 - Kegs go out from the brewery computer (Trails tab), a real full keg from the floor. Sent
   today, on tap tomorrow, 2 at most.

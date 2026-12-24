@@ -22,13 +22,14 @@ const DRAFT_SHARE := 0.6           # how many go for the taps when they're pouri
 const MESS_FINE := 150.0
 const KEG_FULL := 2                # BeerKeg.KegState.FULL (naming BeerKeg here breaks startup: it needs autoloads newer than TrailState)
 
+## Build each one from your own materials (`parts`, CraftingInventory) or buy it (`price`).
 ## `guests` = how much busier it makes the place. `needs` = build that first.
 const UPGRADES := {
-	"solar": {"name": "Big solar panel", "price": 600.0, "text": "Power for lights and taps. The fridge stays cold on grey days."},
-	"tables": {"name": "Barrel tables", "price": 250.0, "guests": 0.25, "text": "Somewhere to put your beer down. More people stay."},
-	"stone": {"name": "Stone floor", "price": 400.0, "guests": 0.15, "text": "No more mud on your boots."},
-	"lights": {"name": "Hipster string lights", "price": 200.0, "guests": 0.25, "needs": "solar", "text": "They come for the lights and stay for the beer."},
-	"taps": {"name": "Tap bar", "price": 900.0, "needs": "solar", "text": "Pour from kegs. Needs one of your staff to run it."},
+	"solar": {"name": "Big solar panel", "price": 600.0, "parts": {"small_solar_panel": 3, "portable_battery": 1, "pipe": 2}, "text": "Power for lights and taps. The fridge stays cold on grey days."},
+	"tables": {"name": "Barrel tables", "price": 250.0, "parts": {"plank": 8, "iron_hoop": 4}, "guests": 0.25, "text": "Somewhere to put your beer down. More people stay."},
+	"stone": {"name": "Stone floor", "price": 400.0, "parts": {"large_stone": 10, "gravel": 10}, "guests": 0.15, "text": "No more mud on your boots."},
+	"lights": {"name": "Hipster string lights", "price": 200.0, "parts": {"beam": 2, "copper": 4, "glass_batch": 2}, "guests": 0.25, "needs": "solar", "text": "They come for the lights and stay for the beer."},
+	"taps": {"name": "Tap bar", "price": 900.0, "parts": {"plank": 8, "iron_hoop": 4, "tap": 3, "pipe": 2}, "needs": "solar", "text": "Pour from kegs. Needs one of your staff to run it."},
 }
 
 
@@ -87,7 +88,21 @@ static func get_permit(ts, spot: String) -> String:
 
 # ── Building it up ───────────────────────────────────────────────────────────
 
-static func build_block_reason(ts, spot: String, id: String) -> String:
+## What a piece is made of: [{name, need, have}].
+static func parts_of(ts, id: String) -> Array:
+	var inv = ts.get_node_or_null("/root/CraftingInventory")
+	var out: Array = []
+	for k in UPGRADES[id].parts:
+		var nm := str(k)
+		for item in CraftingDatabase.all_items():
+			if item.inventory_var == k:
+				nm = item.display_name
+		out.append({"name": nm, "need": int(UPGRADES[id].parts[k]), "have": int(inv.get_count(k)) if inv else 0})
+	return out
+
+
+## `made` = from your own materials, else bought.
+static func build_block_reason(ts, spot: String, id: String, made: bool = false) -> String:
 	if not is_legal(ts, spot):
 		return "Get the permit first."
 	if has(ts, spot, id):
@@ -95,18 +110,23 @@ static func build_block_reason(ts, spot: String, id: String) -> String:
 	var u: Dictionary = UPGRADES[id]
 	if u.has("needs") and not has(ts, spot, str(u.needs)):
 		return "Needs the %s first." % str(UPGRADES[u.needs].name).to_lower()
+	if made:
+		return "" if parts_of(ts, id).all(func(p): return p.have >= p.need) else "Not enough materials yet."
 	var econ = ts.get_node_or_null("/root/EconomyManager")
 	if econ and not econ.can_afford(float(u.price)):
 		return "Costs $%d." % int(u.price)
 	return ""
 
 
-static func build(ts, spot: String, id: String) -> String:
-	var why := build_block_reason(ts, spot, id)
+static func build(ts, spot: String, id: String, made: bool = false) -> String:
+	var why := build_block_reason(ts, spot, id, made)
 	if why != "":
 		return why
 	var econ = ts.get_node_or_null("/root/EconomyManager")
-	if econ:
+	if made:
+		for k in UPGRADES[id].parts:
+			ts.get_node("/root/CraftingInventory").remove(k, int(UPGRADES[id].parts[k]))
+	elif econ:
 		econ.spend_money(float(UPGRADES[id].price))
 	ts.stops[spot]["up"][id] = true
 	ts.changed.emit()
