@@ -29,8 +29,8 @@
 #
 #   • SECRET TAPROOMS (user 12-24): the four hidden clearings (HiddenTaproomSpots) are
 #     stops too, only bigger: found on foot (`found`, saved), cans AND bottles, a fridge
-#     that holds twice as much, more guests. The first fridge is the one the OG was
-#     building; make your own in the metal shop. No path needed (it would give the place
+#     that holds twice as much, more guests. The first fridge is the OG's old one,
+#     fixed up; make your own in the metal shop. No path needed (it would give the place
 #     away) and guests don't beat a track to it. Guests come while you're away: each night's count is kept on the stop.
 #   • EMPTIES go home with you: the rounds bag them (`bagged`), the brewery recycles them.
 #
@@ -61,8 +61,10 @@ const NEWS_MAX := 12
 const TAPROOM_BEERS := 96                  # a secret taproom's fridge: two trips' worth
 const TAPROOM_GUESTS := 1.4                # logs to sit on: more people stop than at a bare fridge
 const TAPROOM_WORD := 1.5                  # …and they talk about it
-const OG_FRIDGE_PRICE := 120.0             # parts to finish the solar fridge the OG was building (one)
-const OG_FRIDGE_PARTS := {"small_solar_panel": 1, "portable_battery": 1}   # …or make what it was missing
+const OG_FRIDGE_PRICE := 120.0             # a little TLC for the OG's old solar fridge (there's one)
+const TAPROOM_PAY := 5.0                   # what a guest leaves per beer, on average (good beer, kept cold)
+const CURIOUS_PER_GUEST := 8               # about 1 in 8 who got interested turns up at the brewery taproom…
+const CURIOUS_MAX := 4                     # …at most this many a night
 const MADE_FRIDGE := {"solar_fridge": 1}   # metal shop
 const BOTTLE_SLOTS := 2                    # a case of bottles weighs like two of cans
 const BOTTLE_TIP := 1.3
@@ -289,6 +291,8 @@ var news: Array = []                 # latest first
 var found: Dictionary = {}           # hidden taproom id → true once you've walked into it
 var og_fridge_used: bool = false     # the OG's half-built solar fridge went to a taproom
 var bagged: int = 0                  # empties you're carrying home
+var curious: int = 0                 # secret-taproom guests who now want to see the brewery
+var curious_tonight: int = 0         # …and how many of them come by today (CustomerSpawner)
 
 # ── Lookups ──────────────────────────────────────────────────────────────────
 
@@ -503,7 +507,7 @@ func trash_room(spot: String) -> int:
 	var s := stop(spot)
 	return int(s.get("trash_cans", 0)) * TRASH_CAN_HOLDS - int(s.get("trash", 0))
 
-## `made`: with a fridge (or the OG's missing parts) from your metal shop instead of buying it.
+## `made`: with a solar fridge from your metal shop instead of paying for one.
 func setup_block_reason(spot: String, made: bool = false) -> String:
 	var sp := spot_def(spot)
 	if sp.is_empty():
@@ -516,14 +520,13 @@ func setup_block_reason(spot: String, made: bool = false) -> String:
 	if not is_taproom(spot) and (inv == null or int(inv.get_count("oak_wood")) < STUMP_SEATS):   # a taproom has its logs + stumps
 		return "Need %d oak logs for stump seats." % STUMP_SEATS
 	if made:
-		var parts := fridge_parts(spot)
-		for k in parts:
-			if inv == null or int(inv.get_count(k)) < int(parts[k]):
-				return "You still need: %s." % _missing_text(parts)
+		for k in MADE_FRIDGE:
+			if inv == null or int(inv.get_count(k)) < int(MADE_FRIDGE[k]):
+				return "You still need: %s." % _missing_text(MADE_FRIDGE)
 		return ""
 	var econ = get_node_or_null("/root/EconomyManager")
 	if econ and not econ.can_afford(fridge_price(spot)):
-		return ("The parts to finish the OG's fridge cost $%d." if is_ogs(spot) else "A solar glass-door fridge costs $%d.") % int(fridge_price(spot))
+		return ("Fixing up the OG's fridge costs $%d." if is_ogs(spot) else "A solar glass-door fridge costs $%d.") % int(fridge_price(spot))
 	return ""
 
 func _missing_text(parts: Dictionary) -> String:
@@ -539,11 +542,7 @@ func _missing_text(parts: Dictionary) -> String:
 func is_ogs(spot: String) -> bool:
 	return is_taproom(spot) and not og_fridge_used
 
-## What a home-made setup uses up: the OG's fridge only misses its power, any other is a whole one.
-func fridge_parts(spot: String) -> Dictionary:
-	return OG_FRIDGE_PARTS if is_ogs(spot) else MADE_FRIDGE
-
-## The first secret taproom gets the fridge the OG was building, for the price of the parts.
+## The first secret taproom gets the OG's old fridge, for the price of some TLC.
 func fridge_price(spot: String) -> float:
 	return OG_FRIDGE_PRICE if is_ogs(spot) else FRIDGE_PRICE
 
@@ -566,13 +565,13 @@ func setup_offgrid(spot: String, made: bool = false) -> String:
 		return why
 	var econ = get_node_or_null("/root/EconomyManager")
 	if made:
-		var parts := fridge_parts(spot)
-		for k in parts:
-			get_node_or_null("/root/CraftingInventory").remove(k, int(parts[k]))
+		for k in MADE_FRIDGE:
+			get_node_or_null("/root/CraftingInventory").remove(k, int(MADE_FRIDGE[k]))
 	elif econ:
 		econ.spend_money(fridge_price(spot))
 	if is_taproom(spot):
-		og_fridge_used = true
+		if not made:
+			og_fridge_used = true
 		found[spot] = true
 	else:
 		get_node_or_null("/root/CraftingInventory").remove("oak_wood", STUMP_SEATS)
@@ -595,9 +594,10 @@ func add_trash_can(spot: String) -> String:
 	return ""
 
 ## The rounds: restock from what you carried, collect the jar, bag the litter + the
-## trash to take home (what you can carry). Returns {stocked, cash, trash, litter, left}.
+## trash to take home (what you can carry). Returns {stocked, cash, trash, litter, left} +
+## what happened since the last visit {days, drank, missed, fans}.
 func do_rounds(spot: String) -> Dictionary:
-	var out := {"stocked": 0, "cash": 0.0, "trash": 0, "litter": 0, "left": 0}
+	var out := {"stocked": 0, "cash": 0.0, "trash": 0, "litter": 0, "left": 0, "days": 0, "drank": 0, "missed": 0, "fans": 0}
 	if not stops.has(spot):
 		return out
 	var s: Dictionary = stops[spot]
@@ -632,7 +632,8 @@ func do_rounds(spot: String) -> Dictionary:
 	s["litter"] = int(s.litter) - int(out.litter)
 	s["trash"] = int(s.trash) - int(out.trash)
 	out.left = int(s.litter) + int(s.trash)
-	s["since"] = {"days": 0, "drank": 0, "missed": 0}
+	out.merge(s.get("since", {}), true)
+	s["since"] = {"days": 0, "drank": 0, "missed": 0, "fans": 0}
 	_spend_minutes(ROUNDS_MINUTES * (0.5 if spot_has_path(spot) else 1.0))
 	changed.emit()
 	return out
@@ -658,6 +659,8 @@ func _on_day_changed(_d: int = 0, _m: int = 0, _y: int = 0) -> void:
 	_wear_day()
 	for spot in stops.keys():
 		simulate_spot_day(str(spot), _rng(str(spot)))
+	curious_tonight = mini(CURIOUS_MAX, int(float(curious) / CURIOUS_PER_GUEST))
+	curious -= curious_tonight * CURIOUS_PER_GUEST
 	changed.emit()
 
 ## One day at an off-grid spot. Public so tests can drive it with a seeded rng.
@@ -692,16 +695,24 @@ func simulate_spot_day(spot: String, r: RandomNumberGenerator) -> void:
 	s["last_missed"] = missed
 	s["served_total"] = int(s.served_total) + cans
 	s["beers"] = beers
+	var warm_mult: float = 0.5 if bool(s.warm) else 1.0
+	var q_mult: float = 0.5 + q / 100.0
+	# the better (and colder) the beer, the more of them want to see where it's made
+	var fans: int = int(round(cans * clampf((q - 30.0) / 70.0, 0.0, 0.9) * warm_mult)) if is_taproom(spot) else 0
+	curious += fans
 	var since: Dictionary = s.get("since", {})
-	s["since"] = {"days": int(since.get("days", 0)) + 1, "drank": int(since.get("drank", 0)) + cans, "missed": int(since.get("missed", 0)) + missed}
+	s["since"] = {"days": int(since.get("days", 0)) + 1, "drank": int(since.get("drank", 0)) + cans,
+			"missed": int(since.get("missed", 0)) + missed, "fans": int(since.get("fans", 0)) + fans}
+	s["fans_total"] = int(s.get("fans_total", 0)) + fans
 	var days: Array = s.get("log", [])
 	days.append({"day": _day(), "drank": cans, "missed": missed})
 	s["log"] = days.slice(-LOG_DAYS)
 	if is_taproom(spot) and cans > 0 and fridge_cans(spot) == 0:
 		_note("The fridge at %s ran dry." % spot_name(spot))
-	var warm_mult: float = 0.5 if bool(s.warm) else 1.0
-	var q_mult: float = 0.5 + q / 100.0
-	s["cash"] = float(s.cash) + tips * float(td.tip) * r.randf_range(0.6, 1.4) * warm_mult * q_mult
+	if is_taproom(spot):   # 75-quality cans leave TAPROOM_PAY on average
+		s["cash"] = float(s.cash) + tips * TAPROOM_PAY * r.randf_range(0.8, 1.2) * warm_mult * q_mult / 1.25
+	else:
+		s["cash"] = float(s.cash) + tips * float(td.tip) * r.randf_range(0.6, 1.4) * warm_mult * q_mult
 	var w: float = float(cans) * float(td.word) * warm_mult * q_mult - float(missed) * 0.5
 	if is_taproom(spot):
 		w *= TAPROOM_WORD
@@ -1663,6 +1674,7 @@ func get_save_data() -> Dictionary:
 			"word": word.duplicate(), "ranger_warnings": ranger_warnings, "grey_streak": grey_streak,
 			"piped": piped.duplicate(), "news": news.duplicate(),
 			"found": found.duplicate(), "og_fridge_used": og_fridge_used, "bagged": bagged,
+			"curious": curious, "curious_tonight": curious_tonight,
 			"pumps": pumps.duplicate(true), "has_timer": has_timer, "wear": wear.duplicate(), "wear_dir": wear_dir.duplicate(), "surface": surface.duplicate(),
 			"last_walked": last_walked.duplicate(),
 			"built_paths": built_paths.duplicate(true), "pipe_routes": pipe_routes.duplicate(true), "cave_piped": cave_piped.duplicate(),
@@ -1677,6 +1689,8 @@ func load_save_data(d: Dictionary) -> void:
 	found = (d.get("found", {}) as Dictionary).duplicate()
 	og_fridge_used = bool(d.get("og_fridge_used", false))
 	bagged = int(d.get("bagged", 0))
+	curious = int(d.get("curious", 0))
+	curious_tonight = int(d.get("curious_tonight", 0))
 	ranger_warnings = int(d.get("ranger_warnings", 0))
 	grey_streak = int(d.get("grey_streak", 0))
 	piped = (d.get("piped", {}) as Dictionary).duplicate()
@@ -1708,6 +1722,8 @@ func reset() -> void:
 	found = {}
 	og_fridge_used = false
 	bagged = 0
+	curious = 0
+	curious_tonight = 0
 	ranger_warnings = 0
 	grey_streak = 0
 	piped = {}

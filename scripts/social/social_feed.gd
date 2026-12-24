@@ -384,6 +384,57 @@ func _person_checkin(p: Dictionary, day: int) -> void:
 	post["stars"] = stars
 
 
+## Guests of the secret taprooms post in code (SocialLines.CODE_WORD). The same people keep
+## coming back to it, and the feeder they talk about is really your fridge.
+func _birding_posts(day: int) -> Array:
+	var ts = get_node_or_null("/root/TrailState")
+	if ts == null:
+		return []
+	var first := _people_with("birder").is_empty()
+	var n := 0
+	for spot in ts.stops:
+		var s: Dictionary = ts.stops[spot]
+		var guests := int(s.get("last_served", 0)) + int(s.get("last_missed", 0))
+		if not Trails.is_taproom(str(spot)) or guests <= 0 or n >= 2 or (not first and _rng.randf() < 0.4):
+			continue
+		var lines: Array = L.BIRD_FULL
+		if int(s.get("litter", 0)) > Trails.LITTER_OK:
+			lines = L.BIRD_MESS
+		if int(s.get("last_missed", 0)) > 0:
+			lines = L.BIRD_EMPTY
+		var known := _people_with("birder")
+		var pool := known if known.size() >= 8 or (not known.is_empty() and _rng.randf() < 0.5) else _people_of(["fan", "local", "tourist"])
+		if pool.is_empty():
+			return []
+		var last := feed.filter(func(q): return str((q as Dictionary).get("kind", "")) == "birding").slice(-2)
+		var fresh: Array = pool.filter(func(q): return last.all(func(o): return str(o.author_id) != str(q.id)))   # not the same voice again
+		if fresh.is_empty():
+			fresh = _people_of(["fan", "local", "tourist"])
+		lines = lines.filter(func(l): return last.all(func(o): return str(o.get("line", "")) != l))   # …or the same words
+		if lines.is_empty():
+			continue
+		var line := L.pick(_rng, lines)
+		var p: Dictionary = fresh[_rng.randi() % fresh.size()]
+		p["birder"] = true
+		_warm(str(p["id"]), 3.0, false)
+		var names: Array = (s.get("beers", {}) as Dictionary).keys()
+		var beer := str(names[_rng.randi() % names.size()]).trim_suffix(" (bottles)") if not names.is_empty() else "rare one"
+		var post := _person_post(p, day, "birding", L.fill(line, {"beer": beer}), {})
+		post["line"] = line
+		post["commented"] = true   # only people who know answer
+		var other: Dictionary = pool[_rng.randi() % pool.size()]
+		if str(other["id"]) != str(p["id"]):
+			_add_comment(post, {"who_kind": "person", "who": str(other["id"]), "name": str(other["name"]), "text": L.pick(_rng, L.BIRD_COMMENT), "tone": "fan"})
+		n += 1
+	if first and n > 0:
+		return [{"tone": "good", "text": "📱 Someone posted \"%s\". They found your secret taproom, and that's the code." % L.CODE_WORD}]
+	return []
+
+
+func _people_with(flag: String) -> Array:
+	return people.filter(func(p): return bool((p as Dictionary).get(flag, false)))
+
+
 func _person_post(p: Dictionary, day: int, kind: String, text: String, beer: Dictionary) -> Dictionary:
 	return _add_post({"day": day, "author_kind": "person", "author_id": str(p.get("id", "")),
 		"name": str(p.get("name", "")), "handle": str(p.get("handle", "")), "text": text, "kind": kind,
@@ -1183,6 +1234,7 @@ func process_day(sres: Dictionary = {}) -> Dictionary:
 	_crowd_posts(today)
 	_resolve_visits(today, fb)
 	_plan_visits(today)
+	fb.append_array(_birding_posts(today))
 	# Broken promises draw a nitpicker onto the post that made them.
 	for pr in sres.get("broken", []):
 		var mine := _latest_your_post()

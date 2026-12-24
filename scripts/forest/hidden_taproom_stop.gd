@@ -10,6 +10,7 @@ const TRASH_AT := Vector2(-52, -4)
 
 var spot: String = ""
 var _just_found := false
+var _report: Dictionary = {}   # what the rounds you just did brought in
 var _body_solid: StaticBody2D = null
 
 func _ready() -> void:
@@ -55,6 +56,7 @@ func show_discovery() -> void:
 func _close() -> void:
 	super._close()
 	_just_found = false
+	_report = {}
 
 func _title() -> String:
 	return "A perfect spot for a beer" if _just_found else Trails.spot_name(spot)
@@ -70,6 +72,7 @@ func _fill(body: VBoxContainer) -> void:
 	else:
 		_fill_empty(body, ts)
 
+const GOLD := Color(0.95, 0.8, 0.5)
 const CREAM := Color(0.85, 0.8, 0.7)
 const DIM := Color(0.75, 0.7, 0.6)
 
@@ -77,14 +80,17 @@ func _fill_empty(body: VBoxContainer, ts) -> void:
 	if _just_found:
 		body.add_child(_lbl("You push through the leaves and stop. Logs, stumps, a bit of sky. This would be the perfect spot for a beer.", 15, CREAM))
 		body.add_child(_lbl("It's right near the trail, but nobody would ever know it's here.", 13, CREAM))
-	var fridge := "a solar powered fridge (the OG was working on one)" if not ts.og_fridge_used else "a solar powered fridge"
+	var ogs: bool = ts.is_ogs(spot)
+	if ogs:
+		body.add_child(_lbl("The OG had an old solar fridge for a spot like this. It still runs, it just needs a little TLC.", 13, CREAM))
+	var fridge := "that fridge" if ogs else "a solar powered fridge"
 	body.add_child(_lbl("It already has seats. All it needs is %s and a trash can. Then you just come by and restock it, and people get to taste your beer." % fridge, 13, CREAM))
 	if _just_found:
 		body.add_child(_lbl("\"Now this is my type of social media.\"", 15, Color(0.95, 0.8, 0.5)))
-	var ogs: bool = ts.is_ogs(spot)
-	_option(body, ts, true, "Finish the OG's fridge with your own solar panel + battery" if ogs else "Carry in the solar fridge you made")
-	_option(body, ts, false, ("Buy the parts for the OG's fridge ($%d)" if ogs else "Buy a solar fridge ($%d)") % int(ts.fridge_price(spot)))
-	body.add_child(_lbl("Make solar panels, batteries and whole solar fridges in the metal shop.", 11, DIM))
+	_option(body, ts, false, ("Fix up the OG's fridge ($%d)" if ogs else "Buy a solar fridge ($%d)") % int(ts.fridge_price(spot)))
+	if not ogs or ts.setup_block_reason(spot, true) == "":
+		_option(body, ts, true, "Carry in the solar fridge you made")
+		body.add_child(_lbl("You can build a solar fridge in the metal shop.", 11, DIM))
 
 func _option(body: VBoxContainer, ts, made: bool, text: String) -> void:
 	var why: String = ts.setup_block_reason(spot, made)
@@ -110,7 +116,9 @@ func _fill_open(body: VBoxContainer, ts) -> void:
 		body.add_child(_lbl(" · ".join(inside), 12, DIM))
 	var since: Dictionary = s.get("since", {})
 	var days := int(since.get("days", 0))
-	if days > 0:
+	if not _report.is_empty():
+		_fill_report(body)
+	elif days > 0:
 		var t := "Since you were last here (%d day%s): %d people had a beer" % [days, "" if days == 1 else "s", int(since.drank)]
 		if int(since.missed) > 0:
 			t += ", %d found it empty" % int(since.missed)
@@ -122,14 +130,35 @@ func _fill_open(body: VBoxContainer, ts) -> void:
 		body.add_child(_lbl("A ranger's note is tucked on the fridge: \"Keep it tidy.\" He checks in now and then.", 12, Color(0.95, 0.8, 0.5)))
 	var carried: int = ts.carried_cans()
 	body.add_child(_btn("Do the rounds (stock %d beers · empty the jar · bag the trash)" % mini(carried, Trails.fridge_cap(spot) - beers),
-			func(): _do("", rounds_text(ts.do_rounds(spot)))))
+			func(): _rounds(ts)))
 	if int(s.trash_cans) < Trails.MAX_TRASH_CANS:
 		body.add_child(_btn("Set out a%s trash can ($%d)" % ["" if int(s.trash_cans) == 0 else "nother", int(Trails.TRASH_CAN_PRICE)],
 				func(): _do(ts.add_trash_can(spot), "Trash can set out.")))
+	body.add_child(_lbl("Those in the know say \"%s\" on the feed. The feeder is your fridge." % SocialLines.CODE_WORD, 11, DIM))
 	if carried <= 0:
 		body.add_child(_lbl("You're not carrying any beer. Pack cans or bottles on the brewery computer (Trails tab).", 11, DIM))
 	if ts.bagged > 0:
 		body.add_child(_lbl("You're carrying %d empties. They get recycled when you walk into the brewery." % ts.bagged, 11, DIM))
+
+func _rounds(ts) -> void:
+	_report = ts.do_rounds(spot)
+	_do("", "Stocked %d beers, bagged %d empties to take home.%s" % [int(_report.stocked), int(_report.trash) + int(_report.litter),
+			" %d wouldn't fit: come back for them." % int(_report.left) if int(_report.left) > 0 else ""])
+
+## What this visit brought in: the money, and who wants to see the brewery now.
+func _fill_report(body: VBoxContainer) -> void:
+	var drank := int(_report.drank)
+	if drank <= 0:
+		body.add_child(_lbl("Nobody's been by since your last visit.", 14, GOLD))
+		return
+	body.add_child(_lbl("You took $%d from the jar: %d beers, about $%.2f each." % [int(round(float(_report.cash))), drank, float(_report.cash) / drank], 16, GOLD))
+	var fans := int(_report.fans)
+	var t := "%d of those %d people want to see the brewery now. Watch for new faces in your taproom." % [fans, drank]
+	if fans * 3 < drank:
+		t = "Only %d of those %d people got curious about the brewery. Better, colder beer wins them over." % [fans, drank]
+	body.add_child(_lbl(t, 13, CREAM))
+	if int(_report.missed) > 0:
+		body.add_child(_lbl("%d more found the fridge empty." % int(_report.missed), 12, Color(0.9, 0.55, 0.45)))
 
 func _favourite(s: Dictionary) -> String:
 	var best := ""

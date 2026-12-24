@@ -135,8 +135,8 @@ func _loop(ts) -> void:
 	_check(not ts.is_connected_trail("farm") and ts.setup_block_reason(id) == "", "no path needed: it would give the place away")
 	_make_fridges(ts, econ)
 	var m0: float = econ.money
-	_check(ts.setup_offgrid(id) == "" and is_equal_approx(econ.money, m0 - Trails.OG_FRIDGE_PRICE), "the OG's fridge costs the parts, no logs needed")
-	_check(is_equal_approx(ts.fridge_price("nat_pine_screen"), Trails.FRIDGE_PRICE), "he was only building one")
+	_check(ts.setup_offgrid(id) == "" and is_equal_approx(econ.money, m0 - Trails.OG_FRIDGE_PRICE), "fixed up the OG's fridge, no logs needed")
+	_check(is_equal_approx(ts.fridge_price("nat_pine_screen"), Trails.FRIDGE_PRICE), "he only had the one")
 	_check(ts.add_trash_can(id) == "", "trash can set out")
 	_check(ts.pack("Hazy", 1, 80.0, "bottle") == "" and ts.pack("Hazy", 1, 80.0) != "", "a case of bottles fills your arms")
 	var r: Dictionary = ts.do_rounds("farm_creek")
@@ -166,6 +166,7 @@ func _loop(ts) -> void:
 	var empties: int = int(ts.stop(id).trash) + int(ts.stop(id).litter)
 	r = ts.do_rounds(id)
 	_check(empties > 0 and ts.bagged == empties and int(ts.stop(id).trash) == 0 and float(r.cash) > 0.0, "rounds: $%d from the jar, %d empties bagged" % [int(r.cash), empties])
+	_check(int(r.drank) == drank and int(r.fans) > 0 and int(r.fans) <= drank and int(r.days) == 3, "...and tells you: %d of %d want to see the brewery" % [int(r.fans), drank])
 	_check(int(ts.stop(id).since.drank) == 0, "the since-last-visit count starts over")
 	ts.bagged = Trails.TRASH_CARRY - 5
 	ts.stops[id]["trash"] = 12
@@ -176,6 +177,7 @@ func _loop(ts) -> void:
 	ts.stops[id]["fridge"] = {}
 	ts._on_day_changed()
 	_check(int(ts.stop(id).since.missed) > 0, "an empty fridge lets people down")
+	_pay_and_word(ts, id)
 	# an older save: a stop with none of the new counts
 	ts.stops["farm_creek"] = {"spot": "farm_creek", "fridge": {"Old": {"cans": 40.0, "q": 70.0}}, "cash": 0.0, "trash_cans": 0, "trash": 0,
 			"litter": 0, "ranger_known": false, "warm": false, "served_total": 5, "last_served": 0, "last_missed": 0}
@@ -190,17 +192,16 @@ func _make_fridges(ts, econ) -> void:
 	econ.money = 0.0
 	for k in ["small_solar_panel", "portable_battery", "cooling_coil", "solar_fridge"]:
 		inv.remove(k, inv.get_count(k))
-	_check(ts.setup_block_reason("farm_willow", true).find("1 Small Solar Panel, 1 Portable Battery") >= 0, "the OG's fridge only misses its power")
-	var raw := {"silicon": 2, "glass_batch": 3, "copper": 6, "zinc_ore": 2, "clay": 2, "pipe": 1, "steel_sheet": 2, "insulation": 2}
+	var raw := {"silicon": 1, "glass_batch": 2, "copper": 4, "zinc_ore": 1, "clay": 1, "pipe": 1, "steel_sheet": 2, "insulation": 2}
 	for k in raw:
 		inv.remove(k, inv.get_count(k))
 		inv.add(k, raw[k])
-	for job in [["small_solar_panel", 2], ["portable_battery", 2], ["cooling_coil", 1]]:
+	for job in [["small_solar_panel", 1], ["portable_battery", 1], ["cooling_coil", 1]]:
 		_craft(shop, job[0], job[1])
-	_check(ts.setup_offgrid("farm_willow", true) == "" and inv.get_count("small_solar_panel") == 1, "finished the OG's with a home-made panel + battery")
-	_check(ts.setup_offgrid("nat_fern_nook", true).find("Solar Fridge") >= 0, "the next one needs a whole fridge")
+	_check(ts.setup_offgrid("nat_fern_nook").find("$120") >= 0, "the OG's fridge needs $120 of TLC")
+	_check(ts.setup_offgrid("nat_fern_nook", true).find("1 Solar Fridge") >= 0, "or a whole fridge of your own")
 	_craft(shop, "solar_fridge", 1)
-	_check(inv.get_count("steel_sheet") == 0 and ts.setup_offgrid("nat_fern_nook", true) == "" and inv.get_count("solar_fridge") == 0,
+	_check(inv.get_count("steel_sheet") == 0 and ts.setup_offgrid("nat_fern_nook", true) == "" and not ts.og_fridge_used and inv.get_count("solar_fridge") == 0,
 			"built one in the metal shop and carried it in")
 	_check(is_zero_approx(econ.money), "no cash needed")
 	inv.counts = had
@@ -213,3 +214,47 @@ func _craft(shop, item: String, qty: int) -> void:
 	var err: String = shop.start_batch(item, qty)
 	shop.batch["day_started"] = int(shop.batch.get("day_started", 0)) - 2
 	_check(err == "" and shop.collect() != "", "metal shop makes %d %s %s" % [qty, item, err])
+
+## ~$5 a can, curious guests who turn up at the brewery, and the code word on the feed.
+func _pay_and_word(ts, id: String) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	ts.grey_streak = 0
+	ts.stops[id] = ts._new_stop(id)
+	ts.stops[id]["trash_cans"] = 4
+	for i in 60:
+		ts.stops[id]["fridge"] = {"Hazy": {"cans": 96, "q": 75.0}}
+		ts.stops[id]["trash"] = 0
+		ts.simulate_spot_day(id, rng)
+	var s: Dictionary = ts.stop(id)
+	var each: float = float(s.cash) / float(s.served_total)
+	_check(each > 4.6 and each < 5.4, "guests leave about $5 a can ($%.2f)" % each)
+	_check(int(s.fans_total) > int(s.served_total) / 3 and ts.curious > 0, "good beer gets them curious")
+	ts._on_day_changed()
+	_check(ts.curious_tonight == Trails.CURIOUS_MAX, "some of them come by the brewery")
+	ts.stops[id]["fridge"] = {"Hazy": {"cans": 96, "q": 20.0}}
+	ts.stops[id]["since"] = {}
+	ts.simulate_spot_day(id, rng)
+	_check(int(ts.stop(id).since.fans) == 0, "bad beer doesn't")
+	var feed = root.get_node("/root/SocialFeed")
+	feed.reset()
+	feed.ensure_ready()
+	var before: int = feed.feed.size()
+	ts.stops[id]["litter"] = 0
+	ts.stops[id]["last_missed"] = 0
+	_check(feed._birding_posts(5).size() == 1 and feed.feed.size() == before + 1 and str(feed.feed[-1].text) in SocialLines.BIRD_FULL.map(func(l): return l.replace("{beer}", "Hazy")),
+			"the first guest posts in code: %s" % feed.feed[-1].text)
+	ts.stops[id]["last_missed"] = 5
+	for i in 20:
+		feed._birding_posts(6)
+	_check(str(feed.feed[-1].text) in SocialLines.BIRD_EMPTY, "an empty fridge: %s" % feed.feed[-1].text)
+	var said: Array = feed.feed.slice(before)
+	var repeats := 0
+	for i in range(1, said.size()):
+		if said[i].text == said[i - 1].text or said[i].author_id == said[i - 1].author_id:
+			repeats += 1
+	_check(said.size() > 5 and repeats == 0, "no one repeats the last post (%d posts)" % said.size())
+	_check(feed._people_with("birder").size() <= 12, "a small circle knows (%d)" % feed._people_with("birder").size())
+	for l in SocialLines.BIRD_EMPTY + SocialLines.BIRD_MESS:
+		_check(l.to_lower().find(SocialLines.CODE_WORD) >= 0, "has the code word")
+	feed.reset()

@@ -7,14 +7,18 @@ A fun way to get people to taste your beer: the social media you walk to.
 - Four hidden clearings (`HiddenTaproomSpots`), near a trail but out of sight, with
   logs and stumps for seats. Walking in finds one, for good: it goes on your map.
 - The first visit says what it could be: a perfect spot for a beer. It needs a solar
-  powered fridge (the OG was working on one, so the first only costs parts) and a trash can.
+  powered fridge and a trash can. The OG had an old fridge: the first one just takes a
+  little TLC ($120).
 - No path needed: a path would lead people to it. Guests leave no track either.
-- Fridges can be bought or made in the metal shop. The OG's needs a solar panel + battery;
-  a whole one is a solar panel, battery, cooling coil, 2 steel sheets, 2 insulation and glass.
+- Fridges can be bought or made in the metal shop. One is a solar panel, battery, cooling coil, 2 steel sheets, 2 insulation and glass.
 - Cans or bottles, no kegs, no ice. Carry beer out, fill the fridge, empty the jar, and
   take the empties back to the brewery to be recycled.
 - Guests come while you are away (`TrailState.simulate_spot_day`, every night). The stop
   remembers what is in the fridge, how many drank, who found it empty, and which beers.
+- Guests leave about $5 a beer. Every restock tells you the money, and how many of them
+  now want to see the brewery; about 1 in 8 of those turns up at your taproom.
+- The code word is "gone birding". On the feed the feeder is the fridge, so posts also
+  hint that it's empty or messy (`SocialLines.CODE_WORD`).
 - Litter is what gives you away: the ranger reports a messy spot.
 
 ## Stage 2: legal (not built)
