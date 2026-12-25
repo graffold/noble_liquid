@@ -51,6 +51,15 @@ func _run() -> void:
 				check = true
 		_check(auto, "Settings has an Auto-update toggle")
 		_check(check, "Settings has Check for updates")
+		var brew_hint := false
+		for lab in menu.find_children("*", "Label", true, false):
+			if "brew update && brew upgrade --cask noble-liquid" in lab.text:
+				brew_hint = true
+				if OS.get_name() == "macOS":
+					_check(lab.visible, "Mac Settings shows the Homebrew update hint")
+				else:
+					_check(not lab.visible, "non-Mac Settings keeps the Homebrew hint hidden")
+		_check(brew_hint, "Settings mentions the Homebrew update command")
 		if close:
 			close.pressed.emit()
 		await _frames(4)

@@ -14,6 +14,7 @@ var _update_btn: Button
 var _link_btn: Button
 var _close_btn: Button
 var _note: Label
+var _brew_note: Label
 var _updater: Node
 var _pushed: bool = false
 
@@ -89,6 +90,14 @@ func _build() -> void:
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	NLS.chalk_label(_note, NLS.note_font(), 18, NLS.CHALK_SOFT)
 	box.add_child(_note)
+
+	_brew_note = Label.new()
+	_brew_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_brew_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	NLS.chalk_label(_brew_note, NLS.note_font(), 16, NLS.CHALK_SOFT)
+	_brew_note.text = "Mac Homebrew: brew update && brew upgrade --cask noble-liquid"
+	_brew_note.visible = OS.get_name() == "macOS"
+	box.add_child(_brew_note)
 
 	_check_btn = _button("Check for updates", box)
 	_check_btn.pressed.connect(_on_check)
