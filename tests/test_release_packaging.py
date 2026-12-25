@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import subprocess
+from pathlib import Path
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from helpers import parse_cask, read
+from helpers import ROOT, parse_cask, read
 
 ASSET_MAC = "NobleLiquid-macOS.zip"
 ASSET_MAC_DMG = "NobleLiquid-macOS.dmg"
@@ -62,6 +66,71 @@ def test_installer_and_workflow_agree_on_asset_filenames() -> None:
     assert "stapler staple" in workflow
     assert "NobleLiquid-macOS-unsigned.zip" in workflow
     assert "ditto -c -k --keepParent" in workflow
+
+
+def _export_job(workflow: str) -> str:
+    return workflow.split("  package-dmg:", 1)[0]
+
+
+def _step_script(workflow: str, step_name: str) -> str:
+    after = workflow.split(f"- name: {step_name}", 1)[1]
+    run = after.split("run: |", 1)[1]
+    lines: list[str] = []
+    for line in run.splitlines():
+        if line.startswith("          "):
+            lines.append(line[10:])
+        elif line.strip() == "":
+            lines.append("")
+        else:
+            break
+    return "\n".join(lines).strip() + "\n"
+
+
+def test_container_export_job_run_steps_are_posix_sh() -> None:
+    """Godot-ci container jobs run `sh -e`, which is dash on this image."""
+    export = _export_job(read(".github/workflows/release.yml"))
+    assert "[[" not in export
+    assert "pipefail" not in export
+    stamp = _step_script(read(".github/workflows/release.yml"), "Stamp release version")
+    assert "set -eu" in stamp
+    assert "case " in stamp
+
+
+def _run_stamp(tmp_path: Path, github_ref: str, github_ref_name: str) -> subprocess.CompletedProcess[str]:
+    shutil.copy(ROOT / "project.godot", tmp_path / "project.godot")
+    shutil.copy(ROOT / "export_presets.cfg", tmp_path / "export_presets.cfg")
+    script = tmp_path / "stamp.sh"
+    script.write_text(
+        _step_script(read(".github/workflows/release.yml"), "Stamp release version"),
+        encoding="utf-8",
+    )
+    env = os.environ.copy()
+    env["GITHUB_REF"] = github_ref
+    env["GITHUB_REF_NAME"] = github_ref_name
+    return subprocess.run(
+        ["dash", "-e", str(script)],
+        cwd=tmp_path,
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_stamp_release_version_runs_under_dash(tmp_path: Path) -> None:
+    tagged = _run_stamp(tmp_path, "refs/tags/v0.1.8", "v0.1.8")
+    assert tagged.returncode == 0, tagged.stderr
+    assert 'config/version="0.1.8"' in (tmp_path / "project.godot").read_text(encoding="utf-8")
+    presets = (tmp_path / "export_presets.cfg").read_text(encoding="utf-8")
+    assert 'application/short_version="0.1.8"' in presets
+    assert 'application/version="0.1.8"' in presets
+
+    dispatched = _run_stamp(tmp_path, "refs/heads/main", "main")
+    assert dispatched.returncode == 0, dispatched.stderr
+    assert 'config/version="dev"' in (tmp_path / "project.godot").read_text(encoding="utf-8")
+    presets = (tmp_path / "export_presets.cfg").read_text(encoding="utf-8")
+    assert 'application/short_version="dev"' in presets
+    assert 'application/version="dev"' in presets
 
 
 @given(st.sampled_from(ASSETS), st.from_regex(r"[0-9]+\.[0-9]+\.[0-9]+", fullmatch=True))
