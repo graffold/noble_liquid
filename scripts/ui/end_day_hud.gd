@@ -222,6 +222,8 @@ func _open_pause_menu() -> void:
 
 	var resume := _pause_button("Resume", box)
 	resume.pressed.connect(_close_pause_menu)
+	var settings_btn := _pause_button("Settings", box)
+	settings_btn.pressed.connect(_open_settings_from_pause)
 	var cam_btn := _pause_button("📷  Camera  (K)", box)
 	cam_btn.pressed.connect(func():
 		_close_pause_menu()
@@ -252,6 +254,12 @@ func _pause_button(text: String, parent: Control) -> Button:
 	b.add_theme_font_size_override("font_size", 16)
 	parent.add_child(b)
 	return b
+
+func _open_settings_from_pause() -> void:
+	var menu = load("res://scripts/ui/settings_menu.gd").new()
+	menu.name = "SettingsMenu"
+	add_child(menu)
+
 
 func _close_pause_menu() -> void:
 	if _pause_layer == null:

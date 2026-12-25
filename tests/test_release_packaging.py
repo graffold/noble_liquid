@@ -28,8 +28,10 @@ def test_cask_url_and_app_match_release_assets() -> None:
     assert cask["name"] == "Noble Liquid"
     assert "sha256 :no_check" in cask_text
     assert "postflight_steps" in cask_text
+    assert "postflight do" not in cask_text
     assert "com.apple.quarantine" in cask_text
     assert "{{appdir}}/Noble Liquid.app" in cask_text
+    assert "must_succeed: false" in cask_text
 
 
 def test_installer_and_workflow_agree_on_asset_filenames() -> None:
@@ -47,7 +49,19 @@ def test_installer_and_workflow_agree_on_asset_filenames() -> None:
     assert "NobleLiquid.exe" in workflow
     assert 'grep -q "Noble Liquid.app"' in workflow
     assert "[skip ci]" in workflow
-    assert 'GITHUB_REF_NAME#v' in workflow
+    assert "GITHUB_REF_NAME#v" in workflow
+    assert "Stamp release version" in workflow
+    assert "config/version=" in workflow
+    assert 'codesign --force --deep --sign -' in workflow
+    assert "APPLE_CERTIFICATE_P12" in workflow
+    assert "APPLE_CERTIFICATE_PASSWORD" in workflow
+    assert "APPLE_ID" in workflow
+    assert "APPLE_APP_SPECIFIC_PASSWORD" in workflow
+    assert "APPLE_TEAM_ID" in workflow
+    assert "notarytool submit" in workflow
+    assert "stapler staple" in workflow
+    assert "NobleLiquid-macOS-unsigned.zip" in workflow
+    assert "ditto -c -k --keepParent" in workflow
 
 
 @given(st.sampled_from(ASSETS), st.from_regex(r"[0-9]+\.[0-9]+\.[0-9]+", fullmatch=True))
