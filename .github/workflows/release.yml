@@ -247,11 +247,19 @@ jobs:
             curl -fsSL https://raw.githubusercontent.com/graffold/noble_liquid/main/install.sh | bash
             ```
 
-            On a Mac, Homebrew works after the tap:
+            On a Mac, [Homebrew](https://brew.sh/) installs and updates the app.
+
+            First time:
 
             ```bash
             brew tap graffold/noble-liquid https://github.com/graffold/noble_liquid
             brew install --cask noble-liquid
+            ```
+
+            To update:
+
+            ```bash
+            brew update && brew upgrade --cask noble-liquid
             ```
 
             After this build is installed, open Settings and turn on Auto-update to fetch later GitHub releases.

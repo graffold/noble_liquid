@@ -18,6 +18,11 @@ ASSET_MAC_DMG = "NobleLiquid-macOS.dmg"
 ASSET_LINUX = "NobleLiquid-linux.tar.gz"
 ASSET_WINDOWS = "NobleLiquid-windows.zip"
 ASSETS = (ASSET_MAC, ASSET_LINUX, ASSET_WINDOWS)
+BREW_SH = "https://brew.sh/"
+BREW_TAP = "brew tap graffold/noble-liquid https://github.com/graffold/noble_liquid"
+BREW_INSTALL = "brew install --cask noble-liquid"
+BREW_UPDATE = "brew update && brew upgrade --cask noble-liquid"
+CURL_INSTALL = "curl -fsSL https://raw.githubusercontent.com/graffold/noble_liquid/main/install.sh | bash"
 
 
 def test_cask_url_and_app_match_release_assets() -> None:
@@ -36,6 +41,25 @@ def test_cask_url_and_app_match_release_assets() -> None:
     assert "com.apple.quarantine" in cask_text
     assert "{{appdir}}/Noble Liquid.app" in cask_text
     assert "must_succeed: false" in cask_text
+
+
+def test_homebrew_is_documented_for_mac_install_and_update() -> None:
+    readme = read("README.md")
+    play = readme.split("## Play", 1)[1].split("## ", 1)[0]
+    workflow = read(".github/workflows/release.yml")
+    body = workflow.split("          body: |", 1)[1].split("  bump-cask:", 1)[0]
+    settings = read("scripts/ui/settings_menu.gd")
+    for text in (play, body):
+        assert BREW_SH in text
+        assert BREW_TAP in text
+        assert BREW_INSTALL in text
+        assert BREW_UPDATE in text
+        assert CURL_INSTALL in text
+        assert "Auto-update" in text
+    assert "[Homebrew](https://brew.sh/)" in play
+    assert "[Homebrew](https://brew.sh/)" in body
+    assert BREW_UPDATE in settings
+    assert 'OS.get_name() == "macOS"' in settings
 
 
 def test_installer_and_workflow_agree_on_asset_filenames() -> None:

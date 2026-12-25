@@ -34,20 +34,26 @@ Brew a beer the long way. Weigh the grain, run the mash and the boil, knock the 
 
 ## Play
 
-One command installs the app and opens it. The game is the whole install.
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/graffold/noble_liquid/main/install.sh | bash
-```
-
-On a Mac it lands in `~/Applications` and opens. On Linux the command is `noble-liquid`. On Windows, run that in Git Bash and it prints the path to `NobleLiquid.exe`.
-
-Homebrew on a Mac:
+On a Mac, [Homebrew](https://brew.sh/) is the easy way to install and update. If you do not have it yet, install Homebrew first, then:
 
 ```bash
 brew tap graffold/noble-liquid https://github.com/graffold/noble_liquid
 brew install --cask noble-liquid
 ```
+
+Later, update with:
+
+```bash
+brew update && brew upgrade --cask noble-liquid
+```
+
+One command also installs the app and opens it. The game is the whole install.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/graffold/noble_liquid/main/install.sh | bash
+```
+
+On a Mac the curl installer lands in `~/Applications` and opens. On Linux the command is `noble-liquid`. On Windows, run that in Git Bash and it prints the path to `NobleLiquid.exe`.
 
 Keyboard and a controller both work. Walk with WASD or the left stick. **E** or **A** uses whatever you are standing at. New Game drops you on the brewery floor at dawn.
 
