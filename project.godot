@@ -16,6 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="Noble Liquid"
 config/description="A cozy 2D brewing simulator by Tipsy Waffles"
+config/version="dev"
 run/main_scene="res://scenes/title_screen.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 boot_splash/bg_color=Color(0.243, 0.525, 0.659, 1)
@@ -31,6 +32,7 @@ TimeManager="*res://scripts/core/time_manager.gd"
 WeatherManager="*res://scripts/core/weather_manager.gd"
 MenuStack="*res://scripts/core/menu_stack.gd"
 PadUI="*res://scripts/core/pad_ui.gd"
+GameUpdater="*res://scripts/core/game_updater.gd"
 EconomyManager="*res://scripts/core/economy_manager.gd"
 SaveSystem="*res://scripts/core/save_system.gd"
 IngredientInventory="*res://scripts/ingredients/ingredient_inventory.gd"

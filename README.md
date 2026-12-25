@@ -51,6 +51,10 @@ brew install --cask noble-liquid
 
 Keyboard and a controller both work. Walk with WASD or the left stick. **E** or **A** uses whatever you are standing at. New Game drops you on the brewery floor at dawn.
 
+`curl` and Homebrew always install the latest [GitHub release](https://github.com/graffold/noble_liquid/releases/latest). After a desktop build is installed, open **Settings** on the title screen or pause menu and turn on **Auto-update** if you want later releases fetched on launch.
+
+On a Mac, first launch of an unsigned or ad-hoc signed build can show Gatekeeper's "Apple could not verify" dialog. The curl installer and the Homebrew cask strip the quarantine flag after install. Fully silent first launch needs Apple Developer ID signing and notarization; the secret names and setup steps are in [docs/macos-signing.md](docs/macos-signing.md).
+
 ## Pour a pint
 
 [noble.graffold.com](https://noble.graffold.com) is a short walkable brewery teaser for a phone or a laptop. Walk the floor, weigh the grain, hold the mash, add hops, and pour the pint. The full brewery stays here.

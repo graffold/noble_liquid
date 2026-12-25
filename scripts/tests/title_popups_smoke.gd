@@ -35,5 +35,8 @@ func _run() -> void:
 	t.setup_tier_picker.open()
 	t.setup_tier_picker._medium_btn.pressed.emit()
 	await _fits("quick essentials")
+	t.medium_setup.visible = false
+	t._open_settings()
+	await _fits("settings")
 	print("[POPUPS] ", "PASS" if fail == 0 else "%d FAILED" % fail)
 	quit(1 if fail else 0)

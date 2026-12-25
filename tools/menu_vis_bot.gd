@@ -34,7 +34,8 @@ const MIN_OVERLAP := 4.0         # px each way before an overlap counts
 # Buttons the bot never presses (lower-case substrings of the button text).
 const NO_PRESS := ["save", "delete", "erase", "quit", "exit", "bed", "sleep", "close", "cancel", "back", "leave",
 	"remove", "sell", "fire", "reset", "restart", "new game", "load", "continue", "overwrite", "drive", "start",
-	"launch", "go to", "done", "apply", "confirm", "accept", "travel", "title", "✕", "×", "resume", "skip", "end day"]
+	"launch", "go to", "done", "apply", "confirm", "accept", "travel", "title", "✕", "×", "resume", "skip", "end day",
+	"update", "check for updates"]
 # Office screens / overlays opened straight from their scene or script (the computer's tabs open most of them too).
 const OFFICE := [
 	"res://scenes/computer_menu.tscn", "res://scenes/brewers_screen.tscn", "res://scenes/staff_screen.tscn",
@@ -234,6 +235,10 @@ func _pass() -> void:
 		var hud = root.get_node("/root/EndDayHud")
 		hud._open_pause_menu()
 		return hud._pause_layer)
+	await _run("settings menu", "res://scripts/ui/settings_menu.gd", func():
+		var menu = load("res://scripts/ui/settings_menu.gd").new()
+		current_scene.add_child(menu)
+		return menu)
 	# the taproom sign listens for E itself (no interact method), so the station sweep misses it
 	await _run("taproom sign: Open the Taproom?", "res://scripts/taproom/taproom_sign.gd", func():
 		for n in current_scene.find_children("*", "Area2D", true, false):
