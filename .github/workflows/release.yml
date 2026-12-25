@@ -37,11 +37,13 @@ jobs:
 
       - name: Stamp release version
         run: |
-          set -euo pipefail
+          set -eu
           VERSION="dev"
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          fi
+          case "${GITHUB_REF}" in
+            refs/tags/v*)
+              VERSION="${GITHUB_REF_NAME#v}"
+              ;;
+          esac
           echo "Stamping version ${VERSION}"
           grep -q '^config/version=' project.godot
           sed -i "s/^config\\/version=\".*\"/config\\/version=\"${VERSION}\"/" project.godot
