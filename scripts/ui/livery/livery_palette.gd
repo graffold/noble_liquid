@@ -12,7 +12,38 @@
 class_name LiveryPalette
 extends RefCounted
 
-const MAX_COLORS := 24
+const MAX_COLORS := 48
+
+## New-game saved swatches: the original six, a normal ROYGBIV rainbow, then
+## house / livery colours the game already uses (DESIGN.md, starter brands,
+## logo presets, default brand / wax / lid). HTML hex with alpha.
+const STARTER_COLORS := [
+	"ffffffff", "000000ff", "d4a832ff", "8b1e1eff", "1e5f8bff", "2e7d32ff",
+	"ff0000ff", "ff7f00ff", "ffff00ff", "00aa00ff", "0055ffff", "4b0082ff", "8b00ffff",
+	"ffa914ff", "f2cf7eff", "fbf5f0ff", "2f5f78ff", "1b3342ff",
+	"335757ff", "8c1a1fff", "b5652cff", "8b5a3cff", "ccccd1ff",
+]
+
+
+static func starter_colors() -> Array:
+	return STARTER_COLORS.duplicate()
+
+
+## Keep every colour already in `pal` (player customs and originals) and append
+## any starter swatch that is missing. Used when an older save is upgraded.
+static func merge_starters(pal: Array) -> Array:
+	var out: Array = []
+	for c in pal:
+		var hexs := str(c).strip_edges().trim_prefix("#").to_lower()
+		if hexs.length() == 6:
+			hexs += "ff"
+		if hexs != "" and not out.has(hexs):
+			out.append(hexs)
+	for s in STARTER_COLORS:
+		var hexs := str(s)
+		if not out.has(hexs):
+			out.append(hexs)
+	return out
 
 # Returns the GameManager autoload (untyped on purpose: GameManager has no
 # class_name, so we access its `livery_palette` property dynamically — a typed
@@ -27,7 +58,7 @@ static func _gm() -> Variant:
 static func get_colors() -> Array:
 	var gm = _gm()
 	if gm == null:
-		return []
+		return starter_colors()
 	var pal: Array = gm.livery_palette
 	return pal
 
