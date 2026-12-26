@@ -9,7 +9,10 @@ signal closed
 var _status: Label
 var _version: Label
 var _auto: CheckButton
+var _smooth: CheckButton
+var _smooth_note: Label
 var _check_btn: Button
+var _graphics: Node
 var _update_btn: Button
 var _link_btn: Button
 var _close_btn: Button
@@ -23,6 +26,7 @@ func _ready() -> void:
 	layer = 120
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_updater = get_node_or_null("/root/GameUpdater")
+	_graphics = get_node_or_null("/root/GraphicsSettings")
 	_build()
 	_refresh()
 	if _updater != null and _updater.has_signal("status_changed"):
@@ -85,6 +89,19 @@ func _build() -> void:
 	_auto.toggled.connect(_on_auto_toggled)
 	box.add_child(_auto)
 
+	_smooth = CheckButton.new()
+	_smooth.text = "Smooth motion"
+	_smooth.custom_minimum_size = Vector2(0, 40)
+	_smooth.toggled.connect(_on_smooth_toggled)
+	box.add_child(_smooth)
+
+	_smooth_note = Label.new()
+	_smooth_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_smooth_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	NLS.chalk_label(_smooth_note, NLS.note_font(), 16, NLS.CHALK_SOFT)
+	_smooth_note.text = "Eases camera hitching while walking and driving. Turn off for sharper pixel edges."
+	box.add_child(_smooth_note)
+
 	_note = Label.new()
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -127,6 +144,12 @@ func _on_auto_toggled(on: bool) -> void:
 	_refresh()
 
 
+func _on_smooth_toggled(on: bool) -> void:
+	if _graphics != null and _graphics.has_method("set_smooth_motion"):
+		_graphics.set_smooth_motion(on)
+	_refresh()
+
+
 func _on_check() -> void:
 	if _updater != null and _updater.has_method("check_for_updates"):
 		_updater.check_for_updates(true)
@@ -152,6 +175,12 @@ func _close() -> void:
 func _refresh() -> void:
 	var installed := GameVersion.installed()
 	_version.text = "Installed version: %s" % installed
+	if _smooth != null:
+		var smooth_on := true
+		if _graphics != null:
+			smooth_on = bool(_graphics.smooth_motion)
+		_smooth.set_pressed_no_signal(smooth_on)
+		_smooth.disabled = _graphics == null
 	if _updater == null:
 		_status.text = "Updater unavailable"
 		_auto.disabled = true

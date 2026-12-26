@@ -51,6 +51,11 @@ func _run() -> void:
 				check = true
 		_check(auto, "Settings has an Auto-update toggle")
 		_check(check, "Settings has Check for updates")
+		var smooth := false
+		for b in menu.find_children("*", "Button", true, false):
+			if b.text == "Smooth motion" or (b is CheckButton and "Smooth motion" in b.text):
+				smooth = true
+		_check(smooth, "Settings has a Smooth motion toggle")
 		var brew_hint := false
 		for lab in menu.find_children("*", "Label", true, false):
 			if "brew update && brew upgrade --cask noble-liquid" in lab.text:

@@ -239,6 +239,10 @@ func _pass() -> void:
 		var menu = load("res://scripts/ui/settings_menu.gd").new()
 		current_scene.add_child(menu)
 		return menu)
+	await _run("hitch popup", "res://scripts/ui/hitch_popup.gd", func():
+		var popup = load("res://scripts/ui/hitch_popup.gd").new()
+		current_scene.add_child(popup)
+		return popup)
 	# the taproom sign listens for E itself (no interact method), so the station sweep misses it
 	await _run("taproom sign: Open the Taproom?", "res://scripts/taproom/taproom_sign.gd", func():
 		for n in current_scene.find_children("*", "Area2D", true, false):

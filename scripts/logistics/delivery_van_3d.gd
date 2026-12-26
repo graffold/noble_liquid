@@ -362,6 +362,10 @@ func _ready() -> void:
 		vehicle.wear_upgrades(dr.car_upgrades.get(vehicle.vehicle_name, {}))
 	refresh()
 	_build_visual()
+	if uses_smooth_camera() and _camera != null:
+		# Chase cam is placed every drawn frame from the interpolated van, so
+		# leave it out of physics interpolation (the two fought and hopped).
+		_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	# dash cluster (tach / MPH / gear / boost), bottom-right corner
 	var dash := CanvasLayer.new()
 	dash.layer = 5
@@ -986,7 +990,18 @@ func _physics_process(delta: float) -> void:
 	var _spd : float = Vector3(velocity.x, 0.0, velocity.z).length()
 	_update_fx(_braking or _hb, _drift_active and _spd > 3.0)
 	_update_cargo_rattle(delta)
-	_update_camera(delta)
+	if not uses_smooth_camera():
+		_update_camera(delta)
+
+
+func uses_smooth_camera() -> bool:
+	var gs = get_node_or_null("/root/GraphicsSettings")
+	return gs == null or bool(gs.smooth_motion)
+
+
+func _process(delta: float) -> void:
+	if uses_smooth_camera():
+		_update_camera(delta)
 
 
 ## Ground height (world y) under a point in the car's frame: bilinear between the 4 wheel-ray hits (front = -Z,
@@ -1278,7 +1293,11 @@ func _update_camera(delta: float) -> void:
 	cam_height    = lerpf(cam_height,    cv[1], ck)
 	cam_lookahead = lerpf(cam_lookahead, cv[2], ck)
 	cam_look_y    = lerpf(cam_look_y,    cv[3], ck)
-	var forward : Vector3 = -global_transform.basis.z
+	var body_xf : Transform3D = global_transform
+	if uses_smooth_camera() and is_physics_interpolated_and_enabled():
+		body_xf = get_global_transform_interpolated()
+	var origin : Vector3 = body_xf.origin
+	var forward : Vector3 = -body_xf.basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
 	var speed : float = Vector3(velocity.x, 0, velocity.z).length()
@@ -1315,7 +1334,7 @@ func _update_camera(delta: float) -> void:
 	var dist   : float = cam_dist * (1.0 - 0.5 * speed_t) + (3.0 if airborne else 0.0)
 	var height : float = cam_height - (1.6 if airborne else 0.0)
 
-	var desired : Vector3 = global_position - look_dir * dist + Vector3.UP * height
+	var desired : Vector3 = origin - look_dir * dist + Vector3.UP * height
 	# high-speed / boosting / landing shake
 	if rush > 0.7 or _land_shake > 0.01:
 		var mag : float = maxf((rush - 0.7) * 0.6, _land_shake * 0.4)
@@ -1328,7 +1347,7 @@ func _update_camera(delta: float) -> void:
 
 	_camera.global_position = _camera.global_position.lerp(desired, clampf(CAM_LERP * delta, 0.0, 1.0))
 	_camera.global_position = _cam_unblock(_camera.global_position)
-	var look : Vector3 = global_position + look_dir * cam_lookahead + Vector3.UP * cam_look_y
+	var look : Vector3 = origin + look_dir * cam_lookahead + Vector3.UP * cam_look_y
 	_camera.look_at(look, Vector3.UP)
 
 	# FOV widens with speed + boost — the biggest cheap "feels fast" cue

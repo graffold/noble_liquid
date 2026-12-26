@@ -113,8 +113,17 @@ func _find_player():
 			camera.position_smoothing_speed   = 8.0
 			player.add_child(camera)
 		camera.make_current()
+		apply_walk_smooth()
 	else:
 		print("WARNING: Player node not found in scene")
+
+
+## Smooth motion: draw the walker and camera between physics ticks, without
+## snapping to whole pixels. Pixel snap + camera smoothing was the hitch.
+func apply_walk_smooth() -> void:
+	var gs = get_node_or_null("/root/GraphicsSettings")
+	if gs != null and gs.has_method("apply_walk"):
+		gs.apply_walk(player, camera)
 
 
 ## Returns the first Camera2D already parented under the player, or null.

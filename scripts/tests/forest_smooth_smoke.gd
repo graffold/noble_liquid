@@ -36,6 +36,9 @@ func _run() -> void:
 	for i in 3:
 		await process_frame
 	paused = false
+	var gs0 = root.get_node_or_null("/root/GraphicsSettings")
+	if gs0 != null and gs0.has_method("reset_for_test"):
+		gs0.reset_for_test()
 	var ts = root.get_node("/root/TrailState")
 	ts.reset()
 	var snap0: bool = root.snap_2d_transforms_to_pixel
@@ -120,7 +123,12 @@ func _run() -> void:
 	forest.queue_free()
 	await process_frame
 	await process_frame
-	_check(not physics_interpolation and root.snap_2d_transforms_to_pixel == snap0, "leaving the forest puts the drawing back how it was")
+	var gs = root.get_node_or_null("/root/GraphicsSettings")
+	var want_smooth: bool = gs == null or bool(gs.smooth_motion)
+	if want_smooth:
+		_check(not root.snap_2d_transforms_to_pixel, "leaving the forest keeps Smooth motion snapping off")
+	else:
+		_check(not physics_interpolation and root.snap_2d_transforms_to_pixel == snap0, "leaving the forest puts the drawing back how it was")
 	ts.reset()
 	print("[SMOOTH] %s" % ("ALL OK" if fail == 0 else "%d FAILED" % fail))
 	quit(1 if fail else 0)

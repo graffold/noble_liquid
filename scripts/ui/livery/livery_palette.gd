@@ -14,6 +14,14 @@ extends RefCounted
 
 const MAX_COLORS := 24
 
+## Always-on starter swatches: ROYGBIV, neutrals, then the colours this game uses most.
+const PRESET_COLORS := [
+	"ff0000ff", "ff7f00ff", "ffff00ff", "00ff00ff", "0000ffff", "4b0082ff", "8f00ffff",
+	"ffffffff", "000000ff", "808080ff",
+	"1b3342ff", "24506aff", "f2cf7eff", "8b5a3cff", "fbf5f0ff", "f5b5a8ff",
+	"d4a832ff", "8b1e1eff", "1e5f8bff", "2e7d32ff", "2f5f78ff",
+]
+
 # Returns the GameManager autoload (untyped on purpose: GameManager has no
 # class_name, so we access its `livery_palette` property dynamically — a typed
 # `Node` return would make `gm.livery_palette` a compile error and unregister
@@ -30,6 +38,9 @@ static func get_colors() -> Array:
 		return []
 	var pal: Array = gm.livery_palette
 	return pal
+
+static func preset_colors() -> Array:
+	return PRESET_COLORS.duplicate()
 
 # Adds a color to the saved palette (most-recent first, deduped, capped). A
 # color already saved moves back to the front. Returns true if newly added.
@@ -75,6 +86,8 @@ static func configure(cp: ColorPicker) -> void:
 	cp.presets_visible = true     # the saved-swatch row
 	cp.sampler_visible = true     # the screen eyedropper
 	cp.can_add_swatches = true
+	for hexs in preset_colors():
+		cp.add_preset(Color.from_string(str(hexs), Color.WHITE))
 	for hexs in get_colors():
 		cp.add_preset(Color.from_string(str(hexs), Color.WHITE))
 	# "Recent Colors" is only ever filled by ColorPickerButton, so a bare picker
