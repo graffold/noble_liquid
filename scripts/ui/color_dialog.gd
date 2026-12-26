@@ -93,7 +93,7 @@ func _build() -> void:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var vp_h := get_viewport().get_visible_rect().size.y
-	sc.custom_minimum_size = Vector2(0, clampf(vp_h - 296.0, 220.0, 640.0))
+	sc.custom_minimum_size = Vector2(0, clampf(vp_h - 380.0, 180.0, 560.0))
 	sc.add_child(_cp)
 	vb.add_child(sc)
 	_cp.color_changed.connect(func(c: Color):
@@ -167,15 +167,26 @@ func _build() -> void:
 ## click applies that colour and closes — the picker's own Swatches / Recent
 ## sections start folded, so players never found them. Returns the buttons.
 func _build_swatches(parent: Control) -> Array:
+	var out: Array = []
+	out.append_array(_add_swatch_row(parent, "Standard colours — click to use", LiveryPalette.preset_colors()))
+	var saved := LiveryPalette.get_colors()
+	if saved.is_empty():
+		var empty := Label.new()
+		empty.text = "Saved colours — colours you apply will show up here"
+		empty.add_theme_font_size_override("font_size", 12)
+		empty.add_theme_color_override("font_color", Color(0.75, 0.72, 0.62))
+		parent.add_child(empty)
+	else:
+		out.append_array(_add_swatch_row(parent, "Saved colours — click to use", saved))
+	return out
+
+
+func _add_swatch_row(parent: Control, title: String, colors: Array) -> Array:
 	var head := Label.new()
-	head.text = "Saved colours — click to use"
+	head.text = title
 	head.add_theme_font_size_override("font_size", 12)
 	head.add_theme_color_override("font_color", Color(0.75, 0.72, 0.62))
 	parent.add_child(head)
-	var colors := LiveryPalette.get_colors()
-	if colors.is_empty():
-		head.text = "Saved colours — colours you apply will show up here"
-		return []
 	var grid := GridContainer.new()
 	grid.columns = 12
 	grid.add_theme_constant_override("h_separation", 4)

@@ -49,9 +49,20 @@ var _last_joy_btn : int = -1   # controller diagnostics: last pad button index s
 
 const PACKVIEW := preload("res://scripts/ui/pallet_stack_view.gd")
 
+func _drive_smooth() -> bool:
+	var gs = get_node_or_null("/root/GraphicsSettings")
+	return gs == null or bool(gs.smooth_motion)
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # so pause input still reaches us
+	if _drive_smooth():
+		get_tree().root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+		get_tree().physics_interpolation = true
 	_open_packing()                           # load the truck BEFORE you can drive
+
+func _exit_tree() -> void:
+	if _drive_smooth():
+		get_tree().physics_interpolation = false
 
 ## Step 1 — pack the pallet(s). Nothing to drive until the truck is loaded.
 func _open_packing() -> void:

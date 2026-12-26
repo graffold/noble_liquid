@@ -36,8 +36,15 @@ func _exit_tree() -> void:
 	if _mason != null:
 		_mason.free()
 
+func _sync_smooth_setting() -> void:
+	var gs = get_node_or_null("/root/GraphicsSettings")
+	if gs != null:
+		smooth_motion = bool(gs.smooth_motion)
+
 func _ready() -> void:
+	_sync_smooth_setting()
 	if smooth_motion:
+		get_tree().root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 		get_tree().physics_interpolation = true
 	get_tree().paused = false
 	process_mode = Node.PROCESS_MODE_ALWAYS

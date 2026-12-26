@@ -61,9 +61,20 @@ var _sf_normal : Vector2      # forward direction across the line
 var _hud : Label = null
 
 
+func _drive_smooth() -> bool:
+	var gs = get_node_or_null("/root/GraphicsSettings")
+	return gs == null or bool(gs.smooth_motion)
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if _drive_smooth():
+		get_tree().root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+		get_tree().physics_interpolation = true
 	_open_packing()
+
+func _exit_tree() -> void:
+	if _drive_smooth():
+		get_tree().physics_interpolation = false
 
 # ── Step 1: load the truck, then drive ───────────────────────────────────────
 func _open_packing() -> void:

@@ -875,20 +875,26 @@ var _was_root_mode: int = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 func _smooth_motion(on: bool) -> void:
 	var tree := get_tree()
 	var vp := tree.root
+	var gs = get_node_or_null("/root/GraphicsSettings")
+	var want: bool = gs == null or bool(gs.smooth_motion)
 	if on:
 		_was_snap = vp.snap_2d_transforms_to_pixel
 		_was_interp = tree.physics_interpolation
 		_was_root_mode = vp.physics_interpolation_mode
-		vp.snap_2d_transforms_to_pixel = false
-		vp.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-		tree.physics_interpolation = true
-		var player := _world.get_node_or_null("Player") as Node2D
-		if player:
-			player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+		if want:
+			vp.snap_2d_transforms_to_pixel = false
+			vp.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+			tree.physics_interpolation = true
+			var player := _world.get_node_or_null("Player") as Node2D
+			if player:
+				player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	else:
-		vp.snap_2d_transforms_to_pixel = _was_snap
-		vp.physics_interpolation_mode = _was_root_mode as Node.PhysicsInterpolationMode
-		tree.physics_interpolation = _was_interp
+		if gs != null and gs.has_method("apply"):
+			gs.apply()
+		else:
+			vp.snap_2d_transforms_to_pixel = _was_snap
+			vp.physics_interpolation_mode = _was_root_mode as Node.PhysicsInterpolationMode
+			tree.physics_interpolation = _was_interp
 
 func _exit_tree() -> void:
 	_smooth_motion(false)

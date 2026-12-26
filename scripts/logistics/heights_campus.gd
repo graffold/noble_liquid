@@ -80,8 +80,15 @@ func _exit_tree() -> void:
 	if smooth_motion:
 		get_tree().physics_interpolation = false       # only this zone opts in
 
+func _sync_smooth_setting() -> void:
+	var gs = get_node_or_null("/root/GraphicsSettings")
+	if gs != null:
+		smooth_motion = bool(gs.smooth_motion)
+
 func _ready() -> void:
+	_sync_smooth_setting()
 	if smooth_motion:
+		get_tree().root.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 		get_tree().physics_interpolation = true
 	get_tree().paused = false                        # a drive never starts paused (a menu left open on the way in would freeze the car)
 	process_mode = Node.PROCESS_MODE_ALWAYS          # pause input still reaches us
