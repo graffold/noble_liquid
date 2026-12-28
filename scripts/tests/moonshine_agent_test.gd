@@ -21,7 +21,7 @@ func _check(ok: bool, msg: String) -> void:
 		fail += 1
 
 func _texts() -> int:
-	return lr.scheduled.filter(func(t): return t.get("id", "") == "theo_agent").size()
+	return lr.scheduled.filter(func(t): return t.get("id", "") == "theo_still").size()
 
 func _night() -> void:
 	tm.spend_minutes(1440.0)

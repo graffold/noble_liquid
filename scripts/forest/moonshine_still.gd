@@ -231,6 +231,8 @@ func _rebuild() -> void:
 			parts.append("%s%d %s" % ["+" if float(e.amount) >= 0 else "", int(e.amount), e.why])
 		_body.add_child(_lbl("Lately: " + "  ·  ".join(parts), 11, Color(0.65, 0.62, 0.55)))
 	_build_agent(ms)
+	if not ms.request.is_empty():
+		_body.add_child(_lbl("Hollis wants %s, in %d days. $%d. You have %d." % [ms.request_text(), ms.request_days_left(), int(ms.request.pay), ms.request_have()], 12, Color(0.95, 0.8, 0.5)))
 	_build_water_row(ms)
 	_body.add_child(_lbl("On the fire: %s%s" % [str(ms.still().name).to_lower(), " with a thumper" if ms.has_thumper() else ""], 12, Color(0.95, 0.75, 0.5)))
 	_body.add_child(HSeparator.new())

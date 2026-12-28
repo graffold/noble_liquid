@@ -310,6 +310,21 @@ func _pass() -> void:
 		current_scene.add_child(sh)
 		sh.interact_from_manager()
 		return sh._menu)
+	for what in ["buyer", "drop"]:
+		await _run("moonshine %s" % what, "res://scripts/forest/moonshine_%s.gd" % what, func():
+			_stock_still(false).free()
+			var st = root.get_node("/root/MoonshineState")
+			st.sold_total = 60
+			for style in ["bourbon", "rye_whiskey", "gin", "vodka", "peach_brandy", "aged_bourbon"]:
+				for star in [3, 4, 5]:
+					st.add_jars(style, star, 10)
+			while not st.buyer_here():
+				root.get_node("/root/TimeManager").spend_minutes(1440.0)
+			st._new_request()
+			var n = load("res://scripts/forest/moonshine_%s.gd" % what).new()
+			current_scene.add_child(n)
+			n.interact_from_manager()
+			return n._menu)
 	await _run("still notebook", "res://scripts/forest/still_notebook.gd", func():
 		_stock_still(false).free()
 		var m = load("res://scripts/forest/still_notebook.gd").new()

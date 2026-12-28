@@ -3,6 +3,8 @@
 #
 # Only out on Fridays + Saturdays (MoonshineState.BUYER_DAYS); takes up to
 # MoonshineState.buyer_daily() jars a day (more as you sell him more), priced by star. Walk up + E.
+# Once he trusts you he has special requests too (MoonshineState.request). The drop-off stump
+# (moonshine_drop.gd) is built on this one.
 extends Area2D
 
 const BUYER_NAME := "Hollis"
@@ -19,8 +21,20 @@ var _msg: Label = null
 func _ms():
 	return get_node_or_null("/root/MoonshineState")
 
+func _group() -> String:
+	return "moonshine_buyer"
+
+func _title() -> String:
+	return BUYER_NAME
+
+func _prompt() -> String:
+	return "Talk to %s" % BUYER_NAME
+
+func _line() -> String:
+	return "\"%s\"" % LINES[randi() % LINES.size()]
+
 func _ready() -> void:
-	add_to_group("moonshine_buyer")
+	add_to_group(_group())
 	var col := CollisionShape2D.new()
 	var sh := RectangleShape2D.new()
 	sh.size = Vector2(70, 80)
@@ -30,7 +44,7 @@ func _ready() -> void:
 		if b is CharacterBody2D and is_here():
 			var vim = get_node_or_null("/root/VesselInteractionManager")
 			if vim:
-				vim.register(self, self, "Talk to %s" % BUYER_NAME))
+				vim.register(self, self, _prompt()))
 	body_exited.connect(func(b: Node2D):
 		if b is CharacterBody2D:
 			var vim = get_node_or_null("/root/VesselInteractionManager")
@@ -81,11 +95,17 @@ func interact_from_manager() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
-	v.add_child(_lbl(BUYER_NAME, 20, Color(0.9, 0.75, 0.45)))
-	v.add_child(_lbl("\"%s\"" % LINES[randi() % LINES.size()], 13, Color(0.85, 0.82, 0.7)))
+	v.add_child(_lbl(_title(), 20, Color(0.9, 0.75, 0.45)))
+	v.add_child(_lbl(_line(), 13, Color(0.85, 0.82, 0.7)))
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", 6)
-	v.add_child(_body)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var scroll := ScrollContainer.new()   # a lot of kinds of jar scrolls instead of pushing Close off the screen
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_body)
+	v.add_child(scroll)
 	_msg = _lbl("", 12, Color(1.0, 0.7, 0.45))
 	v.add_child(_msg)
 	var close := Button.new()
@@ -128,6 +148,7 @@ func _refresh() -> void:
 	for c in _body.get_children():
 		c.queue_free()
 	var ms = _ms()
+	_build_request(ms)
 	var left: int = ms.buyer_jars_left_today()
 	_body.add_child(_lbl("He'll take %d more jar%s today." % [left, "" if left == 1 else "s"], 12, Color(0.7, 0.7, 0.65)))
 	if ms.buyer_next_step() > 0:
@@ -162,6 +183,39 @@ func _refresh() -> void:
 	var m2 = get_node_or_null("/root/MenuStack")
 	if m2 and m2.has_method("focus_first_control"):
 		m2.focus_first_control(_body)
+
+## What he offers once he trusts you: the stump, and any special request.
+func _build_request(ms) -> void:
+	if not ms.hollis_trusts():
+		return
+	_body.add_child(_lbl("Can't wait for Friday? Leave jars in the hollow stump by the road out. He pays more there.", 11, Color(0.65, 0.62, 0.55)))
+	if ms.request.is_empty():
+		return
+	var days: int = ms.request_days_left()
+	_body.add_child(_lbl("Special request: %s" % ms.request_text(), 14, Color(0.95, 0.8, 0.5)))
+	_body.add_child(_lbl("$%d for the lot. %s You have %d." % [int(ms.request.pay),
+			"Today's the last day." if days == 0 else "%d day%s left." % [days, "" if days == 1 else "s"], ms.request_have()], 12, Color(0.8, 0.76, 0.66)))
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 8)
+	var give := Button.new()
+	give.text = "Hand them over"
+	give.disabled = ms.request_have() < int(ms.request.n)
+	give.pressed.connect(func():
+		var pay: int = int(ms.request.pay)
+		var err: String = ms.fill_request()
+		_msg.text = err if err != "" else "He counts out $%d. \"That'll make his week.\"" % pay
+		_refresh())
+	h.add_child(give)
+	var no := Button.new()
+	no.text = "Not this one"
+	no.pressed.connect(func():
+		ms.end_request()
+		_msg.text = "\"Fair enough. I'll ask around.\""
+		_refresh())
+	h.add_child(no)
+	_body.add_child(h)
+	_body.add_child(HSeparator.new())
 
 func _sell(style: String, star: int, n: int) -> void:
 	var ms = _ms()

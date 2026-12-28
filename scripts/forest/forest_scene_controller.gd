@@ -532,6 +532,12 @@ func _place_still() -> void:
 	buyer.set_script(load("res://scripts/forest/moonshine_buyer.gd"))
 	buyer.position = still_pos + Vector2(-120, 40)
 	_world.add_child(buyer)
+	# his drop-off, by the road out
+	var stump := Area2D.new()
+	stump.name = "MoonshineDrop"
+	stump.set_script(load("res://scripts/forest/moonshine_drop.gd"))
+	stump.position = Moonshine.DROP_POS
+	_world.add_child(stump)
 	# the cave's back exit (two-way door), hidden until the cave spring is found
 	var back := Area2D.new()
 	back.name = "CaveBackExit"
