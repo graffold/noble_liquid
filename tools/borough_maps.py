@@ -170,11 +170,9 @@ def build_svg(bid):
     busy = lines + ([rail] if rail else [])
     water, lake, mountain, forest, yard = [], [], [], [], []
     if bid == "maple_meadows":
-        water = [vm.smooth([(-20, 90), (180, 72), (420, 48), (608, 30), (900, 34), (1160, 52), (1500, 20), (1620, 10)]),
-                 vm.smooth([(1500, 20), (1490, 260), (1510, 560), (1480, 800), (1500, 1020)])]
-        mountain = vm.smooth([(1530, 330), (1620, 260), (1700, 600), (1620, 960), (1540, 880), (1520, 600)], True)
-        forest = [(1230, 90), (1640, 60), (1640, 400), (1500, 425), (1400, 400), (1385, 300), (1330, 215)]
-        yard = [(1345, 440), (1486, 440), (1486, 612), (1350, 612)]       # the brewery's own ground: no road runs through it
+        land = {k: [at(p) for p in v] for k, v in b["land"].items() if k != "water"}      # in metres, because the 3D map uses it too
+        water = [vm.smooth([at(p) for p in w]) for w in b["land"]["water"]]
+        mountain, forest, yard = vm.smooth(land["mountain"], True), land["forest"], land["yard"]      # no road runs through the yard
     elif bid == "vista_point":
         forest = [(-40, 1040), (-40, 900), (240, 870), (500, 850), (800, 880), (1100, 850), (1400, 800), (1640, 700), (1640, 1040)]
     elif bid == "clonewood":

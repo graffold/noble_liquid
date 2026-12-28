@@ -25,7 +25,7 @@ static func open(host: Node, info: Dictionary) -> CanvasLayer:
 		ms.push()
 	return c
 
-## What the card shows, from DeliveryRoutes. `nh` = The Heights 2.0 daily route.
+## What the card shows, from DeliveryRoutes. `nh` = the daily route in hand.
 static func summary(dr, nh: bool) -> Dictionary:
 	var out := { "money": 0.0, "stops": [], "not_loaded": 0, "signed": [], "shops": [] }
 	for s in dr.todays_book_stops(nh):
@@ -39,15 +39,16 @@ static func summary(dr, nh: bool) -> Dictionary:
 	for nm in dr.nh_unlocked:
 		if int(dr.nh_unlocked[nm]) == today:
 			out["signed"].append(str(nm))
-	# only Heights 2.0 drop-offs count towards new shops
+	out["place"] = DeliveryRoutes.DAILY_MAPS[dr.daily_map]["name"]
+	# only daily-route drop-offs count towards new shops, and only for their own borough
 	var dropped: int = out["stops"].size() if nh else 0
-	for p in dr.nh_prospects():
+	for p in dr.nh_prospects(dr.daily_map):
 		var done := 0.0
 		var closer := false
 		var left: Array = []
 		for r in p["reqs"]:
 			done += clampf(float(r["have"]) / maxf(float(r["need"]), 0.01), 0.0, 1.0)
-			if str(r["what"]) == "Heights deliveries":
+			if DeliveryRoutes.counts_deliveries(r):
 				closer = float(r["have"]) - dropped < float(r["need"]) and dropped > 0
 			if not bool(r["ok"]):
 				left.append(_still_needs(r))
@@ -58,10 +59,10 @@ static func summary(dr, nh: bool) -> Dictionary:
 	return out
 
 static func _still_needs(r: Dictionary) -> String:
+	if DeliveryRoutes.counts_deliveries(r):
+		var n: int = int(r["need"]) - int(r["have"])
+		return "%d more %s" % [n, "delivery" if n == 1 else "deliveries"]
 	match str(r["what"]):
-		"Heights deliveries":
-			var n: int = int(r["need"]) - int(r["have"])
-			return "%d more %s" % [n, "delivery" if n == 1 else "deliveries"]
 		"brand score":
 			return "a beer rated ★%.1f (best: ★%.1f)" % [float(r["need"]), float(r["have"])]
 	return str(r["text"])
@@ -119,7 +120,7 @@ func _build(info: Dictionary) -> void:
 	if not (info["signed"] as Array).is_empty():
 		_text(box, "New today: %s" % ", ".join(info["signed"]), 16, NLS.MINT)
 	var shops: Array = info["shops"]
-	_text(box, "Shops close to buying from you" if not shops.is_empty() else "Every shop in The Heights buys from you!", 16, NLS.GOLD)
+	_text(box, "Shops close to buying from you" if not shops.is_empty() else "Every shop in %s buys from you!" % info.get("place", "The Heights"), 16, NLS.GOLD)
 	for p in shops:
 		_row(box, str(p["name"]), "▲ closer today" if bool(p["closer"]) else "", 15, NLS.MINT)
 		var bar := ProgressBar.new()

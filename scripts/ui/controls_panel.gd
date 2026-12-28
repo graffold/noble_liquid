@@ -130,7 +130,7 @@ static func road_rows(scene: Node) -> Array:
 			rows.append(["Re-pack the pallet (when stopped)", "{repack_pallet}"])
 	rows.append(["Put the car back", "R", "Y" if scene.has_method("_pad_y_pressed") else ""])
 	rows.append(["Swap vehicle", "1 to 9", ""])
-	if file == "dirt_lesson":
+	if file in ["dirt_lesson", "maple_meadows"]:
 		rows.append(["Slide into a corner", "Let off the gas and steer"])
 	if file == "delivery_test_track_3d":
 		rows.append(["Change the load", "L", ""])

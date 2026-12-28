@@ -13,6 +13,8 @@ const NO_COLLIDE := ["Glass", "GlassShine", "Signs", "Trim", "Lamps", "Lights", 
 const SMALL := ["Signs", "Glass", "GlassShine", "Lamps", "Patio", "Towers", "Lights", "Text", "Outdoor", "Trees", "Tracks"]
 
 @export var smooth_motion : bool = true
+var title : String = "The Heights 2.0"
+var daily_map : String = "nh"           # which of DeliveryRoutes.DAILY_MAPS is driven here
 var data : Dictionary = {}
 var _van = null
 var _vehicle_index : int = 0
@@ -61,13 +63,17 @@ func _ready() -> void:
 	if dr0 and dr0.get("van_vehicle") != null:
 		_vehicle_index = clampi(int(dr0.van_vehicle), 0, VDB.all_types().size() - 1)
 	_spawn_van()
+	_start_route()
+	print("[Heights2] %d meshes, %d ground + %d solid collision shapes, %d stops" % [
+		stats["meshes"], stats["ground_shapes"], stats["solid_shapes"], (data.get("stops", []) as Array).size()])
+
+
+## Today's deliveries: beacons, the arrow and the drop-offs.
+func _start_route() -> void:
 	var rd = load("res://scripts/logistics/nh_route_driver.gd").new()
 	rd.name = "NhRouteDriver"
 	rd.nh = self
 	add_child(rd)
-	print("[Heights2] %d meshes, %d ground + %d solid collision shapes, %d stops" % [
-		stats["meshes"], stats["ground_shapes"], stats["solid_shapes"], (data.get("stops", []) as Array).size()])
-
 
 func _build_environment() -> void:
 	var we := WorldEnvironment.new()
@@ -588,19 +594,26 @@ func _process(_delta: float) -> void:
 	if _van.position.y < -40.0:
 		_reset_van()
 		return
-	_van.on_grass = on_grass_at(_van.position)
+	_feel_ground()
 	_spot_t -= _delta
 	if _spot_t <= 0.0:
 		_spot_t = 0.5
 		_check_photo_spots()
-	_van.on_dirt = false
 	var mph : float = Vector3(_van.velocity.x, 0, _van.velocity.z).length() * 2.23694
 	var boost : int = int(_van.get("boost") * 100.0) if _van.get("boost") != null else 0
 	var flags : String = "  DRIFT!" if _van.get("drifting") else ""
-	_hud.text = "THE HEIGHTS 2.0 · deliveries\n%s\n%.0f mph   boost %d%%%s\n%s\n[1-9] vehicle   [R] reset   START/Esc pause" % [
-		VDB.at(_vehicle_index).display_name, mph, boost, flags, ("on grass" if _van.on_grass else "on road")]
+	_hud.text = "%s · deliveries\n%s\n%.0f mph   boost %d%%%s\n%s\n[1-9] vehicle   [R] reset   START/Esc pause" % [
+		title.to_upper(), VDB.at(_vehicle_index).display_name, mph, boost, flags, _ground_word()]
 	if _pad_y_pressed():
 		_reset_van()
+
+## What the car is on. A map with looser ground says so here.
+func _feel_ground() -> void:
+	_van.on_grass = on_grass_at(_van.position)
+	_van.on_dirt = false
+
+func _ground_word() -> String:
+	return "on grass" if _van.on_grass else "on road"
 
 func _pad_y_pressed() -> bool:
 	for pad in Input.get_connected_joypads():
@@ -641,11 +654,11 @@ func _build_pause_menu() -> void:
 	box.custom_minimum_size = Vector2(320, 0)
 	box.add_theme_constant_override("separation", 10)
 	_pause_layer.add_child(box)
-	var title := Label.new()
-	title.text = "PAUSED — The New Heights 2.0 Remake"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 26)
-	box.add_child(title)
+	var head := Label.new()
+	head.text = "PAUSED — " + title
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	head.add_theme_font_size_override("font_size", 26)
+	box.add_child(head)
 	_resume_btn = _menu_button("Resume", box)
 	_resume_btn.pressed.connect(_toggle_pause)
 	_menu_button("📷  Camera  (K)", box).pressed.connect(func():
@@ -653,12 +666,15 @@ func _build_pause_menu() -> void:
 		if PhotoCamera3D.car_available(get_tree()):
 			PhotoCamera3D.open_car(get_tree()))
 	_menu_button("Reset Car", box).pressed.connect(func(): _toggle_pause(); _reset_van())
-	_tap_btn = _menu_button("", box)
-	_tap_btn.pressed.connect(func(): _set_taprooms(not _tap_fixed))
-	_set_taprooms(_tap_fixed)
+	if _groups.has("H2_TapFixed"):
+		_tap_btn = _menu_button("", box)
+		_tap_btn.pressed.connect(func(): _set_taprooms(not _tap_fixed))
+		_set_taprooms(_tap_fixed)
 	_menu_button("Custom Gauges", box).pressed.connect(func(): _open_gauge_style(box))
 	# Other driving maps are dev-only: hidden in friends' DEMO build (export feature "demo").
 	if not OS.has_feature("demo"):
+		if daily_map != "nh":
+			_menu_button("The Heights 2.0", box).pressed.connect(func(): _go("res://scenes/heights2.tscn"))
 		_menu_button("Test Track", box).pressed.connect(func(): _go("res://scenes/delivery_test_track_3d.tscn"))
 		_menu_button("New Heights", box).pressed.connect(func(): _go("res://scenes/new_heights.tscn"))
 		_menu_button("The Heights (old)", box).pressed.connect(func(): _go("res://scenes/heights_campus.tscn"))

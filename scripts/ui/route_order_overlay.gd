@@ -29,9 +29,9 @@ const SIDEWALK := Color(0.88, 0.87, 0.84)
 const STREET_HALF_M := 7.0               # district street half-width around each block
 
 static var _map_data: Dictionary = {}    # roads / blocks / start, loaded once
-static var _nh_data: Dictionary = {}     # the same, built from heights2.json (The Heights 2.0)
-var _nh: bool = false                    # planning The Heights 2.0 daily route
-var _md: Dictionary = {}                 # the map being drawn (_map_data or _nh_data)
+static var _nh_data: Dictionary = {}     # map -> the same, built from the map a daily route is driven on
+var _nh: bool = false                    # planning a daily route
+var _md: Dictionary = {}                 # the map being drawn (_map_data or one of _nh_data)
 
 var _start := Vector2.ZERO               # where the drive starts (world xz)
 var _sc: float = 1.0                     # world metres → map px
@@ -89,7 +89,7 @@ func open(stops: Array, nh: bool = false, planned: bool = false) -> void:
 	side.add_theme_constant_override("separation", 8)
 	row.add_child(side)
 	var title := Label.new()
-	title.text = "PLAN THE ROUTE — The Heights 2.0" if _nh else "PLAN THE ROUTE — The Heights"
+	title.text = "PLAN THE ROUTE — " + (str(DeliveryRoutes.DAILY_MAPS[DeliveryRoutes.map_of(str(stops[0]["name"]))]["name"]) if _nh and not stops.is_empty() else "The Heights")
 	title.add_theme_font_size_override("font_size", 24)
 	side.add_child(title)
 	var how := Label.new()
@@ -159,7 +159,7 @@ func open(stops: Array, nh: bool = false, planned: bool = false) -> void:
 ## of each other (a short leader line points back to the real spot).
 func _layout_pins() -> void:
 	_load_map()
-	_md = _nh_map() if _nh else _map_data
+	_md = _nh_map(DeliveryRoutes.map_of(str(_stops[0]["name"]))) if _nh and not _stops.is_empty() else _map_data
 	var st: Array = _md.get("start", [])
 	if st.size() == 2:
 		_start = Vector2(float(st[0]), float(st[1]))
@@ -233,7 +233,7 @@ func _project_map() -> void:
 
 func _area(s: Dictionary) -> String:
 	if _nh:
-		return str(DeliveryRoutes.nh_stop_info(str(s["name"])).get("area", "The Heights 2.0"))
+		return str(DeliveryRoutes.nh_stop_info(str(s["name"])).get("area", ""))
 	return str(DeliveryRoutes.HEIGHTS_AREAS.get(str(s["name"]), "The Heights")).trim_prefix("The Heights · ")
 
 func _toggle(i: int) -> void:
@@ -402,13 +402,13 @@ func _pos(s: Dictionary) -> Vector2:
 		return DeliveryRoutes.nh_stop_info(str(s["name"])).get("pos", _start)
 	return DeliveryRoutes.HEIGHTS_MAP_POS.get(str(s["name"]), _start)
 
-## The Heights 2.0 in the same shape as heights_map.json: roads as flat
-## [x1, z1, x2, z2, half-width] segments from heights2.json's road polylines, and
+## A daily route's map in the same shape as heights_map.json: roads as flat
+## [x1, z1, x2, z2, half-width] segments from its road polylines, and
 ## the start = where the drive puts the van (the ring road's first point).
-static func _nh_map() -> Dictionary:
-	if not _nh_data.is_empty():
-		return _nh_data
-	var d: Dictionary = DeliveryRoutes.nh_map_data()
+static func _nh_map(map: String) -> Dictionary:
+	if _nh_data.has(map):
+		return _nh_data[map]
+	var d: Dictionary = DeliveryRoutes.nh_map_data(map)
 	var roads: Array = []
 	var hw := { "main": 9.0, "local": 6.0, "shortcut": 4.0, "gravel": 4.0 }
 	for kind in d.get("roads", {}):
@@ -420,5 +420,5 @@ static func _nh_map() -> Dictionary:
 		var a = ring[k]
 		var b = ring[(k + 1) % ring.size()]
 		roads.append([float(a[0]), float(a[1]), float(b[0]), float(b[1]), 8.0])
-	_nh_data = { "roads": roads, "start": [float(ring[0][0]), float(ring[0][1])] if not ring.is_empty() else [0.0, 0.0] }
-	return _nh_data
+	_nh_data[map] = { "roads": roads, "start": [float(ring[0][0]), float(ring[0][1])] if not ring.is_empty() else [0.0, 0.0] }
+	return _nh_data[map]

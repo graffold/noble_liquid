@@ -1,4 +1,4 @@
-# nh_route_driver.gd — DRIVE today's Heights 2.0 daily delivery route (heights2.tscn, also New Heights).
+# nh_route_driver.gd — DRIVE today's daily delivery route (heights2.tscn, New Heights, maple_meadows.tscn).
 #
 # Today's stops come from DeliveryRoutes (its NH_ACCOUNTS daily schedule: every
 # weekday a few shops / restaurants, the best customers twice a week). Load the pallet
@@ -41,7 +41,9 @@ func _dr():
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	var dr = _dr()
-	if dr and dr.has_method("ensure_nh_today"):
+	if dr:
+		var here = nh.get("daily_map")
+		dr.daily_map = str(here) if here != null else DeliveryRoutes.NH_MAP
 		dr.ensure_nh_today()
 	for s in nh.data.get("stops", []):
 		var p := Vector2(s["pos"][0], s["pos"][1])
@@ -64,25 +66,25 @@ func _ready() -> void:
 		var open: Array = today_stops().filter(func(s): return s["status"] in ["pending", "loaded"])
 		var unloaded: int = open.filter(func(s): return s["status"] == "pending").size()
 		if open.is_empty() and today_stops().is_empty():
-			_say("No Heights deliveries today — %s is the day off." % DeliveryRoutes.DAY_NAMES[dr._today()], 6.0)
+			_say("No deliveries here on a %s." % DeliveryRoutes.DAY_NAMES[dr._today()], 6.0)
 		elif unloaded > 0:
 			_say("%d stop(s) aren't loaded yet — go back to the car in the brewery parking lot: Load the pallet + plan the route." % unloaded, 8.0)
 		else:
 			_say("Today's route: %d stop(s). Follow the arrow, pull up at the gold beacon and stop." % open.size(), 6.0)
 
-## Today's New Heights stops (any status), in schedule order.
+## Today's stops on this map (any status), in schedule order.
 func today_stops() -> Array:
 	var dr = _dr()
 	if dr == null:
 		return []
-	return dr.todays_stops().filter(func(s): return DeliveryRoutes.is_nh(s))
+	return dr.todays_stops().filter(dr.on_daily_map)
 
 func _stop_index(nm: String) -> int:
 	var dr = _dr()
 	var d: int = dr._today()
 	for i in dr.stops.size():
 		var s: Dictionary = dr.stops[i]
-		if DeliveryRoutes.is_nh(s) and s["name"] == nm and int(s["day"]) == d and s["status"] == "loaded":
+		if dr.on_daily_map(s) and s["name"] == nm and int(s["day"]) == d and s["status"] == "loaded":
 			return i
 	return -1
 
@@ -204,13 +206,15 @@ func _say(text: String, secs: float = 4.0) -> void:
 	_flash = text
 	_flash_t = secs
 
-## A new Heights account opened (DeliveryRoutes.check_nh_unlocks) — show the message.
+## A new account opened (DeliveryRoutes.check_nh_unlocks) — show the message.
 func _on_nh_message(text: String) -> void:
 	_say(text, 10.0)
 
 func _hud_text(van_pos: Vector3, nxt: Dictionary) -> String:
 	var dr = _dr()
-	var lines: Array = ["🚚 HEIGHTS DELIVERY ROUTE — %s" % DeliveryRoutes.DAY_NAMES[dr._today()] if dr else "🚚 HEIGHTS DELIVERY ROUTE"]
+	var lines: Array = ["🚚 DELIVERY ROUTE"]
+	if dr:
+		lines = ["🚚 %s DELIVERY ROUTE — %s" % [str(DeliveryRoutes.DAILY_MAPS[dr.daily_map]["short"]).to_upper(), DeliveryRoutes.DAY_NAMES[dr._today()]]]
 	var stops: Array = today_stops()
 	if stops.is_empty():
 		lines.append("No stops today.")

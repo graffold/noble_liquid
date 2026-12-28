@@ -10,7 +10,7 @@ signal closed
 signal next                 # the "Next" button (only there when next_text is set)
 
 var _book: InvoiceBook = null
-## true = The Heights 2.0 daily route's tickets (set before adding it)
+## true = the tickets of the daily route in hand (DeliveryRoutes.daily_map) (set before adding it)
 var nh: bool = false
 ## what the Next button says, "" = no button: just reading
 var next_text: String = ""

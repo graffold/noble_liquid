@@ -1,0 +1,243 @@
+# maple_meadows_test.gd: headless. Maple Meadows as a driving map: every street of the plan is there and clear, a bot
+# drives a whole day's deliveries on the dirt, takes every jump, and the daily route keeps the two boroughs apart.
+# Run: godot --headless --path <project> --script res://scripts/tests/maple_meadows_test.gd
+extends SceneTree
+
+const FAST := 4                     # run the clock this much faster, with the physics step unchanged
+var _fails := 0
+var _map = null
+var _roads : AStar2D = null
+
+func _check(cond: bool, msg: String) -> void:
+	print(("  ok   " if cond else "  FAIL ") + msg)
+	if not cond:
+		_fails += 1
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _script(src: String) -> GDScript:
+	var s := GDScript.new()
+	s.source_code = src
+	s.reload()
+	return s
+
+func _drive(gas: float, steer: float) -> void:
+	for a in ["gas", "brake", "move_left", "move_right"]:
+		Input.action_release(a)
+	if gas > 0.0:
+		Input.action_press("gas", gas)
+	elif gas < 0.0:
+		Input.action_press("brake", -gas)
+	if steer < 0.0:
+		Input.action_press("move_left", -steer)
+	elif steer > 0.0:
+		Input.action_press("move_right", steer)
+
+func _ticks(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+## Every street joined up, for finding a way from one place to another.
+func _join_roads() -> void:
+	_roads = AStar2D.new()
+	var all := []
+	for w in _map.ways:
+		var ids := []
+		for p in w["line"]:
+			ids.append(_roads.get_available_point_id())
+			_roads.add_point(ids.back(), p)
+			if ids.size() > 1:
+				_roads.connect_points(ids[-1], ids[-2])
+		all.append(ids)
+	for i in all.size():
+		for k in range(i + 1, all.size()):
+			for a in all[i]:
+				for b in all[k]:
+					if _roads.get_point_position(a).distance_to(_roads.get_point_position(b)) < 5.0:
+						_roads.connect_points(a, b)
+			for pair in [[all[i], all[k]], [all[k], all[i]]]:            # and where one ends at another
+				for a in [pair[0][0], pair[0][-1]]:
+					for b in pair[1]:
+						if _roads.get_point_position(a).distance_to(_roads.get_point_position(b)) < 11.0:
+							_roads.connect_points(a, b)
+
+func _way_to(to: Vector2) -> PackedVector2Array:
+	var from := Vector2(_map._van.position.x, _map._van.position.z)
+	var way := _roads.get_point_path(_roads.get_closest_point(from), _roads.get_closest_point(to))
+	way.append(to)
+	return way
+
+## Drive along `way` and stop at its end. Returns [got there, seconds, share of the time on grass].
+func _follow(way: PackedVector2Array, stop: bool = true, top: float = 19.0) -> Array:
+	var at := 0
+	var t := 0
+	var off := 0
+	var stuck := 0
+	while t < 60 * 200:
+		t += 1
+		var van = _map._van
+		var here := Vector2(van.position.x, van.position.z)
+		while at < way.size() - 1 and here.distance_to(way[at]) < 7.0 + Vector2(van.velocity.x, van.velocity.z).length() * 0.45:
+			at += 1
+		var left := here.distance_to(way[way.size() - 1])
+		var speed : float = Vector2(van.velocity.x, van.velocity.z).length()
+		if at >= way.size() - 1 and left < (6.0 if stop else 9.0):
+			if not stop or speed < 1.5:
+				_drive(0.0, 0.0)
+				return [true, t / 60.0, float(off) / t]
+			_drive(-0.6 if speed > 3.0 else 0.0, 0.0)
+			van.velocity *= 0.97                      # it only has to stop, not to park well
+			await physics_frame
+			continue
+		var fwd : Vector3 = -van.global_transform.basis.z
+		var turn : float = Vector2(fwd.x, fwd.z).angle_to(way[at] - here)
+		var want : float = minf(top - (top - 6.0) * minf(absf(turn) * 1.3, 1.0), maxf(5.0, left * 0.45) if stop else 99.0)
+		_drive(1.0 if speed < want else (-0.4 if speed > want + 3.0 else 0.0), clampf(turn * 2.2, -1.0, 1.0))
+		off += int(van.on_grass)
+		stuck = stuck + 1 if speed < 0.7 else 0
+		if stuck > 240:
+			print("  stuck at ", here, " going for ", way[at])
+			return [false, t / 60.0, float(off) / t]
+		await physics_frame
+	return [false, t / 60.0, float(off) / t]
+
+func _run() -> void:
+	await process_frame
+	var dr = root.get_node("DeliveryRoutes")
+	var tm = root.get_node("TimeManager")
+	while tm.day_of_week() != 4:                      # Friday, a farm day
+		tm.day += 1
+	dr.stops.clear()
+	dr.nh_last_built = -999
+	dr.ensure_nh_today()
+	Engine.time_scale = FAST
+	Engine.physics_ticks_per_second *= FAST
+	Engine.max_physics_steps_per_frame = 64
+
+	print("- two boroughs, one day -")
+	dr.daily_map = "nh"
+	var city : Array = dr.todays_book_stops(true).map(func(s): return s["name"])
+	dr.daily_map = "mm"
+	var farm : Array = dr.todays_book_stops(true)
+	var names : Array = farm.map(func(s): return s["name"])
+	_check(city == ["Mama Rosa's"], "The Heights has its own stops (%s)" % ", ".join(city))
+	_check(names == ["Feed Co-op", "The Harvest Stand", "Barn Again Brewing"], "and Maple Meadows has its own (%s)" % ", ".join(names))
+	dr.mark_loaded(true)
+	dr.daily_map = "nh"
+	_check(dr.todays_book_stops(true).all(func(s): return s["status"] == "pending"), "loading for the farms doesn't load the city's stops")
+	for s in farm:
+		var t : Dictionary = dr._truck_entry(str(s["beer"]))
+		t["cases"] += int(s["cases"])
+		t["can_cases"] = int(t.get("can_cases", 0)) + int(s["cases"])
+		t["bbl"] += float(s["bbl"])
+	for nm in dr.NH_ACCOUNTS:
+		_check(not dr.nh_stop_info(nm).is_empty() or dr.map_of(nm) == "nh", "%s is on its map" % nm) if dr.map_of(nm) == "mm" else null
+
+	print("- at the car -")
+	dr.van_pallets = [{"items": [{}]}]                 # something is strapped down, so the farm run is ready to go
+	var door = _script("extends 'res://scripts/logistics/car_door.gd'\nvar went := ''\nfunc _go(path):\n\twent = path").new()
+	root.add_child(door)
+	door._open_menu()
+	await process_frame
+	var words := "\n".join(door.find_children("*", "Label", true, false).map(func(l): return l.text))
+	var drives : Array = door.find_children("*", "Button", true, false).filter(func(b): return b.text == "🚚 Drive the route")
+	_check(words.contains("The Heights 2.0 — 1 stop") and words.contains("Maple Meadows — 3 stops"), "the car offers both routes")
+	_check(drives.size() == 1, "only the loaded one is ready to drive")
+	if drives.size() == 1:
+		drives[0].pressed.emit()
+		_check(door.went == "res://scenes/maple_meadows.tscn", "and it drives to Maple Meadows")
+	door._take_in_hand("mm")
+	_check(dr.order_tickets(true).size() == 3, "its orders, route and load screens are about the farms")
+	door._close()
+	door.queue_free()
+	dr.van_pallets = []
+	await process_frame
+
+	print("- the map -")
+	_map = load("res://scenes/maple_meadows.tscn").instantiate()
+	root.add_child(_map)
+	current_scene = _map
+	await _ticks(20)
+	if _map.get("ways") == null:
+		quit(1)
+		return
+	_check(dr.daily_map == "mm", "driving here puts this borough's route in hand")
+	_join_roads()
+	var blocked := []
+	var space = _map.get_world_3d().direct_space_state
+	for w in _map.ways:
+		for p in w["line"]:
+			if _map.surface_at(p) == "":
+				blocked.append("%s has no road at %s" % [w["name"], p])
+			var q := PhysicsShapeQueryParameters3D.new()
+			q.shape = SphereShape3D.new()
+			q.shape.radius = 1.5
+			q.transform.origin = Vector3(p.x, 2.0, p.y)
+			q.exclude = [_map._van.get_rid()]
+			for hit in space.intersect_shape(q):
+				if hit["collider"].is_in_group("wall") and absf(p.x) < 796 and absf(p.y) < 496:
+					blocked.append("%s is blocked at %s" % [w["name"], p])
+	_check(blocked.is_empty(), "every street and shortcut is there and clear %s" % str(blocked.slice(0, 6)))
+	var yard : PackedVector2Array = _map._yard
+	_check(_map.ways.all(func(w): return Array(w["line"]).all(func(p): return not Geometry2D.is_point_in_polygon(p, yard))),
+		"no road runs between the brewery, the cave and the forest")
+	var ground := {}
+	for w in _map.ways:
+		for p in w["line"]:
+			ground[_map.surface_at(p)] = true
+	_check(["dirt", "gravel", "mud", "water"].all(func(k): return ground.has(k)), "it has dirt, gravel, mud and water to drive on")
+
+	print("- the deliveries -")
+	var money0 : float = root.get_node("EconomyManager").money
+	var driver = _map.get_node("NhRouteDriver")
+	var route := []
+	for s in farm:
+		var to : Vector3 = driver._curbs[s["name"]]
+		var way := _way_to(Vector2(to.x, to.z))
+		var got : Array = await _follow(way)
+		await _ticks(10)
+		route.append("%s %d s" % [s["name"], got[1]])
+		_check(got[0] and s["status"] == "delivered", "%s: driven there in %d s, %d%% on grass, and %s" % [s["name"], got[1], got[2] * 100, s["status"]])
+		_check(got[2] < 0.25, "the way to %s can be followed" % s["name"])
+	_check(root.get_node("EconomyManager").money > money0, "the farms paid ($%.0f)" % (root.get_node("EconomyManager").money - money0))
+	_check(dr.nh_total_delivered("mm") == 3 and dr.nh_total_delivered() == 0, "they count for Maple Meadows, not The Heights")
+	var card = driver.get_node_or_null("DeliveriesDoneCard")
+	_check(card != null, "the last one opens the Deliveries done card")
+	if card:
+		_check(card.summary(dr, true)["shops"].all(func(s): return dr.map_of(s["name"]) == "mm"), "which lists the farms close to buying")
+		card.close()
+		await process_frame
+	paused = false
+
+	print("- the jumps -")
+	for j in _map._b["jumps"]:
+		var a := Vector2(j["from"][0], j["from"][1])
+		var b := Vector2(j["to"][0], j["to"][1])
+		var road : PackedVector2Array = _map.ways.filter(func(w): return w["name"] == j["road"])[0]["line"]
+		for pair in [[a, b], [b, a]]:
+			var dir : Vector2 = (pair[1] - pair[0]).normalized()
+			_map._spawn_van(Vector3(pair[0].x - dir.x * 14.0, 0, pair[0].y - dir.y * 14.0), atan2(-dir.x, -dir.y))
+			await _ticks(12)
+			var van = _map._van
+			van.velocity = Vector3(dir.x, 0, dir.y) * 21.0
+			var far := [0.0]
+			var up := [Vector2.INF]
+			van.jumped.connect(func(): up[0] = Vector2(van.position.x, van.position.z))
+			van.landed.connect(func(_air): if far[0] == 0.0 and up[0] != Vector2.INF: far[0] = up[0].distance_to(Vector2(van.position.x, van.position.z)))
+			for i in 200:
+				var here := Vector2(van.position.x, van.position.z)
+				var fwd : Vector3 = -van.global_transform.basis.z
+				_drive(1.0, clampf(Vector2(fwd.x, fwd.z).angle_to(pair[1] + dir * 10.0 - here) * 2.0, -1.0, 1.0) if here.distance_to(pair[1]) > 8.0 else 0.0)
+				await physics_frame
+				if far[0] > 0.0:
+					break
+			_drive(0.0, 0.0)
+			_check(far[0] > 14.0, "%s, leaving at %s: %d m through the air" % [j["name"], pair[0], far[0]])
+
+	print("- back on the road -")
+	_map._van.position = Vector3(-215, 1, 180)
+	_map._reset_van()
+	_check(_map.surface_at(Vector2(_map._van.position.x, _map._van.position.z)) != "", "R / Y puts the car on the nearest road")
+	print("MAPLE MEADOWS: %s" % ("PASS" if _fails == 0 else "%d FAILED" % _fails))
+	quit(1 if _fails else 0)

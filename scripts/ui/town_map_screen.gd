@@ -13,7 +13,8 @@ const PICTURE := Vector2(1600, 1000)             # the size the borough pictures
 const REACH := 60.0                              # how close a click must be to a landmark, in picture pixels
 const KINDS := {"home": "Yours", "brewery": "Breweries", "bar": "Bars and pubs", "shop": "Shops and food", "landmark": "Landmarks",
 	"shortcut": "Shortcuts", "jump": "Jumps", "fun": "Fun stops"}
-const BUILT := {"drivable": "You can drive these streets today. Most shortcuts and jumps are still planned.",
+const BUILT := {"all": "You can drive every street, shortcut and jump here today.",
+	"drivable": "You can drive these streets today. Most shortcuts and jumps are still planned.",
 	"loop": "You can drive the main loop today. The side streets are planned.",
 	"planned": "This is the plan. The streets aren't built for driving yet."}
 
@@ -221,7 +222,7 @@ static func describe(borough: String, s: Dictionary) -> String:
 	if s.has("note"):
 		out.append(str(s["note"]))
 	if s["kind"] in ["shortcut", "jump", "fun"]:
-		out.append("It's in the game now." if s.get("built", false) else "Planned. It isn't in the game yet.")
+		out.append("It's in the game now." if s.get("built", false) or load_boroughs()[borough]["built"] == "all" else "Planned. It isn't in the game yet.")
 	var va = Engine.get_main_loop().root.get_node_or_null("VenueAccounts")
 	if va != null:
 		for v in va.venues.values():
