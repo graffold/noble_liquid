@@ -22,25 +22,32 @@ def test_brewery_is_in_maple_meadows_with_forest_ne_and_mountain_east():
     assert vm.poly_dist(vm.CAVE, vm.smooth(vm.MOUNTAIN, True)) < 10
 
 
-def test_each_trail_leaves_the_forest_toward_its_borough():
+def test_each_trail_leaves_the_forest_on_its_boroughs_side_and_gets_there():
+    x0, y0 = vm.FOREST_AT
+    side = {"farm": (0, x0), "vista": (1, y0)}      # west edge, north edge; the rest leave by the south
+    south = y0 + vm.FOREST_SIZE[1] * vm.S
     assert set(vm.TRAIL_ENDS) == set(vm.trails()) - {"national"}
     for tid, (borough, on) in vm.TRAIL_ENDS.items():
-        out = vm.trail_exit(tid)
-        dists = {b: vm.poly_dist(out, a) for b, a in AREAS.items()}
-        if tid == "clonewood":      # the rail trail passes under the city to the suburbs behind it
-            assert not any(vm.inside(p, AREAS["The Heights"]) for p in vm.smooth([out] + on))
-        else:
-            assert min(dists, key=dists.get) == borough, (tid, dists)
+        axis, edge = side.get(tid, (1, south))
+        assert abs(vm.trail_exit(tid)[axis] - edge) < 10, tid
         assert vm.inside(on[-1], AREAS[borough]), tid
+        for other, area in AREAS.items():           # it goes round the other boroughs, not through them
+            assert other == borough or not any(vm.inside(p, area) for p in vm.smooth([vm.trail_exit(tid)] + on)), (tid, other)
 
 
-def test_the_city_is_in_the_middle_and_clonewood_outside_it():
+def test_the_city_is_in_the_middle_and_the_forest_is_not():
     mid = {b: vm.centroid(a) for b, a in AREAS.items()}
-    others = [c for b, c in mid.items() if b != "Maple Meadows"]
-    town = (sum(c[0] for c in others) / 4, sum(c[1] for c in others) / 4)
-    far = {b: math.dist(mid[b], town) for b in mid}
+    far = {b: math.dist(c, (vm.W / 2, vm.H / 2)) for b, c in mid.items()}
     assert min(far, key=far.get) == "The Heights"
-    assert math.dist(mid["Clonewood"], vm.FARM) == max(math.dist(c, vm.FARM) for c in mid.values())
+    wx, wy = vm.centroid(vm.WOODS)
+    assert wx > vm.W / 2 and wy < mid["The Heights"][1]
+    assert mid["Clonewood"][0] > mid["The Heights"][0] > vm.FARM[0]
+
+
+def test_the_brewery_is_near_every_borough_but_the_suburb():
+    away = {b: vm.poly_dist(vm.FARM, a) for b, a in AREAS.items()}
+    assert max(away, key=away.get) == "Clonewood"
+    assert all(v < 520 for b, v in away.items() if b != "Clonewood"), away
 
 
 def test_boroughs_do_not_overlap():

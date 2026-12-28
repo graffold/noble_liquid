@@ -24,62 +24,70 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "design" / "valley_map.svg"
 W, H = 2400, 1600
 S = 0.068                       # forest / yard pixels -> map units
-FOREST_AT = (900, 520)          # the forest scene's north-west corner
+FOREST_AT = (1010, 330)          # the forest scene's north-west corner
 FOREST_SIZE = (9660, 5880)
 
 # ── the layout (edit me) ─────────────────────────────────────────────────────
 BOROUGHS = {
-    "Maple Meadows": [(250, 560), (420, 440), (640, 430), (800, 500), (898, 560), (898, 895), (945, 905), (972, 960),
-                      (978, 1060), (990, 1200), (960, 1300), (760, 1330), (480, 1290), (280, 1160), (210, 860)],
-    "Vista Point": [(930, 512), (960, 330), (1080, 200), (1280, 170), (1430, 250), (1500, 400), (1480, 512), (1200, 518)],
-    "The Heights": [(1562, 520), (1620, 462), (1800, 452), (1930, 470), (1945, 600), (1935, 716), (1800, 724),
-                    (1620, 716), (1562, 690)],
-    "Clonewood": [(1958, 440), (2120, 400), (2290, 520), (2330, 760), (2280, 1000), (2120, 1120), (1940, 1090),
-                  (1850, 960), (1850, 840), (1900, 748), (1958, 725), (1960, 600)],
-    "Crystal Oasis": [(1150, 1010), (1230, 928), (1380, 928), (1440, 1000), (1455, 1130), (1440, 1245), (1300, 1262),
-                      (1160, 1255), (1130, 1130)],
+    "Maple Meadows": [(290, 480), (480, 400), (700, 400), (880, 450), (985, 560), (1000, 700), (1062, 725), (1080, 780),
+                      (1086, 880), (1100, 1010), (1060, 1100), (860, 1150), (560, 1130), (330, 1010), (240, 760)],
+    "Vista Point": [(1010, 318), (1000, 200), (1090, 90), (1270, 50), (1430, 80), (1520, 180), (1510, 300), (1270, 322)],
+    "The Heights": [(1290, 772), (1400, 752), (1580, 750), (1692, 772), (1712, 900), (1705, 1055), (1580, 1084),
+                    (1400, 1086), (1290, 1062), (1272, 900)],
+    "Clonewood": [(1735, 770), (1850, 742), (2060, 750), (2250, 830), (2330, 980), (2290, 1130), (2110, 1215),
+                  (1900, 1215), (1740, 1190), (1610, 1180), (1600, 1136), (1660, 1106), (1735, 1068), (1738, 900)],
+    "Crystal Oasis": [(1130, 1130), (1210, 1108), (1340, 1106), (1470, 1106), (1550, 1145), (1560, 1230), (1520, 1330),
+                      (1370, 1350), (1220, 1345), (1130, 1270)],
 }
-MOUNTAIN = [(952, 895), (1000, 895), (1060, 960), (1115, 1050), (1120, 1160), (1080, 1245), (1020, 1250),
-            (992, 1150), (980, 1050), (976, 960)]
-LAKE = [(1040, 1350), (1150, 1268), (1300, 1266), (1440, 1252), (1560, 1235), (1700, 1270), (1770, 1380), (1650, 1500),
-        (1400, 1535), (1180, 1500), (1050, 1430)]
+MOUNTAIN = [(1062, 705), (1110, 705), (1175, 765), (1222, 850), (1230, 960), (1195, 1050), (1135, 1062),
+            (1104, 970), (1090, 860), (1086, 770)]
+LAKE = [(1050, 1400), (1200, 1350), (1370, 1356), (1520, 1338), (1660, 1310), (1760, 1360), (1790, 1450), (1690, 1545),
+        (1430, 1575), (1180, 1560), (1060, 1490)]
+# The woods as drawn: the walkable forest (a rectangle in the game) plus the wild wood round it.
+WOODS = [(1012, 640), (985, 540), (1020, 455), (1000, 380), (1090, 335), (1200, 352), (1300, 322), (1420, 340), (1510, 305),
+         (1590, 215), (1720, 150), (1850, 175), (1960, 120), (2110, 165), (2180, 270), (2150, 390), (2200, 500),
+         (2110, 600), (1980, 610), (1880, 690), (1760, 700), (1690, 742), (1580, 715), (1480, 745), (1380, 722),
+         (1270, 748), (1180, 735), (1100, 722), (1030, 705)]
+HILLS = [(1770, 215, .75), (1850, 235, 1.0), (1930, 195, .85), (2010, 230, 1.15), (2090, 265, .9), (1940, 285, 1.0),
+         (2040, 325, 1.05), (2110, 370, .85)]
 # where each trail goes once it leaves the forest: id -> (borough, the way on)
 TRAIL_ENDS = {
-    "farm": ("Maple Meadows", [(850, 800), (790, 812), (700, 790)]),
-    "vista": ("Vista Point", [(1165, 460), (1180, 385)]),
-    "heights": ("The Heights", [(1585, 640), (1625, 640)]),
-    "clonewood": ("Clonewood", [(1640, 742), (1780, 748), (1900, 760), (2010, 800)]),
-    "oasis": ("Crystal Oasis", [(1284, 990), (1292, 1060)]),
+    "farm": ("Maple Meadows", [(960, 610), (890, 622), (800, 600)]),
+    "vista": ("Vista Point", [(1272, 270), (1280, 205)]),
+    "heights": ("The Heights", [(1470, 765), (1480, 800)]),
+    "clonewood": ("Clonewood", [(1620, 745), (1715, 742), (1780, 790), (1800, 880)]),
+    "oasis": ("Crystal Oasis", [(1385, 742), (1300, 745), (1250, 790), (1254, 920), (1250, 1040), (1285, 1105), (1330, 1150)]),
 }
 ROADS = {
-    "Ridge Road": [(691, 1050), (691, 900), (680, 740), (760, 560), (900, 430), (1080, 385), (1180, 385)],
-    "Lake Road": [(691, 1050), (700, 1180), (820, 1272), (1000, 1290), (1110, 1262), (1190, 1205)],
-    "Valley Road": [(1400, 1110), (1490, 1090), (1560, 980), (1640, 880), (1715, 800), (1716, 702)],
-    "Skyline Road": [(1180, 385), (1330, 390), (1480, 430), (1580, 500), (1610, 555)],
-    "Broad Street": [(1910, 555), (2010, 570), (2090, 640), (2100, 800), (2040, 940)],
+    "Ridge Road": [(801, 860), (801, 710), (800, 560), (870, 400), (985, 250), (1120, 195), (1280, 205)],
+    "Lake Road": [(801, 860), (815, 990), (920, 1080), (1060, 1105), (1130, 1150), (1200, 1210), (1226, 1277)],
+    "City Road": [(1060, 1105), (1140, 1108), (1205, 1070), (1250, 1000), (1340, 975)],
+    "Harbor Road": [(1428, 1222), (1520, 1180), (1562, 1100), (1562, 1010)],
+    "Broad Street": [(1640, 865), (1780, 870), (1910, 890), (1960, 980), (1940, 1090)],
 }
-RIVER = [(1557, 780), (1690, 782), (1800, 835), (1795, 950), (1715, 1075), (1650, 1180), (1610, 1275)]
-FARM_CREEK = [(971, 925), (971, 1060), (985, 1200), (1040, 1300), (1090, 1360)]
-OLD_OUTLET = [(1425, 929), (1452, 1050), (1462, 1160), (1480, 1300)]
-FREIGHT = [(1637, 509), (1615, 470), (1700, 440), (1850, 436), (1960, 500), (2020, 640), (2040, 800)]
+RIVER = [(1667, 590), (1760, 600), (1850, 650), (1960, 690), (2120, 700), (2260, 740), (2420, 770)]
+FARM_CREEK = [(1081, 735), (1081, 870), (1098, 1010), (1085, 1100), (1090, 1250), (1110, 1390)]
+OLD_OUTLET = [(1535, 739), (1570, 742), (1640, 757), (1716, 772), (1722, 900), (1720, 1062), (1640, 1100), (1580, 1128),
+              (1582, 1230), (1590, 1330)]
+FREIGHT = [(1367, 819), (1345, 780), (1430, 768), (1600, 766), (1690, 790), (1760, 920), (1830, 1000), (1880, 1085)]
 # brewery: (borough, map spot)
 BREWERIES = [
-    ("Lonely Cloud Brewing Co", "Maple Meadows", (400, 760)), ("Barn Again Brewing", "Maple Meadows", (530, 930)),
-    ("Odd Chirping Brewing", "Maple Meadows", (640, 1130)),
-    ("Multiple of Sins", "Vista Point", (1225, 370)), ("Quiet Hours", "Vista Point", (1370, 310)),
-    ("Dangerous and Irresponsible", "Vista Point", (1040, 320)),
+    ("Lonely Cloud Brewing Co", "Maple Meadows", (430, 600)), ("Barn Again Brewing", "Maple Meadows", (600, 770)),
+    ("Odd Chirping Brewing", "Maple Meadows", (740, 960)),
+    ("Multiple of Sins", "Vista Point", (1330, 185)), ("Quiet Hours", "Vista Point", (1440, 160)),
+    ("Dangerous and Irresponsible", "Vista Point", (1110, 170)),
     ("Neon Bee Brewing", "The Heights", None), ("Single Cell Sharks", "The Heights", None),
-    ("Tap & Copy Brewhouse", "The Heights", (1830, 662)), ("Small Batch, Big Talk", "The Heights", (1640, 600)),
-    ("Local Twist Brewing", "Clonewood", (2070, 720)), ("Somebody Else's Beer Co", "Clonewood", (2120, 860)),
-    ("Shift Change Brewing", "Clonewood", (2015, 845)), ("Some Last Name Brewing", "Clonewood", (2230, 760)),
-    ("Science Beyond Its Limit Brewery", "Crystal Oasis", (1405, 1050)), ("Dock & Dunkel", "Crystal Oasis", (1400, 1215)),
-    ("Moon Lit Path Brewery", "Crystal Oasis", (1290, 1228)), ("Velvet Rope Brewing", "Crystal Oasis", (1200, 1075)),
-    ("Mostly Water Brewing Co", "Clonewood", (1960, 1000)),
+    ("Tap & Copy Brewhouse", "The Heights", (1560, 972)), ("Small Batch, Big Talk", "The Heights", (1370, 910)),
+    ("Local Twist Brewing", "Clonewood", (1890, 960)), ("Somebody Else's Beer Co", "Clonewood", (2010, 1110)),
+    ("Shift Change Brewing", "Clonewood", (1800, 1060)), ("Some Last Name Brewing", "Clonewood", (2150, 1010)),
+    ("Science Beyond Its Limit Brewery", "Crystal Oasis", (1450, 1160)), ("Dock & Dunkel", "Crystal Oasis", (1455, 1310)),
+    ("Moon Lit Path Brewery", "Crystal Oasis", (1330, 1318)), ("Velvet Rope Brewing", "Crystal Oasis", (1225, 1160)),
+    ("Mostly Water Brewing Co", "Clonewood", (1720, 1150)),
 ]
-CITY_C, CITY_K = (1760, 590), 0.234     # The Heights' real street grid: metres -> map
-OASIS_C, OASIS_K = (1300, 1130), 0.47   # Crystal Oasis' real circuit
-FARM = (780, 985)
-CAVE = (984, 1002)
+CITY_C, CITY_K = (1490, 900), 0.234     # The Heights' real street grid: metres -> map
+OASIS_C, OASIS_K = (1335, 1235), 0.47   # Crystal Oasis' real circuit
+FARM = (890, 795)
+CAVE = (1094, 812)
 
 
 # ── the game's own data ──────────────────────────────────────────────────────
@@ -204,21 +212,20 @@ def build_svg():
     o = []
     add = o.append
     poly = {k: smooth(v, True) for k, v in BOROUGHS.items()}
-    mtn, lake = smooth(MOUNTAIN, True), smooth(LAKE, True)
+    mtn, lake, woods = smooth(MOUNTAIN, True), smooth(LAKE, True), smooth(WOODS, True)
     fx, fy = FOREST_AT
     fw, fh = FOREST_SIZE[0] * S, FOREST_SIZE[1] * S
-    forest = [(fx, fy), (fx + fw, fy), (fx + fw, fy + fh), (fx, fy + fh)]
     ways = {k: smooth(v) for k, v in ROADS.items()}
 
     # each trail as one line: its forest part + the way on to the borough
     lines = {k: [fmap(p) for p in v] for k, v in T.items()}
     for tid, (_b, on) in TRAIL_ENDS.items():
         lines[tid] = on[::-1] + lines[tid]
-    lines["national"] = [(420, 40), (500, 180), (640, 330), (780, 490)] + lines["national"] + [(1590, 470), (1620, 380), (1750, 250), (1880, 40)]
-    lines["farm"] += [(1134, 985), (1150, 1030)]
+    lines["national"] = [(560, 20), (640, 130), (760, 270), (900, 360)] + lines["national"] + [(1740, 395), (1830, 420), (2000, 420), (2200, 430), (2420, 380)]
+    lines["farm"] += [(1250, 790)]
     lines = {k: smooth(v) for k, v in lines.items()}
     mill = smooth([fmap(p) for p in C["main"]] + RIVER[1:])
-    headwater = smooth([(-10, 640), (150, 690), (420, 690), (600, 730), (780, 745), fmap(C["main"][0])])
+    headwater = smooth([(-10, 450), (150, 500), (420, 500), (600, 540), (880, 552), fmap(C["main"][0])])
     water = [mill, headwater, smooth(FARM_CREEK), smooth(OLD_OUTLET)] + [smooth([fmap(p) for p in C[k]]) for k in C if k != "main"]
 
     def circuit():
@@ -246,13 +253,13 @@ def build_svg():
 
     # farm fields: rows inside Maple Meadows, clear of the yard and the roads
     crop = ["#e3b54a", "#cfa03c", "#8fae5a", "#a9bf69", "#d8c06a", "#b98f4b"]
-    for gy in range(450, 1310, 62):
-        for gx in range(230, 900, 92):
+    for gy in range(415, 1130, 62):
+        for gx in range(250, 1010, 92):
             c = (gx + 42, gy + 27)
             cor = [(gx + 4, gy + 3), (gx + 84, gy + 9), (gx + 80, gy + 55), (gx, gy + 49)]
             if not all(inside(q, poly["Maple Meadows"]) for q in cor) or any(line_dist(c, w) < 45 for w in list(ways.values()) + [lines["farm"]] + water[:2]):
                 continue
-            if 670 < c[0] < 1000 and 870 < c[1] < 1090 or math.hypot(c[0] - 470, c[1] - 1130) < 75 or rng.random() < .1:
+            if 780 < c[0] < 1110 and 680 < c[1] < 920 or math.hypot(c[0] - 500, c[1] - 1000) < 75 or rng.random() < .1:
                 continue
             col = rng.choice(crop)
             add(f'<path d="{d(cor, True)}" fill="{col}"/>')
@@ -261,15 +268,11 @@ def build_svg():
                 add(f'<path d="M{a[0]:.0f} {a[1]:.0f}l-4 46" stroke="#5c4a24" stroke-opacity=".28" stroke-width="3"/>')
 
     # forest floor, lake, water
-    wob = []
-    for a, b in zip(forest, forest[1:] + forest[:1]):
-        for i in range(12):
-            t = i / 12
-            wob.append((a[0] + (b[0] - a[0]) * t + rng.uniform(-6, 6), a[1] + (b[1] - a[1]) * t + rng.uniform(-6, 6)))
-    add(f'<path d="{d(smooth(wob, True, 5), True)}" fill="#6f955c"/>')
+    for grow, o_ in ((26, .35), (12, .6), (0, 1)):      # the trees thin out at the edge
+        add(f'<path d="{d(woods, True)}" fill="#6f955c" stroke="#6f955c" stroke-width="{grow * 2}" opacity="{o_}"/>')
     add(f'<path d="{d(lake, True)}" fill="#4d93b3" stroke="#efe0b8" stroke-width="12"/><path d="{d(lake, True)}" fill="#4d93b3" stroke="#7fb8cc" stroke-width="5"/>')
     for _ in range(40):
-        x, y = rng.uniform(1080, 1720), rng.uniform(1290, 1500)
+        x, y = rng.uniform(1080, 1760), rng.uniform(1380, 1550)
         if inside((x, y), lake) and inside((x + 30, y), lake):
             add(f'<path d="M{x:.0f} {y:.0f}q8-5 15 0t15 0" fill="none" stroke="#a9d0e0" stroke-width="2"/>')
     for i, w in enumerate(water):
@@ -299,7 +302,7 @@ def build_svg():
     # pictures, back to front
     spots = []
     busy = list(ways.values()) + list(lines.values()) + water + [loop, smooth(FREIGHT)]
-    labels = [(905, 622, 1150, 700), (1440, 742, 1552, 772), (300, 575, 660, 670), (1040, 215, 1370, 290), (2010, 440, 2270, 540)]
+    labels = [(1660, 480, 1920, 560), (320, 440, 700, 525), (1110, 78, 1430, 148), (1840, 760, 2110, 850), (1660, 735, 1800, 770)]
 
     def free(p, gap, others=()):
         return (all(line_dist(p, b) > gap for b in busy) and not any(a - 8 < p[0] < c + 8 and b < p[1] < e + 14 for a, b, c, e in labels)
@@ -322,34 +325,39 @@ def build_svg():
         return got
     frange = [fmap(p) for p in forest_range()]
     # the range inside the forest runs straight on into the farm's mountain
-    for x, y, s in [(975, 850, .5), (980, 885, .6), (985, 925, .75), (1022, 975, .95), (1060, 1035, 1.15), (1022, 1050, .85),
-                    (1085, 1100, 1.05), (1042, 1125, 1.2), (1080, 1180, 1.1), (1035, 1200, .95), (1062, 1236, .75)]:
+    for x, y, s in [(x + 110, y - 190, s) for x, y, s in [(975, 850, .5), (980, 885, .6), (985, 925, .75), (1022, 975, .95),
+                    (1060, 1035, 1.15), (1022, 1050, .85), (1085, 1100, 1.05), (1042, 1125, 1.2), (1080, 1180, 1.1),
+                    (1035, 1200, .95), (1062, 1236, .75)]] + HILLS:
         spots.append((y, x, "peak", s))
         keep.append((x, y - 15, 30 * s))
     add(f'<path d="{d(frange, True)}" fill="#8f938c"/><path d="{d(mtn, True)}" fill="#8f938c"/>')
-    north = [(fx, fy), (fx + fw, fy), (fx + fw, fy + fh * .5), (fx, fy + fh * .4)]
-    south = [(fx, fy + fh * .4), (fx + fw, fy + fh * .5), (fx + fw, fy + fh), (fx, fy + fh)]
-    scatter(["pine", "pine", "oak"], north, 1500, 10, 16)
-    scatter(["oak", "oak", "maple", "pine"], south, 1500, 10, 17)
+    trees = []
+    for _ in range(5200):
+        p = (rng.uniform(970, 2230), rng.uniform(105, 760))
+        edge = line_dist(p, woods)
+        if (inside(p, woods) or edge < 45 and rng.random() < .12) and not inside(p, poly["Vista Point"]) and free(p, 10, keep + trees):
+            trees.append((p[0], p[1], 16))
+            high = p[1] < 330 + fh * .42 or p[0] > 1800
+            spots.append((p[1], p[0], rng.choice(["pine", "pine", "oak"] if high else ["oak", "oak", "maple", "pine"]), rng.uniform(.85, 1.15)))
     scatter(["pine"], poly["Vista Point"], 260, 16, 34)
     scatter(["cabin"], poly["Vista Point"], 160, 20, 58, 1.0)
     scatter(["maple", "oak"], poly["Maple Meadows"], 50, 22, 60)
     scatter(["villa"], poly["Crystal Oasis"], 300, 17, 40, .95, .05)
     scatter(["oak"], poly["Crystal Oasis"], 90, 15, 30, .7)
-    for x, y, s in [(2040, 790, 1.0), (2060, 850, .95), (1985, 900, 1.05), (2075, 905, .9), (1920, 985, 1.2)]:
+    for x, y, s in [(1880, 1080, 1.0), (1835, 1130, .95), (1910, 1150, 1.05), (1990, 1060, .9), (1680, 1135, 1.2)]:
         spots.append((y, x, "factory", s))
         keep.append((x, y - 8, 36))
-    for gy in range(470, 1110, 34):             # Clonewood: the same house, over and over
-        for gx in range(1880, 2330, 31):
+    for gy in range(765, 1215, 34):             # Clonewood: the same house, over and over
+        for gx in range(1600, 2330, 31):
             p = (gx, gy + 4)
             if inside(p, poly["Clonewood"]) and poly_dist(p, poly["The Heights"]) > 22 and free(p, 17, keep) and line_dist(p, poly["Clonewood"]) > 13:
                 spots.append((p[1], p[0], "tract", 1.0))
-    for x, y, k, s in [(560, 830, "barn", 1.1), (330, 930, "barn", 1.0), (420, 1010, "barn", .9), (580, 1230, "barn", 1.0), (590, 520, "barn", .9),
-                       (470, 1140, "ferris", 1.5), (1180, 1400, "boat", 1.1), (1530, 1330, "boat", 1.3), (1590, 1430, "boat", 1.0), (1390, 1470, "boat", 1.2)]:
+    for x, y, k, s in [(640, 660, "barn", 1.1), (370, 760, "barn", 1.0), (460, 860, "barn", .9), (680, 1080, "barn", 1.0), (720, 470, "barn", .9),
+                       (500, 1010, "ferris", 1.5), (1150, 1470, "boat", 1.1), (1610, 1400, "boat", 1.3), (1700, 1480, "boat", 1.0), (1300, 1540, "boat", 1.2)]:
         spots.append((y, x, k, s))
     for _ in range(90):                         # outside the boroughs: hills with a few trees
         p = (rng.uniform(20, W - 20), rng.uniform(30, H - 20))
-        if not any(inside(p, q) for q in list(poly.values()) + [mtn, lake, forest]) and p[1] < 1480 and free(p, 20) and not (p[0] > 1790 and p[1] > 1130) and not (p[0] < 700 and p[1] > 1330) and not (p[0] < 720 and p[1] < 250):
+        if not any(inside(p, q) for q in list(poly.values()) + [mtn, lake, woods]) and p[1] < 1480 and free(p, 20) and not (p[0] < 830 and p[1] > 1160) and not (p[0] < 720 and p[1] < 250):
             spots.append((p[1], p[0], rng.choice(["pine", "oak", "oak"]), 1.0))
     for y, x, k, s in sorted(spots):
         add(f'<use href="#{k}" transform="translate({x:.1f} {y:.1f}) scale({s:.2f})"/>')
@@ -357,16 +365,16 @@ def build_svg():
     # The Heights: blocks of buildings between its real streets, tallest downtown
     got, blocks = [], []
     for _ in range(2600):
-        p = (rng.uniform(1614, 1906), rng.uniform(484, 698))
-        if (inside(p, ring) and all(line_dist(p, r) > 6.5 for r in streets) and line_dist(p, ring) > 6 and not (1735 < p[0] < 1815 and 565 < p[1] < 622)
+        p = (rng.uniform(1344, 1636), rng.uniform(794, 1008))
+        if (inside(p, ring) and all(line_dist(p, r) > 6.5 for r in streets) and line_dist(p, ring) > 6 and not (1465 < p[0] < 1545 and 875 < p[1] < 932)
                 and all(math.hypot(p[0] - x, p[1] - y - 8) > 21 for x, y, _ in pins) and all(abs(p[0] - q[0]) > 10 or abs(p[1] - q[1]) > 9 for q in got)):
             got.append(p)
-            north_side = p[1] < 555
+            north_side = p[1] < 865
             blocks.append((p[1], p[0], rng.uniform(16, 36) if north_side else rng.uniform(8, 17)))
     for y, x, h in sorted(blocks):
         c = rng.choice([("#a5523f", "#7d3b2c"), ("#5f7686", "#46596a"), ("#d2b48c", "#a88a62"), ("#8b5a3c", "#694129"), ("#3d5a6c", "#2b4352")])
         add(f'<path d="M{x-5:.1f} {y:.1f}v{-h:.1f}h7v{h:.1f}z" fill="{c[0]}"/><path d="M{x+2:.1f} {y:.1f}v{-h:.1f}h3v{h:.1f}z" fill="{c[1]}"/>')
-    add('<rect x="1738" y="568" width="74" height="50" rx="6" fill="#7fae67"/><path d="M1755 606v-15h40v15zM1752 591l23-13 23 13z" fill="#fbf5f0" stroke="#7d3b2c" stroke-width="1.5"/><path d="M1772 578v-15h6v15z" fill="#a5523f"/>')
+    add('<g transform="translate(-270 310)"><rect x="1738" y="568" width="74" height="50" rx="6" fill="#7fae67"/><path d="M1755 606v-15h40v15zM1752 591l23-13 23 13z" fill="#fbf5f0" stroke="#7d3b2c" stroke-width="1.5"/><path d="M1772 578v-15h6v15z" fill="#a5523f"/></g>')
 
     # the farmyard, at the forest's scale: yard, street, creek bridge, cave
     x0, y0 = ymap((220, -300))
@@ -375,8 +383,8 @@ def build_svg():
     add(f'<path d="M{bx-52:.0f} {by:.0f}h78" stroke="#8b5a3c" stroke-width="8"/>')
     add(f'<path d="M{CAVE[0]-2} {CAVE[1]+10}v-14q10-14 20 0v14z" fill="#1b2a33" stroke="#fbf5f0" stroke-width="2.5"/>')
     door = ymap((3300, -760))
-    add(f'<path d="M{door[0]:.0f} {door[1]:.0f}Q{door[0]-6:.0f} 960 850 985" fill="none" stroke="#7a4f24" stroke-width="5" stroke-dasharray="7 5"/>')
-    add('<use href="#barn" transform="translate(782 1012) scale(2.1)"/><use href="#barn" transform="translate(880 1008) scale(.95)"/>')
+    add(f'<path d="M{door[0]:.0f} {door[1]:.0f}Q{door[0]-6:.0f} 770 960 795" fill="none" stroke="#7a4f24" stroke-width="5" stroke-dasharray="7 5"/>')
+    add('<use href="#barn" transform="translate(892 822) scale(2.1)"/><use href="#barn" transform="translate(990 818) scale(.95)"/>')
 
     # words
     def text(x, y, s, size=20, cls="b", fill="#1b3342", anchor="middle", halo="#fbf5f0", hw=5):
@@ -386,42 +394,40 @@ def build_svg():
     def place(x, y, name, sub):
         text(x, y, name, 40, "t", hw=8)
         text(x, y + 27, sub, 20, hw=6)
-    place(480, 622, "Maple Meadows", "farmland, orchards, the fairgrounds")
-    place(1205, 250, "Vista Point", "quiet ridge, artisans, cachet")
-    place(1775, 395, "The Heights", "the city: college, bars, brewery row")
-    place(2140, 487, "Clonewood", "suburbs and factories")
-    place(1335, 1330, "Crystal Oasis", "lakefront money, country club up top")
-    place(1028, 662, "The Forest", "a trail to each borough")
-    text(1055, 1152, "The Mountain", 27, "t", hw=6)
-    text(1024, 1024, "cave", 19, anchor="start")
-    text(790, 1078, "YOUR BREWERY", 27, "t", "#a83c2c", hw=8)
-    text(470, 1172, "Fairgrounds", 20)
-    text(1420, 1420, "The Lake", 26, "t", "#fbf5f0", halo="#2f6f8f")
-    text(1690, 812, "Mill Creek", 19, fill="#1f5f7d")
+    place(510, 485, "Maple Meadows", "farmland, orchards, the fairgrounds")
+    place(1270, 112, "Vista Point", "quiet ridge, artisans, cachet")
+    place(1405, 1046, "The Heights", "the city: college and bars")
+    place(1975, 800, "Clonewood", "suburbs and factories")
+    place(1370, 1400, "Crystal Oasis", "lakefront money, country club up top")
+    place(1790, 518, "The Forest", "a trail to each borough")
+    text(1160, 955, "The Mountain", 27, "t", hw=6)
+    text(1134, 834, "cave", 19, anchor="start")
+    text(905, 890, "YOUR BREWERY", 27, "t", "#a83c2c", hw=8)
+    text(500, 1042, "Fairgrounds", 20)
+    text(1470, 1490, "The Lake", 26, "t", "#fbf5f0", halo="#2f6f8f")
+    text(2130, 730, "Mill Creek", 19, fill="#1f5f7d")
 
     def along(pts, s, off=-9, rev=False, start="50%", fill="#1b3342"):
         i = f"w{len(o)}"
         add(f'<path id="{i}" d="{d(pts[::-1] if rev else pts)}" fill="none"/><text class="b" font-size="19" fill="{fill}" stroke="#fbf5f0" stroke-width="5" paint-order="stroke" stroke-linejoin="round" text-anchor="middle" dy="{off}"><textPath href="#{i}" startOffset="{start}">{s}</textPath></text>')
     along(ways["Ridge Road"], "Ridge Road", start="66%")
-    along(ways["Lake Road"], "Lake Road", 24, start="62%")
-    along(ways["Valley Road"], "Valley Road", -10, start="33%")
-    along(ways["Skyline Road"], "Skyline Road", -10, start="52%")
+    along(ways["Lake Road"], "Lake Road", 24, start="45%")
     along(lines["national"], "National Trail", -9, start="13%")
     along(lines["farm"], "Farm trail", -9, start="7%")
     along(lines["vista"], "Ridge trail", -9, start="55%")
-    along(lines["heights"], "Bluff singletrack", -9, True, "68%")
-    along(lines["clonewood"], "Old rail trail", 24, True, "53%")
-    along(lines["oasis"], "Lakeshore promenade", -9, True, "50%")
+    along(lines["heights"], "Bluff singletrack", -9, True, "45%")
+    along(lines["clonewood"], "Old rail trail", -9, True, "17%")
+    along(lines["oasis"], "Lakeshore promenade", -9, True, "70%")
 
     for x, y, n in pins:
         add(f'<path d="M{x:.0f} {y:.0f}l-9-13h18z" fill="#1b3342"/><circle cx="{x:.0f}" cy="{y-22:.0f}" r="14" fill="#1b3342" stroke="#f2cf7e" stroke-width="3"/>')
         text(round(x), round(y - 16), str(n), 17, fill="#fff4d2", halo="none", hw=0)
 
     # key: rival breweries
-    add('<rect x="1802" y="1150" width="580" height="428" rx="14" fill="#1b3342" stroke="#f2cf7e" stroke-width="4"/>')
-    text(1830, 1190, "The other 19 breweries", 28, "t", "#f2cf7e", "start", "none", 0)
+    add('<rect x="232" y="1172" width="580" height="408" rx="14" fill="#1b3342" stroke="#f2cf7e" stroke-width="4"/>')
+    text(260, 1212, "The other 19 breweries", 28, "t", "#f2cf7e", "start", "none", 0)
     for i, (nm, _b, _a) in enumerate(BREWERIES):
-        x, y = (1826, 1226 + i * 34) if i < 10 else (2130, 1226 + (i - 10) * 34)
+        x, y = (256, 1246 + i * 34) if i < 10 else (560, 1246 + (i - 10) * 34)
         text(x + 22, y, str(i + 1), 18, "b", "#f2cf7e", "end", "none", 0)
         text(x + 32, y, nm.replace(" Beer Co", "").replace(" Brewing Co", "").replace(" Brewing", "").replace(" Brewery", "").replace(" Brewhouse", ""), 18, "b", "#fbf5f0", "start", "none", 0)
 
