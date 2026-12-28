@@ -1,0 +1,193 @@
+{
+	"_note": "Street layout and landmarks of each borough, in metres from its middle: x = east, z = south (the same as assets/heights2/heights2.json). valley = [x, y, map units per metre] places that middle on docs/design/valley_map.md. built: drivable / loop / planned. new = an idea that is not anywhere else in the game yet. A brewery's words come from NpcBreweryCatalog. Draw the pictures again after a change: python tools/borough_maps.py",
+	"maple_meadows": {
+		"name": "Maple Meadows",
+		"tagline": "farmland, orchards, the fairgrounds",
+		"built": "planned",
+		"valley": [700, 785, 0.52],
+		"center": [0, 0],
+		"half": [800, 500],
+		"roads": [
+			{"name": "Ridge Road", "kind": "main", "pts": [[192, -500], [194, -300], [194, -29], [194, 140], [200, 300], [222, 400], [290, 500]]},
+			{"name": "Meadow Lane", "kind": "main", "pts": [[194, -29], [0, -22], [-192, -10], [-420, -30], [-620, -60], [-800, -50]]},
+			{"name": "Orchard Road", "kind": "local", "pts": [[-420, -30], [-470, -160], [-500, -300], [-380, -330], [-190, -300], [20, -250], [194, -240]]},
+			{"name": "Fairground Road", "kind": "local", "pts": [[-420, -30], [-440, 120], [-430, 280], [-330, 320], [-120, 290], [60, 260], [200, 290]]},
+			{"name": "Creek Lane", "kind": "local", "pts": [[-190, -300], [-186, -400], [-192, -500]]},
+			{"name": "Brewery Street", "kind": "local", "pts": [[194, 40], [330, 48], [520, 50], [690, 52]]},
+			{"name": "Sugarbush Lane", "kind": "local", "pts": [[-500, -300], [-620, -250], [-700, -160], [-690, -56]]}
+		],
+		"gates": [
+			{"road": "Ridge Road", "to": "Vista Point", "at": [192, -500], "side": "N"},
+			{"road": "Lake Road", "to": "Crystal Oasis and The Heights", "at": [290, 500], "side": "S"},
+			{"road": "Farm trail", "to": "The Forest", "at": [800, -345], "side": "E", "path": [[800, -345], [640, -330], [540, -210], [455, -70], [430, 0]]}
+		],
+		"spots": [
+			{"name": "Your brewery", "kind": "home", "icon": "home", "at": [365, 2], "note": "Your brewery and taproom, with the farmyard behind and the cave road out to the mountain."},
+			{"name": "The cave", "kind": "landmark", "icon": "cave", "at": [745, 40], "note": "The way into the mountain: yeast vents, ore and the deep caverns."},
+			{"name": "Lonely Cloud Brewing Co", "kind": "brewery", "icon": "brewfarm", "at": [-400, -236]},
+			{"name": "Barn Again Brewing", "kind": "brewery", "icon": "brewfarm", "at": [-200, -52]},
+			{"name": "Odd Chirping Brewing", "kind": "brewery", "icon": "brewfarm", "at": [70, 338]},
+			{"name": "The Fairgrounds", "kind": "landmark", "icon": "ferris", "at": [-385, 420], "note": "The Harvest Festival and the County Fair beer contest."},
+			{"name": "Feed Co-op", "kind": "shop", "icon": "shop", "at": [110, -70], "note": "Seed, feed and Quick-Grow, right at the crossroads."},
+			{"name": "The Roadhouse", "kind": "bar", "icon": "pub", "at": [300, 300], "note": "The dive bar everybody passes on the way to the lake."},
+			{"name": "Grange Hall", "kind": "landmark", "icon": "hall", "at": [286, -70], "note": "Farm meetings, dances and the pie table.", "new": true},
+			{"name": "Covered Bridge", "kind": "landmark", "icon": "bridge", "at": [-190, -440], "note": "The old way over the creek, and a good photo.", "new": true},
+			{"name": "Maple Sugar Shack", "kind": "shop", "icon": "sugar", "at": [-690, -280], "note": "Steam in spring and maple syrup for your darker beers.", "new": true},
+			{"name": "Old Windmill", "kind": "landmark", "icon": "windmill", "at": [-640, 160], "note": "You can see it from anywhere in the fields.", "new": true}
+		]
+	},
+	"the_heights": {
+		"name": "The Heights",
+		"tagline": "the city: college and bars",
+		"built": "drivable",
+		"valley": [1490, 900, 0.234],
+		"center": [0, 0],
+		"half": [800, 500],
+		"streets_from": "res://assets/heights2/heights2.json",
+		"roads": [
+			{"name": "Broad Street", "kind": "main", "pts": [[640, -150], [800, -128]]},
+			{"name": "City Road", "kind": "main", "pts": [[-640, 300], [-800, 330]]},
+			{"name": "Harbor Road", "kind": "main", "pts": [[310, 480], [308, 500]]}
+		],
+		"gates": [
+			{"road": "Broad Street", "to": "Clonewood", "at": [800, -128], "side": "E"},
+			{"road": "City Road", "to": "Maple Meadows", "at": [-800, 330], "side": "W"},
+			{"road": "Harbor Road", "to": "Crystal Oasis", "at": [308, 500], "side": "S"},
+			{"road": "Bluff singletrack", "to": "The Forest", "at": [-43, -500], "side": "N"}
+		],
+		"spots": [
+			{"name": "Neon Bee Brewing", "kind": "brewery", "icon": "brewcity", "at": [28.7, -290.7], "note": "On the driving map its lot still says Coming Soon."},
+			{"name": "Single Cell Sharks", "kind": "brewery", "icon": "brewcity", "at": [-189.5, -249.2], "note": "On the driving map its lot still says Coming Soon."},
+			{"name": "Tap & Copy Brewhouse", "kind": "brewery", "icon": "brewcity", "at": [299, 325], "note": "Not on the driving map yet."},
+			{"name": "Small Batch, Big Talk", "kind": "brewery", "icon": "brewcity", "at": [-470, 30], "note": "Not on the driving map yet."},
+			{"name": "The church", "kind": "landmark", "icon": "church", "at": [-245, -110], "note": "The white steeple at the top of Church Hill."},
+			{"name": "University Hall", "kind": "landmark", "icon": "campus", "at": [55, -42], "note": "The heart of Bluffside College.", "glass": "university_hall"},
+			{"name": "Campus library", "kind": "landmark", "icon": "campus", "at": [75, 64], "note": "Reading lamps burn late here.", "glass": "library"},
+			{"name": "Science Center", "kind": "landmark", "icon": "campus", "at": [241, 29], "note": "Yeast people studied here.", "glass": "science_center"},
+			{"name": "Student Union", "kind": "landmark", "icon": "campus", "at": [-112, 40], "note": "Where the students are when they aren't at the pub.", "glass": "student_union"},
+			{"name": "Theatre & Music Hall", "kind": "landmark", "icon": "campus", "at": [232, -102], "note": "Shows at eight.", "glass": "theatre_music_hall"},
+			{"name": "College chapel", "kind": "landmark", "icon": "church", "at": [203, 127], "note": "Small, quiet and blue inside.", "glass": "chapel"},
+			{"name": "The observatory", "kind": "landmark", "icon": "dome", "at": [-429, -289], "note": "On the hill in the park.", "glass": "observatory"},
+			{"name": "Boathouse Cafe", "kind": "shop", "icon": "shop", "at": [-516, -215], "note": "Coffee by the park pond.", "glass": "boathouse_cafe"},
+			{"name": "Bluffside Stadium", "kind": "landmark", "icon": "stadium", "at": [470, 60], "note": "Game days empty every keg on Main Street."}
+		]
+	},
+	"clonewood": {
+		"name": "Clonewood",
+		"tagline": "suburbs and factories",
+		"built": "planned",
+		"valley": [1980, 960, 0.5],
+		"center": [0, 0],
+		"half": [800, 500],
+		"roads": [
+			{"name": "Broad Street", "kind": "main", "pts": [[-800, -196], [-680, -190], [-400, -180], [-140, -140], [-52, -20], [-40, 60], [-50, 170], [-80, 280]]},
+			{"name": "Elm Street", "kind": "local", "pts": [[-140, -140], [0, -140], [720, -140]]},
+			{"name": "Elm Avenue", "kind": "local", "pts": [[-42, 40], [720, 40]]},
+			{"name": "Elm Drive", "kind": "local", "pts": [[-62, 200], [720, 200]]},
+			{"name": "Elm Terrace", "kind": "local", "pts": [[180, -300], [720, -300]]},
+			{"name": "Elm Place", "kind": "local", "pts": [[180, 360], [720, 360]]},
+			{"name": "Elm Lane", "kind": "local", "pts": [[180, -300], [180, 360]]},
+			{"name": "Elm Court", "kind": "local", "pts": [[450, -300], [450, 360]]},
+			{"name": "Elm Way", "kind": "local", "pts": [[720, -300], [720, 360]]},
+			{"name": "Foundry Street", "kind": "main", "pts": [[-80, 280], [-240, 300], [-440, 300], [-640, 290]]},
+			{"name": "Tank Farm Road", "kind": "local", "pts": [[-640, 290], [-660, 120], [-650, -40], [-640, -189]]},
+			{"name": "Riverbend Road", "kind": "local", "pts": [[320, -300], [330, -400], [440, -430]]}
+		],
+		"rail": [[-660, -500], [-580, -340], [-440, -80], [-300, 80], [-200, 240], [-190, 400], [-190, 500]],
+		"gates": [
+			{"road": "Broad Street", "to": "The Heights", "at": [-800, -196], "side": "W"},
+			{"road": "Old rail trail", "to": "The Forest", "at": [-460, -500], "side": "N"}
+		],
+		"spots": [
+			{"name": "Local Twist Brewing", "kind": "brewery", "icon": "brewworks", "at": [-160, 30]},
+			{"name": "Shift Change Brewing", "kind": "brewery", "icon": "brewworks", "at": [-385, 215]},
+			{"name": "Somebody Else's Beer Co", "kind": "brewery", "icon": "brewworks", "at": [50, 322]},
+			{"name": "Some Last Name Brewing", "kind": "brewery", "icon": "brewhouse", "at": [330, 112]},
+			{"name": "Mostly Water Brewing Co", "kind": "brewery", "icon": "brewworks", "at": [-540, 395]},
+			{"name": "Fabrication Yard", "kind": "shop", "icon": "yard", "at": [-540, 110], "note": "Jax. Stainless pipe, valves and custom metalwork."},
+			{"name": "Clonewood Bulk Grain", "kind": "shop", "icon": "grain", "at": [-330, -20], "note": "Cheap malt by the pallet, beside the freight line."},
+			{"name": "Riverbend Malting", "kind": "shop", "icon": "grain", "at": [480, -392], "note": "The everyday maltster, down by Mill Creek."},
+			{"name": "Big Cart Grocery", "kind": "shop", "icon": "mall", "at": [90, -215], "note": "The chain grocery: big orders, big paperwork."},
+			{"name": "The Lodge", "kind": "bar", "icon": "pub", "at": [585, -65], "note": "Wood panelling, a lager and the game on."},
+			{"name": "The Bierhaus", "kind": "bar", "icon": "pub", "at": [585, 120], "note": "Lager only, and proud of it."},
+			{"name": "The Shift", "kind": "bar", "icon": "pub", "at": [-250, 385], "note": "The dive bar outside the factory gate."},
+			{"name": "The Beer Can Tower", "kind": "landmark", "icon": "cantower", "at": [315, -65], "note": "The town water tower, painted like a can of light lager.", "new": true},
+			{"name": "Strike Lanes", "kind": "landmark", "icon": "bowling", "at": [310, 280], "note": "League night is Tuesday. So is lager night.", "new": true},
+			{"name": "Elm Field", "kind": "landmark", "icon": "ball", "at": [590, 285], "note": "Little league, folding chairs, coolers.", "new": true}
+		]
+	},
+	"vista_point": {
+		"name": "Vista Point",
+		"tagline": "quiet ridge, artisans, cachet",
+		"built": "planned",
+		"valley": [1270, 200, 0.42],
+		"center": [0, 0],
+		"half": [800, 500],
+		"roads": [
+			{"name": "Ridge Road", "kind": "main", "pts": [[-800, 290], [-750, 190], [-640, 100], [-480, 20], [-357, -4], [-160, 14], [24, 12]]},
+			{"name": "Artisan Row", "kind": "main", "pts": [[24, 12], [150, 20], [300, 30]]},
+			{"name": "Abbey Lane", "kind": "local", "pts": [[300, 30], [400, -10], [470, -90], [480, -190], [360, -270]]},
+			{"name": "Coolship Lane", "kind": "local", "pts": [[-357, -4], [-400, -110], [-350, -220], [-200, -280]]},
+			{"name": "Skyline Drive", "kind": "local", "pts": [[-200, -280], [0, -310], [200, -300], [360, -270]]},
+			{"name": "Gallery Street", "kind": "local", "pts": [[24, 12], [40, 130], [130, 220], [270, 200], [300, 30]]},
+			{"name": "The Steps", "kind": "local", "pts": [[24, 12], [10, -120], [0, -310]]},
+			{"name": "Kiln Road", "kind": "local", "pts": [[-640, 100], [-560, 210], [-410, 250], [-250, 200], [-160, 14]]},
+			{"name": "Lookout Road", "kind": "local", "pts": [[480, -190], [600, -170], [690, -90]]}
+		],
+		"gates": [
+			{"road": "Ridge Road", "to": "your brewery", "at": [-800, 290], "side": "W"},
+			{"road": "Ridge trail", "to": "The Forest", "at": [5, 500], "side": "S"}
+		],
+		"spots": [
+			{"name": "Multiple of Sins", "kind": "brewery", "icon": "brewhouse", "at": [150, -36]},
+			{"name": "Dangerous and Irresponsible", "kind": "brewery", "icon": "brewhouse", "at": [-520, -140]},
+			{"name": "Quiet Hours", "kind": "brewery", "icon": "brewabbey", "at": [552, -105]},
+			{"name": "The Co-op Gallery", "kind": "shop", "icon": "gallery", "at": [190, 175], "note": "Ember's glass blowing, and everybody else's pots and paintings."},
+			{"name": "The Listening Room", "kind": "bar", "icon": "pub", "at": [-90, -28], "note": "Records, low lights, strong beer."},
+			{"name": "The Overlook", "kind": "bar", "icon": "pub", "at": [110, -362], "note": "A pub on the edge of the cliff."},
+			{"name": "The Cellar", "kind": "shop", "icon": "shop", "at": [330, -15], "note": "The bottle shop. Down the stairs, mind your head."},
+			{"name": "Copper Kiln Maltsters", "kind": "shop", "icon": "kiln", "at": [-410, 300], "note": "Small-batch malt, kilned by hand."},
+			{"name": "Vista Lookout", "kind": "landmark", "icon": "lookout", "at": [715, -110], "note": "The whole valley: your farm, the city and the lake.", "new": true},
+			{"name": "The Stone Steps", "kind": "landmark", "icon": "amphi", "at": [-90, -190], "note": "An open-air theatre cut into the ridge.", "new": true},
+			{"name": "Spring House", "kind": "landmark", "icon": "fountain", "at": [-640, 20], "note": "Ridge spring water, soft and cold.", "new": true}
+		]
+	},
+	"crystal_oasis": {
+		"name": "Crystal Oasis",
+		"tagline": "lakefront money, country club up top",
+		"built": "loop",
+		"valley": [1335, 1235, 0.3357],
+		"center": [0, 40],
+		"half": [560, 350],
+		"loop_from": "res://scripts/logistics/crystal_oasis.gd",
+		"roads": [
+			{"name": "Lake Road", "kind": "main", "pts": [[-560, -215], [-450, -120], [-400, 20], [-334, 160]]},
+			{"name": "Harbor Road", "kind": "main", "pts": [[293, 20], [420, -60], [560, -165]]},
+			{"name": "Club Drive", "kind": "local", "pts": [[-20, -168], [-20, -240], [60, -262], [190, -240], [342, -190], [420, -60]]},
+			{"name": "Velvet Row", "kind": "local", "pts": [[-450, -120], [-330, -190], [-190, -200], [-20, -240]]},
+			{"name": "The Promenade", "kind": "local", "pts": [[-250, 210], [-240, 248], [-20, 250], [150, 248], [235, 185]]},
+			{"name": "Lakeview Lane", "kind": "local", "pts": [[273, 146], [340, 180], [440, 190]]},
+			{"name": "Palm Court", "kind": "local", "pts": [[-134, -25], [0, 20], [120, 40], [250, -39]]}
+		],
+		"gates": [
+			{"road": "Lake Road", "to": "your brewery", "at": [-560, -215], "side": "W"},
+			{"road": "Harbor Road", "to": "The Heights", "at": [560, -165], "side": "E"},
+			{"road": "Lakeshore promenade", "to": "The Forest", "at": [-110, -310], "side": "N"}
+		],
+		"spots": [
+			{"name": "Science Beyond Its Limit Brewery", "kind": "brewery", "icon": "brewglass", "at": [345, -215]},
+			{"name": "Velvet Rope Brewing", "kind": "brewery", "icon": "brewglass", "at": [-195, -226]},
+			{"name": "Moon Lit Path Brewery", "kind": "brewery", "icon": "brewglass", "at": [-90, 180]},
+			{"name": "Dock & Dunkel", "kind": "brewery", "icon": "brewhouse", "at": [360, 243]},
+			{"name": "The Country Club", "kind": "landmark", "icon": "club", "at": [80, -205], "note": "The high point of town, in every sense."},
+			{"name": "The Reserve", "kind": "bar", "icon": "club", "at": [190, -140], "note": "The restaurant with the best cellar in the valley."},
+			{"name": "Lakeview Resort", "kind": "landmark", "icon": "resort", "at": [400, -5], "note": "Guests who will pay for a proper sour."},
+			{"name": "The Marina", "kind": "landmark", "icon": "marina", "at": [120, 290], "note": "Yachts, and a dock that takes kegs."},
+			{"name": "The Fountain", "kind": "landmark", "icon": "fountain", "at": [-375, 185], "note": "The big turn on the loop goes right round it."},
+			{"name": "Oasis Provisions", "kind": "shop", "icon": "shop", "at": [-262, 16], "note": "The market with the marble counters."},
+			{"name": "Dash's Garage", "kind": "shop", "icon": "garage", "at": [40, 85], "note": "More cars than parking spots.", "new": true},
+			{"name": "The Links", "kind": "landmark", "icon": "golf", "at": [-140, -120], "note": "Nine holes and a cart that sells beer.", "new": true},
+			{"name": "Harbor Light", "kind": "landmark", "icon": "lighthouse", "at": [490, 250], "note": "The lighthouse at the end of the lane.", "new": true}
+		]
+	}
+}

@@ -22,7 +22,7 @@ This file is read automatically by Claude Code; keep it short and true.
 | `scripts/tests/` | GDScript tests: `*_test.gd` / `*_smoke.gd` are real tests; `_*.gd` are dev/screenshot tools |
 | `tools/` | bots and pipelines (see below) |
 | `tests/` | Python source-string + invariant tests (pytest) |
-| `data/` | JSON game data (e.g. `livery_vinyls.json`) |
+| `data/` | JSON game data (e.g. `livery_vinyls.json`; `boroughs.json` = streets + landmarks, redraw with `tools/borough_maps.py`; `heights_glass.json` = each Heights landmark's window glass) |
 | `assets/` | rendered art the game loads |
 | `docs/design/` | design references for menus, HUD and art (see "Design") |
 | `DESIGN.md` | web/HUD design tokens (navy, brass, wood; Zilla Slab + Outfit) |
