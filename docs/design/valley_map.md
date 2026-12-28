@@ -14,6 +14,33 @@ are schematic (not to scale).
 4. Every borough has a forest trail, leaving on that borough's side. The exits live in `scripts/forest/trail_state.gd`.
 5. Only Clonewood is far from the brewery.
 
+## Fixed, and free to change
+
+The map says where things go, not the exact streets. Those change as each borough is built.
+
+**Fixed** (agree on it together before moving any of these):
+
+- which side of the valley each borough is on, and its neighbours
+- the forest, the mountain, the lake and the brewery
+- which side of the forest each trail leaves from
+
+**Free to change:**
+
+- every street inside a borough
+- the exact path of the connecting roads (Ridge, Lake, City and Harbor Road, Broad Street)
+- where a rival brewery sits inside its borough
+
+**When you build or change a borough:**
+
+- Start with where its roads enter and leave, and line those up with this map.
+- The Heights' streets come from `assets/heights2/heights2.json`, and Crystal Oasis' from
+  `WAYPOINTS` in `scripts/logistics/crystal_oasis.gd`. The other three have no streets in
+  the game yet: hook theirs up in `tools/valley_map.py` when they do.
+- The connecting roads are placed by hand (`ROADS` in the same file). If a borough's
+  entrance moves, move its road too.
+- Redraw the map in the same pull request (see "Changing it"). The Python tests fail
+  until you do, so the map can't go out of date.
+
 ## Each place
 
 | Place | Leaves the forest | What it is | Why it goes there |
