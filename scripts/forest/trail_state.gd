@@ -102,14 +102,15 @@ const TRAILS: Dictionary = {
 
 ## Trails toward the other boroughs — not open yet, drawn as overgrown paths so
 ## the room is saved for them (user 11-20). They meet at a crossroads mid-forest.
+## The edge each one leaves by matches the valley map (docs/design/valley_map.md).
 const CROSSROADS := Vector2(4800, 2900)
 const FUTURE_TRAILS: Dictionary = {
 	"vista":   {"name": "Ridge trail", "style": "rocky", "borough": "Vista Point", "edge_label": "↑ Vista Point (overgrown)",
 			"path": [Vector2(3800, 70), Vector2(3900, 1500), Vector2(4300, 2300), CROSSROADS]},
-	"heights": {"name": "Bluff singletrack", "style": "mtb", "borough": "The Heights", "edge_label": "The Heights (overgrown) →",
-			"path": [Vector2(9710, 1700), Vector2(8200, 1900), Vector2(6800, 2300), Vector2(5600, 2600), CROSSROADS]},
-	"clonewood": {"name": "Old rail trail", "style": "rail", "borough": "Clonewood", "edge_label": "Clonewood (overgrown) →",
-			"path": [Vector2(9710, 3000), Vector2(8600, 2800), Vector2(7400, 3100), Vector2(6200, 2900), CROSSROADS]},
+	"heights": {"name": "Bluff singletrack", "style": "mtb", "borough": "The Heights", "edge_label": "↓ The Heights (overgrown)",
+			"path": [Vector2(6700, 5930), Vector2(6500, 5450), Vector2(6100, 4950), Vector2(5850, 4250), Vector2(5690, 3550), Vector2(5350, 3080), CROSSROADS]},
+	"clonewood": {"name": "Old rail trail", "style": "rail", "borough": "Clonewood", "edge_label": "↓ Clonewood (overgrown)",
+			"path": [Vector2(8650, 5930), Vector2(8550, 5300), Vector2(8300, 4600), Vector2(8250, 3850), Vector2(7900, 3250), Vector2(7100, 2950), Vector2(6200, 2850), CROSSROADS]},
 	"oasis":   {"name": "Lakeshore promenade", "style": "paved", "borough": "Crystal Oasis", "edge_label": "↓ Crystal Oasis (overgrown)",
 			"path": [Vector2(5600, 5930), Vector2(5500, 5000), Vector2(5100, 4000), CROSSROADS]},
 }
@@ -130,7 +131,7 @@ const SPRINGS: Dictionary = {
 	"round": {"trail": "farm", "name": "Haze Hollow falls", "pos": Vector2(1060, 4200), "pipe": 30, "minutes": 300},
 	# off the National Trail where the overgrown Vista ridge path comes down
 	"soft": {"trail": "national", "name": "Old sandstone well", "pos": Vector2(3700, 1200), "pipe": 45, "minutes": 360},
-	# off the far east end of the National Trail, toward the Heights crag
+	# off the far east end of the National Trail, up on the crag
 	"gypsum": {"trail": "national", "name": "Crag gypsum spring", "pos": Vector2(8700, 1350), "pipe": 70, "minutes": 480},
 }
 ## Limestone (Deepstone Dark) comes from the cave — built in its own session.
