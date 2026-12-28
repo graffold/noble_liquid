@@ -102,6 +102,7 @@ const BEAM_COST := 2
 # than a normal dig (2 hits x 90 min = 3 hours, matching the intended
 # "greedy mining costs you the rest of your day" consequence).
 const DIG_TIME_MIN := 15.0
+const CLEAN_DIG_TIME_MIN := 10.0   # a well-timed swing (pick_swing.gd)
 const BEAM_TIME_MIN := 20.0
 const RUBBLE_CLEAR_TIME_MIN := 90.0
 
@@ -246,6 +247,7 @@ func _ready() -> void:
 	var cs_t = get_node_or_null("/root/CaveState")
 	if cs_t and cs_t.has_method("start_trip"):
 		cs_t.start_trip()   # this trip's finds (a blackout drops some)
+	_build_exploring()
 	_build_status_label()
 	_build_lift()
 	_paint_all()
@@ -426,6 +428,7 @@ func _build_status_label() -> void:
 	_status_label.position = Vector2(16, 16)
 	# PadUI swaps these on a controller: tap/hold B for down/up, D-pad ▲ + right stick for the map
 	_status_label.set_meta("pad_prompts", {"Q: down · Z: up": "B: down · hold B: up",
+			"X: strike it · C: tune it": "Hold RB: tune and strike it",
 			"Tab: map (drag it to turn)": "D-pad ▲: map (right stick turns it, RT/LT zoom)"})
 	layer.add_child(_status_label)
 	# the right stick turns the cube map here, not PadUI's pointer
@@ -433,6 +436,85 @@ func _build_status_label() -> void:
 	_build_pipe_legend(layer)
 
 	_build_view_transition_overlay()
+
+# ─── Exploring (user 12-28): the fog, clues to the wild yeast, the Echo Fork ──
+# What you know lives in CaveState.explore; these nodes draw it.
+const NOWHERE := Vector3i(-99999, -99999, -99999)
+var _fog: ColorRect = null         # cave_fog.gd
+var _rock_marks: Node2D = null     # cave_marks.gd — cracks + yeast bloom
+var _pick_swing: Node2D = null     # pick_swing.gd
+var _echo_rings: Node2D = null     # echo_fork.gd
+var _look_cell: Vector3i = NOWHERE   # where the lamp last looked from
+var _fog_floor: int = -1
+var _smell: Dictionary = {}        # the wild yeast you can smell here (CaveExplore.smell_at)
+var _smelled: Dictionary = {}      # cavern id -> strongest stage already told
+var _pad_rb_held: float = -1.0     # >= 0 while RB is down
+
+func _build_exploring() -> void:
+	_fog = preload("res://scripts/cave/cave_fog.gd").new()
+	_rock_marks = preload("res://scripts/cave/cave_marks.gd").new()
+	_pick_swing = preload("res://scripts/cave/pick_swing.gd").new()
+	_echo_rings = preload("res://scripts/cave/echo_fork.gd").new()
+	for n in [_rock_marks, _pick_swing, _fog, _echo_rings]:
+		n.ctrl = self
+		_world.add_child(n)
+
+## Each new square: the lamp lights what it can reach, and you sniff the air.
+func _look_around() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null or _player_node() == null:
+		return
+	var here := current_true_cell()
+	if here == _look_cell:
+		return
+	_look_cell = here
+	if _fog_floor != _floor:
+		_fog_floor = _floor
+		_fog.show_floor(_floor)
+		_echo_rings.clear()
+	var radius: float = cs.explore.lamp_radius(_floor)
+	_fog.light(cs.explore.look_from(here, radius), radius)
+	_smell = cs.explore.smell_at(here)
+	if _smell.is_empty() or int(_smell["stage"]) <= int(_smelled.get(_smell["id"], 0)):
+		return
+	_smelled[_smell["id"]] = int(_smell["stage"])
+	var gm = get_node_or_null("/root/GameManager")
+	if gm:
+		gm.show_toast(cs.explore.smell_text(_smell), 3.5)
+
+func strike_echo_fork() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	var gm = get_node_or_null("/root/GameManager")
+	if cs == null or gm == null or _view_transitioning or not _echo_rings.ready_to_strike():
+		return
+	var ex = cs.explore
+	var item: String = ex.fork()
+	if item == "":
+		gm.show_toast("You need an Echo Fork for that. Make one at the metal shop: 4 copper + 1 plank.", 3.0)
+		return
+	var here := current_true_cell()
+	var echoes: Array = ex.listen(here)
+	var yeast: bool = ex.tuning == ex.YEAST
+	var reach: float = ex.FORKS[item]["yeast" if yeast else "metal"]
+	_echo_rings.ring(here, echoes, reach, _echo_rings.YEAST_COLOR if yeast else ORE_SPOT_COLORS[ex.tuning].lightened(0.35), item)
+	_spend_time(_echo_rings.STRIKE_MIN)
+	if echoes.is_empty():
+		gm.show_toast("The fork hums and fades. No %s within reach." % ex.tuning_name().to_lower(), 2.5)
+	elif yeast and _cave_map and is_instance_valid(_cave_map):
+		_cave_map.refresh_terrain()   # what it heard is on the map now
+
+func open_echo_menu() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	var ms = get_node_or_null("/root/MenuStack")
+	if cs == null or _view_transitioning or (ms and ms.is_open()):
+		return
+	if cs.explore.fork() == "":
+		strike_echo_fork()   # says how to get one
+		return
+	var m := EchoForkMenu.new()
+	m.name = "EchoForkMenu"
+	m.ctrl = self
+	get_tree().current_scene.add_child(m)
 
 # ─── Pipe legend (user 12-23: "easy for the player to know which pipe is
 # which") — top-right, each row a short run of the real pipe art beside its
@@ -580,6 +662,11 @@ func _update_status_label() -> void:
 	if not cs_lvl.spring_found() and _floor == cs_lvl.ENTRY_ROW:
 		var sp: Vector3i = cs_lvl.SPRING_CELL
 		lines.append("Spring (blue on map): Col %d, Depth %d" % [sp.x, sp.z])
+	if not _smell.is_empty():
+		lines.append(cs_lvl.explore.smell_line(_smell))
+	if cs_lvl.explore.fork() != "":
+		lines.append("Echo Fork (%s)" % cs_lvl.explore.tuning_name())
+		lines.append("X: strike it · C: tune it")
 	if _player_in_lift:
 		lines.append("E: use the mine lift")
 	if _pending_pipe_part != 0:
@@ -672,6 +759,7 @@ func _paint_all() -> void:
 		_ore_layer.queue_redraw()
 	_refresh_vent_feed()
 	_refresh_pipe_legend()
+	_rock_marks.show_floor(_floor)
 
 func _draw_ore_dots() -> void:
 	for uv in _ore_dots:
@@ -1478,6 +1566,9 @@ func _on_cell_changed(col: int, row: int, depth: int) -> void:
 		_season_layer.queue_redraw()   # a haulage-way cave-in cleared
 	if cs and row == cs.ENTRY_ROW:
 		_refresh_vent_feed()
+	if row == _floor:
+		_rock_marks.cell_changed(changed)
+		_look_cell = NOWHERE   # the lamp may reach further now
 
 # ─── Input: dig, place support/pipe, switch view, air kegs (crack/place) ─────
 func _unhandled_input(event: InputEvent) -> void:
@@ -1519,6 +1610,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pad_b_held = -1.0
 			_try_vertical(1)
 		return
+	# RB: a tap picks the next pipe part, holding it opens the Echo Fork's dial
+	if event is InputEventJoypadButton and event.is_action("pipe_part_next"):
+		if event.pressed:
+			_pad_rb_held = 0.0
+		elif _pad_rb_held >= 0.0:
+			_pad_rb_held = -1.0
+			_set_pending_pipe_part((_pending_pipe_part + 1) % 5)
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("cave_up"):
 		_try_vertical(-1)
 		get_viewport().set_input_as_handled()
@@ -1527,7 +1627,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _player_in_lift:
 			_open_lift_menu()
 		else:
-			_try_dig()
+			_pick_swing.press()
+	elif event.is_action_pressed("echo_ping"):
+		strike_echo_fork()
+	elif event.is_action_pressed("echo_tune"):
+		open_echo_menu()
 	elif event.is_action_pressed("place_support"):
 		_try_place_beam()
 	elif event.is_action_pressed("use_air_keg"):
@@ -1554,8 +1658,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_try_toggle_pipe_builder()
 	elif event.is_action_pressed("show_path_to_exit"):
 		_toggle_exit_path()
-	elif event.is_action_pressed("pipe_part_next"):
-		_set_pending_pipe_part((_pending_pipe_part + 1) % 5)
 
 ## Opens/closes the full-screen interactive pipe builder (CaveMapView's
 ## builder mode) — a real mode switch (pauses via MenuStack, same as the
@@ -1755,7 +1857,7 @@ func current_true_cell() -> Vector3i:
 func current_view_info() -> Dictionary:
 	return { "mode": 0, "floor": _floor }
 
-## The exact cell _try_dig() would target right now, as a delta in true
+## The exact cell a swing would target right now, as a delta in true
 ## (col,row,depth) space from the player's current cell.
 func current_facing_cell_offset() -> Vector3i:
 	var player := _player_node()
@@ -1769,7 +1871,7 @@ func current_facing_cell_offset() -> Vector3i:
 
 # ─── Dig-direction indicator — a red triangle showing exactly which cell E
 # will dig next, so facing is never a guess. Reuses _facing_offset() directly
-# (the same function _try_dig() itself uses), so it can never drift out of
+# (the same function swing_target() uses), so it can never drift out of
 # sync with what E actually does.
 func _make_dig_indicator() -> Polygon2D:
 	var poly := Polygon2D.new()
@@ -1957,7 +2059,7 @@ func _spend_time(minutes: float) -> void:
 
 const DIG_HIT_FLASH_SEC := 0.16
 
-## A quick bright pop on the target cell for EVERY successful hit, not just
+## A quick glint on the target cell for EVERY successful hit, not just
 ## the one that finally breaks through. Multi-hit rock (HARD/UNBREAKABLE-
 ## adjacent tiers can take several presses — see CaveState.HARDNESS_HITS_BONUS)
 ## previously gave zero feedback on a non-final hit: the tile looked
@@ -1968,7 +2070,7 @@ func _flash_dig_hit(uv: Vector2i) -> void:
 	var flash := ColorRect.new()
 	flash.size = Vector2(CELL_W, CELL_H)
 	flash.position = GRID_ORIGIN + Vector2(uv.x * CELL_W, uv.y * CELL_H)
-	flash.color = Color(1.0, 1.0, 1.0, 0.85)
+	flash.color = Color(1.0, 1.0, 1.0, 0.3)   # just a glint: the pick and chips show the hit
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flash.z_index = 10
 	_world.add_child(flash)
@@ -1976,22 +2078,33 @@ func _flash_dig_hit(uv: Vector2i) -> void:
 	tw.tween_property(flash, "color:a", 0.0, DIG_HIT_FLASH_SEC)
 	tw.finished.connect(flash.queue_free)
 
-func _try_dig() -> void:
+# ─── The pickaxe swing (pick_swing.gd) asks these three ──────────────────────
+## The rock a swing would hit right now, NOWHERE if it's already open.
+func swing_target() -> Vector3i:
 	var cs = get_node_or_null("/root/CaveState")
-	var player := _player_node()
-	if cs == null or player == null:
-		return
-	var here_uv := world_to_uv(player.global_position)
-	var here3 := _cell3(here_uv.x, here_uv.y)
-	var target_uv := here_uv + _facing_offset()
-	var target3 := _cell3(target_uv.x, target_uv.y)
-	if cs.is_hollow(target3.x, target3.y, target3.z):
-		return   # nothing to dig, already open
-	_dig_cell(here3, target3, target_uv)
+	if cs == null or _player_node() == null:
+		return NOWHERE
+	var t: Vector3i = current_true_cell() + current_facing_cell_offset()
+	return NOWHERE if cs.is_hollow(t.x, t.y, t.z) else t
+
+## Holding E keeps swinging, unless you're climbing, at the lift or on the forklift.
+func can_swing() -> bool:
+	var pmv = get_node_or_null("/root/PlayerMover")
+	if _view_transitioning or _passed_out or _player_in_lift or (pmv and pmv.has_method("is_in_forklift") and pmv.is_in_forklift()):
+		return false
+	return swing_target() != NOWHERE
+
+## The pick lands. {} if you've walked away from that rock.
+func swing_landed(target3: Vector3i, clean: bool) -> Dictionary:
+	var here3 := current_true_cell()
+	var off := target3 - here3
+	if _view_transitioning or off.y != 0 or absi(off.x) + absi(off.z) != 1 or get_node("/root/CaveState").is_hollow(target3.x, target3.y, target3.z):
+		return {}
+	return _dig_cell(here3, target3, _uv_of(target3), CLEAN_DIG_TIME_MIN if clean else DIG_TIME_MIN)
 
 ## One hit on `target3` from `here3` (sideways, or straight up/down a shaft).
 ## Returns the CaveState.dig() result.
-func _dig_cell(here3: Vector3i, target3: Vector3i, flash_uv: Vector2i) -> Dictionary:
+func _dig_cell(here3: Vector3i, target3: Vector3i, flash_uv: Vector2i, minutes: float = DIG_TIME_MIN) -> Dictionary:
 	var cs = get_node_or_null("/root/CaveState")
 	var was_rubble: bool = cs.is_blocked(target3.x, target3.y, target3.z)
 	var result: Dictionary = cs.dig(target3.x, target3.y, target3.z, here3)
@@ -2008,7 +2121,7 @@ func _dig_cell(here3: Vector3i, target3: Vector3i, flash_uv: Vector2i) -> Dictio
 				gm2.show_toast("Below here is the %s. To dig down into it you need %s." % [cs.band_name(b), String(result.get("need", ""))], 4.0)
 		return result
 	_flash_dig_hit(flash_uv)
-	_spend_time(RUBBLE_CLEAR_TIME_MIN if was_rubble else DIG_TIME_MIN)
+	_spend_time(RUBBLE_CLEAR_TIME_MIN if was_rubble else minutes)
 	var gm = get_node_or_null("/root/GameManager")
 	var done: bool = bool(result.get("done", false))
 	if was_rubble:
@@ -2308,6 +2421,8 @@ func _check_cavern_discovery() -> void:
 	if found.is_empty():
 		_check_yeast_vent_prompt(cs, here3)
 		return
+	_rock_marks.refresh_bloom(_floor)   # found: its trail of bloom has done its job
+	_look_cell = NOWHERE
 	# Cavern discovery doesn't fire CaveState.cell_changed (just an internal
 	# flag flip), so the map needs an explicit nudge to show it in green.
 	if _cave_map and is_instance_valid(_cave_map):
@@ -3455,7 +3570,13 @@ func _process(delta: float) -> void:
 	var cs_p = get_node_or_null("/root/CaveState")
 	if cs_p and _player_node():
 		cs_p.player_cell = current_true_cell()
+	if _pad_rb_held >= 0.0:
+		_pad_rb_held += delta
+		if _pad_rb_held >= PAD_HOLD_UP_SEC:
+			_pad_rb_held = -1.0
+			open_echo_menu()
 	_check_cavern_discovery()
+	_look_around()
 	_update_route_walk()
 	_update_vent_fade(delta)
 	_check_spring_discovery(delta)

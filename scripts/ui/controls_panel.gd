@@ -36,7 +36,9 @@ static func places() -> Dictionary:
 			["Zoom out and back in", "Mouse wheel", "D-pad ▼"],
 		]],
 		"cave": ["The Cave", [
-			["Dig ahead, or use the lift", "{interact}"],
+			["Dig ahead (hold to keep going), or use the lift", "{interact}"],
+			["Strike the Echo Fork", "{echo_ping}", ""],
+			["Tune the Echo Fork", "{echo_tune}", "Hold {pipe_part_next}"],
 			["Go down a floor", "{switch_view}", "Tap {switch_view}"],
 			["Go up a floor", "{cave_up}", "Hold {switch_view}"],
 			["Put up a support beam", "{place_support}"],

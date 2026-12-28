@@ -162,6 +162,8 @@ static func _build() -> void:
 		_make("Solar Fridge",        "solar_fridge",       AP, "Solar panel + battery + cooling coil + 2 steel sheets + 2 insulation + glass — carry it out to a secret taproom or trail spot"),
 		_make("Iron Pickaxe",        "iron_pickaxe",       AP, "3 iron bars + 1 plank — breaks HARD cave rock (kept, not used up)"),
 		_make("Steel Pickaxe",       "steel_pickaxe",      AP, "3 stainless bars + 1 steel sheet + 1 plank — breaks the veined TOUGH rock deep down (and hard rock)"),
+		_make("Echo Fork",           "echo_fork",          AP, "4 copper + 1 plank — strike it in the cave and wild yeast, or a metal you've already dug, rings back (kept, not used up)"),
+		_make("Fine Echo Fork",      "echo_fork_fine",     AP, "Echo Fork + 2 stainless bars + 2 quartz — hears further, hears yeast one floor up and down, and names its flavor"),
 		_make("Hammered Copper Bar Top", "hammered_copper_bar_top", AP, "8 copper + 2 limestone — warm patinated copper bar top with riveted brass trim"),
 		_make("Slate & Copper-Inlay Bar Top", "slate_copper_inlay_bar_top", AP, "6 slate + 4 copper — dark cleft slate with flush copper channel strips"),
 		_make("Veined Cave Marble Flight Rail", "veined_cave_marble_flight_rail", AP, "6 marble + 3 copper — polished cave marble with a recessed copper drip tray"),

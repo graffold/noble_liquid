@@ -8,7 +8,7 @@
 #   DRIVING:  left stick / A,D steer · RT (or W) gas · LT (or S) brake · A handbrake (drift)
 #   AIR:      stick L/R (A,D) spins the car (360s)
 #   CAVE:     A dig · X support · Y place pipe · RB next pipe part · D-pad map/
-#             exit path/rotate/valve · B switch view · right stick turns the
+#             exit path/rotate/valve · hold RB Echo Fork · B switch view · right stick turns the
 #             cube map, RT/LT zoom it in/out · LB crack air keg · L3 place one
 #   GLOBAL:   Start / Esc pause · A confirm · B back · D-pad/stick menu nav
 # ─────────────────────────────────────────────────────────────────────────────
@@ -63,6 +63,9 @@ func _ready() -> void:
 	_button("place_pipe",          JOY_BUTTON_Y)
 	_button("switch_view",         JOY_BUTTON_B)            # cave: tap = down a floor, hold = up (Q / Z on keys)
 	_ensure("cave_up"); _key("cave_up", KEY_Z)
+	# the Echo Fork: X strikes it, C opens its dial (on a pad: hold RB for the dial)
+	_ensure("echo_ping"); _key("echo_ping", KEY_X)
+	_ensure("echo_tune"); _key("echo_tune", KEY_C)
 	# air kegs moved off the triggers (those zoom the cube map now): LB cracks
 	# one (no sprint in the cave), L3 places one
 	_button("use_air_keg",         JOY_BUTTON_LEFT_SHOULDER)

@@ -267,6 +267,11 @@ func _pass() -> void:
 		var menu = load("res://scripts/ui/settings_menu.gd").new()
 		current_scene.add_child(menu)
 		return menu)
+	await _run("echo fork dial", "res://scripts/cave/echo_fork_menu.gd", func():
+		root.get_node("/root/CraftingInventory").add("echo_fork_fine", 1)
+		var m = load("res://scripts/cave/echo_fork_menu.gd").new()
+		current_scene.add_child(m)
+		return m)
 	await _run("blending vat", "res://scripts/cave/vat_menu.gd", func():
 		var cc = root.get_node("/root/CaveCellarState")
 		var cell: Vector3i = root.get_node("/root/CaveState").cellar_room_center()

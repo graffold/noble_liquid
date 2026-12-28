@@ -75,7 +75,8 @@ static func data() -> Dictionary:
 			# 7 — Brad: caverns
 			{"type": "say", "lines": [
 				"Okay, my turn. My FAVORITE turn. Little caverns in the rock, sealed off for who knows how long. Each one has its own wild yeast.",
-				"And they all taste different. Near the entrance it's bright stuff. Citrus, green apple, a little yogurt. Deeper gets weird. Barnyard. Leather. Deeper than that? I've heard blue cheese. I've heard mango. I want to taste ALL of it."]},
+				"And they all taste different. Near the entrance it's bright stuff. Citrus, green apple, a little yogurt. Deeper gets weird. Barnyard. Leather. Deeper than that? I've heard blue cheese. I've heard mango. I want to taste ALL of it.",
+				"How do you find one? Follow your nose! It gets stronger as you get close. Then look for pale fuzz on the rock. Where the fuzz is thickest, that's the way in."]},
 			{"type": "task", "optional": true,
 				"objective": "(Optional) Dig until you break into a wild yeast cavern.",
 				"poll": "more:caverns",

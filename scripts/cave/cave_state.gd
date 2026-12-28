@@ -626,9 +626,13 @@ var _cavern_sealed_boundary_built: bool = false
 var _cavern_entrances_cache: Dictionary = {}   # Vector3i -> true (guaranteed NEVER unbreakable)
 var _cavern_entrances_built: bool = false
 
+## What the player knows: explored squares, clues, the Echo Fork (cave_explore.gd).
+var explore = preload("res://scripts/cave/cave_explore.gd").new(self)   # SAVED
+
 func _ready() -> void:
 	if _seed == 0:
 		_seed = randi()
+	explore.reset()
 
 # ─── Deterministic generation ────────────────────────────────────────────────
 func _is_entrance(col: int, row: int, depth: int) -> bool:
@@ -1633,6 +1637,7 @@ func dig(col: int, row: int, depth: int, from: Vector3i = NO_CELL) -> Dictionary
 		var inv = get_node_or_null("/root/CraftingInventory")
 		if inv:
 			inv.add(ore_var, amount)
+		explore.note_ore(ore_var)
 		_trip_loot[ore_var] = int(_trip_loot.get(ore_var, 0)) + amount
 		_note_renewable(key, ore_var)
 
@@ -2132,19 +2137,18 @@ func validate_bulk_from_end(source: Vector3i, dir: Vector3i, n: int) -> Dictiona
 	return { "ok": true, "cells": cells, "reason": "" }
 
 ## Every cell that's currently open (walkable) and safe to show on a map
-## without spoiling anything not yet found — the entrance/pool/cellar's
-## static natural chambers (always open, no discovery mechanic) plus every
+## without spoiling anything not yet found — the entrance, the pool and cellar
+## rooms once your lamp has touched them, plus every
 ## player-dug HOLLOW cell that ISN'T part of a Wild Yeast Cavern. Cavern
 ## cells are handled separately by discovered_cavern_cells() so an
 ## UNDISCOVERED cavern's location is never leaked onto the map.
 func revealed_grey_cells() -> Array:
 	var out: Array = entrance_pocket_cells()
-	for col in range(POOL_ROOM.position.x, POOL_ROOM.end.x):
-		for depth in range(POOL_ROOM.position.y, POOL_ROOM.end.y):
-			out.append(Vector3i(col, ENTRY_ROW, depth))
-	for col in range(CELLAR_ROOM.position.x, CELLAR_ROOM.end.x):
-		for depth in range(CELLAR_ROOM.position.y, CELLAR_ROOM.end.y):
-			out.append(Vector3i(col, ENTRY_ROW, depth))
+	for room in [POOL_ROOM, CELLAR_ROOM]:   # natural rooms: once you've seen them
+		for col in range(room.position.x, room.end.x):
+			for depth in range(room.position.y, room.end.y):
+				if explore.is_explored(Vector3i(col, ENTRY_ROW, depth)):
+					out.append(Vector3i(col, ENTRY_ROW, depth))
 	out.append(lift_cell(ENTRY_ROW))
 	for row in lift_destinations():
 		if row != ENTRY_ROW:
@@ -2222,32 +2226,22 @@ func _player_dug_cells() -> Array:
 			out.append(k)
 	return out
 
-## Every cell of an UNDISCOVERED Wild Yeast Cavern the player has dug
-## anywhere within CAVERN_SENSE_RADIUS of — rendered as a dim "something's
-## here" hint, distinct from discovered_cavern_cells()'s bright reveal.
+## Every cell of a Wild Yeast Cavern you haven't broken into, but the Echo Fork
+## has heard — the map's dim "something's here" (user 12-28: finding them takes
+## clues or the fork now; digging nearby used to put them on the map for free).
 func pathway_hinted_cavern_cells() -> Array:
 	var out: Array = []
-	var dug := _player_dug_cells()
-	if dug.is_empty():
-		return out
 	for c in _cavern_defs():
-		if _cavern_discovered.has(int(c["id"])):
-			continue
-		if _cavern_within_sense_range(c, dug):
+		if explore.is_echoed(int(c["id"])) and not _cavern_discovered.has(int(c["id"])):
 			out.append_array(c["cells"])
 	return out
 
-## The exact entrance cell for any cavern currently hinted — spotlights the
-## one breakable cell of its shell.
+## The way in to any of those once your lamp has touched it — spotlights the one
+## breakable cell of its shell.
 func hinted_cavern_entrances() -> Array:
 	var out: Array = []
-	var dug := _player_dug_cells()
-	if dug.is_empty():
-		return out
 	for c in _cavern_defs():
-		if _cavern_discovered.has(int(c["id"])):
-			continue
-		if _cavern_within_sense_range(c, dug):
+		if explore.is_echoed(int(c["id"])) and not _cavern_discovered.has(int(c["id"])) and explore.is_explored(c["entrance"]):
 			out.append(c["entrance"])
 	return out
 
@@ -3174,6 +3168,7 @@ func get_save_data() -> Dictionary:
 		"push": push_save_data(),
 		"pending_routes": _pending_routes_save(),
 		"vent_pipes": _pipes_save(_vent_cells),
+		"explore": explore.get_save_data(),
 	}
 
 func _pipes_save(st: Dictionary) -> Dictionary:
@@ -3247,6 +3242,7 @@ func load_save_data(data: Dictionary) -> void:
 	push_load_data(data.get("push", {}))
 	if int(data.get("layout", 1)) < LAYOUT_VERSION:
 		_reset_for_new_layout()
+		explore.load_save_data({})
 		return
 	_modified.clear()
 	var mod_in: Dictionary = data.get("modified", {})
@@ -3320,6 +3316,7 @@ func load_save_data(data: Dictionary) -> void:
 	_invalidate_pipe_reachability()
 	_placed_kegs = (data.get("placed_kegs", []) as Array).duplicate(true)
 	_pending_routes_load(data.get("pending_routes", []))
+	explore.load_save_data(data.get("explore", {}))
 
 ## An older save's cave was a different shape (side view, 52×14×16) — its dug
 ## cells, pipes, beams, kegs and found caverns don't map onto the new floors,
