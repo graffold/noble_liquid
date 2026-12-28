@@ -156,7 +156,7 @@ func _pass() -> void:
 	cellar.reset()
 	var rack = load("res://scripts/brewing/beer_rack.gd").buy(current_scene, Vector2(400, 70))
 	for i in 4:      # both barrels full, and two different ones waiting
-		cellar.beer_waiting.append({"batch": {"recipe_name": "Grandma's Barrel-Aged Stout No. %d" % (i + 1), "target_style": "Barrel-Aged Stout"}, "filter": {},
+		cellar.beer_waiting.append({"batch": {"recipe_name": "Grandma's Barrel-Aged Stout No. %d" % (i + 1), "target_style": "Barrel-Aged Stout"},
 			"gal": 53.0, "days": 40 * i, "felt": 30.0 * i, "damp": 0.0, "dry": 0.0, "musty": false})
 	for s in 2:
 		BeerBarrels.rack_it(cellar, rack.cell(s), 0)

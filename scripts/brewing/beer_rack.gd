@@ -236,7 +236,7 @@ func open_menu(said: String = "") -> void:
 				return "Racked. Come back in a few months.")
 	if cc.beer_waiting.is_empty() and free.size() == SLOTS:
 		var tip := Label.new()
-		tip.text = "Empty. Brew a Barrel-Aged Stout, then choose Fill Barrels on its bright tank while the beer is flat."
+		tip.text = "Empty. Brew a Barrel-Aged Stout, then choose Fill Barrels on its fermenter once it's done fermenting."
 		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(tip)
 	var move := Button.new()

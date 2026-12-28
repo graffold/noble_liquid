@@ -149,9 +149,9 @@ func _register_entries() -> void:
 		"more sour. With fruit in it, make the beer as sweet as the fruit.\n" +
 		"• Barrel-aged sours: the right age, enough wood but not too much, a barrel spot " +
 		"that isn't too hot and dry, and blending young beer with old.\n\n" +
-		"BARREL-AGED STOUTS don't need salts either. Fill 53-gal barrels from the bright tank " +
-		"while the beer is flat, rack them in your cave or on a brewery barrel rack, and leave them " +
-		"for months. In the cave, a lively spot near an opening gives wood fast, deep rock is slow, " +
+		"BARREL-AGED STOUTS don't need salts either. Once one is done fermenting, " +
+		"fill 53-gal barrels straight from the fermenter. Rack them in your cave or on a brewery " +
+		"barrel rack, and leave them for months. Then pour them into a bright tank. In the cave, a lively spot near an opening gives wood fast, deep rock is slow, " +
 		"and damp spots taste of the cave. In the brewery, a wall gives more wood than the " +
 		"middle of the floor, and the door and the sunny south and west walls are too dry.")
 	_add_entry("peak_freshness", "Peak Freshness", "Packaging",

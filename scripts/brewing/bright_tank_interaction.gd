@@ -582,18 +582,6 @@ func _get_available_actions() -> Array:
 					_do_start_carbonation()
 			})
 
-		var cellar = get_node_or_null("/root/CaveCellarState")
-		if cellar and tank_state == 1 and BeerBarrels.can_age(str(_tank.batch_data.get("target_style", ""))) and not _tank.batch_data.has("oak_days"):
-			var barrel_why := BeerBarrels.fill_block_reason(cellar, _tank)
-			actions.append({
-				"label": "Fill Barrels for Aging (%d)" % BeerBarrels.fill_count(cellar, _tank) if barrel_why == "" else "Fill Barrels: %s" % barrel_why,
-				"enabled": barrel_why == "",
-				"tooltip": "Fill 53-gal barrels, then rack them in the cave (T) or on a barrel rack in here. What doesn't fit stays in the tank",
-				"callback": func():
-					var n := BeerBarrels.fill_from(cellar, _tank)
-					GameManager.show_toast("%d barrels filled. Put them on a barrel rack in here, or in the cave (stand where you want one and press T)." % n, 6.0)
-			})
-
 		# ── Kegging — via keg couplers on parts pathway ──
 		_append_keg_out_actions(actions)
 

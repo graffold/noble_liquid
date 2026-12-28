@@ -1,5 +1,5 @@
-# beer_barrels_test.gd — barrel-aged stouts in the cave (user 12-28): flat stout from a bright
-# tank into 53-gal barrels, racked in the cave, back to a bright tank, and the last 5 points
+# beer_barrels_test.gd — barrel-aged stouts in the cave (user 12-28): a finished stout from
+# its fermenter into 53-gal barrels, racked in the cave, then into a bright tank, and the last 5 points
 # from its time, wood and spot (SourFinish) in place of salts.
 # Run: godot --headless --path . --script res://scripts/tests/beer_barrels_test.gd
 extends SceneTree
@@ -42,19 +42,36 @@ func _run() -> void:
 	var aged: float = BQC.score(BQC.batch_from_data(perfect)).total_score
 	_check(plain <= 94.0 and is_equal_approx(aged, plain + 5.0), "score %.1f without a barrel, %.1f with a perfect one" % [plain, aged])
 
-	# ── tank → barrels ───────────────────────────────────────────────────────
+	# ── fermenter → barrels ──────────────────────────────────────────────────
+	var bl = root.get_node("BrewLog")
+	bl.all_brews = []
+	var fv = load("res://scripts/brewing/fermentor_tank.gd").new()
+	fv.capacity_bbl = 5.0
+	root.add_child(fv)
+	await process_frame
+	fv.start_fermentation({"name": "Old Bear", "style": "Barrel-Aged Stout", "abv": 12.5, "ibu": 50.0, "srm": 35.0, "bbl": 5.0, "water": "limestone"})
+	ci.add("wooden_barrel", 2)
+	_check(BeerBarrels.fill_from(cc, fv) == 0 and BeerBarrels.fill_block_reason(cc, fv).contains("still fermenting"), "not while it's fermenting")
+	for i in 6:
+		fv.tick_day()
+	fv.complete_d_rest()
+	fv.current_bbl = 5.0
+	fv.total_hop_oz = 0.0
+	ci.remove("wooden_barrel", 2)
+	_check(BeerBarrels.fill_block_reason(cc, fv).contains("empty 53-gal barrel"), "it takes empty barrels")
+	ci.add("wooden_barrel", 2)
+	var had: float = fv.rackable_gal()
+	_check(BeerBarrels.fill_from(cc, fv) == 2 and absf(fv.rackable_gal() - (had - 106.0)) < 0.1 and fv.done_fermenting(), "two barrels straight from the fermenter, %.0f gal stay in it" % fv.rackable_gal())
+	ci.add("wooden_barrel", 3)
+	_check(BeerBarrels.fill_from(cc, fv) == 1 and fv.state == fv.FermentorState.CLEANING and ci.get_count("wooden_barrel") == 2, "a third takes the rest, and the tank needs a clean")
+	_check(bl.all_brews[0]["status"] == "In Barrels", "the log says where it is")
+	_check(is_equal_approx(float(cc.beer_waiting[0].batch["actual_abv"]), fv.actual_abv) and str(cc.beer_waiting[0].batch["water"]) == "limestone", "the beer's numbers go with it")
+	for b in cc.beer_waiting:
+		b["batch"].merge(stout.merged({"brew_id": b.batch["brew_id"]}, true), true)
 	var tank = load("res://scripts/brewing/bright_tank.gd").new()
 	tank.capacity_bbl = 5.0
 	root.add_child(tank)
 	await process_frame
-	tank.receive_batch(stout.duplicate(true))
-	tank.pints_remaining = 5.0 * 248.0
-	tank.filter_result.post_filter_turbidity = 0.12
-	_check(BeerBarrels.fill_from(cc, tank) == 0 and BeerBarrels.fill_block_reason(cc, tank).contains("empty 53-gal barrel"), "it takes empty barrels")
-	ci.add("wooden_barrel", 2)
-	_check(BeerBarrels.fill_from(cc, tank) == 2 and absf(tank.pints_remaining - 49.0 * 8.0) < 0.1 and tank.state == 1, "two barrels: 106 gal, 49 stay in the tank")
-	ci.add("wooden_barrel", 3)
-	_check(BeerBarrels.fill_from(cc, tank) == 1 and tank.state == 3 and ci.get_count("wooden_barrel") == 2, "a third takes the rest, and the tank is empty")
 	_check(BeerBarrels.aged_groups(cc).is_empty(), "fresh barrels don't go straight back")
 
 	# ── in the cave ──────────────────────────────────────────────────────────
@@ -96,14 +113,19 @@ func _run() -> void:
 	BeerBarrels.take_down(cc, damp)
 	var groups := BeerBarrels.aged_groups(cc)
 	_check(groups.size() == 1 and groups[0].picks.size() == 2, "two aged barrels of one brew wait together")
+	tank.state = 3
 	_check(BeerBarrels.pour_into(cc, tank, groups[0].picks) == 0, "not into a dirty tank")
 	tank.state = 0
+	var FS = load("res://scripts/brewing/filtering_system.gd")
+	var haze: float = FS.apply_filter(FS.calculate_incoming_turbidity([], 0.0, 0.0, 0, 0, false), 0, {}).post_filter_turbidity
 	var before: int = cc.barrels_on_hand(53)
 	_check(BeerBarrels.pour_into(cc, tank, groups[0].picks) == 2 and cc.barrels_on_hand(53) == before + 2 and cc.beer_waiting.size() == 1, "both go into a clean one, and the empty barrels come back")
 	var d: Dictionary = tank.batch_data
 	_check(float(d["oak"]) < BeerBarrels.oak(a) and float(d["oak"]) > BeerBarrels.oak(b), "mixed: %.0f%% oak" % (float(d["oak"]) * 100.0))
-	_check(absf(tank.pints_remaining / 8.0 - groups[0].gal) < 0.1 and not tank.is_carbonated and absf(tank.filter_result.post_filter_turbidity - 0.12) < 0.001, "%.0f gal, flat, as clear as it went in" % (tank.pints_remaining / 8.0))
+	_check(absf(tank.pints_remaining / 8.0 - groups[0].gal) < 0.1 and not tank.is_carbonated and tank.filter_result.post_filter_turbidity <= haze and int(d["conditioning_days"]) >= 120, "%.0f gal, flat, and its months in the barrel cleared it" % (tank.pints_remaining / 8.0))
 	_check(float(d["flavor_profile"].get("wood", 0.0)) > 0.05 and tank.quality_result.sour_adj > 0.0, "it tastes of wood, and the barrel earned %.1f points" % tank.quality_result.sour_adj)
+
+	_check(bl.all_brews[0]["status"] == "Conditioning", "and the log says it's in the bright tank")
 
 	# ── racks in the brewery ─────────────────────────────────────────────────
 	cc.reset()
@@ -122,7 +144,7 @@ func _run() -> void:
 	_check(spots["middle"].exposure < spots["north wall"].exposure and spots["north wall"].exposure < spots["door"].exposure, "more wood by a wall, most by the door")
 	_check(spots["north wall"].humidity == "normal" and spots["west wall"].humidity == "dry" and spots["door"].humidity == "dry", "the door and the sunny wall are dry")
 	for i in 2:
-		cc.beer_waiting.append({"batch": stout.duplicate(true), "filter": {}, "gal": 53.0, "days": 0, "felt": 0.0, "damp": 0.0, "dry": 0.0, "musty": false})
+		cc.beer_waiting.append({"batch": stout.duplicate(true), "gal": 53.0, "days": 0, "felt": 0.0, "damp": 0.0, "dry": 0.0, "musty": false})
 	rack.global_position = Vector2(400, 70)
 	rack.settle_spot()
 	_check(BeerBarrels.rack_it(cc, rack.cell(0), 0) == "" and BeerBarrels.rack_it(cc, rack.cell(0), 0).contains("full") and BeerBarrels.rack_it(cc, rack.cell(1), 0) == "", "it holds two")

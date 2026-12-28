@@ -1357,6 +1357,109 @@ func complete_yeast_cool() -> void:
 	state = FermentorState.CONDITIONING
 	batch_data["fermentation_phase"] = "Cold Mature"
 
+## Everything the beer takes with it when it leaves this tank, `bbl` of it.
+func _beer_facts(bbl: float, hop_yield_pct: float, hop_load_lb_bbl: float) -> Dictionary:
+	var batch = {
+		"recipe_name":       recipe_name,
+		"target_style":      target_style,
+		"actual_abv":        actual_abv,
+		"actual_ibu":        actual_ibu,
+		"actual_srm":        actual_srm,
+		"mash_temp_f":       mash_temp_f,
+		"mash_time_min":     mash_time_min,
+		"body_score":        body_score,
+		"knockout_temp_f":   knockout_temp_f,
+		"missed_d_rest":     not d_rest_done,
+		"overhold_days":     overhold_days,
+		"tank_was_clean":    is_clean,
+		"is_lager":          is_lager,
+		"hop_age_months":    hop_age_months,
+		"yeast_generation":  yeast_generation,
+		"used_homegrown_hops": used_homegrown_hops,
+		"used_homegrown_malt": used_homegrown_malt,
+		"malt_quality":      float(batch_data.get("malt_quality", MaltQuality.PURCHASED)),
+		"hop_quality":       float(batch_data.get("hop_quality", MaltQuality.PURCHASED)),
+		"label_color":       batch_data.get("label_color", ""),
+		"brew_id":           brew_id,
+		"current_bbl":       bbl,
+		"pre_loss_bbl":      current_bbl,
+		"hop_yield_percent": hop_yield_pct,
+		"hop_load_lb_per_bbl": hop_load_lb_bbl,
+		"yeast_viability":   yeast_viability,
+		"pitch_rate_status": pitch_rate_status,
+		# Filtering data — used by FilteringSystem to calculate turbidity
+		"grain_bill":        grain_bill,
+		"total_hop_oz":      total_hop_oz,
+		"dry_hop_oz":        dry_hop_oz,
+		"biotrans_dry_hop_oz": biotrans_dry_hop_oz,
+		"post_harvest_dry_hop_oz": post_harvest_dry_hop_oz,
+		"biotrans_viability_penalty": biotrans_viability_penalty,
+		"yeast_family":      batch_data.get("yeast_family", 0),
+		"conditioning_days": conditioning_days,
+		# Off-flavor levels at time of transfer — affects quality scoring.
+		"diacetyl_at_transfer": diacetyl_level,
+		"acetaldehyde_at_transfer": acetaldehyde_level,
+		"dms_level": dms_level,
+		"final_plato": current_plato,
+		"og_plato": og_plato,
+		# Infection travels with the beer (dirty/skipped CIP → seeded batch).
+		"infected": batch_data.get("infected", false),
+		"infection_type": batch_data.get("infection_type", ""),
+		"infection_severity": batch_data.get("infection_severity", 0.0),
+	}
+
+	SourBeer.carry(batch_data, batch)
+	# Carry additive dose flags (e.g. Chill-Guard dosed in the FV) forward so they
+	# still reach quality scoring after this transfer/filter rebuilds the dict.
+	for _e in EnzymeDatabase.all_enzymes():
+		var _dk: String = EnzymeDatabase.dosed_key(_e["id"])
+		if batch_data.get(_dk, false):
+			batch[_dk] = true
+			batch[EnzymeDatabase.strength_key(_e["id"])] = batch_data.get(EnzymeDatabase.strength_key(_e["id"]), 0.0)
+	return batch
+
+# ── Barrels (BeerBarrels) ────────────────────────────────────────────────────
+
+## Done fermenting: the beer can be racked off into barrels, chilled or not.
+func done_fermenting() -> bool:
+	return state in [FermentorState.COLD_CRASH, FermentorState.CONDITIONING, FermentorState.READY]
+
+func _hop_load() -> float:
+	return HopYield.calculate_hop_load_lb_per_bbl(total_hop_oz, current_bbl)
+
+## The beer that can be racked off (what the hops soaked up stays behind).
+func rackable_gal() -> float:
+	return current_bbl * HopYield.calculate_yield(_hop_load(), false) * 31.0
+
+## Rack beer off into barrels; the rest stays in the tank. Returns the beer's facts.
+func rack_off(gal: float) -> Dictionary:
+	if not done_fermenting():
+		return {}
+	var hops := _hop_load()
+	var keep := HopYield.calculate_yield(hops, false)
+	var batch := _beer_facts(gal / 31.0, keep, hops)
+	var _ls = get_node_or_null("/root/LearningSystem")
+	if _ls:
+		_ls.add_bbl_practice("cellar", gal / 31.0, _ls.PLAYER, clampf(1.0 - maxf(diacetyl_level, maxf(acetaldehyde_level, dms_level)), 0.0, 1.0) * (0.5 if batch["infected"] else 1.0))
+	# The hops leave with the beer they were in, so what's left is no hoppier.
+	var left := clampf(1.0 - gal / maxf(rackable_gal(), 0.01), 0.0, 1.0)
+	total_hop_oz *= left
+	dry_hop_oz *= left
+	biotrans_dry_hop_oz *= left
+	post_harvest_dry_hop_oz *= left
+	current_bbl *= left
+	if current_bbl * 31.0 < 1.0:
+		current_bbl = 0.0
+		state = FermentorState.CLEANING
+		batch_data["status"] = "In Barrels"
+		batch_data["fermentation_phase"] = "In Barrels"
+		batch_data["current_vessel"] = "Barrels"
+	batch_data["current_bbl"] = current_bbl
+	var brew_log = get_node_or_null("/root/BrewLog")
+	if brew_log:
+		brew_log.update_batch(batch_data)
+	return batch
+
 func transfer_to_bright_tank(bbt = null) -> Dictionary:
 	if state != FermentorState.READY:
 		return {}
@@ -1403,63 +1506,7 @@ func transfer_to_bright_tank(bbt = null) -> Dictionary:
 		if _gm and _gm.has_method("show_toast"):
 			_gm.show_toast("Lost %.1f gal to the header dead-leg on transfer — isolate the run past the tank." % _dead_leg_gal, 4.0)
 
-	var batch = {
-		"recipe_name":       recipe_name,
-		"target_style":      target_style,
-		"actual_abv":        actual_abv,
-		"actual_ibu":        actual_ibu,
-		"actual_srm":        actual_srm,
-		"mash_temp_f":       mash_temp_f,
-		"mash_time_min":     mash_time_min,
-		"body_score":        body_score,
-		"knockout_temp_f":   knockout_temp_f,
-		"missed_d_rest":     not d_rest_done,
-		"overhold_days":     overhold_days,
-		"tank_was_clean":    is_clean,
-		"is_lager":          is_lager,
-		"hop_age_months":    hop_age_months,
-		"yeast_generation":  yeast_generation,
-		"used_homegrown_hops": used_homegrown_hops,
-		"used_homegrown_malt": used_homegrown_malt,
-		"malt_quality":      float(batch_data.get("malt_quality", MaltQuality.PURCHASED)),
-		"hop_quality":       float(batch_data.get("hop_quality", MaltQuality.PURCHASED)),
-		"label_color":       batch_data.get("label_color", ""),
-		"brew_id":           brew_id,
-		"current_bbl":       volume_after_hop_loss_bbl,
-		"pre_loss_bbl":      current_bbl,
-		"hop_yield_percent": hop_yield_pct,
-		"hop_load_lb_per_bbl": hop_load_lb_bbl,
-		"yeast_viability":   yeast_viability,
-		"pitch_rate_status": pitch_rate_status,
-		# Filtering data — used by FilteringSystem to calculate turbidity
-		"grain_bill":        grain_bill,
-		"total_hop_oz":      total_hop_oz,
-		"dry_hop_oz":        dry_hop_oz,
-		"biotrans_dry_hop_oz": biotrans_dry_hop_oz,
-		"post_harvest_dry_hop_oz": post_harvest_dry_hop_oz,
-		"biotrans_viability_penalty": biotrans_viability_penalty,
-		"yeast_family":      batch_data.get("yeast_family", 0),
-		"conditioning_days": conditioning_days,
-		# Off-flavor levels at time of transfer — affects quality scoring.
-		"diacetyl_at_transfer": diacetyl_level,
-		"acetaldehyde_at_transfer": acetaldehyde_level,
-		"dms_level": dms_level,
-		"final_plato": current_plato,
-		"og_plato": og_plato,
-		# Infection travels with the beer (dirty/skipped CIP → seeded batch).
-		"infected": batch_data.get("infected", false),
-		"infection_type": batch_data.get("infection_type", ""),
-		"infection_severity": batch_data.get("infection_severity", 0.0),
-	}
-
-	SourBeer.carry(batch_data, batch)
-	# Carry additive dose flags (e.g. Chill-Guard dosed in the FV) forward so they
-	# still reach quality scoring after this transfer/filter rebuilds the dict.
-	for _e in EnzymeDatabase.all_enzymes():
-		var _dk: String = EnzymeDatabase.dosed_key(_e["id"])
-		if batch_data.get(_dk, false):
-			batch[_dk] = true
-			batch[EnzymeDatabase.strength_key(_e["id"])] = batch_data.get(EnzymeDatabase.strength_key(_e["id"]), 0.0)
+	var batch := _beer_facts(volume_after_hop_loss_bbl, hop_yield_pct, hop_load_lb_bbl)
 
 	# Report real cellar volume + a rough off-flavor-based quality proxy to
 	# LearningSystem — drives the player's Cellar skill/Level.
@@ -1504,61 +1551,7 @@ func transfer_to_filter() -> Dictionary:
 	print("[FermentorTank] Starting filter — Hop yield: %.1f lb/bbl → %.1f%% yield (%.1f BBL available)" % [
 		hop_load_lb_bbl, hop_yield_pct * 100.0, current_bbl])
 
-	var batch = {
-		"recipe_name":       recipe_name,
-		"target_style":      target_style,
-		"actual_abv":        actual_abv,
-		"actual_ibu":        actual_ibu,
-		"actual_srm":        actual_srm,
-		"mash_temp_f":       mash_temp_f,
-		"mash_time_min":     mash_time_min,
-		"body_score":        body_score,
-		"knockout_temp_f":   knockout_temp_f,
-		"missed_d_rest":     not d_rest_done,
-		"overhold_days":     overhold_days,
-		"tank_was_clean":    is_clean,
-		"is_lager":          is_lager,
-		"hop_age_months":    hop_age_months,
-		"yeast_generation":  yeast_generation,
-		"used_homegrown_hops": used_homegrown_hops,
-		"used_homegrown_malt": used_homegrown_malt,
-		"malt_quality":      float(batch_data.get("malt_quality", MaltQuality.PURCHASED)),
-		"hop_quality":       float(batch_data.get("hop_quality", MaltQuality.PURCHASED)),
-		"label_color":       batch_data.get("label_color", ""),
-		"brew_id":           brew_id,
-		"current_bbl":       volume_after_hop_loss_bbl,
-		"pre_loss_bbl":      current_bbl,
-		"hop_yield_percent": hop_yield_pct,
-		"hop_load_lb_per_bbl": hop_load_lb_bbl,
-		"yeast_viability":   yeast_viability,
-		"pitch_rate_status": pitch_rate_status,
-		"grain_bill":        grain_bill,
-		"total_hop_oz":      total_hop_oz,
-		"dry_hop_oz":        dry_hop_oz,
-		"biotrans_dry_hop_oz": biotrans_dry_hop_oz,
-		"post_harvest_dry_hop_oz": post_harvest_dry_hop_oz,
-		"biotrans_viability_penalty": biotrans_viability_penalty,
-		"yeast_family":      batch_data.get("yeast_family", 0),
-		"conditioning_days": conditioning_days,
-		"diacetyl_at_transfer": diacetyl_level,
-		"acetaldehyde_at_transfer": acetaldehyde_level,
-		"dms_level": dms_level,
-		"final_plato": current_plato,
-		"og_plato": og_plato,
-		# Infection travels with the beer (dirty/skipped CIP → seeded batch).
-		"infected": batch_data.get("infected", false),
-		"infection_type": batch_data.get("infection_type", ""),
-		"infection_severity": batch_data.get("infection_severity", 0.0),
-	}
-
-	SourBeer.carry(batch_data, batch)
-	# Carry additive dose flags (e.g. Chill-Guard dosed in the FV) forward so they
-	# still reach quality scoring after this transfer/filter rebuilds the dict.
-	for _e in EnzymeDatabase.all_enzymes():
-		var _dk: String = EnzymeDatabase.dosed_key(_e["id"])
-		if batch_data.get(_dk, false):
-			batch[_dk] = true
-			batch[EnzymeDatabase.strength_key(_e["id"])] = batch_data.get(EnzymeDatabase.strength_key(_e["id"]), 0.0)
+	var batch := _beer_facts(volume_after_hop_loss_bbl, hop_yield_pct, hop_load_lb_bbl)
 
 	var turbidity = FilteringSystem.calculate_incoming_turbidity(
 		grain_bill, total_hop_oz, dry_hop_oz,

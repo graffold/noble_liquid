@@ -1,6 +1,7 @@
 # beer_barrels.gd — barrel-aging a stout, in the cave or on a rack in the brewery (user 12-28).
 #
-# Fill 53-gal barrels from a bright tank (flat beer, a Barrel-Aged Stout recipe). They wait by the
+# Rack a Barrel-Aged Stout straight off its fermenter into 53-gal barrels, once it's done
+# fermenting (the bright tank only comes after the barrels, user 12-28). They wait by the
 # cellar door (CaveCellarState.beer_waiting) until you rack them somewhere in the cave (beer_racks),
 # on the same racks the spirits use, or on a brewery rack (BeerRack). The spot does the rest, with the cave's own air (CaveAging):
 #   • WOOD    how much the temperature swings there. Near an opening the beer takes oak fast, deep in
@@ -11,7 +12,7 @@
 # empty bright tank to carbonate and package. Barrels of one brew go in together, so a woody one can
 # be softened with a mild one. SourFinish scores the result.
 #
-# A barrel: { batch, filter, gal, days, felt, damp, dry, musty } + { start_day, last_wiped } on a rack.
+# A barrel: { batch, gal, days, felt, damp, dry, musty } + { start_day, last_wiped } on a rack.
 # days / felt / damp / dry / musty are what it has been through on earlier racks.
 class_name BeerBarrels
 
@@ -26,11 +27,11 @@ static func can_age(style: String) -> bool:
 
 # ── Filling ──────────────────────────────────────────────────────────────────
 
-## Why this bright tank's beer can't go in barrels ("" = it can).
+## Why this fermenter's beer can't go in barrels ("" = it can).
 static func fill_block_reason(cc, tank) -> String:
-	if tank.is_carbonated or tank.carb_active:
-		return "Beer goes in the barrel flat, before you carbonate it."
-	if tank.pints_remaining / PINTS_PER_GAL < MIN_GAL:
+	if not tank.done_fermenting():
+		return "It's still fermenting. Rack it into barrels once it's done and you've started cooling it."
+	if tank.rackable_gal() < MIN_GAL:
 		return "A barrel needs at least %d gallons." % int(MIN_GAL)
 	if cc.barrels_on_hand(SIZE) <= 0:
 		return "You need an empty 53-gal barrel (wood bench)."
@@ -38,7 +39,7 @@ static func fill_block_reason(cc, tank) -> String:
 
 ## How many barrels this tank would fill with the ones you have.
 static func fill_count(cc, tank) -> int:
-	var gal: float = tank.pints_remaining / PINTS_PER_GAL
+	var gal: float = tank.rackable_gal()
 	var n := int(gal / SIZE)
 	if gal - n * SIZE >= MIN_GAL:
 		n += 1
@@ -49,12 +50,12 @@ static func fill_from(cc, tank) -> int:
 	if fill_block_reason(cc, tank) != "":
 		return 0
 	var n := fill_count(cc, tank)
+	var gal := minf(tank.rackable_gal(), float(n * SIZE))
+	var beer: Dictionary = tank.rack_off(gal)
 	for i in n:
-		var gal := minf(tank.pints_remaining / PINTS_PER_GAL, float(SIZE))
 		cc._take_barrel(SIZE)
-		cc.beer_waiting.append({"batch": tank.batch_data.duplicate(true), "filter": tank.filter_facts(), "gal": gal,
+		cc.beer_waiting.append({"batch": beer.duplicate(true), "gal": minf(gal - i * SIZE, float(SIZE)),
 				"days": 0, "felt": 0.0, "damp": 0.0, "dry": 0.0, "musty": false})
-		tank.take_pints(gal * PINTS_PER_GAL)
 	cc.changed.emit()
 	return n
 
@@ -127,6 +128,7 @@ static func batch_of(barrels: Array) -> Dictionary:
 		notes[k] = float(NOTES[k]) * float(d["oak"])
 	d["flavor_profile"] = FlavorProfile.merged(d.get("flavor_profile", {}), [notes])
 	d["barrel_aged"] = true
+	d["conditioning_days"] = int(d.get("conditioning_days", 0)) + int(d["oak_days"])      # it drops clear in there
 	d["current_bbl"] = gal / 31.0
 	return d
 
@@ -204,7 +206,10 @@ static func pour_into(cc, tank, picks: Array) -> int:
 	if used.is_empty():
 		return 0
 	var barrels := used.map(func(i): return cc.beer_waiting[i])
-	tank.receive_barrels(batch_of(barrels), barrels[0].filter, gal * PINTS_PER_GAL)
+	tank.receive_barrels(batch_of(barrels), gal * PINTS_PER_GAL)
+	var bl = cc.get_node_or_null("/root/BrewLog")
+	if bl:
+		bl.get_batch(int(barrels[0].batch.get("brew_id", -1))).merge({"status": "Conditioning", "fermentation_phase": "Transferred to BBT", "current_vessel": "BT #%d" % tank.tank_id}, true)
 	used.reverse()      # last first, so the others keep their place
 	for i in used:
 		cc.beer_waiting.remove_at(i)

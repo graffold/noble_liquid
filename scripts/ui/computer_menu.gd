@@ -5571,7 +5571,7 @@ func _refresh_brew_log() -> void:
 				status_color = Color(0.95, 0.7, 0.2)
 			"D-Rest":
 				status_color = Color(0.95, 0.7, 0.2)
-			"Conditioning":
+			"Conditioning", "In Barrels":
 				status_color = Color(0.4, 0.7, 1.0)
 			"Ready":
 				status_color = Color(0.4, 0.85, 0.4)

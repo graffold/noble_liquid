@@ -526,34 +526,13 @@ func receive_batch(data: Dictionary, filter_type: int = 0, run_data: Dictionary 
 
 # ── Barrels (BeerBarrels) ────────────────────────────────────────────────────
 
-## How this beer was filtered, to go with it into the barrel.
-func filter_facts() -> Dictionary:
-	if filter_result == null:
-		return {}
-	return {"turbidity": filter_result.post_filter_turbidity, "type": filter_result.filter_type, "name": filter_result.filter_name}
-
-## Draw flat beer off into a barrel.
-func take_pints(pints: float) -> void:
-	pints_remaining = maxf(0.0, pints_remaining - pints)
-	if pints_remaining <= 0.5:
-		pints_remaining = 0.0
-		state = BrightTankState.KICKED
-		kicked.emit(self)
-
-## Beer back from the barrel: flat, and as clear as it went in.
-func receive_barrels(data: Dictionary, filter: Dictionary, pints: float) -> void:
+## Beer back from the barrel: flat, and as clear as its months in there left it.
+func receive_barrels(data: Dictionary, pints: float) -> void:
 	data["salts_noted"] = true
 	receive_batch(data)
 	pints_total = pints
 	pints_remaining = pints
-	if not filter.is_empty():
-		filter_result.post_filter_turbidity = float(filter["turbidity"])
-		filter_result.filter_type = int(filter["type"])
-		filter_result.filter_name = str(filter["name"])
-		batch_data["post_filter_turbidity"] = filter_result.post_filter_turbidity
-		batch_data["filter_name"] = filter_result.filter_name
-		batch_data["turbidity_description"] = FilteringSystem.turbidity_description(filter_result.post_filter_turbidity)
-	batch_data["salts_noted"] = false      # it's a new beer: taste it again
+	batch_data["salts_noted"] = false      # wait for the real volume before tasting it
 	_calculate_quality()
 
 ## Start force-carbonating this tank's beer. Returns "" on success or a reason
