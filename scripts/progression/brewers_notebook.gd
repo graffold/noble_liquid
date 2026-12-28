@@ -283,8 +283,18 @@ func _register_entries() -> void:
 		"as you go. A dig takes ~15 min, a beam ~20, clearing a collapse ~90.\n\n" +
 		"GAS: deeper pockets can knock you out. You wake at the brewery the " +
 		"next morning, a day lost. Stay shallow until you carry air kegs.\n\n" +
+		"SWINGING: hold the dig button to keep going. Or tap in time: press " +
+		"again just as the pick lands for a clean strike, 10 min instead of 15.\n\n" +
+		"THE DARK: you only see where your lamp has been. It lights less in " +
+		"the deep floors, and less again when the battery is low.\n\n" +
 		"CAVERNS: sealed pockets of wild yeast, each with its own flavor. " +
-		"Bright notes near the entrance, funkier deeper.\n\n" +
+		"Bright notes near the entrance, funkier deeper. Follow the smell: " +
+		"the corner of the screen says which way it comes from. Close by, " +
+		"pale bloom grows on the rock. The way in is where it's thickest.\n\n" +
+		"ECHO FORK: made at the metal shop (4 copper + 1 plank). Strike it " +
+		"and wild yeast rings back through the rock, or any metal you've " +
+		"already dug a piece of. The fine one hears further, and through " +
+		"one floor.\n\n" +
 		"ORE: copper and quartz near the top; iron, nickel and limestone deeper.\n\n" +
 		"Cave yeast NEVER comes into the brewhouse. It infects clean beer.\n\n" +
 		"Be out by taproom time.")

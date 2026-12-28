@@ -171,6 +171,8 @@ static func _build() -> void:
 		_r("mine_lamp",          "Mine Lamp",           "metal", {"steel_frame": 1, "glass_batch": 1, "cave_battery": 1}),
 		_r("iron_pickaxe",       "Iron Pickaxe",        "metal", {"iron_bar": 3, "plank": 1}),
 		_r("steel_pickaxe",      "Steel Pickaxe",       "metal", {"stainless_bar": 3, "steel_sheet": 1, "plank": 1}),
+		_r("echo_fork",          "Echo Fork",           "metal", {"copper": 4, "plank": 1}),
+		_r("echo_fork_fine",     "Fine Echo Fork",      "metal", {"echo_fork": 1, "stainless_bar": 2, "quartz": 2}),
 		_r("manganese_steel",    "Manganese Steel",     "metal", {"manganese_ore": 3, "iron_bar": 1, "charred_wood": 1}),
 		# ── Cave power (user 12-02): batteries + solar from cave finds ─────
 		_r("portable_battery",   "Portable Battery",    "metal", {"copper": 1, "zinc_ore": 1, "clay": 1}),

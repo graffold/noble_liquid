@@ -48,7 +48,7 @@ offset_right = 3732.0
 offset_bottom = 1052.0
 theme_override_colors/font_color = Color(0.5, 0.5, 0.6, 1)
 theme_override_font_sizes/font_size = 11
-text = "E: dig · Q: dig/climb down · Z: dig/climb up · F: beam · 1-5: pipe part, P: place · V: valve · G: crack air keg · H: place air keg · Tab: map · B: pipe builder"
+text = "E: dig (hold to keep swinging) · X: Echo Fork, C: tune it · Q: dig/climb down · Z: dig/climb up · F: beam · 1-5: pipe part, P: place · V: valve · G: crack air keg · H: place air keg · Tab: map · B: pipe builder"
 horizontal_alignment = 1
 
 [node name="TileLayer" type="TileMapLayer" parent="World"]
