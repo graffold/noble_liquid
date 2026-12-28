@@ -301,6 +301,15 @@ func _pass() -> void:
 			sh._bill = {"corn": 100.0, "rye": 50.0, "apple": 5.0}
 			sh.interact_from_manager()
 			return sh._menu)
+	await _run("moonshine still: the agent is coming", "res://scripts/forest/moonshine_still.gd", func():
+		var sh = _stock_still(true)
+		var st = root.get_node("/root/MoonshineState")
+		st.add_jars("bourbon", 4, 40)
+		st.strikes = 1
+		st.add_suspicion(100.0, "smoke from the still")
+		current_scene.add_child(sh)
+		sh.interact_from_manager()
+		return sh._menu)
 	await _run("still notebook", "res://scripts/forest/still_notebook.gd", func():
 		_stock_still(false).free()
 		var m = load("res://scripts/forest/still_notebook.gd").new()

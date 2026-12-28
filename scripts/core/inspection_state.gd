@@ -7,9 +7,8 @@
 #   • ROUTINE: one surprise health + safety visit a year, on a random day and
 #     hour. Unannounced. (User 11-17.)
 #   • FOLLOW-UP: a failed visit brings the same inspectors back FOLLOW_UP_DAYS later.
-#   • MORE LATER: moonshine (agent fines, strikes) will call schedule_visit()
-#     with its own reason, and the federal (TTB) inspector joins once excise
-#     tax exists. Nothing here knows about moonshine yet.
+#   • MORE LATER: the federal (TTB) inspector joins once excise tax exists.
+#     The moonshine agent goes to the still, not here (MoonshineState._agent_visit).
 #   A visit happens the next time you're in the brewery at/after its day+hour.
 #
 # WHAT (each check = a stop on the inspector's walk; checked as they arrive,
@@ -80,7 +79,6 @@ func _days_per_year() -> int:
 # ── Scheduling ────────────────────────────────────────────────────────────────
 
 ## Book a visit. kinds ⊂ ["health", "safety"] (later "ttb"). Returns the visit.
-## Moonshine / strikes will call this (reason "strike", "agent", ...).
 func schedule_visit(kinds: Array, day: int, hour: int = -1, reason: String = "routine") -> Dictionary:
 	if hour < 0:
 		hour = randi_range(int(VISIT_HOURS[0]), int(VISIT_HOURS[1]))
