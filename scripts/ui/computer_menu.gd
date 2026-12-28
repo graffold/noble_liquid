@@ -41,6 +41,7 @@ var social_media_script: Script = preload("res://scripts/ui/social_media_screen.
 var bookkeeping_script: Script = preload("res://scripts/ui/bookkeeping_screen.gd")
 var auctions_script: Script = preload("res://scripts/ui/auctions_screen.gd")
 var brewtown_script: Script = preload("res://scripts/ui/brew_town_screen.gd")
+var town_map_script: Script = preload("res://scripts/ui/town_map_screen.gd")
 var skill_tree_script: Script = preload("res://scripts/ui/skill_tree_screen.gd")
 var skill_tree_map_script: Script = preload("res://scripts/ui/skill_tree_map_screen.gd")
 # Set true when the open recipe page reports a save, so closing it shuts the
@@ -184,6 +185,7 @@ func _build_ui() -> void:
 	_build_brew_log_tab()
 	_build_research_tab()
 	_build_brewers_tab()
+	_build_town_map_tab()
 	_build_brewtown_tab()
 	_build_staff_tab()
 	_build_marketing_tab()
@@ -407,6 +409,42 @@ func _build_brewers_tab() -> void:
 
 func _open_brewers_screen() -> void:
 	var page = brewers_scene.instantiate()
+	self.visible = false
+	page.closed.connect(func():
+		if is_instance_valid(self):
+			self.visible = true
+	)
+	get_tree().current_scene.add_child(page)
+
+
+# --- Tab: Town Map ------------------------------------------------------------
+# Thin launcher for the Town Map screen (each borough's streets and landmarks).
+func _build_town_map_tab() -> void:
+	var page := VBoxContainer.new()
+	page.name = "Town Map"
+	page.add_theme_constant_override("separation", 8)
+	tabs.add_child(page)
+
+	var title := Label.new()
+	title.text = "Town Map"
+	title.add_theme_font_size_override("font_size", 20)
+	page.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "The five boroughs: streets, breweries, bars, shops and landmarks."
+	sub.add_theme_font_size_override("font_size", 12)
+	sub.add_theme_color_override("font_color", Color(0.6, 0.58, 0.5))
+	page.add_child(sub)
+
+	var open_btn := Button.new()
+	open_btn.text = "Open Town Map"
+	open_btn.custom_minimum_size = Vector2(240, 44)
+	open_btn.pressed.connect(_open_town_map_screen)
+	page.add_child(open_btn)
+
+
+func _open_town_map_screen() -> void:
+	var page = town_map_script.new()
 	self.visible = false
 	page.closed.connect(func():
 		if is_instance_valid(self):

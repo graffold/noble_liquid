@@ -14,7 +14,7 @@ const OFFICE := [
 	"res://scenes/brewhouse_menu.tscn",
 	"res://scripts/ui/bookkeeping_screen.gd", "res://scripts/ui/auctions_screen.gd",
 	"res://scripts/ui/social_media_screen.gd", "res://scripts/ui/skill_tree_screen.gd",
-	"res://scripts/ui/skill_tree_map_screen.gd", "res://scripts/ui/brew_town_screen.gd",
+	"res://scripts/ui/skill_tree_map_screen.gd", "res://scripts/ui/brew_town_screen.gd", "res://scripts/ui/town_map_screen.gd",
 	"res://scripts/ui/day_report_screen.gd", "res://scripts/ui/livery/livery_editor.gd",
 	"res://scripts/ui/brewery_naming_prompt.gd",
 ]

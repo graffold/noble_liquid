@@ -43,7 +43,7 @@ const OFFICE := [
 	"res://scenes/recipe_creation.tscn", "res://scenes/glass_storage_menu.tscn", "res://scenes/brewhouse_menu.tscn",
 	"res://scripts/ui/bookkeeping_screen.gd", "res://scripts/ui/auctions_screen.gd",
 	"res://scripts/ui/social_media_screen.gd", "res://scripts/ui/social_feed_screen.gd", "res://scripts/ui/skill_tree_screen.gd",
-	"res://scripts/ui/skill_tree_map_screen.gd", "res://scripts/ui/brew_town_screen.gd",
+	"res://scripts/ui/skill_tree_map_screen.gd", "res://scripts/ui/brew_town_screen.gd", "res://scripts/ui/town_map_screen.gd",
 	"res://scripts/ui/day_report_screen.gd", "res://scripts/ui/brewery_naming_prompt.gd",
 	"res://scripts/ui/gauge_style_panel.gd",
 	"res://scripts/ui/ticket_viewer.gd", "res://scripts/ui/invoice_book.gd",
