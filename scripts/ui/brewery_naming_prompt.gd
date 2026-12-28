@@ -144,10 +144,10 @@ func _build() -> void:
 		# pale ale for exercising the whirlpool/knockout flow. See TestSetup.
 		if not TestSetup.maybe_apply(get_tree(), name_val):
 			# Normal flow: hide this prompt but keep the node alive as the chain
-			# orchestrator — Livery Editor (logo) → Character Creator (brewer) → done.
+			# orchestrator — loading screen → Livery Editor (logo) → Character Creator (brewer) → done.
 			# The chain pops MenuStack and frees us at the very end (_end_chain).
 			_hide_prompt_ui()
-			_open_logo_editor()
+			NLLogoLoading.show_for(self, name_val, _open_logo_editor)
 			return
 		# Test-KO shortcut (no editor chain): close immediately.
 		var ms = get_node_or_null("/root/MenuStack")

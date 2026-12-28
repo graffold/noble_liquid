@@ -458,6 +458,7 @@ func _build_pause_menu() -> void:
 	_menu_button("The Heights (old)", box).pressed.connect(func(): _go("res://scenes/heights_campus.tscn"))
 	_menu_button("Crystal Oasis", box).pressed.connect(func(): _go("res://scenes/crystal_oasis.tscn"))
 	_menu_button("Exit to Parking Lot", box).pressed.connect(_exit_to_outside)
+	ControlsPanel.attach_left_of(box)
 
 func _menu_button(text: String, box: Control) -> Button:
 	var b := Button.new()
