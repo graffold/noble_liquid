@@ -430,11 +430,11 @@ static func _build_mash_data() -> void:
 # ─── Yeast Substitution System ─────────────────────────────────────────────
 # Each style has an ideal yeast (set in the BeerStyle.yeast field above).
 # Some styles allow backup yeasts with a score penalty (0.0–1.0 as fraction).
-# Penalty is applied to the "true to style" component of BeerQualityCalculator.
+# yeast_points() turns it into points off the finished beer's score.
 #
-# Example: American IPA ideal = Pacific Hoppy (0% penalty)
-#          backup 1 = Pub Classic (-5% = 0.05)
-#          backup 2 = Fogbreak (-15% = 0.15)
+# Example: American IPA ideal = Pacific Hoppy (nothing lost)
+#          backup 1 = Pub Classic (0.05 = -3 points)
+#          backup 2 = Fogbreak (0.15 = -12 points)
 #
 # Styles with no entry here (or empty array) = ideal yeast only, no subs.
 
@@ -458,6 +458,14 @@ static func get_yeast_subs(style_name: String) -> Array:
 		else:
 			_build_yeast_subs()
 	return _yeast_subs.get(style_name, [])
+
+const UNSUITED_POINTS := 30.0
+
+## Points a beer loses for its yeast (user 12-28: the more wrong, the more it costs):
+## 0.05 → 3, 0.10 → 7, 0.15 → 12, 0.20 → 18, and never more than UNSUITED_POINTS.
+static func yeast_points(penalty: float) -> float:
+	var step := maxf(penalty, 0.0) * 20.0
+	return minf(step * (step + 5.0) / 2.0, UNSUITED_POINTS)
 
 ## Check if a yeast family is allowed for a style. Returns the penalty (0.0 if ideal).
 ## Returns -1.0 if the yeast is NOT allowed for this style at all.
@@ -495,16 +503,17 @@ static func get_yeast_sub_message(style_name: String, yeast_family: int) -> Stri
 	var penalty = get_yeast_penalty(style_name, yeast_family)
 	if penalty == 0.0:
 		return ""  # Ideal yeast, no message needed
-	elif penalty < 0.0:
-		return "This yeast can't brew this style."
+	var cost := " (−%d points)" % roundi(yeast_points(penalty) if penalty > 0.0 else UNSUITED_POINTS)
+	if penalty < 0.0:
+		return "This yeast can't brew this style." + cost
 	elif penalty <= 0.05:
-		return "Not technically true to brand, but solid."
+		return "Not technically true to brand, but solid." + cost
 	elif penalty <= 0.10:
-		return "Not true to brand, just vibes."
+		return "Not true to brand, just vibes." + cost
 	elif penalty <= 0.15:
-		return "Bold choice... the judges won't love it."
+		return "Bold choice... the judges won't love it." + cost
 	else:
-		return "The yeast said 'I'll try' but it's nervous."
+		return "The yeast said 'I'll try' but it's nervous." + cost
 
 static func _build_yeast_subs() -> void:
 	var PH = YeastFamily.PACIFIC_HOP

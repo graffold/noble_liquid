@@ -1972,6 +1972,10 @@ func _finish_brew(auto_tank: FermentorTank = null) -> void:
 				active_recipe["bbl"] = float(active_recipe.get("bbl", 0.0)) + _bonus_bbl
 				print("[BrewhouseManager] %s Quantity bonus: +%.2f BBL" % [_qty_tree, _bonus_bbl])
 
+		# Wrong yeast for the style → the beer score. Staff brews never see the yeast menu,
+		# and brews saved before 12-28 have it under another name.
+		active_recipe["yeast_substitution_penalty"] = YeastDatabase.brew_penalty(active_recipe)
+
 		# ── Compute True to Brand score from brew-day mini-game results ──
 		# (An auto-brew already rolled this at start_auto_brew() time, since
 		# there's no minigame input here to compute it from.)

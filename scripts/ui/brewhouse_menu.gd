@@ -1345,9 +1345,7 @@ func _launch_yeast_selection(recipe_data: Dictionary) -> void:
 		recipe_data["yeast_name"] = chosen["yeast_name"]
 		recipe_data["yeast_family"] = chosen["yeast_family"]
 		recipe_data["yeast_source_type"] = chosen["source_type"]
-		recipe_data["yeast_penalty"] = chosen["penalty"]
-		if Seltzer.is_seltzer(recipe_data):
-			recipe_data["yeast_substitution_penalty"] = chosen["penalty"]
+		recipe_data["yeast_substitution_penalty"] = chosen["penalty"]
 		recipe_data["yeast_generation"] = chosen["generation"]
 		recipe_data["yeast_viability"] = chosen["viability"]
 
