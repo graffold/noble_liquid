@@ -153,6 +153,18 @@ func _register_entries() -> void:
 		"Cases in a cold box age at half speed. Count back from the FEST to pick " +
 		"your brew day.")
 
+	_add_entry("hard_seltzer", "Hard Seltzer", "Recipes",
+		"Sugar water with yeast in it, made to taste of whatever you add. No malt, " +
+		"no hops, no mash: boil it 10 minutes and knock it out.\n\n" +
+		"SUGAR alone doesn't keep yeast healthy the way malt does, so yeast nutrient goes " +
+		"in too. A soft, crisp water keeps it clean.\n\n" +
+		"FLAVOR goes in cold, once the yeast is done, and it's most of the score:\n" +
+		"• Real fruit adds color and calories.\n" +
+		"• Flavoring adds neither. Better ones score higher, and take less.\n" +
+		"• Every seltzer has a sweet spot. Bold flavors like mint and citrus need less, " +
+		"soft ones like melon need more, and so does a stronger seltzer.\n\n" +
+		"Add a little, brew it again, and read the first taste in the brew log.")
+
 	# ── Recipes ──
 	_add_entry("recipe_basics", "Building a Recipe", "Recipes",
 		"Pick the STYLE first. Everything else hangs off it.\n\n" +

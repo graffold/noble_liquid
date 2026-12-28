@@ -156,6 +156,8 @@ static func aim_for(key: String) -> float:
 
 ## The gravity to hunt for with all the fruit in the beer, mixed by juice. -1 = no fruit.
 static func fruit_aim(d: Dictionary) -> float:
+	if Seltzer.is_seltzer(d):      # stays dry: its hunt is how much flavor (Seltzer.check)
+		return -1.0
 	var juice: float = float(d.get("fruit_juice_lbs", 0.0))
 	return float(d.get("fruit_aim_lbs", 0.0)) / juice * 100.0 if juice > 0.0 else -1.0
 
@@ -169,7 +171,7 @@ const FRUIT_MAX_GAP := 3.0      # no bonus from here out
 
 ## `ph` < 0 = never measured (older beers, staff brews): no points either way.
 static func acid_adj(ph: float, kettle_share: float, style: String) -> float:
-	if ph < 0.0:
+	if ph < 0.0 or style == Seltzer.STYLE:      # a sugar wash is acidic on its own
 		return 0.0
 	if not is_sour_style(style):
 		return -WRONG_PH_PTS * clampf((4.1 - ph) / 0.7, 0.0, 1.0)
@@ -212,10 +214,10 @@ const BREW_KEYS := ["water", "water_ppm", "water_read", "salts", "yeast_substitu
 ## Copies the brew-day, sour + fruit facts from the fermenter's batch onto the one leaving it. The flavor
 ## goes too, but only for these beers: other beers don't carry theirs to the bright tank yet.
 static func carry(from: Dictionary, to: Dictionary) -> void:
-	for k in BATCH_KEYS + BREW_KEYS:
+	for k in BATCH_KEYS + BREW_KEYS + [Seltzer.DOSES]:
 		if from.has(k):
 			to[k] = from[k]
-	if is_soured(from) or from.has("fruit_lbs") or from.has("lactose_added_lbs"):
+	if Seltzer.is_seltzer(from) or is_soured(from) or from.has("fruit_lbs") or from.has("lactose_added_lbs"):
 		to["flavor_profile"] = from.get("flavor_profile", {})
 
 ## Rows for the computer's Brewing Additives list.

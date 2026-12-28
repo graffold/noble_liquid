@@ -3535,10 +3535,12 @@ func _close() -> void:
 ## The beer's real look: colour from its SRM (replaces the brand colour when
 ## known) and its haze / turbidity (0 brilliant-clear … 1 murky), which changes
 ## how the beer is drawn — filtered beer glows, hazy beer goes milky + opaque.
-func set_beer_look(srm: float, haze: float) -> void:
+func set_beer_look(srm: float, haze: float, color = null) -> void:
 	if _draw == null:
 		return
-	if srm > 0.5:
+	if color != null:
+		_draw.beer_color = color
+	elif srm > 0.5:
 		_draw.beer_color = BarPintRail._srm_to_color(srm)
 	_draw.haze = clampf(haze, 0.0, 1.0)
 	_draw.queue_redraw()

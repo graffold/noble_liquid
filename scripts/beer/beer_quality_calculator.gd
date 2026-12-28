@@ -20,7 +20,8 @@
 #   Malt, hops, water, knowing the brand: a few more points each.
 # All of that together stops at CEILING (94), and gets harder to earn above KNEE. The last
 # 5 points are the perfect dose of the right salt (BrewSalts), in a beer that's drunk at
-# its peak (PeakFreshness).
+# its peak (PeakFreshness). A hard seltzer has no malt or salts: its flavoring's quality and
+# dose stand in for them (Seltzer).
 class_name BeerQualityCalculator
 
 class FinishedBatch:
@@ -82,6 +83,7 @@ class FinishedBatch:
 	var final_plato: float = -1.0
 	var fruit_aim: float = -1.0                 # -1 = no fruit
 	var fruit_rate: float = 0.0                  # lb per bbl
+	var seltzer_pts: float = 0.0                 # hard seltzer: how close the flavor is to its sweet spot (Seltzer)
 
 class BeerQualityResult:
 	var style_match_score: float = 0.0
@@ -190,6 +192,10 @@ static func batch_from_data(d: Dictionary) -> FinishedBatch:
 	batch.final_plato = float(d.get("final_plato", -1.0))
 	batch.fruit_aim = SourBeer.fruit_aim(d)
 	batch.fruit_rate = float(d.get("fruit_rate", 0.0))
+	if Seltzer.is_seltzer(d):      # its flavoring stands in for malt and hops, and its dose for the salts
+		batch.malt_quality = Seltzer.quality(d)
+		batch.hop_quality = batch.malt_quality
+		batch.seltzer_pts = float(Seltzer.check(d)["pts"])
 	return batch
 
 ## Worst single off-flavor (0 clean … 1 strong) — what FlavorAppealCalculator docks.
@@ -209,7 +215,7 @@ static func score(batch: FinishedBatch) -> BeerQualityResult:
 	result.know_adj          = BrandKnowledge.points(batch.brand_brews)
 	result.acid_adj          = SourBeer.acid_adj(batch.beer_ph, batch.kettle_share, batch.target_style)
 	result.fruit_adj         = SourBeer.fruit_adj(batch.final_plato, batch.fruit_aim, batch.fruit_rate)
-	result.salt_adj          = BrewSalts.quality_adj(batch.salts, batch.target_style, batch.water_type, batch.actual_srm, batch.water_ppm)
+	result.salt_adj          = BrewSalts.quality_adj(batch.salts, batch.target_style, batch.water_type, batch.actual_srm, batch.water_ppm) + batch.seltzer_pts
 	result.peak              = PeakFreshness.at(batch.target_style, batch.days_since_packaged)
 	var raw: float = (result.style_match_score + result.process_score + result.freshness_score \
 		+ result.ingredient_score) * BASE_SHARE + result.malt_adj + result.hop_adj + result.water_adj \

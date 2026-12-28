@@ -149,6 +149,9 @@ static func _build():
 	]
 	for s in _all_styles:
 		_lookup[s.style_name] = s
+	# Not a beer, so it's looked up by name but left out of all_styles(): the malt-and-hops recipe
+	# pages, brewer talk and FEST quizzes that walk that list have nothing to say about it.
+	_lookup["Hard Seltzer"] = _make("Hard Seltzer",PH,4.0,8.0,0,5,0,2,0.0,0.15,5,9,7,4,8,"Clean; bubbly; tastes like whatever you put in it")
 	_build_turbidity_data()
 	_build_mash_data()
 	_build_carb_data()
@@ -185,6 +188,7 @@ static func _build_turbidity_data() -> void:
 	_set_turbidity("Czech Dark Lager",        0.00, 0.08)
 
 	# ── Clean ales — clear to slight haze ────────────────────────────────
+	_set_turbidity("Hard Seltzer",            0.00, 0.10)
 	_set_turbidity("American Wheat",          0.10, 0.25)
 	_set_turbidity("Blonde Ale",              0.02, 0.10)
 	_set_turbidity("American Pale Ale",       0.02, 0.12)
@@ -266,6 +270,7 @@ static func _set_carb(style_name: String, c_min: float, c_max: float) -> void:
 
 static func _build_carb_data() -> void:
 	# ── Pacific Hoppy (Clean / Hoppy American) ───────────────────────────
+	_set_carb("Hard Seltzer",                  2.7, 3.0)
 	_set_carb("American Wheat",                2.4, 2.7)
 	_set_carb("Blonde Ale",                    2.3, 2.6)
 	_set_carb("American Pale Ale",              2.2, 2.6)
@@ -498,6 +503,7 @@ static func _build_yeast_subs() -> void:
 	var AG = YeastFamily.ABBEY_GOLD
 
 	# ── Pacific Hoppy styles ───────────────────────────────────────────────
+	_yeast_subs["Hard Seltzer"]               = [_sub(OC, 0.05), _sub(CR, 0.10)]
 	_yeast_subs["American Wheat"]             = [_sub(CR, 0.05), _sub(OC, 0.10)]
 	_yeast_subs["Blonde Ale"]                 = [_sub(CR, 0.05), _sub(PC, 0.10)]
 	_yeast_subs["American Pale Ale"]          = [_sub(PC, 0.05), _sub(FB, 0.15)]

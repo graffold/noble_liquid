@@ -111,7 +111,7 @@ func pending_pints_from(tank: Node) -> float:
 func fill_color() -> Color:
 	var bd: Dictionary = _pending_batch_data if state == KegState.FILLING else batch_data
 	var srm: float = float(bd.get("actual_srm", bd.get("srm", 6.0))) if bd is Dictionary else 6.0
-	return KoPathwayOverlay._srm_color(srm if srm > 0.0 else 6.0)
+	return KoPathwayOverlay.liquid_color(bd, srm if srm > 0.0 else 6.0)
 
 # Visual dimensions — matches yeast keg (14×28 for sixtel, 28×28 for half BBL)
 const SIXTEL_WIDTH: float = 14.0

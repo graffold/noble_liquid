@@ -404,7 +404,7 @@ func _tick_see(delta: float) -> void:
 	if _see > 0.0:
 		var lq: Dictionary = _art_meta().get("liquid", {})
 		_paint_mat.set_shader_parameter("fill_h", 0.0 if cip_on else TankPaint.height_frac(lq, beer_fill_fraction()))
-		var bc: Color = KoPathwayOverlay._srm_color(beer_srm())
+		var bc: Color = KoPathwayOverlay.liquid_color(batch_data, beer_srm())
 		_paint_mat.set_shader_parameter("beer_col", Vector3(bc.r, bc.g, bc.b))
 		_paint_mat.set_shader_parameter("krausen", 0.03 if state == FermentorState.FERMENTING else 0.0)
 
