@@ -28,6 +28,7 @@ FOREST_AT = (1010, 330)          # the forest scene's north-west corner
 FOREST_SIZE = (9660, 5880)
 
 # ── the layout (edit me) ─────────────────────────────────────────────────────
+# Each borough's heart. lands() grows it outward until it meets a neighbour, the woods, the mountain or the lake.
 BOROUGHS = {
     "Maple Meadows": [(290, 480), (480, 400), (700, 400), (880, 450), (985, 560), (1000, 700), (1062, 725), (1080, 780),
                       (1086, 880), (1100, 1010), (1060, 1100), (860, 1150), (560, 1130), (330, 1010), (240, 760)],
@@ -41,8 +42,10 @@ BOROUGHS = {
 }
 MOUNTAIN = [(1062, 705), (1110, 705), (1175, 765), (1222, 850), (1230, 960), (1195, 1050), (1135, 1062),
             (1104, 970), (1090, 860), (1086, 770)]
-LAKE = [(1050, 1400), (1200, 1350), (1370, 1356), (1520, 1338), (1660, 1310), (1760, 1360), (1790, 1450), (1690, 1545),
-        (1430, 1575), (1180, 1560), (1060, 1490)]
+LAKE = [(1062, 1402), (1120, 1368), (1200, 1350), (1290, 1362), (1370, 1356), (1450, 1362), (1520, 1338), (1600, 1322),
+        (1680, 1300), (1745, 1328), (1728, 1378), (1790, 1408), (1838, 1462), (1770, 1500), (1700, 1492), (1668, 1540),
+        (1560, 1562), (1470, 1540), (1380, 1572), (1260, 1578), (1190, 1548), (1130, 1556), (1072, 1510), (1088, 1462),
+        (1040, 1440)]
 # The woods as drawn: the walkable forest (a rectangle in the game) plus the wild wood round it.
 WOODS = [(1012, 640), (985, 540), (1020, 455), (1000, 380), (1090, 335), (1200, 352), (1300, 322), (1420, 340), (1510, 305),
          (1590, 215), (1720, 150), (1850, 175), (1960, 120), (2110, 165), (2180, 270), (2150, 390), (2200, 500),
@@ -186,6 +189,69 @@ def centroid(poly):
     return sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly)
 
 
+def wobble(x, y):
+    """A smooth, repeatable -1..1 wobble across the map."""
+    return (math.sin(x / 61 + 1.7 * math.sin(y / 83)) + math.sin(y / 47 + 1.3 * math.sin(x / 71) + 2) + .6 * math.sin((x + y) / 29)) / 2.6
+
+
+GRID = 10
+
+
+def reach(name, y):
+    """How far a borough may grow into open land."""
+    if name == "Maple Meadows":         # farmland runs on to the west and south, the hills stop it in the north
+        return 70 + 330 * max(0, min(1, (y - 330) / 300))
+    if name == "Clonewood" and y < 745:       # Mill Creek is its north side
+        return 15
+    return {"Vista Point": 75, "The Heights": 75, "Clonewood": 105, "Crystal Oasis": 80}[name]
+
+
+def lands():
+    """{(col, row): borough} on a GRID-sized raster; open country is left out."""
+    solid = [smooth(q, True, 4) for q in (WOODS, LAKE, MOUNTAIN)]
+    out = {}
+    for row in range(-2, H // GRID + 2):
+        for col in range(-2, W // GRID + 2):
+            p = ((col + .5) * GRID, (row + .5) * GRID)
+            if any(inside(p, q) for q in solid):
+                continue
+            w = (p[0] + 24 * wobble(*p), p[1] + 24 * wobble(p[1] + 500, p[0]))
+            best = min((poly_dist(w, q), k) for k, q in BOROUGHS.items())
+            if best[0] < reach(best[1], p[1]):
+                out[col, row] = best[1]
+    return out
+
+
+def outlines(cells, name):
+    """The smoothed borders round a borough's cells (long loops only)."""
+    nxt = {}
+    for (c, r), k in cells.items():
+        if k != name:
+            continue
+        for there, a, b in (((c, r - 1), (c, r), (c + 1, r)), ((c + 1, r), (c + 1, r), (c + 1, r + 1)),
+                            ((c, r + 1), (c + 1, r + 1), (c, r + 1)), ((c - 1, r), (c, r + 1), (c, r))):
+            if cells.get(there) != name:
+                nxt.setdefault(a, []).append(b)
+    loops = []
+    while nxt:
+        a = first = next(iter(nxt))
+        loop = []
+        while a in nxt:
+            loop.append((a[0] * GRID, a[1] * GRID))
+            b = nxt[a].pop()
+            if not nxt[a]:
+                del nxt[a]
+            a = b
+            if a == first:
+                break
+        if len(loop) > 40:
+            n = len(loop)
+            for _ in range(2):
+                loop = [tuple(sum(loop[(i + j) % n][q] for j in range(-3, 4)) / 7 for q in (0, 1)) for i in range(n)]
+            loops.append(loop[::2])
+    return sorted(loops, key=len, reverse=True)
+
+
 # ── drawing ──────────────────────────────────────────────────────────────────
 def d(pts, closed=False):
     return "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in pts) + ("Z" if closed else "")
@@ -202,6 +268,11 @@ SYMBOLS = """
 <g id="factory"><ellipse cx="6" cy="1" rx="28" ry="4" fill="#1b3342" opacity=".25"/><path d="M-24 0v-14l10-7v7l10-7v7l10-7v7h16V0z" fill="#9a6250"/><path d="M12-14v-24h7v24z" fill="#7a4a3c"/><path d="M12-34h7v4h-7z" fill="#f3e6cb"/><path d="M-19-8h6v4h-6zM-8-8h6v4h-6zM3-8h6v4H3z" fill="#f2cf7e"/></g>
 <g id="ferris" fill="none" stroke="#a83c2c" stroke-width="2"><circle cy="-22" r="16" fill="#fbf5f0" fill-opacity=".6"/><path d="M-16-22h32M0-38v32M-11-33l22 22M11-33l-22 22M0-22L-9 0M0-22L9 0"/></g>
 <g id="boat"><path d="M-9 0h18l-4 5h-10z" fill="#8b5a3c"/><path d="M0-1v-20l10 18z" fill="#fffaf0"/><path d="M-2-1v-15l-7 13z" fill="#f5b5a8"/></g>
+<g id="hill"><path d="M-46 0Q-24-30 0-30T46 0z" fill="#9db27c"/><path d="M0-30Q24-30 46 0H14Q14-20 0-30z" fill="#8aa06c"/></g>
+<g id="tuft" fill="none" stroke="#7f9763" stroke-width="2" stroke-linecap="round"><path d="M0 0v-8M-4 0l-3-6M4 0l3-6"/></g>
+<g id="bloom"><circle r="2.4" fill="#fbf5f0"/><circle cx="8" cy="-4" r="2.4" fill="#f2cf7e"/><circle cx="-6" cy="-6" r="2.4" fill="#f5b5a8"/></g>
+<g id="reed" fill="none" stroke="#6d7f45" stroke-width="2" stroke-linecap="round"><path d="M0 0v-15M-5 0l-2-11M5 0l2-12"/><path d="M0-15v5M7-12l-1 4" stroke="#7a4f24" stroke-width="4"/></g>
+<g id="rock"><path d="M-10 0l3-8 8-3 8 6 2 5z" fill="#8f938c"/><path d="M1-11l8 6 2 5H3z" fill="#747a78"/></g>
 <g id="peak"><path d="M-34 0L-6-52 4-40 34 0z" fill="#8a9399"/><path d="M-6-52L4-40 34 0H4L-8-22z" fill="#667178"/><path d="M-6-52L4-40 6-30 0-34-6-27-10-33-16-32z" fill="#fdfaf4"/></g>
 """
 
@@ -211,7 +282,12 @@ def build_svg():
     T, C = trails(), creeks()
     o = []
     add = o.append
-    poly = {k: smooth(v, True) for k, v in BOROUGHS.items()}
+    cells = lands()
+    land = {k: outlines(cells, k) for k in BOROUGHS}
+    poly = {k: v[0] for k, v in land.items()}
+
+    def at_home(p, k):
+        return cells.get((int(p[0] // GRID), int(p[1] // GRID))) == k
     mtn, lake, woods = smooth(MOUNTAIN, True), smooth(LAKE, True), smooth(WOODS, True)
     fx, fy = FOREST_AT
     fw, fh = FOREST_SIZE[0] * S, FOREST_SIZE[1] * S
@@ -246,26 +322,45 @@ def build_svg():
     for _ in range(260):
         x, y = rng.uniform(0, W), rng.uniform(0, H)
         add(f'<ellipse cx="{x:.0f}" cy="{y:.0f}" rx="{rng.uniform(30, 90):.0f}" ry="{rng.uniform(8, 22):.0f}" fill="{rng.choice(["#c4d0a4", "#aebd8e"])}" opacity=".5"/>')
-    fills = {"Maple Meadows": "#dcc98a", "Vista Point": "#b7b3a0", "The Heights": "#c9b7a8", "Clonewood": "#c3d0a0", "Crystal Oasis": "#b5dccb"}
-    for k, p in poly.items():
-        add(f'<path d="{d(p, True)}" fill="{fills[k]}" stroke="#fbf5f0" stroke-width="6"/>')
-        add(f'<path d="{d(p, True)}" fill="none" stroke="#1b3342" stroke-width="2.5" stroke-dasharray="3 7" stroke-linecap="round"/>')
+    fills = {"Maple Meadows": "#dcc98a", "Vista Point": "#b7b3a0", "The Heights": "#c9b7a8", "Clonewood": "#d2cdb6", "Crystal Oasis": "#b5dccb"}
+    for k in poly:                              # soft edges, no drawn line
+        ps = "".join(d(p, True) for p in land[k])
+        add(f'<path d="{ps}" fill="none" stroke="{fills[k]}" stroke-width="22" stroke-linejoin="round" opacity=".45"/>')
+    for k in poly:
+        ps = "".join(d(p, True) for p in land[k])
+        add(f'<path d="{ps}" fill="{fills[k]}" stroke="{fills[k]}" stroke-width="5"/>')
 
-    # farm fields: rows inside Maple Meadows, clear of the yard and the roads
+    # farm fields: a crooked patchwork over Maple Meadows, clear of the yard, the roads and the water
     crop = ["#e3b54a", "#cfa03c", "#8fae5a", "#a9bf69", "#d8c06a", "#b98f4b"]
-    for gy in range(415, 1130, 62):
-        for gx in range(250, 1010, 92):
-            c = (gx + 42, gy + 27)
-            cor = [(gx + 4, gy + 3), (gx + 84, gy + 9), (gx + 80, gy + 55), (gx, gy + 49)]
-            if not all(inside(q, poly["Maple Meadows"]) for q in cor) or any(line_dist(c, w) < 45 for w in list(ways.values()) + [lines["farm"]] + water[:2]):
-                continue
-            if 780 < c[0] < 1110 and 680 < c[1] < 920 or math.hypot(c[0] - 500, c[1] - 1000) < 75 or rng.random() < .1:
-                continue
-            col = rng.choice(crop)
-            add(f'<path d="{d(cor, True)}" fill="{col}"/>')
-            for i in range(1, 7):
-                a = (cor[0][0] + (cor[1][0] - cor[0][0]) * i / 7, cor[0][1] + 6 * i / 7)
-                add(f'<path d="M{a[0]:.0f} {a[1]:.0f}l-4 46" stroke="#5c4a24" stroke-opacity=".28" stroke-width="3"/>')
+
+    def corner(i, j):
+        x, y = i * 88 + (j % 2) * 22, j * 60
+        return x + 30 * wobble(x * 1.7, y), y + 24 * wobble(y * 1.9 + 300, x)
+
+    def lerp(a, b, u):
+        return a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u
+    def field(q, small=False):
+        c = centroid(q)
+        whole, q = q, [lerp(v, c, .13 if small else .09) for v in q]
+        tests = q + [lerp(q[n], q[(n + 1) % 4], .5) for n in range(4)]
+        ok = (all(v[0] < 0 or at_home(v, "Maple Meadows") for v in tests)
+              and not any(line_dist(v, w) < 15 for v in tests + [c] for w in list(ways.values()) + [lines["farm"]] + water[:3])
+              and not any(770 < v[0] < 1110 and 680 < v[1] < 912 for v in tests) and math.hypot(c[0] - 500, c[1] - 1000) > 78)
+        if not ok:
+            if not small:               # no room for a whole field: try its quarters
+                m = [lerp(whole[n], whole[(n + 1) % 4], .5) for n in range(4)]
+                for n in range(4):
+                    field([whole[n], m[n], c, m[n - 1]], True)
+            return
+        add(f'<path d="{d(q, True)}" fill="{rng.choice(crop)}" stroke="#7d8f4e" stroke-opacity=".5" stroke-width="2" stroke-linejoin="round"/>')
+        rows = [(q[0], q[1], q[3], q[2]), (q[0], q[3], q[1], q[2])][rng.random() < .35]
+        count = 4 if small else 7
+        for n in range(1, count):
+            a, b = lerp(rows[0], rows[1], n / count), lerp(rows[2], rows[3], n / count)
+            add(f'<path d="{d([lerp(a, b, .06), lerp(a, b, .94)])}" stroke="#5c4a24" stroke-opacity=".28" stroke-width="3"/>')
+    for j in range(4, 28):
+        for i in range(-1, 14):
+            field([corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)])
 
     # forest floor, lake, water
     for grow, o_ in ((26, .35), (12, .6), (0, 1)):      # the trees thin out at the edge
@@ -304,8 +399,8 @@ def build_svg():
     busy = list(ways.values()) + list(lines.values()) + water + [loop, smooth(FREIGHT)]
     labels = [(1660, 480, 1920, 560), (320, 440, 700, 525), (1110, 78, 1430, 148), (1840, 760, 2110, 850), (1660, 735, 1800, 770)]
 
-    def free(p, gap, others=()):
-        return (all(line_dist(p, b) > gap for b in busy) and not any(a - 8 < p[0] < c + 8 and b < p[1] < e + 14 for a, b, c, e in labels)
+    def free(p, gap, others=(), wild=False):
+        return ((wild and not inside(p, mtn) or not any(inside(p, q) for q in (woods, lake, mtn))) and all(line_dist(p, b) > gap for b in busy) and not any(a - 8 < p[0] < c + 8 and b < p[1] < e + 14 for a, b, c, e in labels)
                 and all(math.hypot(p[0] - q[0], (p[1] - q[1]) * 1.4) > q[2] for q in others))
     pins = []
     for i, (nm, _b, at) in enumerate(BREWERIES):
@@ -335,30 +430,63 @@ def build_svg():
     for _ in range(5200):
         p = (rng.uniform(970, 2230), rng.uniform(105, 760))
         edge = line_dist(p, woods)
-        if (inside(p, woods) or edge < 45 and rng.random() < .12) and not inside(p, poly["Vista Point"]) and free(p, 10, keep + trees):
+        if (inside(p, woods) or edge < 45 and rng.random() < .12) and free(p, 10, keep + trees, True):
             trees.append((p[0], p[1], 16))
             high = p[1] < 330 + fh * .42 or p[0] > 1800
             spots.append((p[1], p[0], rng.choice(["pine", "pine", "oak"] if high else ["oak", "oak", "maple", "pine"]), rng.uniform(.85, 1.15)))
-    scatter(["pine"], poly["Vista Point"], 260, 16, 34)
-    scatter(["cabin"], poly["Vista Point"], 160, 20, 58, 1.0)
-    scatter(["maple", "oak"], poly["Maple Meadows"], 50, 22, 60)
-    scatter(["villa"], poly["Crystal Oasis"], 300, 17, 40, .95, .05)
-    scatter(["oak"], poly["Crystal Oasis"], 90, 15, 30, .7)
+    scatter(["pine"], poly["Vista Point"], 420, 14, 32)
+    scatter(["cabin"], poly["Vista Point"], 260, 27, 56, 1.0)
+    scatter(["rock"], poly["Vista Point"], 120, 14, 40, 1.0, .3)
+    scatter(["maple", "oak"], poly["Maple Meadows"], 130, 18, 55)
+    scatter(["villa"], poly["Crystal Oasis"], 420, 17, 40, .95, .05)
+    scatter(["oak"], poly["Crystal Oasis"], 160, 15, 30, .7)
     for x, y, s in [(1880, 1080, 1.0), (1835, 1130, .95), (1910, 1150, 1.05), (1990, 1060, .9), (1680, 1135, 1.2)]:
         spots.append((y, x, "factory", s))
         keep.append((x, y - 8, 36))
-    for gy in range(765, 1215, 34):             # Clonewood: the same house, over and over
-        for gx in range(1600, 2330, 31):
+    for gy in range(664, 1330, 34):             # Clonewood: the same house, over and over
+        for gx in range(1590, 2400, 31):
             p = (gx, gy + 4)
-            if inside(p, poly["Clonewood"]) and poly_dist(p, poly["The Heights"]) > 22 and free(p, 17, keep) and line_dist(p, poly["Clonewood"]) > 13:
+            if all(at_home((p[0] + a, p[1] + b), "Clonewood") for a in (-16, 16) for b in (-12, 12)) and free(p, 17, keep):
                 spots.append((p[1], p[0], "tract", 1.0))
     for x, y, k, s in [(640, 660, "barn", 1.1), (370, 760, "barn", 1.0), (460, 860, "barn", .9), (680, 1080, "barn", 1.0), (720, 470, "barn", .9),
                        (500, 1010, "ferris", 1.5), (1150, 1470, "boat", 1.1), (1610, 1400, "boat", 1.3), (1700, 1480, "boat", 1.0), (1300, 1540, "boat", 1.2)]:
         spots.append((y, x, k, s))
-    for _ in range(90):                         # outside the boroughs: hills with a few trees
-        p = (rng.uniform(20, W - 20), rng.uniform(30, H - 20))
-        if not any(inside(p, q) for q in list(poly.values()) + [mtn, lake, woods]) and p[1] < 1480 and free(p, 20) and not (p[0] < 830 and p[1] > 1160) and not (p[0] < 720 and p[1] < 250):
-            spots.append((p[1], p[0], rng.choice(["pine", "oak", "oak"]), 1.0))
+    # open country: mountains along the north, then groves, hills, meadow and reeds
+    def wild(p):
+        return (int(p[0] // GRID), int(p[1] // GRID)) not in cells and not (p[0] < 375 and p[1] < 160)
+    big = []
+    for _ in range(900):
+        p = (rng.uniform(0, W), rng.uniform(50, 330))
+        north = p[1] < 250 + 70 * wobble(p[0], 40) if p[0] < 1000 else p[0] > 1560 and (p[1] < 130 or p[0] > 2200)
+        if north and wild(p) and all(wild((p[0] + a, p[1] - 10)) for a in (-40, 40)) and free(p, 34, big):
+            big.append((p[0], p[1], 50))
+            spots.append((p[1], p[0], "peak", rng.uniform(.65, 1.2)))
+    for _ in range(500):
+        p = (rng.uniform(0, W), rng.uniform(330, H))
+        if wild(p) and all(wild((p[0] + a, p[1] - 8)) for a in (-50, 50)) and line_dist(p, lake) > 80 and free(p, 48, big):
+            big.append((p[0], p[1], 84))
+            spots.append((p[1] - 12, p[0], "hill", rng.uniform(.8, 1.35)))
+    small = []
+    for _ in range(9000):
+        p = (rng.uniform(0, W), rng.uniform(10, H))
+        if not wild(p) or not free(p, 14, small):
+            continue
+        shore = line_dist(p, lake) < 34
+        grove = wobble(p[0] * .55 + 90, p[1] * .7) > .12 or p[1] < 330
+        if shore and rng.random() < .6:
+            k, gap = "reed", 13
+        elif grove:
+            k, gap = rng.choice(["pine", "pine", "oak"] if p[1] < 500 else ["oak", "oak", "maple", "pine"]), 19
+        else:
+            k, gap = rng.choice(["tuft", "tuft", "tuft", "bloom", "rock", "oak"]), 30
+        small.append((p[0], p[1], gap))
+        spots.append((p[1], p[0], k, rng.uniform(.85, 1.15)))
+    for k in ("Maple Meadows", "Clonewood", "Vista Point"):       # hedgerow trees along the borders
+        for q in poly[k][::3]:
+            p = (q[0] + rng.uniform(-9, 9), q[1] + rng.uniform(-9, 9))
+            if rng.random() < .5 and 0 < p[0] < W and 0 < p[1] < H and free(p, 14, keep + small):
+                small.append((p[0], p[1], 17))
+                spots.append((p[1], p[0], "pine" if k == "Vista Point" else rng.choice(["oak", "oak", "maple"]), .8))
     for y, x, k, s in sorted(spots):
         add(f'<use href="#{k}" transform="translate({x:.1f} {y:.1f}) scale({s:.2f})"/>')
 
@@ -371,6 +499,12 @@ def build_svg():
             got.append(p)
             north_side = p[1] < 865
             blocks.append((p[1], p[0], rng.uniform(16, 36) if north_side else rng.uniform(8, 17)))
+    for _ in range(2600):
+        p = (rng.uniform(1200, 1760), rng.uniform(720, 1150))
+        if (all(at_home((p[0] + a, p[1] + b), "The Heights") for a in (-10, 10) for b in (-22, 6)) and not inside(p, ring) and line_dist(p, ring) > 9 and free(p, 15)
+                and not (1285 < p[0] < 1530 and 1000 < p[1] < 1095) and all(math.hypot(p[0] - q[0], p[1] - q[1]) > 17 for q in got)):
+            got.append(p)
+            blocks.append((p[1], p[0], rng.uniform(7, 14)))
     for y, x, h in sorted(blocks):
         c = rng.choice([("#a5523f", "#7d3b2c"), ("#5f7686", "#46596a"), ("#d2b48c", "#a88a62"), ("#8b5a3c", "#694129"), ("#3d5a6c", "#2b4352")])
         add(f'<path d="M{x-5:.1f} {y:.1f}v{-h:.1f}h7v{h:.1f}z" fill="{c[0]}"/><path d="M{x+2:.1f} {y:.1f}v{-h:.1f}h3v{h:.1f}z" fill="{c[1]}"/>')

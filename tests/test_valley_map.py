@@ -67,3 +67,11 @@ def test_every_rival_brewery_is_in_its_own_borough():
 
 def test_the_committed_map_is_up_to_date():
     assert vm.OUT.read_text(encoding="utf-8") == vm.build_svg(), "run: python tools/valley_map.py --png"
+
+
+def test_grown_boroughs_keep_their_heart_and_their_breweries():
+    cells = vm.lands()
+    for name, borough, at in vm.BREWERIES:
+        if at:
+            assert cells[int(at[0] // vm.GRID), int(at[1] // vm.GRID)] == borough, name
+    assert cells[int(vm.FARM[0] // vm.GRID), int(vm.FARM[1] // vm.GRID)] == "Maple Meadows"

@@ -39,5 +39,8 @@ real Heights 2.0 positions).
 
 ## Changing it
 
-Edit the layout at the top of `tools/valley_map.py`, then run
+Edit the layout at the top of `tools/valley_map.py`. Each borough is given a rough
+heart there; the script grows it outward until it meets a neighbour, the woods, the
+mountain or the lake, so borders shape themselves. The mountains, hills and groves
+round the outside are scenery. Then run
 `python tools/valley_map.py --png`. `tests/test_valley_map.py` checks the rules above.
