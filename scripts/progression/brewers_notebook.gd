@@ -162,7 +162,8 @@ func _register_entries() -> void:
 		"• Real fruit adds color and calories.\n" +
 		"• Flavoring adds neither. Better ones score higher, and take less.\n" +
 		"• Bought flavoring makes a good seltzer. For a great one, make your own, get the amount " +
-		"just right, and brew it until you know it by heart.\n" +
+		"just right, and brew it until you know it by heart. Even then a seltzer is a simple drink: " +
+		"a little over 90 is as good as they get.\n" +
 		"• Every seltzer has a sweet spot. Bold flavors like mint and citrus need less, " +
 		"soft ones like melon need more, and so does a stronger seltzer.\n\n" +
 		"• Your own, steeped from fruit, can be the best there is: four weeks in the jar, " +

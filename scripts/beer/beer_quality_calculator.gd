@@ -221,6 +221,8 @@ static func score(batch: FinishedBatch) -> BeerQualityResult:
 		+ result.ingredient_score) * BASE_SHARE + result.malt_adj + result.hop_adj + result.water_adj \
 		+ result.know_adj + result.acid_adj + result.fruit_adj
 	var finish: float = result.salt_adj * (result.peak if result.salt_adj > 0.0 else 1.0)
+	if batch.target_style == Seltzer.STYLE:
+		finish -= Seltzer.SIMPLE
 	result.total_score = clampf(ceiling(raw + result.flavor_adj) + finish, 0.0, 100.0)
 	result.judge_total = clampf(ceiling(raw + result.judge_flavor_adj) + finish, 0.0, 100.0)
 	result.grade = _grade_from_score(result.total_score)

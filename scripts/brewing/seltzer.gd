@@ -10,7 +10,8 @@
 # THE HUNT   the last points of the score are how close the flavor is to its sweet spot
 #            (a beer gets those from its brewing salts). Punchy flavors (mint, lime, coconut)
 #            need less, soft ones (melon, peach) more, and a stronger seltzer needs more.
-#            Bought flavoring only earns a share of those points, so past about 90 it takes your own.
+#            Bought flavoring only earns a share of those points, and a drink this simple scores SIMPLE
+#            points under a beer made as well, so the best there is lands a little over 90.
 # CALORIES   only seltzers count them: alcohol + whatever sugar is left, per 12 oz.
 #
 # All pure maths and tuning numbers — the menus, tanks and scoring call into here.
@@ -148,6 +149,7 @@ const PUNCH := {
 	"citrus": -0.06, "pineapple": -0.05, "green_apple": 0.05, "berry": 0.08, "floral": -0.15, "white_grape": 0.10,
 	"strawberry": 0.12, "stonefruit": 0.15, "melon": 0.20,
 }
+const SIMPLE := 4.0                   # points off every seltzer: no malt or hops to show off
 const BONUS := 4.5
 const CLOSE := 0.05                   # within 5% of the sweet spot is spot on
 const FAR := 0.30                     # 30% off earns nothing…
