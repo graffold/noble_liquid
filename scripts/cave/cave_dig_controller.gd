@@ -6,7 +6,8 @@
 # DEPTH-1-depth (north is up). Q / tap B digs or climbs DOWN a floor, Z / hold
 # B goes UP; the TileMapLayer is repainted for the new floor. Floors are a
 # pyramid — the deeper, the wider (CaveState.floor_rect); everything outside a
-# floor's rectangle is solid mountain. Flat-colored placeholder art.
+# floor's rectangle is solid mountain. How it all looks is CaveArt (cave_art.gd):
+# the TileMapLayer here is only the walls' collision.
 extends Node2D
 
 # TEMPORARY testing toggle — set back to true to restore cave-ins. Skips the
@@ -161,7 +162,10 @@ var _pad_b_held: float = -1.0   # >= 0 while a pad B press is being timed (tap =
 
 var _status_label: Label
 var _ore_dots: Dictionary = {}       # Vector2i(u,v) -> Color, for the visible floor (drawn by _ore_layer)
+var _ore_shapes: Dictionary = {}     # Vector2i(u,v) -> which mineral, for the picture it gets
 var _ore_layer: Node2D = null
+var _ground: CaveArt = null          # the rock and floor, as one picture
+var _dressing_layer: Node2D = null   # loose stones, stalagmites, mushrooms
 var _gallery_layer: Node2D = null   # stored pallets in a Band 3 cold gallery (CaveFreight)
 var _season_layer: Node2D = null    # cave seasons: channels, mud seams, the waterfall, wall bloom
 var _shaft_visuals: Dictionary = {}  # Vector2i(u,v) -> Node2D (hole down / ladder up)
@@ -177,8 +181,7 @@ var _corner_visuals: Dictionary = {}   # Vector2i(u,v) -> ColorRect (white glow 
 var _keg_visuals: Dictionary = {}   # placed_kegs() index -> Node2D (keg prop + safe-air bubble), only for the visible slice
 var _dig_indicator: Polygon2D   # red triangle — always points at whichever cell E would dig next
 var _cave_map: CanvasLayer = null   # persistent bottom-left widget, created once in _ready(); Tab toggles .visible
-var _exit_glow: Control = null   # gold "sunlight" radial glow over the exit door
-var _exit_visual: Node2D = null   # rocky archway + dark opening shape, so it actually reads as a cave mouth
+var _exit_visual: Node2D = null   # the timber frame at the cave mouth, daylight falling in through it
 var _exit_cell3: Vector3i = Vector3i.ZERO   # (col,row,depth) the exit door actually sits at
 var _showing_exit_path: bool = false   # M toggles a breadcrumb trail back to the exit
 var _exit_path_cells: Array = []   # cached CaveState.shortest_hollow_path() result, current -> exit
@@ -216,6 +219,15 @@ func _ready() -> void:
 			cs0.arrive_row = -1
 	_layer.position = GRID_ORIGIN
 	_layer.tile_set = _build_tileset()
+	_layer.self_modulate.a = 0.0   # collision only; _ground is what you see
+	_ground = CaveArt.new()
+	_world.add_child(_ground)
+	_world.move_child(_ground, _layer.get_index() + 1)   # under the player and every prop
+	_dressing_layer = Node2D.new()
+	_dressing_layer.name = "Dressing"
+	_dressing_layer.draw.connect(_draw_dressing)
+	_world.add_child(_dressing_layer)
+	_world.move_child(_dressing_layer, _ground.get_index() + 1)
 	_ore_layer = Node2D.new()
 	_ore_layer.name = "OreDots"
 	_ore_layer.z_index = 1
@@ -257,11 +269,9 @@ func _ready() -> void:
 	if _exit_door:
 		var exit_uv := world_to_uv(_exit_door.position)
 		_exit_cell3 = _cell3(exit_uv.x, exit_uv.y)
-		_exit_glow = _make_exit_glow()
-		_world.add_child(_exit_glow)
 		_exit_visual = _make_exit_visual()
 		_world.add_child(_exit_visual)
-		_update_exit_glow_visibility()
+		_update_exit_visual()
 	_cave_map = CaveMapView.new()
 	_cave_map.controller = self
 	_cave_map.visible = true   # auto-shown on entering the cave; Tab closes/reopens it
@@ -276,6 +286,7 @@ func _ready() -> void:
 	add_to_group("leave_guard")   # SceneDoor asks leave_warning() before the player leaves
 	_place_landmark(cs, "GoldPan1", cs.pool_room_center() if cs else Vector3i.ZERO)
 	_place_landmark(cs, "Cellar1", cs.cellar_room_center() if cs else Vector3i.ZERO)
+	_dress_landmarks()
 	_build_back_exit()
 	_build_pantry_door()
 	_refresh_spring_features()
@@ -300,6 +311,22 @@ func _place_landmark(cs, node_name: String, cell: Vector3i) -> void:
 	var n: Node2D = get_node_or_null("World/" + node_name)
 	if n:
 		n.global_position = uv_to_world_center(_uv_of(cell))
+
+## The pool and the cellar corner get their pictures (under their labels).
+func _dress_landmarks() -> void:
+	for pair in [["GoldPan1", "pool"], ["Cellar1", "cellar"]]:
+		var n := get_node_or_null("World/" + String(pair[0]))
+		if n == null:
+			continue
+		var flat := n.get_node_or_null("Visual") as CanvasItem
+		if flat:
+			flat.visible = false
+		var art := CaveArt.sprite(String(pair[1]), 0.8)
+		n.add_child(art)
+		n.move_child(art, 0)
+		var lbl := n.get_node_or_null("Label") as Label
+		if lbl:   # clear of the picture
+			lbl.position.y = -72.0
 
 ## Things that only exist on Floor 1 (the mouth, the manifold, the pool, the
 ## cellar room) hide + stop triggering on every other floor; the floor's
@@ -334,36 +361,22 @@ func _update_floor_props() -> void:
 		_gallery_layer.queue_redraw()
 	var band: int = 0 if _floor < cs.ENTRY_ROW else cs.band_of_row(_floor)
 	_layer.modulate = BAND_TINTS.get(band, Color(1, 1, 1))
-	_update_exit_glow_visibility()
+	if _ground:
+		_ground.set_band(_layer.modulate, band == 4)
+	if _dressing_layer:
+		_dressing_layer.modulate = _layer.modulate
+	_update_exit_visual()
 	_refresh_spring_features()
 	_refresh_lift()
 
-# ─── TileSet (procedural — no external art) ──────────────────────────────────
+# ─── TileSet: the walls' collision, one tile per kind of square. Never seen
+# (_layer is see-through); CaveArt draws the ground. ─────────────────────────
 func _build_tileset() -> TileSet:
 	var ts := TileSet.new()
 	ts.tile_size = Vector2i(CELL_W, CELL_H)
 	ts.add_physics_layer()
 
 	var img := Image.create(CELL_W * 9, CELL_H, false, Image.FORMAT_RGBA8)
-	img.fill_rect(Rect2i(CELL_W * 8, 0, CELL_W, CELL_H), Color(0.16, 0.34, 0.55))   # WATER_ATLAS
-	for i in 4:
-		for x in range(6, CELL_W - 6):
-			img.set_pixel(CELL_W * 8 + x, 10 + i * 14 + int(round(sin(float(x) * 0.3 + i) * 2.0)), Color(0.45, 0.65, 0.85))
-	# TOUGH: near-black rock shot through with pale blue-grey veins
-	img.fill_rect(Rect2i(CELL_W * 7, 0, CELL_W, CELL_H), Color(0.13, 0.13, 0.16))
-	for i in 5:
-		var y0: int = 8 + i * 12
-		for x in CELL_W:
-			var y: int = clampi(y0 + int(round(sin(float(x) * 0.21 + i * 1.7) * 3.0)), 0, CELL_H - 2)
-			img.set_pixel(CELL_W * 7 + x, y, Color(0.45, 0.52, 0.62))
-			img.set_pixel(CELL_W * 7 + x, y + 1, Color(0.32, 0.36, 0.44))
-	img.fill_rect(Rect2i(0, 0, CELL_W, CELL_H), Color(0.48, 0.45, 0.42))         # ROCK_ATLAS_SOFT
-	img.fill_rect(Rect2i(CELL_W, 0, CELL_W, CELL_H), Color(0.35, 0.32, 0.30))    # ROCK_ATLAS_MEDIUM (today's rock color)
-	img.fill_rect(Rect2i(CELL_W * 2, 0, CELL_W, CELL_H), Color(0.20, 0.18, 0.17)) # ROCK_ATLAS_HARD
-	img.fill_rect(Rect2i(CELL_W * 3, 0, CELL_W, CELL_H), Color(0.07, 0.065, 0.06)) # ROCK_ATLAS_UNBREAKABLE
-	img.fill_rect(Rect2i(CELL_W * 4, 0, CELL_W, CELL_H), Color(0.30, 0.18, 0.14)) # RUBBLE_ATLAS
-	img.fill_rect(Rect2i(CELL_W * 5, 0, CELL_W, CELL_H), Color(0.22, 0.5, 0.38))  # CAVERN_ATLAS
-	img.fill_rect(Rect2i(CELL_W * 6, 0, CELL_W, CELL_H), Color(0.40, 0.34, 0.25)) # PIPED_FLOOR_ATLAS — a worn tan floor, so the pipe on it stands out (user 12-21)
 	var tex := ImageTexture.create_from_image(img)
 
 	var atlas := TileSetAtlasSource.new()
@@ -659,9 +672,12 @@ func _paint_all() -> void:
 			_shaft_visuals[k].queue_free()
 	_shaft_visuals.clear()
 	_ore_dots.clear()
+	_ore_shapes.clear()
 	# This floor's rectangle + a one-square ring of the mountain's solid edge
 	# (out-of-floor cells are UNBREAKABLE rock, so the ring is the wall).
 	var r: Rect2i = cs.floor_rect(_floor)
+	var north_west := _uv_of(Vector3i(r.position.x, _floor, r.end.y - 1))
+	_ground.begin(Rect2i(north_west, r.size), GRID_ORIGIN)
 	for col in range(r.position.x - 1, r.end.x + 1):
 		for depth in range(r.position.y - 1, r.end.y + 1):
 			var uv := _uv_of(Vector3i(col, _floor, depth))
@@ -670,12 +686,48 @@ func _paint_all() -> void:
 		_season_layer.queue_redraw()
 	if _ore_layer:
 		_ore_layer.queue_redraw()
+	_dressing_layer.queue_redraw()
 	_refresh_vent_feed()
 	_refresh_pipe_legend()
 
+## Ore showing in the rock: its mineral's picture in its mineral's colour.
 func _draw_ore_dots() -> void:
 	for uv in _ore_dots:
-		_ore_layer.draw_rect(Rect2(GRID_ORIGIN + Vector2(uv.x * CELL_W + CELL_W - 22, uv.y * CELL_H + 8), Vector2(14, 14)), _ore_dots[uv])
+		var h: int = absi(hash(uv))
+		var at := uv_to_world_center(uv) + Vector2(float(h % 17) - 8.0, float((h / 17) % 17) - 8.0)
+		_ore_layer.draw_texture_rect(CaveArt.ore_tex(_ore_shapes.get(uv, "")), Rect2(at - CaveArt.ORE_SIZE / 2.0, CaveArt.ORE_SIZE), false, _ore_dots[uv])
+
+## Stones, stalagmites and mushrooms beside the walls of open, unused squares.
+func _draw_dressing() -> void:
+	var cs = get_node_or_null("/root/CaveState")
+	if cs == null:
+		return
+	if _floor == cs.ENTRY_ROW:   # the haulage way's track
+		for d in range(cs.HAULAGE_LO, cs.HAULAGE_HI + 1):
+			if cs.is_hollow(cs.F1X + 1, _floor, d):
+				CaveArt.put(_dressing_layer, "rail", uv_to_world_center(_uv_of(Vector3i(cs.F1X + 1, _floor, d))) + Vector2(CELL_W / 2.0, 0))
+	var r: Rect2i = cs.floor_rect(_floor)
+	for col in range(r.position.x, r.end.x):
+		for depth in range(r.position.y, r.end.y):
+			var cell := Vector3i(col, _floor, depth)
+			var uv := _uv_of(cell)
+			var kind := _ground.kind_at(uv)
+			if kind < CaveArt.K_FLOOR or _shaft_visuals.has(uv) or not _dressing_allowed(cs, cell):
+				continue
+			var d := CaveArt.dressing(cell, kind, _ground.kind_at(uv + Vector2i(1, 0)) < CaveArt.K_FLOOR, _ground.kind_at(uv + Vector2i(0, -1)) < CaveArt.K_FLOOR)
+			if not d.is_empty():
+				CaveArt.put(_dressing_layer, d["prop"], uv_to_world_center(uv) + d["at"], d["size"])
+
+## Not where something else stands: the way in, the haulage way, the lift, the
+## pool, the cellar corner, the doors, the spring.
+func _dressing_allowed(cs, c: Vector3i) -> bool:
+	if cs.is_haulage_cell(c.x, c.y, c.z) or c in cs.entrance_pocket_cells():
+		return false
+	var taken: Array = [cs.lift_cell(_floor), cs.SPRING_CELL, cs.BACK_EXIT_CELL, cs.PANTRY_DOOR_CELL, cs.pool_room_center(), cs.cellar_room_center()]
+	for t in taken:
+		if t.y == c.y and absi(t.x - c.x) <= 1 and absi(t.z - c.z) <= 1:
+			return false
+	return true
 
 const SHOW_CORNER_GLOW := false
 
@@ -701,43 +753,15 @@ func _refresh_shaft_visual(u: int, v: int, cell3: Vector3i, state: int) -> void:
 		return
 	var m := Node2D.new()
 	m.z_index = 2
-	var wood := Color(0.72, 0.52, 0.28)
-	var wood_dark := Color(0.42, 0.29, 0.15)
-	if down:
-		# a dark square hole with a rim, the ladder's top poking out of it
-		var rim := Polygon2D.new()
-		rim.polygon = PackedVector2Array([Vector2(6, 6), Vector2(58, 6), Vector2(58, 58), Vector2(6, 58)])
-		rim.color = Color(0.22, 0.2, 0.18)
-		m.add_child(rim)
-		var hole := Polygon2D.new()
-		hole.polygon = PackedVector2Array([Vector2(11, 11), Vector2(53, 11), Vector2(53, 53), Vector2(11, 53)])
-		hole.color = Color(0.02, 0.02, 0.03)
-		m.add_child(hole)
-	if up:
-		# a pool of light falling from the opening above
-		var light := Polygon2D.new()
-		light.polygon = PackedVector2Array([Vector2(4, 4), Vector2(60, 4), Vector2(60, 60), Vector2(4, 60)])
-		light.color = Color(1.0, 0.92, 0.65, 0.28)
+	if up:   # light falling from the opening above
+		var light := Sprite2D.new()
+		light.texture = CaveArt.glow_tex()
+		light.modulate = Color(1.0, 0.92, 0.65, 0.5)
+		light.position = Vector2(CELL_W, CELL_H) / 2.0
 		m.add_child(light)
-	# the ladder: rails + rungs (brighter at the top when it goes up)
-	for x in [21.0, 43.0]:
-		var rail := Line2D.new()
-		rail.width = 5.0
-		rail.default_color = wood_dark
-		rail.points = PackedVector2Array([Vector2(x, 4 if up else 14), Vector2(x, 60 if down else 52)])
-		m.add_child(rail)
-		var rail_hi := Line2D.new()
-		rail_hi.width = 2.0
-		rail_hi.default_color = wood
-		rail_hi.points = rail.points
-		m.add_child(rail_hi)
-	for i in 5:
-		var y: float = 12.0 + i * 10.0
-		var rung := Line2D.new()
-		rung.width = 4.0
-		rung.default_color = wood.darkened(0.1 * i) if down and not up else wood   # fading into the dark below
-		rung.points = PackedVector2Array([Vector2(21, y), Vector2(43, y)])
-		m.add_child(rung)
+	var ladder := CaveArt.sprite("ladder_both" if up and down else ("ladder_down" if down else "ladder_up"))
+	ladder.position = Vector2(CELL_W, CELL_H) / 2.0
+	m.add_child(ladder)
 	# a sign: which way + which button
 	var sign_txt: String = ("▲ Z  ▼ Q" if up and down else ("▼ Q · down" if down else "▲ Z · up"))
 	var tag := Label.new()
@@ -746,7 +770,7 @@ func _refresh_shaft_visual(u: int, v: int, cell3: Vector3i, state: int) -> void:
 	tag.add_theme_color_override("font_color", Color(1.0, 0.93, 0.6))
 	tag.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	tag.add_theme_constant_override("outline_size", 4)
-	tag.position = Vector2(2, -18)
+	tag.position = Vector2(2, -34 if up else -22)
 	m.add_child(tag)
 	m.position = GRID_ORIGIN + Vector2(u * CELL_W, v * CELL_H)
 	_world.add_child(m)
@@ -774,6 +798,7 @@ func _paint_uv(u: int, v: int) -> void:
 	else:
 		var hardness: int = int(cell.get("hardness", 0))
 		_layer.set_cell(coord, _source_id, _rock_atlas_for(hardness))
+	_ground.set_kind(coord, _ground_kind(cs, cell3, state, int(cell.get("hardness", 0))))
 	_refresh_beam_visual(u, v, cell3)
 	_refresh_pipe_visual(u, v, cell3)
 	_refresh_ore_spot_visual(u, v, state, cell)
@@ -781,17 +806,42 @@ func _paint_uv(u: int, v: int) -> void:
 	_refresh_water_pipe_visual(u, v, cell3)
 	_refresh_shaft_visual(u, v, cell3, state)
 
-## A small colored dot on any ROCK cell carrying ore — see ORE_SPOT_COLORS.
+## What the ground picture shows on this square (CaveArt.K_*).
+func _ground_kind(cs, c: Vector3i, state: int, hardness: int) -> int:
+	if state == cs.CellState.RUBBLE:
+		return CaveArt.K_RUBBLE
+	var sea = get_node_or_null("/root/CaveSeasons")
+	var wet: bool = sea != null and sea.is_wet()
+	if state == cs.CellState.HOLLOW:
+		if cs.is_flooded(c.x, c.y, c.z):
+			return CaveArt.K_WATER
+		if cs.is_piped_any(c.x, c.y, c.z):
+			return CaveArt.K_WORN
+		if cs.is_cavern_cell(c.x, c.y, c.z):
+			return CaveArt.K_CAVERN
+		return CaveArt.K_BED if c in cs._channels else CaveArt.K_FLOOR
+	if c in cs._mud_seams:
+		return CaveArt.K_MUD_WET if wet else CaveArt.K_MUD_DRY
+	match hardness:
+		1: return CaveArt.K_MEDIUM
+		2: return CaveArt.K_HARD
+		3: return CaveArt.K_SOLID
+		4: return CaveArt.K_TOUGH
+		_: return CaveArt.K_SOFT
+
+## The mineral showing on any ROCK cell carrying ore — see ORE_SPOT_COLORS.
 ## Kept in _ore_dots and drawn by ONE node (_draw_ore_dots), since a deep
 ## floor can carry thousands of them.
 func _refresh_ore_spot_visual(u: int, v: int, state: int, cell: Dictionary) -> void:
 	var key := Vector2i(u, v)
 	var ore_var := String(cell.get("ore_var", ""))
 	if state != 0 or ore_var == "" or not ORE_SPOT_COLORS.has(ore_var):   # 0 == CaveState.CellState.ROCK
+		_ore_shapes.erase(key)
 		if _ore_dots.erase(key) and _ore_layer:
 			_ore_layer.queue_redraw()
 		return
 	_ore_dots[key] = ORE_SPOT_COLORS[ore_var]
+	_ore_shapes[key] = ore_var
 	if _ore_layer:
 		_ore_layer.queue_redraw()
 
@@ -1418,21 +1468,9 @@ func _pipe_disc(center: Vector2, rad: float, col: Color) -> Polygon2D:
 func _make_beam_marker() -> Node2D:
 	# Seen from above: four corner posts with two timbers across the ceiling.
 	var marker := Node2D.new()
-	var span := float(CELL_W - 16)
-	for y in [0.0, span - 6.0]:
-		var timber := ColorRect.new()
-		timber.color = Color(0.55, 0.4, 0.22, 0.85)
-		timber.size = Vector2(span, 6)
-		timber.position = Vector2(0, y)
-		timber.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		marker.add_child(timber)
-	for p in [Vector2(-2, -2), Vector2(span - 8, -2), Vector2(-2, span - 8), Vector2(span - 8, span - 8)]:
-		var post := ColorRect.new()
-		post.color = Color(0.42, 0.30, 0.15)
-		post.size = Vector2(10, 10)
-		post.position = p
-		post.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		marker.add_child(post)
+	var timbers := CaveArt.sprite("beam")
+	timbers.position = Vector2(CELL_W, CELL_H) / 2.0 - Vector2(8, 8)   # the marker sits 8 px into its square
+	marker.add_child(timbers)
 	return marker
 
 func _refresh_beam_visual(u: int, v: int, cell3: Vector3i) -> void:
@@ -1476,6 +1514,8 @@ func _on_cell_changed(col: int, row: int, depth: int) -> void:
 		_paint_uv(uv.x, uv.y)
 	if _season_layer and cs and row == _floor and cs.is_haulage_cell(col, row, depth):
 		_season_layer.queue_redraw()   # a haulage-way cave-in cleared
+	if _dressing_layer and row == _floor:
+		_dressing_layer.queue_redraw()
 	if cs and row == cs.ENTRY_ROW:
 		_refresh_vent_feed()
 
@@ -1801,90 +1841,40 @@ func _update_dig_indicator() -> void:
 			and int(target_cell.get("hardness", 0)) == cs.RockHardness.UNBREAKABLE
 		_dig_indicator.color = Color(0.15, 0.13, 0.12) if unbreakable else Color(0.9, 0.15, 0.1)
 
-# ─── Exit glow — a warm gold "sunlight" radial glow over the exit door so
-# players always know which way is out, same TextureRect + radial
-# GradientTexture2D technique as the corner-glow, just warmer and bigger
-# (a landmark, not a per-tile hint) and gold instead of white. Created once
-# in _ready() (the door never moves) — only its .visible toggles, whenever
-# the view actually shows the door's own (col,row,depth).
-func _make_exit_glow() -> TextureRect:
-	var w := CELL_W + 40
-	var h := CELL_H + 40
-	var gradient := Gradient.new()
-	gradient.set_color(0, Color(1.0, 0.85, 0.35, 0.95))
-	gradient.set_color(1, Color(1.0, 0.85, 0.35, 0.0))
-	var tex := GradientTexture2D.new()
-	tex.gradient = gradient
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	tex.width = w
-	tex.height = h
-	var glow := TextureRect.new()
-	glow.texture = tex
-	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	glow.stretch_mode = TextureRect.STRETCH_SCALE
-	glow.size = Vector2(w, h)
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	glow.z_index = 10
-	return glow
-
-## A rounded, natural-looking archway (a stone frame around a dark opening)
-## so the exit reads as an actual cave mouth at a glance, not just a colored
-## square with a label. Points are built bottom-up around a local origin at
-## the shape's own bottom-center (floor level) — a rectangle up to
-## `straight_h`, then a semicircular arch over the top — so both the outer
-## stone frame and the inner dark opening can reuse the same shape function
-## at two different sizes.
-func _arch_points(width: float, height: float) -> PackedVector2Array:
-	var straight_h: float = height * 0.55
-	var radius: float = width / 2.0
-	var pts := PackedVector2Array()
-	pts.append(Vector2(-radius, 0.0))
-	pts.append(Vector2(-radius, -straight_h))
-	const SEGMENTS := 14
-	for i in range(SEGMENTS + 1):
-		var t: float = float(i) / float(SEGMENTS)
-		var angle: float = PI - t * PI
-		pts.append(Vector2(cos(angle) * radius, -straight_h - sin(angle) * radius))
-	pts.append(Vector2(radius, 0.0))
-	return pts
-
-## Outer warm-stone frame + inner near-black opening, in that draw order —
-## the gold "sunlight" glow (z_index 10, well above this shape's z_index 4)
-## then sits on top, reading as daylight glowing out through the dark hole.
-## Top-down the cave mouth is daylight spilling in through the west wall of
-## the entrance pocket: a bright strip along the whole pocket.
+# ─── The way out: top-down, the cave mouth is daylight spilling in through the
+# west wall of the entrance pocket, inside a timber frame. Only on Floor 1.
 func _make_exit_visual() -> Node2D:
 	var root := Node2D.new()
 	root.z_index = 4
 	var cs = get_node_or_null("/root/CaveState")
 	var n: int = (cs.ENTRANCE_DEPTH_HI - cs.ENTRANCE_DEPTH_LO + 1) if cs else 4
-	var strip := Polygon2D.new()
-	strip.polygon = PackedVector2Array([Vector2(-14, 0), Vector2(0, 0), Vector2(0, n * CELL_H), Vector2(-14, n * CELL_H)])
-	strip.color = Color(0.95, 0.88, 0.55)
-	root.add_child(strip)
-	var spill := Polygon2D.new()   # light falling in across the floor
-	spill.polygon = PackedVector2Array([Vector2(0, 0), Vector2(60, 16), Vector2(60, n * CELL_H - 16), Vector2(0, n * CELL_H)])
-	spill.color = Color(1.0, 0.92, 0.6, 0.16)
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1.0, 0.92, 0.62, 0.75))
+	fade.set_color(1, Color(1.0, 0.92, 0.62, 0.0))
+	fade.add_point(0.35, Color(1.0, 0.92, 0.62, 0.26))
+	var light := GradientTexture2D.new()
+	light.gradient = fade
+	light.width = 128
+	light.height = 8
+	var spill := Polygon2D.new()   # light falling in across the floor, widening as it goes
+	spill.texture = light
+	spill.polygon = PackedVector2Array([Vector2(0, 14), Vector2(150, 0), Vector2(150, n * CELL_H), Vector2(0, n * CELL_H - 14)])
+	spill.uv = PackedVector2Array([Vector2(0, 0), Vector2(128, 0), Vector2(128, 8), Vector2(0, 8)])
 	root.add_child(spill)
+	var frame := CaveArt.sprite("mouth_frame", float(n) / 4.0)
+	frame.position = Vector2(8, n * CELL_H / 2.0)
+	root.add_child(frame)
 	return root
 
-## The cave mouth only exists on Floor 1.
-func _update_exit_glow_visibility() -> void:
-	if _exit_glow == null:
+func _update_exit_visual() -> void:
+	if _exit_visual == null:
 		return
-	_exit_glow.visible = _floor == _exit_cell3.y
-	if _exit_glow.visible:
-		var center := uv_to_world_center(_uv_of(_exit_cell3))
-		_exit_glow.position = center - _exit_glow.size / 2.0
-	if _exit_visual:
-		_exit_visual.visible = _exit_glow.visible
-		var cs = get_node_or_null("/root/CaveState")
-		if _exit_visual.visible and cs:
-			# top-left of the pocket's north-west cell, on the west wall
-			var nw := Vector3i(cs.ENTRANCE_COL_LO, cs.ENTRY_ROW, cs.ENTRANCE_DEPTH_HI)
-			_exit_visual.position = uv_to_world_center(_uv_of(nw)) - Vector2(CELL_W, CELL_H) / 2.0
+	_exit_visual.visible = _floor == _exit_cell3.y
+	var cs = get_node_or_null("/root/CaveState")
+	if _exit_visual.visible and cs:
+		# top-left of the pocket's north-west cell, on the west wall
+		var nw := Vector3i(cs.ENTRANCE_COL_LO, cs.ENTRY_ROW, cs.ENTRANCE_DEPTH_HI)
+		_exit_visual.position = uv_to_world_center(_uv_of(nw)) - Vector2(CELL_W, CELL_H) / 2.0
 
 # ─── "Show me the way back to the exit" (M) — a pure navigation aid over
 # already-dug tunnels, both in this 2D view and on CaveMapView's 3D widget.
@@ -3354,14 +3344,14 @@ func _draw_push(cs, font: Font) -> void:
 		var cc: Vector3i = cs.camp_center(b)
 		if cc.y == _floor and cs.is_hollow(cc.x, cc.y, cc.z):
 			var p := uv_to_world_center(_uv_of(cc))
-			_season_layer.draw_rect(Rect2(p + Vector2(-40, -10), Vector2(56, 22)), Color(0.45, 0.32, 0.2))       # bedroll
-			_season_layer.draw_circle(p + Vector2(30, -20), 10.0, Color(1.0, 0.8, 0.4, 0.25 if cs.camp_found(b) else 0.6))   # his lantern
+			CaveArt.put_glow(_season_layer, p + Vector2(40, 8), 60.0, Color(1.0, 0.8, 0.4, 0.2 if cs.camp_found(b) else 0.55))
+			CaveArt.put(_season_layer, "camp", p, 0.9)
 			_season_layer.draw_string(font, p + Vector2(-40, -40), "the OG's camp" + (" (searched)" if cs.camp_found(b) else ""), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.95, 0.85, 0.55))
 	# finds that have built back up
 	for s in cs.renew_spots_on(_floor):
 		if bool(s[2]):
 			var q := uv_to_world_center(_uv_of(s[0]))
-			_season_layer.draw_circle(q, 9.0, Color(ORE_SPOT_COLORS.get(String(s[1]), Color(0.9, 0.9, 0.9)), 0.9))
+			_season_layer.draw_texture_rect(CaveArt.ore_tex(String(s[1])), Rect2(q - Vector2(16, 16), Vector2(32, 32)), false, ORE_SPOT_COLORS.get(String(s[1]), Color(0.9, 0.9, 0.9)))
 			_season_layer.draw_arc(q, 14.0, 0.0, TAU, 14, Color(1, 1, 1, 0.5), 1.5)
 	# nuggets washed into the channels by the spring flood
 	for c in cs._channels:
@@ -3675,26 +3665,9 @@ func _build_back_exit() -> void:
 	_back_exit_visual = Node2D.new()
 	_back_exit_visual.name = "BackExitVisual"
 	_back_exit_visual.z_index = 4
-	var shaft := Polygon2D.new()   # daylight falling in from the hole above
-	shaft.polygon = PackedVector2Array([Vector2(14, 0), Vector2(CELL_W - 14, 0), Vector2(CELL_W + 6, CELL_H), Vector2(-6, CELL_H)])
-	shaft.color = Color(1.0, 0.95, 0.7, 0.22)
-	_back_exit_visual.add_child(shaft)
-	var hole := Polygon2D.new()
-	hole.polygon = PackedVector2Array([Vector2(10, 0), Vector2(CELL_W - 10, 0), Vector2(CELL_W - 16, 14), Vector2(16, 14)])
-	hole.color = Color(0.75, 0.9, 0.55)   # leaves + sky through the opening
-	_back_exit_visual.add_child(hole)
-	for x in [20.0, CELL_W - 20.0]:   # ladder rails
-		var rail := Line2D.new()
-		rail.width = 3.0
-		rail.default_color = Color(0.45, 0.32, 0.2)
-		rail.points = PackedVector2Array([Vector2(x, 4), Vector2(x, 60)])
-		_back_exit_visual.add_child(rail)
-	for i in 5:
-		var rung := Line2D.new()
-		rung.width = 3.0
-		rung.default_color = Color(0.45, 0.32, 0.2)
-		rung.points = PackedVector2Array([Vector2(20, 10 + i * 11), Vector2(CELL_W - 20, 10 + i * 11)])
-		_back_exit_visual.add_child(rung)
+	var ladder := CaveArt.sprite("back_exit")   # up through a leafy hole, to the forest
+	ladder.position = Vector2(CELL_W, CELL_H) / 2.0
+	_back_exit_visual.add_child(ladder)
 	var lbl := Label.new()
 	lbl.text = "BACK EXIT ↑ (the still)"
 	lbl.add_theme_font_size_override("font_size", 11)
@@ -3755,11 +3728,7 @@ func _refresh_spring_features() -> void:
 		_spring_art = Node2D.new()
 		_spring_art.name = "LimestoneSpring"
 		_spring_art.z_index = 2
-		var art := WaterSourceArt.new()
-		art.water = cs.SPRING_WATER
-		art.piped = false
-		art.scale = Vector2(0.55, 0.9)
-		_spring_art.add_child(art)
+		_spring_art.add_child(CaveArt.sprite("spring_pool", 0.6))
 		var lbl := Label.new()
 		lbl.text = "Deepstone Dark spring"
 		lbl.add_theme_font_size_override("font_size", 10)
@@ -3818,29 +3787,14 @@ func _build_pantry_door() -> void:
 	_pantry_visual = Node2D.new()
 	_pantry_visual.name = "PantryDoorVisual"
 	_pantry_visual.z_index = 4
-	var frame := Polygon2D.new()   # rough timber frame set into the rock
-	frame.polygon = PackedVector2Array([Vector2(2, 14), Vector2(30, 14), Vector2(30, CELL_H - 6), Vector2(2, CELL_H - 6)])
-	frame.color = Color(0.35, 0.24, 0.14)
-	_pantry_visual.add_child(frame)
-	var door := Polygon2D.new()
-	door.polygon = PackedVector2Array([Vector2(6, 20), Vector2(26, 20), Vector2(26, CELL_H - 10), Vector2(6, CELL_H - 10)])
-	door.color = Color(0.55, 0.38, 0.22)
-	_pantry_visual.add_child(door)
-	for i in 3:   # planks
-		var pl := Line2D.new()
-		pl.width = 1.5
-		pl.default_color = Color(0.4, 0.27, 0.15)
-		pl.points = PackedVector2Array([Vector2(6, 28 + i * 9), Vector2(26, 28 + i * 9)])
-		_pantry_visual.add_child(pl)
-	var glow := Polygon2D.new()    # lantern light under the door
-	glow.polygon = PackedVector2Array([Vector2(26, CELL_H - 14), Vector2(48, CELL_H - 6), Vector2(26, CELL_H - 6)])
-	glow.color = Color(1.0, 0.8, 0.45, 0.45)
-	_pantry_visual.add_child(glow)
+	var plank_door := CaveArt.sprite("pantry_door", 0.85)
+	plank_door.position = Vector2(20, CELL_H - 14)
+	_pantry_visual.add_child(plank_door)
 	var lbl := Label.new()
 	lbl.text = "← PANTRY"
 	lbl.add_theme_font_size_override("font_size", 11)
 	lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.55))
-	lbl.position = Vector2(30, 2)
+	lbl.position = Vector2(42, 2)
 	_pantry_visual.add_child(lbl)
 	_pantry_visual.position = uv_to_world_center(_uv_of(c)) - Vector2(CELL_W, CELL_H) / 2.0
 	_world.add_child(_pantry_visual)
@@ -3872,27 +3826,14 @@ func _build_lift() -> void:
 	_lift_visual = Node2D.new()
 	_lift_visual.name = "MineLiftVisual"
 	_lift_visual.z_index = 3
-	var cage := Line2D.new()   # the cage, seen from above
-	cage.width = 4.0
-	cage.default_color = Color(0.55, 0.57, 0.6)
-	cage.closed = true
-	cage.points = PackedVector2Array([Vector2(8, 8), Vector2(56, 8), Vector2(56, 56), Vector2(8, 56)])
+	var cage := CaveArt.sprite("lift", 0.85)
+	cage.position = Vector2(CELL_W, CELL_H) / 2.0
 	_lift_visual.add_child(cage)
-	var deck := Polygon2D.new()
-	deck.polygon = PackedVector2Array([Vector2(12, 12), Vector2(52, 12), Vector2(52, 52), Vector2(12, 52)])
-	deck.color = Color(0.42, 0.32, 0.2, 0.85)
-	_lift_visual.add_child(deck)
-	for y in [20.0, 32.0, 44.0]:
-		var plank := Line2D.new()
-		plank.width = 1.5
-		plank.default_color = Color(0.3, 0.22, 0.13)
-		plank.points = PackedVector2Array([Vector2(12, y), Vector2(52, y)])
-		_lift_visual.add_child(plank)
 	var lbl := Label.new()
 	lbl.text = "MINE LIFT (E)"
 	lbl.add_theme_font_size_override("font_size", 10)
 	lbl.add_theme_color_override("font_color", Color(0.9, 0.85, 0.6))
-	lbl.position = Vector2(2, -14)
+	lbl.position = Vector2(2, -44)
 	_lift_visual.add_child(lbl)
 	_lift_label = lbl
 	_world.add_child(_lift_visual)
@@ -3993,22 +3934,10 @@ func _draw_haulage_way(cs, font: Font) -> void:
 			var dc := uv_to_world_center(_uv_of(Vector3i(cs.HAULAGE_DOWN.x, _floor, cs.HAULAGE_DOWN.z)))
 			_season_layer.draw_string(font, dc + Vector2(-30, -26), "↑ haulage way", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.95, 0.85, 0.55))
 		return
-	for d in range(cs.HAULAGE_LO, cs.HAULAGE_HI + 1):
-		var a := uv_to_world_center(_uv_of(Vector3i(cs.F1X + 1, _floor, d)))
-		var b := uv_to_world_center(_uv_of(Vector3i(cs.F1X + 2, _floor, d)))
-		var mid := (a + b) / 2.0
-		if cs.is_hollow(cs.F1X + 1, _floor, d):
-			for k in 3:
-				var y := mid.y - 24.0 + float(k) * 24.0
-				_season_layer.draw_line(Vector2(mid.x - 26, y), Vector2(mid.x + 26, y), Color(0.36, 0.26, 0.16, 0.8), 5.0)
-			_season_layer.draw_line(mid + Vector2(-14, -32), mid + Vector2(-14, 32), Color(0.5, 0.5, 0.52, 0.9), 2.0)
-			_season_layer.draw_line(mid + Vector2(14, -32), mid + Vector2(14, 32), Color(0.5, 0.5, 0.52, 0.9), 2.0)
 	for c in cs.haulage_lanterns():
 		var p := uv_to_world_center(_uv_of(c)) + Vector2(-26, 0)
-		_season_layer.draw_circle(p, 46.0, Color(1.0, 0.78, 0.4, 0.10))
-		_season_layer.draw_circle(p, 22.0, Color(1.0, 0.8, 0.45, 0.16))
-		_season_layer.draw_rect(Rect2(p - Vector2(5, 7), Vector2(10, 14)), Color(0.2, 0.18, 0.15))
-		_season_layer.draw_rect(Rect2(p - Vector2(3, 5), Vector2(6, 9)), Color(1.0, 0.85, 0.45))
+		CaveArt.put_glow(_season_layer, p, 80.0, Color(1.0, 0.78, 0.4, 0.55))
+		CaveArt.put(_season_layer, "lantern", p + Vector2(0, 8), 0.8)
 	for d in cs.HAULAGE_CAVE_INS:
 		if cs.is_blocked(cs.F1X + 1, _floor, d) or cs.is_blocked(cs.F1X + 2, _floor, d):
 			var p2 := uv_to_world_center(_uv_of(Vector3i(cs.F1X + 1, _floor, d)))
@@ -4054,42 +3983,19 @@ func _draw_seasons() -> void:
 				var h: int = abs(hash([cell, i]))
 				var p := tl + Vector2(6 + (h % 52), 6 + ((h / 53) % 52))
 				_season_layer.draw_circle(p, 2.0 + act * 2.5, Color(0.85, 0.95, 0.55, 0.25 + act * 0.5))
-	# channels + mud seams on this floor
-	for cell in cs._channels:
-		if cell.y != _floor or not cs.is_hollow(cell.x, cell.y, cell.z):
-			continue
-		var tl2: Vector2 = uv_to_world_center(_uv_of(cell)) - Vector2(CELL_W, CELL_H) / 2.0
-		if not wet:   # a dry stream bed (the flood itself is a water tile)
-			_season_layer.draw_rect(Rect2(tl2 + Vector2(4, 4), Vector2(CELL_W - 8, CELL_H - 8)), Color(0.45, 0.55, 0.62, 0.35))
-			for i in 5:
-				var h2: int = abs(hash([cell, i, 7]))
-				_season_layer.draw_circle(tl2 + Vector2(10 + (h2 % 44), 10 + ((h2 / 45) % 44)), 2.5, Color(0.6, 0.62, 0.6, 0.7))
+	# a mud seam in a wet spring says so (its look, and the stream beds', is _ground_kind)
 	for cell in cs._mud_seams:
-		if cell.y != _floor or cs.is_hollow(cell.x, cell.y, cell.z):
-			continue
-		var tl3: Vector2 = uv_to_world_center(_uv_of(cell)) - Vector2(CELL_W, CELL_H) / 2.0
-		if wet:
-			_season_layer.draw_rect(Rect2(tl3 + Vector2(3, 3), Vector2(CELL_W - 6, CELL_H - 6)), Color(0.42, 0.3, 0.18, 0.85))
+		if wet and cell.y == _floor and not cs.is_hollow(cell.x, cell.y, cell.z):
+			var tl3: Vector2 = uv_to_world_center(_uv_of(cell)) - Vector2(CELL_W, CELL_H) / 2.0
 			_season_layer.draw_string(font, tl3 + Vector2(6, CELL_H - 8), "soft mud", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.95, 0.85, 0.6))
-		else:   # dried hard — just cracks to hint at it
-			for i in 3:
-				var y0: float = 14.0 + i * 16.0
-				_season_layer.draw_line(tl3 + Vector2(8, y0), tl3 + Vector2(CELL_W - 10, y0 + 6), Color(0.45, 0.35, 0.25, 0.6), 1.5)
 	# the waterfall (lip on the floor above, foot down in the grotto's floor)
 	for cell in [cs.waterfall_top, cs.waterfall_bottom]:
 		if cell == cs.NO_CELL or cell.y != _floor:
 			continue
 		var tl4: Vector2 = uv_to_world_center(_uv_of(cell)) - Vector2(CELL_W, CELL_H) / 2.0
-		var r := Rect2(tl4 + Vector2(4, 4), Vector2(CELL_W - 8, CELL_H - 8))
+		CaveArt.put(_season_layer, "icefall" if frozen else "waterfall", tl4 + Vector2(CELL_W, CELL_H) / 2.0)
 		if frozen:
-			_season_layer.draw_rect(r, Color(0.8, 0.92, 1.0, 0.5))   # see-through: you stand on it
-			for i in 4:
-				_season_layer.draw_line(r.position + Vector2(8 + i * 13, 4), r.position + Vector2(4 + i * 13, r.size.y - 4), Color(0.6, 0.78, 0.95), 2.0)
 			var arrow := "ICE CLIMB ▼" if cell == cs.waterfall_top else "ICE CLIMB ▲"
-			_season_layer.draw_string(font, tl4 + Vector2(0, -4), arrow, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.85, 0.95, 1.0))
+			_season_layer.draw_string(font, tl4 + Vector2(0, -24), arrow, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.85, 0.95, 1.0))
 		else:
-			_season_layer.draw_rect(r, Color(0.2, 0.45, 0.75, 0.45))
-			for i in 6:
-				var x := r.position.x + 6 + i * 9
-				_season_layer.draw_line(Vector2(x, r.position.y), Vector2(x, r.end.y), Color(0.75, 0.88, 1.0, 0.7), 1.5)
-			_season_layer.draw_string(font, tl4 + Vector2(0, -4), "waterfall", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.75, 0.88, 1.0))
+			_season_layer.draw_string(font, tl4 + Vector2(0, -24), "waterfall", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.75, 0.88, 1.0))

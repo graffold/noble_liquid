@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://scripts/farming/nursery_exterior.gd" id="52_nurseryext"]
 [ext_resource type="Script" path="res://scripts/brewtown/fest_gate.gd" id="52_festgate"]
 [ext_resource type="Script" path="res://scripts/farming/yard_season.gd" id="53_yardseason"]
+[ext_resource type="Script" path="res://scripts/exterior/cave_hill.gd" id="cave_hill"]
 
 [sub_resource type="RectangleShape2D" id="RS_sourdoor"]
 size = Vector2(140, 30)
@@ -1539,6 +1540,9 @@ spawn_position = Vector2(390, 420)
 
 [node name="C" type="CollisionShape2D" parent="World/Nursery/Entrance"]
 shape = SubResource("RS_sourdoor")
+
+[node name="CaveHill" type="Node2D" parent="World"]
+script = ExtResource("cave_hill")
 
 [node name="Cave" type="StaticBody2D" parent="World"]
 position = Vector2(4300, 725)

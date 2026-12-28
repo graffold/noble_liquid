@@ -57,27 +57,12 @@ func _on_body_entered(body: Node2D) -> void:
 			cs.arrive_row = CaveState.BACK_EXIT_CELL.y   # Upper Level 2 (user 12-02)
 		pm.go_to(CAVE_SCENE, CAVE_SPAWN)
 
+## The hole in its mossy outcrop, ladder top and the old pipe (build_cave_mouth.py).
+const ART := preload("res://assets/cave/outside/back_exit.png")
+const ART_SCALE := 0.32          # rendered at 100 px for every 32 in the game
+const ART_GROUND := Vector2(0, 70)   # the foot of the hole, from the picture's middle
+
 func _draw() -> void:
-	# mossy outcrop
-	var rock := Color(0.42, 0.42, 0.4)
-	var rock_dark := Color(0.3, 0.3, 0.29)
-	draw_circle(Vector2(-30, -10), 30, rock_dark)
-	draw_circle(Vector2(28, -12), 32, rock_dark)
-	draw_circle(Vector2(0, -26), 38, rock)
-	draw_circle(Vector2(-18, -40), 14, Color(0.3, 0.45, 0.22))     # moss
-	draw_circle(Vector2(20, -44), 11, Color(0.33, 0.5, 0.24))
-	# the dark hole
-	var hole := PackedVector2Array()
-	for i in 17:
-		var a := PI + PI * float(i) / 16.0
-		hole.append(Vector2(cos(a) * 26.0, sin(a) * 30.0 + 6.0))
-	draw_colored_polygon(hole, Color(0.05, 0.045, 0.05))
-	# ladder top poking out
-	draw_line(Vector2(-9, 6), Vector2(-9, -16), Color(0.45, 0.32, 0.2), 3.0)
-	draw_line(Vector2(9, 6), Vector2(9, -16), Color(0.45, 0.32, 0.2), 3.0)
-	draw_line(Vector2(-9, -10), Vector2(9, -10), Color(0.45, 0.32, 0.2), 2.0)
-	# the old iron pipe coming out of the rock
-	draw_line(Vector2(24, 4), Vector2(24, 22), Color(0.55, 0.36, 0.24), 6.0)
-	draw_line(Vector2(22, 4), Vector2(22, 22), Color(0.72, 0.52, 0.36), 1.5)
-	draw_rect(Rect2(18, 18, 12, 5), Color(0.72, 0.52, 0.36))
+	var s := ART.get_size() * ART_SCALE
+	draw_texture_rect(ART, Rect2(-s / 2.0 - ART_GROUND * ART_SCALE + Vector2(0, 8), s), false)
 	draw_string(ThemeDB.fallback_font, Vector2(-44, -72), "Cave (back way)", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.85, 0.9, 0.7))
