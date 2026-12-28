@@ -1,7 +1,8 @@
 """Vector Aero: gives the car a real cabin, so its windows can be see-through like the rest of the fleet's.
 
 Reads the car as it was exported from nsx.blend, cuts the cabin out of the solid body, lines the hole, builds the
-seats, dash and the rest of the inside, and tucks the white shine behind the glass. The outside is left alone.
+seats, dash and the rest of the inside, and tucks the white shine behind the glass. Outside it only opens the
+back window and the air intakes behind the doors.
 It must start from the car WITHOUT a cabin (it refuses to run twice):
 
     git show a570e13:assets/vehicles/vector_aero.glb > solid.glb
@@ -29,6 +30,8 @@ LEAN = -8                                            # degrees the seat backs ti
 SHINE_BEHIND = .012
 WALL_LEAN = .19                                      # the wall behind the seats: metres forward per metre up
 INK = .007
+VENT = [(.816, .884), (.816, 1.128), (.648, 1.128), (.780, .884)]                # left air intake behind the door glass (y, z)
+VENT_DEPTH, SLATS = .045, 6
 NEW = {                                              # colour, metallic, roughness
     "nsx_carpet": ((.030, .030, .036), 0, .95), "nsx_seat_black": ((.055, .055, .065), 0, .8),
     "nsx_seat_teal": ((.0, .36, .38), 0, .8), "nsx_seat_purple": ((.24, .07, .44), 0, .8),
@@ -85,6 +88,8 @@ def cut(ob, pick, planes, drop):
     bm = bmesh.new()
     bm.from_mesh(me)
     keep = bm.loops.layers.float_vector.new("old_normal")        # the exported shading, put back afterwards
+    bm.transform(ob.matrix_world)                                # (undone below)
+    bm.normal_update()
     bm.faces.ensure_lookup_table()
     for f in bm.faces:
         for l, i in zip(f.loops, me.polygons[f.index].loop_indices):
@@ -98,6 +103,7 @@ def cut(ob, pick, planes, drop):
     bmesh.ops.delete(bm, geom=gone, context="FACES")
     normals = [l[keep].normalized() for f in bm.faces for l in f.loops]
     bm.loops.layers.float_vector.remove(keep)
+    bm.transform(ob.matrix_world.inverted())
     bm.to_mesh(me)
     bm.free()
     me.normals_split_custom_set(normals)
@@ -307,6 +313,31 @@ inner.tube([(.065, 0, 1.09), (.120, 0, 1.098)], .007, "nsx_trim_black")
 
 tub.build(tidy=False)
 inner.build(outline=True)
+
+# ── Air intakes: slatted openings in the front of each buttress, feeding the engine ─
+def vent_x(z):
+    return -.58 + (z - .80) * .05 / .36              # the panel leans forward
+
+
+vents = Part("AirIntakes")
+for s in (1, -1):
+    poly = [(s * y, z) for y, z in VENT]
+    cut(bpy.data.objects["RearDetails"], lambda f: abs(f.normal.x) > .9 and all(-.60 < v.co.x < -.51 and v.co.y * s > 0 for v in f.verts),
+        [((0, y0, z0), (0, z1 - z0, y0 - y1)) for (y0, z0), (y1, z1) in zip(poly, poly[1:] + poly[:1])],
+        lambda c: inside(poly, c.y, c.z))
+    edge = [Vector((vent_x(z), y, z)) for y, z in poly]
+    deep = [p - Vector((VENT_DEPTH, 0, 0)) for p in edge]
+    vents.rings([edge, deep], "nsx_ink", caps=False)
+    vents.add(deep, [[0, 1, 2, 3]], "nsx_ink")
+    vents.tube([p + Vector((.002, 0, 0)) for p in edge], .008, "nsx_trim_black", closed=True)
+    (y_out, z0), z1 = VENT[0], VENT[1][1]
+    for i in range(SLATS):
+        z = z0 + (z1 - z0) * (i + .5) / SLATS
+        y_in = VENT[3][0] + (VENT[2][0] - VENT[3][0]) * (z - z0) / (z1 - z0)
+        x = vent_x(z)
+        vents.rings([[(x, s * y, z - .009), (x, s * y, z - .002), (x - .032, s * y, z + .017), (x - .032, s * y, z + .010)]
+                     for y in (y_in, y_out)], "nsx_mesh_grey")
+vents.build()
 
 # ── The shine: from just in front of the glass to just behind it ─────────────
 shine = bpy.data.objects["GlassShine"]
