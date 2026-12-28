@@ -16,6 +16,18 @@ func _check(cond: bool, msg: String) -> void:
 func _initialize() -> void:
 	_run.call_deferred()
 
+## The car's first menu always lets you pick either borough.
+func _both_places(door, when: String) -> void:
+	for place in [["Maple Meadows", "res://scenes/maple_meadows.tscn"], ["The Heights", "res://scenes/heights2.tscn"]]:
+		door._hide_menu()
+		await process_frame
+		door._open_menu()
+		door.went = ""
+		var b : Array = door.find_children("*", "Button", true, false).filter(func(x): return x.text == place[0])
+		if b.size() == 1:
+			b[0].pressed.emit()
+		_check(door.went == place[1], "%s, you can drive to %s" % [when, place[0]])
+
 func _script(src: String) -> GDScript:
 	var s := GDScript.new()
 	s.source_code = src
@@ -147,6 +159,11 @@ func _run() -> void:
 	if drives.size() == 1:
 		drives[0].pressed.emit()
 		_check(door.went == "res://scenes/maple_meadows.tscn", "and it drives to Maple Meadows")
+	await _both_places(door, "with orders waiting")
+	var today : Array = dr.stops
+	dr.stops = []                                      # built for today already, so nothing comes back
+	await _both_places(door, "with no orders")
+	dr.stops = today
 	door._take_in_hand("mm")
 	_check(dr.order_tickets(true).size() == 3, "its orders, route and load screens are about the farms")
 	door._close()

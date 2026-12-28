@@ -18,6 +18,8 @@ const DESTINATIONS := [
 	["🚚 The Heights 2.0  ·  daily deliveries", NH_SCENE],
 	["🚚 Maple Meadows  ·  daily deliveries", MAPLE_SCENE],
 ]
+## Always on the car's first menu, any day, with or without orders (user 12-28).
+const BOROUGHS := [["Maple Meadows", MAPLE_SCENE], ["The Heights", NH_SCENE]]
 
 const VDB := preload("res://scripts/data/delivery_vehicle_database.gd")
 
@@ -101,6 +103,9 @@ func _open_menu() -> void:
 			first = fb
 	# Today's deliveries: one button that walks you down the path, or drives once the car is loaded.
 	var dests : Array = _destinations()
+	var places := _add_boroughs(box)
+	if places != null:
+		dests = dests.filter(func(d): return not BOROUGHS.any(func(b): return b[1] == d[1]))
 	var on_path := false
 	var next : Button = null
 	var dr = get_node_or_null("/root/DeliveryRoutes")
@@ -145,7 +150,8 @@ func _open_menu() -> void:
 			if next == null:
 				next = b
 	if on_path:
-		title.text = "Today's deliveries"
+		if places == null:
+			title.text = "Today's deliveries"
 		if first == null:
 			first = next
 		if not dests.is_empty():
@@ -153,7 +159,7 @@ func _open_menu() -> void:
 	else:
 		var there := _add_destinations(dests, box)
 		if first == null:
-			first = there
+			first = places if places != null else there
 	_button("Cancel", box).pressed.connect(_close)
 	var hint := Label.new()
 	hint.text = "A / Enter to choose   ·   B / Esc to cancel"
@@ -176,6 +182,24 @@ func _take_in_hand(map: String) -> void:
 ## Every place you can drive to. The friends' DEMO build (export feature "demo") only has The Heights 2.0.
 func _destinations() -> Array:
 	return DESTINATIONS.filter(func(d): return d[1] == NH_SCENE or not OS.has_feature("demo"))
+
+## Maple Meadows or The Heights, side by side: go for a drive there now. Returns the first button.
+## The friends' demo only has The Heights, so there's nothing to choose (null).
+func _add_boroughs(box: Control) -> Button:
+	if OS.has_feature("demo"):
+		return null
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var first : Button = null
+	for d in BOROUGHS:
+		var b := _button(d[0], row)
+		b.custom_minimum_size = Vector2(206, 52)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_go.bind(d[1]))
+		if first == null:
+			first = b
+	box.add_child(row)
+	return first
 
 func _add_destinations(dests: Array, box: Control) -> Button:
 	var first : Button = null
