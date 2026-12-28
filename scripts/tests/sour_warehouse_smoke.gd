@@ -74,9 +74,9 @@ func _art_on(body: Node) -> Node:
 	return null
 
 func _wort(bbl: float) -> Dictionary:
-	return {"name": "Cave Lambic", "style": "Lambic", "bbl": bbl,
+	return {"name": "Cave Lambic", "style": "Barrel-Aged Sour", "bbl": bbl,
 		"flavor_profile": {"bready": 0.3, "honey": 0.15},
-		"og": 1.048, "abv": 5.5, "ibu": 8}
+		"og": 1.056, "abv": 6.5, "ibu": 8, "srm": 6.0}
 
 func _run() -> void:
 	SBT = load("res://scripts/brewing/sour_blend_tank.gd")
@@ -370,7 +370,7 @@ func _run() -> void:
 			_check(bt.pump_in([{"src": s_f, "gal": bt.capacity_gal()}]) != "", "won't overfill the tank")
 			_check(not bt.is_settled() and bt.visual_state() == "active" and bt.pkg_ready(), "settling: agitator turning (%s)" % bt.pkg_display())
 			var rough: Dictionary = bt.pkg_batch()
-			_check(absf(float(rough.blend_score_mult) - (1.0 + float(bt.blend().bonus)) * SBT.UNSETTLED_MULT) < 0.001, "bottled right away it's a touch cloudy (x%.2f)" % float(rough.blend_score_mult))
+			_check(absf(float(rough.blend_score_mult) - SBT.UNSETTLED_MULT) < 0.001 and is_equal_approx(float(rough.blend_bonus), float(bt.blend().bonus)), "bottled right away it's a touch cloudy (x%.2f)" % float(rough.blend_score_mult))
 			_advance(SBT.SETTLE_DAYS)
 			_check(bt.is_settled() and bt.visual_state() == "still", "settled after %d days" % bt.days_in_tank())
 			var bb: Dictionary = bt.pkg_batch()
@@ -437,6 +437,8 @@ func _run() -> void:
 			var sugar_b := float(cd.get("conditioning", {}).get("sugar", -1.0))
 			_check(cd.has("conditioning") and not bool(cd.get("conditioned", true)) and cases.is_conditioning() and sugar_b > 0.0,
 				"bottled still: '%s' starts conditioning (sugar %.2f → %s)" % [String(cd.get("recipe_name", "")), sugar_b, SourTimeline.carbonation(sugar_b)[0]])
+			_check(cd.get("target_style", "") == "Barrel-Aged Sour" and float(cd.get("total_score", 0.0)) > 80.0 and float(cd.get("finish_max", 0.0)) > 0.0,
+				"the blend scores as a Barrel-Aged Sour: %.1f, %.1f of it from the barrels" % [float(cd.get("total_score", 0.0)), float(cd.get("finish_max", 0.0))])
 			cases._refresh_label()
 			var lbl := cases.get_node_or_null("PalletLabel") as Label
 			_check(lbl != null and lbl.text.contains("Conditioning") and lbl.text.length() < 60, "the pallet label tracks it: %s" % (lbl.text.replace("

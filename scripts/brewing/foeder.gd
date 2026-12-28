@@ -223,6 +223,7 @@ func pkg_batch() -> Dictionary:
 	b["sour_notes"] = sour_notes()
 	b["barrel_notes"] = oak_notes()   # the foeder's oak (packaging reads it like a barrel's)
 	b["residual_sugar"] = SourTimeline.sugar(sour_age())
+	b["sour_o2"] = SourTimeline.FOEDER_O2
 	return b
 func pkg_display() -> String:
 	return get_display_name()

@@ -704,7 +704,7 @@ func _calculate_quality() -> void:
 	batch_data["cellar_days"] = days_since_packaged
 	_note_salts()
 
-## First taste of a batch: what the salts did goes in the Brewer's Notebook, once.
+## First taste of a batch: what the salts (or a sour's sourness) did goes in the Brewer's Notebook, once.
 func _note_salts() -> void:
 	if batch_data.get("salts_noted", false):
 		return
@@ -712,6 +712,8 @@ func _note_salts() -> void:
 	var style := str(batch_data.get("target_style", ""))
 	var srm := float(batch_data.get("actual_srm", 0.0))
 	var c := BrewSalts.check(batch_data.get("salts", {}), style, str(batch_data.get("water", "city")), srm, float(batch_data.get("water_ppm", -1.0)))
+	if SourBeer.is_sour_style(style):      # salts do nothing for a sour
+		c = {"say": "", "clue": SourFinish.clue(SourFinish.check(batch_data))}
 	var nb = get_node_or_null("/root/BrewersNotebook")
 	if nb:
 		nb.unlock_entry("peak_freshness")
@@ -720,7 +722,7 @@ func _note_salts() -> void:
 	if bl:
 		bl.note_first_taste(int(batch_data.get("brew_id", -1)), quality_result.total_score, srm, c)
 	var gm = get_node_or_null("/root/GameManager")
-	if gm and gm.has_method("show_toast") and str(c["say"]) != "":
+	if gm and gm.has_method("show_toast") and BrewSalts.clue(c) != "":
 		gm.show_toast("First taste of %s: %s" % [str(batch_data.get("recipe_name", style)), BrewSalts.clue(c)], 5.0)
 
 # ─── Save / Load ────────────────────────────────────────────────────────────

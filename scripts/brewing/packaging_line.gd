@@ -1735,6 +1735,7 @@ func _stamp_beer_data(pallet: Pallet) -> void:
 	# its finished flavor, so cave air and barrel oak count toward quality.
 	var fk = get_node_or_null("/root/FlavorKnowledge")
 	if qr == null and not data.is_empty():
+		SourFinish.fill_facts(data)
 		var fb = BeerQualityCalculator.batch_from_data(data)
 		if fk:
 			fb.mastery_bridges = fk.bridge_set()
@@ -1762,6 +1763,9 @@ func _stamp_beer_data(pallet: Pallet) -> void:
 					_run.set_meta("sour_warned", true)
 					gm.show_toast("Sour bottled: %s (quality x%.2f)." % [", ".join(pm.reasons), mult], 4.0)
 		BeerQualityCalculator.stamp(data, sr)
+		if data.has("sour_age") and not _run.has_meta("finish_noted"):
+			_run.set_meta("finish_noted", true)
+			_note_sour(data, score)
 		print("[PackagingLine] Scored sour at packaging: %s" % sr)
 		if bool(data.get("blended", false)) and not data.has("conditioning"):
 			var tmc = get_node_or_null("/root/TimeManager")
@@ -1790,6 +1794,19 @@ func _stamp_beer_data(pallet: Pallet) -> void:
 	print("[PackagingLine] Stamped beer data onto %s (%s cases, score=%.1f %s)" % [
 		pallet.name, pallet.cargo_qty, score, grade_str])
 
+
+## A sour's first bottling: how it turned out goes in the brew log, and what would have helped
+## most on screen.
+func _note_sour(data: Dictionary, score: float) -> void:
+	var clue := SourFinish.clue(SourFinish.check(data))
+	var bl = get_node_or_null("/root/BrewLog")
+	if bl:
+		var entry: Dictionary = bl.get_batch(int(data.get("brew_id", -1)))
+		entry.merge({"status": "Bottled", "current_vessel": "Cases"}, true)
+		bl.note_first_taste(int(data.get("brew_id", -1)), score, float(data.get("actual_srm", 0.0)), {"clue": clue})
+	var gm = get_node_or_null("/root/GameManager")
+	if gm and gm.has_method("show_toast") and clue != "":
+		gm.show_toast("First taste of %s: %s" % [str(data.get("recipe_name", data.get("name", "your sour"))), clue], 5.0)
 
 ## The finished cases are drawn by the pallet itself (CaseLoadView — the delivery
 ## van's cardboard cases, stacked), which stays with the pallet wherever it goes.

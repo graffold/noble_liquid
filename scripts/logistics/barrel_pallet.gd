@@ -241,6 +241,7 @@ func _snapshot_for_packaging(idx: int) -> void:
 	batch["residual_sugar"] = SourTimeline.sugar(sour_age(idx))
 	batch["sour_notes"] = sour_notes_for(idx)
 	batch["barrel_spot"] = describe_spot()
+	batch["sour_o2"] = sour_o2(idx)
 	var tm = get_node_or_null("/root/TimeManager")
 	_pkg_snapshot = {"batch": batch, "cave": _cave_notes_for(idx), "day": tm.total_day_count() if tm else 0}
 # ─── Barrel aging: where the rack is stored ───────────────────────────────────
@@ -881,6 +882,7 @@ func _show_sample(idx: int) -> void:
 		["Air", "oxygen %.0f%% · cave air ×%.2f" % [sour_o2(idx) * 100.0, intake_multiplier()]],
 		["Volume", "%.0f gal (angels took %.1f%%)" % [available_gal(idx), angels_share(idx) * 100.0]],
 		["Flavor", _flavor_summary(barrel_flavor(idx))],
+		["Taste", SourFinish.barrel_taste(SourFinish.check({"sour_age": age, "sour_o2": sour_o2(idx), "actual_srm": FermentorTank.recipe_srm(bd), "flavor_profile": barrel_flavor(idx)}))],
 		["ABV", "%.2f%%" % float(bd.get("current_abv", bd.get("target_abv", 0.0)))],
 	]
 	for r in rows:
