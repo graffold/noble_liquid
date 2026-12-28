@@ -107,3 +107,20 @@ static func family_name(family: int) -> String:
 		BeerStyleDatabase.YeastFamily.BAVARIAN_WHEAT: return "Bavarian Wheat"
 		BeerStyleDatabase.YeastFamily.ABBEY_GOLD:     return "Abbey Gold"
 	return "Unknown"
+
+## Docked when the yeast isn't even a backup for the style. The brew menu hides those, but a
+## recipe can still call for one, and staff brew what the recipe says.
+const UNSUITED_PENALTY := 0.5
+
+## How wrong this brew's yeast is for its style: 0.0 right … 0.5 can't brew it (the beer score's
+## yeast_substitution_penalty). What the yeast menu picked, else worked out from the brew.
+static func brew_penalty(brew: Dictionary) -> float:
+	if brew.has("yeast_substitution_penalty"):
+		return float(brew["yeast_substitution_penalty"])
+	var yeast_name := str(brew.get("yeast_name", ""))
+	var y := get_yeast_by_display(yeast_name if yeast_name != "" else str(brew.get("yeast", "")))
+	var style := str(brew.get("style", ""))
+	if y == null or BeerStyleDatabase.get_style(style) == null:
+		return 0.0
+	var penalty: float = BeerStyleDatabase.get_yeast_penalty(style, y.family)
+	return penalty if penalty >= 0.0 else UNSUITED_PENALTY
