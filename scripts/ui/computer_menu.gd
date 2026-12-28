@@ -5450,6 +5450,8 @@ func _build_brew_log_tab() -> void:
 		{"text": "BBL",     "width": 60},
 		{"text": "Revenue", "width": 80},
 		{"text": "Reads",   "width": 60},
+		{"text": "Salt ppm", "width": 70},
+		{"text": "Score",   "width": 50},
 	]
 	for h in headers:
 		var lbl := Label.new()
@@ -5585,6 +5587,11 @@ func _refresh_brew_log() -> void:
 		var reads: Array = batch.get("tank_reads", [])
 		var reads_text: String = "%d reads" % reads.size() if reads.size() > 0 else ""
 		_add_brew_log_cell(row, reads_text, 60, Color(0.5, 0.7, 0.85))
+
+		# What was in the water, and how the beer turned out
+		_add_brew_log_cell(row, BrewSalts.log_ppm(batch), 70, Color(0.75, 0.88, 1.0))
+		var taste: Dictionary = batch.get("first_taste", {})
+		_add_brew_log_cell(row, "%.1f" % _to_num(taste["score"]) if taste.has("score") else "--", 50, Color(0.9, 0.85, 0.7))
 
 		# Connect click to open batch detail with fermentation curve
 		var batch_ref = batch
@@ -5747,6 +5754,25 @@ func _open_brew_log_detail(batch: Dictionary) -> void:
 	_add_detail_stat(stats_grid, "Revenue", "$%.0f" % batch.get("total_revenue", 0.0))
 
 	vbox.add_child(HSeparator.new())
+
+	# ── Water + salts, next to the other brews of this beer ──
+	var w_lines: Array = BrewSalts.log_lines(batch)
+	var w_log = get_node_or_null("/root/BrewLog")
+	var others: Array = w_log.tasted_brews(str(batch.get("beer_name", ""))) if w_log else []
+	if not w_lines.is_empty() and others.size() >= 2:
+		w_lines.append("Your brews of this beer:")
+		for o in others.slice(0, 10):
+			var ot: Dictionary = o["first_taste"]
+			w_lines.append(("   #%d  SRM %.0f, %s ppm, scored %.1f. %s" % [int(o["brew_id"]), _to_num(ot.get("srm", 0.0)),
+				BrewSalts.log_ppm(o) if BrewSalts.log_ppm(o) != "" else "?", _to_num(ot["score"]), BrewSalts.clue(ot)]).strip_edges(false, true))
+	for w_line in w_lines:
+		var w_row := Label.new()
+		w_row.text = w_line
+		w_row.add_theme_font_size_override("font_size", 12)
+		w_row.add_theme_color_override("font_color", Color(0.75, 0.88, 1.0))
+		vbox.add_child(w_row)
+	if not w_lines.is_empty():
+		vbox.add_child(HSeparator.new())
 
 	# ── Yeast Knowledge for this batch ──
 	var yk = get_node_or_null("/root/YeastKnowledge")

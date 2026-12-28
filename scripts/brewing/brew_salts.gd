@@ -73,8 +73,10 @@ static func match_for(salt: String, style: String, water: String = "city") -> in
 # WHERE in the range is perfect depends on the beer's colour (SRM), so a new malt bill
 # moves it. The brewing water already carries some, so the right spring needs less added.
 
-## What each spring already holds, in ppm of the salt it's known for.
-const IN_WATER := {"gypsum": ["gypsum", 80.0], "round": ["calcium_chloride", 60.0], "limestone": ["baking_soda", 40.0], "soft": ["calcium_chloride", 10.0]}
+## What each spring already holds: [the salt it's known for, usual ppm, how far that drifts].
+## Waters.source_ppm() moves it with the season and the week (user 12-28); a batch remembers what
+## it really got as "water_ppm" (`own` below, -1 = brewed before the water changed).
+const IN_WATER := {"gypsum": ["gypsum", 80.0, 20.0], "round": ["calcium_chloride", 60.0, 20.0], "limestone": ["baking_soda", 40.0, 15.0], "soft": ["calcium_chloride", 10.0, 5.0]}
 ## What a drinker notices: [too little, too much].
 const TASTE := {
 	"gypsum": ["it could be crisper", "it's harsh and chalky-dry"],
@@ -117,20 +119,29 @@ static func doses(salts) -> Dictionary:
 		out[str(s)] = 100.0
 	return out
 
-static func water_ppm(salt: String, water: String) -> float:
+static func water_ppm(salt: String, water: String, own: float = -1.0) -> float:
 	var w: Array = IN_WATER.get(water, ["", 0.0])
-	return float(w[1]) if w[0] == salt else 0.0
+	return (own if own >= 0.0 else float(w[1])) if w[0] == salt else 0.0
+
+## The least and most of a salt this water ever holds: [lo, hi].
+static func water_range(salt: String, water: String) -> Array:
+	var w: Array = IN_WATER.get(water, ["", 0.0, 0.0])
+	return [float(w[1]) - float(w[2]), float(w[1]) + float(w[2])] if w[0] == salt else [0.0, 0.0]
+
+## Does the brewer know what's in the water? Town water never holds any, a spring has to be measured.
+static func is_known(water: String, read: bool) -> bool:
+	return read or not IN_WATER.has(water)
 
 ## How the salts turned out: { salt, added, ppm (with the water's own), pts, say }.
 ## say = "low" / "high" / "right" / "wrong" (a salt that doesn't suit the beer) / "" (none added).
-static func check(salts, style: String, water: String, srm: float) -> Dictionary:
+static func check(salts, style: String, water: String, srm: float, own: float = -1.0) -> Dictionary:
 	var r := range_for(style)
 	var d := doses(salts)
 	if r.is_empty():
 		return {"salt": "", "added": 0.0, "ppm": 0.0, "pts": 0.0, "say": ""}
 	var salt: String = r["salt"]
 	var added := float(d.get(salt, 0.0))
-	var ppm := added + water_ppm(salt, water)
+	var ppm := added + water_ppm(salt, water, own)
 	var pts := 0.0
 	var say := ""
 	if added > 0.0:
@@ -148,8 +159,8 @@ static func check(salts, style: String, water: String, srm: float) -> Dictionary
 			say = "wrong"
 	return {"salt": salt, "added": added, "ppm": ppm, "pts": snappedf(pts, 0.1), "say": say}
 
-static func quality_adj(salts, style: String, water: String, srm: float) -> float:
-	return float(check(salts, style, water, srm)["pts"])
+static func quality_adj(salts, style: String, water: String, srm: float, own: float = -1.0) -> float:
+	return float(check(salts, style, water, srm, own)["pts"])
 
 ## What the taste says about the dose, in plain words ("" when there's nothing to say).
 static func clue(c: Dictionary) -> String:
@@ -162,7 +173,8 @@ static func clue(c: Dictionary) -> String:
 	return ""
 
 ## What your past brews say about the dose for this beer: [lo, hi] ppm. Starts as the safe range
-## and closes in. `log` = BrewersNotebook.salt_log[style]: [{ ppm, srm, say }].
+## and closes in. `log` = BrewersNotebook.salt_log[style]: [{ ppm, srm, say }], with { lo, hi }
+## instead of one sure ppm when the water wasn't measured, so those brews tell you less.
 static func known_range(style: String, srm: float, log: Array) -> Array:
 	var r := range_for(style)
 	if r.is_empty():
@@ -170,13 +182,15 @@ static func known_range(style: String, srm: float, log: Array) -> Array:
 	var lo: float = r["lo"]
 	var hi: float = r["hi"]
 	for t in log:
-		var here := float(t["ppm"]) + perfect_ppm(style, srm) - perfect_ppm(style, float(t["srm"]))      # the same dose, moved to this colour
+		var shift := perfect_ppm(style, srm) - perfect_ppm(style, float(t["srm"]))      # the same dose, moved to this colour
+		var least := float(t.get("lo", t["ppm"])) + shift
+		var most := float(t.get("hi", t["ppm"])) + shift
 		match str(t["say"]):
-			"low": lo = maxf(lo, here)
-			"high": hi = minf(hi, here)
+			"low": lo = maxf(lo, least)
+			"high": hi = minf(hi, most)
 			"right":
-				lo = maxf(lo, here - PERFECT_PPM)
-				hi = minf(hi, here + PERFECT_PPM)
+				lo = maxf(lo, least - PERFECT_PPM)
+				hi = minf(hi, most + PERFECT_PPM)
 	return [floorf(lo / STEP_PPM) * STEP_PPM, ceilf(hi / STEP_PPM) * STEP_PPM]
 
 ## The salt for this style, or "".
@@ -189,21 +203,66 @@ static func hint_for(style: String) -> String:
 	return "" if r.is_empty() else "Salt: %s, %d to %d ppm (the perfect spot depends on the color)" % [salt_name(r["salt"]), int(r["lo"]), int(r["hi"])]
 
 ## What a salt would do to this beer, in plain words.
-static func effect_line(salt: String, style: String, water: String, srm: float, log: Array) -> String:
+static func effect_line(salt: String, style: String, water: String, srm: float, log: Array, own: float = -1.0, read: bool = true) -> String:
 	if salt == best_for(style):
 		var k := known_range(style, srm, log)
-		var own := water_ppm(salt, water)
-		return "%s %d to %d ppm.%s" % ["Your notes say" if not log.is_empty() else "The one for this beer. Safe range:", int(k[0]), int(k[1]),
-			" Your water already has %d." % int(own) if own > 0.0 else ""]
+		var has := water_range(salt, water)
+		var already := ""
+		if has[1] > 0.0:
+			already = " Your water already has %s." % ("%d" % int(water_ppm(salt, water, own)) if is_known(water, read) else "%d to %d" % has)
+		return "%s %d to %d ppm.%s" % ["Your notes say" if not log.is_empty() else "The one for this beer. Safe range:", int(k[0]), int(k[1]), already]
 	return "Wrong for %s." % style if match_for(salt, style, water) < 0 else "Not much difference in %s." % style
 
-## Results row: "Gypsum 180 ppm  (+3.2)".
-static func result_line(salts, style: String, water: String, srm: float) -> String:
+## Results row: "Gypsum 180 ppm  (+3.2)", or just what you added when the water wasn't measured.
+static func result_line(salts, style: String, water: String, srm: float, own: float = -1.0, read: bool = true) -> String:
 	var parts: Array = []
 	var d := doses(salts)
 	for s in d:
-		parts.append("%s %d ppm" % [salt_name(str(s)).get_slice(" (", 0), int(float(d[s]) + water_ppm(str(s), water))])
-	return "%s  (%+.1f)" % [", ".join(parts), quality_adj(salts, style, water, srm)]
+		if is_known(water, read) or water_range(str(s), water)[1] <= 0.0:
+			parts.append("%s %d ppm" % [short_name(str(s)), int(float(d[s]) + water_ppm(str(s), water, own))])
+		else:
+			parts.append("%s +%d ppm added" % [short_name(str(s)), int(d[s])])
+	return "%s  (%+.1f)" % [", ".join(parts), quality_adj(salts, style, water, srm, own)]
+
+static func short_name(s: String) -> String:
+	return salt_name(s).get_slice(" (", 0)
+
+# ── The brew log ─────────────────────────────────────────────────────────────
+
+## The ppm in one brew of the salt that suits it, as the brewer knows it: "207", "180-220" when
+## the water wasn't measured, "" when there's nothing to say. `b` = a BrewLog batch.
+static func log_ppm(b: Dictionary) -> String:
+	var salt := best_for(str(b.get("style", "")))
+	if salt == "" or not b.has("water"):
+		return ""
+	var water := str(b["water"])
+	var added := float(doses(b.get("salts", {})).get(salt, 0.0))
+	var has := water_range(salt, water)
+	if has[1] <= 0.0 or is_known(water, bool(b.get("water_read", false))):
+		return "%d" % int(added + water_ppm(salt, water, float(b.get("water_ppm", -1.0))))
+	return "%d-%d" % [int(added + has[0]), int(added + has[1])]
+
+## The water part of a brew's page in the log, one line each.
+static func log_lines(b: Dictionary) -> Array:
+	if not b.has("water"):
+		return []
+	var water := str(b["water"])
+	var out: Array = []
+	var line := "Water: %s" % Waters.water_name(water)
+	if IN_WATER.has(water):
+		line += ", %d ppm of %s" % [int(water_ppm(IN_WATER[water][0], water, float(b.get("water_ppm", -1.0)))), short_name(IN_WATER[water][0]).to_lower()] \
+				if bool(b.get("water_read", false)) else " (not measured)"
+	out.append(line)
+	var d := doses(b.get("salts", {}))
+	for s in d:
+		out.append("Added: %s, %d ppm" % [short_name(str(s)), int(d[s])])
+	var salt := best_for(str(b.get("style", "")))
+	if salt != "" and (not d.is_empty() or water_range(salt, water)[1] > 0.0):
+		out.append("%s in the beer: %s ppm" % [short_name(salt), log_ppm(b)])
+	var t: Dictionary = b.get("first_taste", {})
+	if not t.is_empty():
+		out.append(("First taste: %.1f. %s" % [float(t["score"]), clue(t)]).strip_edges())
+	return out
 
 ## Pounds of a salt it takes to add this many ppm.
 static func lbs_for(ppm: float, brewhouse_bbl: float) -> int:

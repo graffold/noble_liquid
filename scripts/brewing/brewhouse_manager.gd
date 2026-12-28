@@ -394,6 +394,7 @@ func _draw_brew_water() -> void:
 	if bbl <= 0.0:
 		var bl = get_node_or_null("/root/BrewhouseLoadout")
 		bbl = float(bl.size_bbl) if bl else 5.0
+	active_recipe.merge(ws.brew_water_info(bbl), true)
 	active_recipe["water"] = ws.draw_for_brew(bbl)
 	_use_brew_salts()
 	# Tell the brewer how the water suits this style (right +, wrong −).

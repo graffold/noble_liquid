@@ -304,6 +304,23 @@ func _refresh() -> void:
 			_refresh())
 		row.add_child(drain)
 		_body.add_child(row)
+		if which == "hlt" and ws.reading_text() != "":
+			var mr := HBoxContainer.new()
+			mr.alignment = BoxContainer.ALIGNMENT_CENTER
+			mr.add_theme_constant_override("separation", 10)
+			var rd := Label.new()
+			rd.text = ws.reading_text()
+			rd.add_theme_font_size_override("font_size", 13)
+			mr.add_child(rd)
+			if ws.can_measure():
+				var mb := Button.new()
+				mb.text = "Measure (%d min)" % int(Waters.MEASURE_MINUTES)
+				mb.pressed.connect(func():
+					ws.measure()
+					_msg.text = "It goes in the brew log when you brew with it."
+					_refresh())
+				mr.add_child(mb)
+			_body.add_child(mr)
 		if str(tk.water) == "mixed" and float(tk.gal) > 0.5:
 			_body.add_child(_lbl("Mixed water brews like town tap. Drain it to switch cleanly.", 11, Color(0.85, 0.7, 0.5)))
 	_body.add_child(_lbl("A brew uses %d gal from the HLT (or town water if it's short). Knockout uses %d gal from the CLT." % [

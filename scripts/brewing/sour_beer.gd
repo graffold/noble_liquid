@@ -207,7 +207,7 @@ static func match_color(fg: float, aim: float) -> Color:
 const BATCH_KEYS := ["beer_ph", "kettle_share", "lactic_oz", "sour_hours", "lactose_added_lbs", "fruit_additions",
 	"fruit_lbs", "fruit_rate", "fruit_juice_lbs", "fruit_aim_lbs"]
 ## What every beer's score needs from brew day (BeerQualityCalculator).
-const BREW_KEYS := ["water", "salts", "yeast_substitution_penalty", "brand_brews"]
+const BREW_KEYS := ["water", "water_ppm", "water_read", "salts", "yeast_substitution_penalty", "brand_brews"]
 
 ## Copies the brew-day, sour + fruit facts from the fermenter's batch onto the one leaving it. The flavor
 ## goes too, but only for these beers: other beers don't carry theirs to the bright tank yet.

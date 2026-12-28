@@ -137,8 +137,12 @@ func _register_entries() -> void:
 		"stouts and porters on town water like it. Pale beers don't.\n\n" +
 		"THE PERFECT DOSE: without salt the best a beer can score is 94. Each " +
 		"style has a safe range in ppm, and the beer's color (SRM) decides where " +
-		"in that range is perfect. Your water may already hold some. Too much " +
-		"costs points. Taste each batch, and your notes narrow it down.")
+		"in that range is perfect. Too much costs points. Taste each batch, and your " +
+		"notes narrow it down.\n\n" +
+		"WHAT'S IN YOUR WATER: spring and well water already holds some salt, and it " +
+		"changes with the season and the week. Measure the hot liquor tank before a " +
+		"brew and the number goes in your brew log. Skip it and the beer is just as " +
+		"good, but your notes can only guess.")
 	_add_entry("peak_freshness", "Peak Freshness", "Packaging",
 		"Every beer has a best time to drink it, counted from the day it goes " +
 		"into the bright tank. Only a beer at its peak gets all the points over 94.\n\n" +
@@ -450,12 +454,18 @@ const SALT_NOTES := 12           # per style
 var salt_log: Dictionary = {}     # style → [{ ppm, srm, salt, say, pts }], oldest first
 var _salt_page := ""              # the salts page without your doses
 
-## What a dose did to a beer (`c` = BrewSalts.check). Brews without salt teach nothing.
-func note_salts(style: String, srm: float, c: Dictionary) -> void:
+## What a dose did to a beer (`c` = BrewSalts.check). Brews without salt teach nothing, and
+## one on water you didn't measure teaches less: all you know is { lo, hi }.
+func note_salts(style: String, srm: float, c: Dictionary, water: String = "city", read: bool = true) -> void:
 	if not str(c["say"]) in ["low", "high", "right"]:
 		return
 	var list: Array = salt_log.get(style, [])
-	list.append({"ppm": c["ppm"], "srm": srm, "salt": c["salt"], "say": c["say"], "pts": c["pts"]})
+	var note := {"ppm": c["ppm"], "srm": srm, "salt": c["salt"], "say": c["say"], "pts": c["pts"]}
+	var has := BrewSalts.water_range(str(c["salt"]), water)
+	if has[1] > 0.0 and not BrewSalts.is_known(water, read):
+		note["lo"] = float(c["added"]) + has[0]
+		note["hi"] = float(c["added"]) + has[1]
+	list.append(note)
 	salt_log[style] = list.slice(-SALT_NOTES)
 	unlock_entry("brewing_salts")
 	_write_salt_page()
@@ -472,7 +482,8 @@ func _write_salt_page() -> void:
 	for style in salt_log:
 		t += "\n\n%s" % style
 		for n in salt_log[style]:
-			t += "\n• SRM %.0f, %s %d ppm: %s" % [float(n["srm"]), BrewSalts.salt_name(str(n["salt"])).get_slice(" (", 0), int(n["ppm"]), BrewSalts.clue(n)]
+			var ppm := "%d to %d" % [int(n["lo"]), int(n["hi"])] if n.has("lo") else "%d" % int(n["ppm"])
+			t += "\n• SRM %.0f, %s %s ppm: %s" % [float(n["srm"]), BrewSalts.short_name(str(n["salt"])), ppm, BrewSalts.clue(n)]
 	e.body = t
 
 ## Count unread unlocked entries (for badge/notification).
