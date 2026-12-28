@@ -65,7 +65,7 @@ Godot binary: `GODOT=<path to Godot 4.6.2 console build>`.
 - House look: Cycles, Standard view, warm key + cool fill sun, grey-blue world, 30° ortho camera, toon-ish satin finishes, shadow catcher.
 - Blender runs headless: `blender --background --factory-startup --python <script.py> -- <args>`.
 - **Tank back views** (tanks facing north): `tools/tank_back_art.py` makes `<key>_back_*.png` from the front renders. Backs show only the CIP and blow-off pipes.
-- **The cave** (`assets/cave/`): `tools/blender/build_cave_ground.py` (ground tiles that repeat), `build_cave_props.py`, `build_cave_mouth.py` (outside), `build_cave_tools.py`. In game `scripts/cave/cave_art.gd` draws the ground as one picture; the TileMapLayer under it is only collision. `scripts/exterior/cave_hill.gd` is the hill outside. See it with `tools/_cave_{floors,props,mouth,back_exit}_shot.tscn`.
+- **The cave** (`assets/cave/`): `tools/blender/build_cave_ground.py` (ground tiles that repeat), `build_cave_props.py`, `build_cave_mouth.py` (outside), `build_yard_bridge.py`, `build_cave_tools.py`. In game `scripts/cave/cave_art.gd` draws the ground as one picture; the TileMapLayer under it is only collision. `scripts/exterior/cave_hill.gd` is the hill outside and `creek.gd` the creek and bridge. See it with `tools/_cave_{floors,props,mouth,back_exit}_shot.tscn`.
 - **Livery vinyls** (logo / label shapes):
   1. `tools/blender/livery_silhouettes.py` draws each shape as a flat black silhouette PNG.
   2. `tools/livery_trace.gd` traces the PNGs, holes included, into `data/livery_vinyls.json`.

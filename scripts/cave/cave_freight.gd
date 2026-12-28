@@ -496,7 +496,7 @@ func _drive_to(where: String, scene_path: String, spawn: Vector2, arrive_key: St
 
 # ─── The bridge (outside) ────────────────────────────────────────────────────
 var _bridge_gate: StaticBody2D = null
-var _bridge_art: Node2D = null
+var _creek: Node = null          # draws the bridge (scripts/exterior/creek.gd)
 
 func _build_bridge_site(scene: Node) -> void:
 	var world := _world_of(scene)
@@ -540,19 +540,15 @@ func _build_bridge_site(scene: Node) -> void:
 	site.add_child(scol)
 	site.position = bridge.position + bridge.size / 2.0
 	world.add_child(site)
-	_bridge_art = Node2D.new()
-	_bridge_art.name = "SteelBridgeArt"
-	_bridge_art.set_script(load("res://scripts/cave/steel_bridge_art.gd"))
-	_bridge_art.set("rect", Rect2(bridge.position, bridge.size))
-	world.add_child(_bridge_art)
+	_creek = world.get_node_or_null("Creek")
 	_refresh_bridge()
 
 func _refresh_bridge() -> void:
 	if _bridge_gate and is_instance_valid(_bridge_gate):
 		var c: CollisionShape2D = _bridge_gate.get_child(0)
 		c.set_deferred("disabled", bridge_upgraded)
-	if _bridge_art and is_instance_valid(_bridge_art):
-		_bridge_art.visible = bridge_upgraded
+	if _creek and is_instance_valid(_creek):
+		_creek.set_steel(bridge_upgraded)
 
 # ─── The Freight Lift (cave mouth) ───────────────────────────────────────────
 func _build_freight_lift_node(scene: Node) -> void:
