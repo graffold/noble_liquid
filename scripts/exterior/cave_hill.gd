@@ -7,6 +7,7 @@
 # Art: tools/blender/build_cave_mouth.py + build_cave_ground.py → assets/cave/.
 extends Node2D
 
+const Creek := preload("res://scripts/exterior/creek.gd")
 const DIR := "res://assets/cave/outside/"
 const CELL := 64.0
 ## World px, on the 64 px grid. The hill fills the map east of the creek (the cave
@@ -27,7 +28,7 @@ const OPEN := 8
 var _mats: Array = []
 
 func _ready() -> void:
-	_ground(CLEARING.grow_side(SIDE_RIGHT, 64.0).grow_side(SIDE_TOP, 32.0).grow_side(SIDE_BOTTOM, 32.0))
+	_clearing()
 	for tier in 3:
 		_tier(tier)
 		_plant(tier)
@@ -84,17 +85,26 @@ func _map(solid: Callable) -> ImageTexture:
 			img.set_pixel(x, y, Color8(k, k, k))
 	return ImageTexture.create_from_image(img)
 
-func _sheet(r: Rect2, m: ShaderMaterial, what: String) -> void:
+func _sheet(outline: PackedVector2Array, m: ShaderMaterial, what: String) -> void:
 	var p := Polygon2D.new()
 	p.name = what
-	p.polygon = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	p.polygon = outline
 	p.material = m
 	add_child(p)
 
-func _ground(r: Rect2) -> void:
+## Its west side is the creek's bank (creek.gd), with a notch where the bridge lands.
+func _clearing() -> void:
 	var m := _material()
 	m.set_shader_parameter("kind_map", _map(func(_p): return false))
-	_sheet(r, m, "Clearing")
+	var r := CLEARING.grow_side(SIDE_RIGHT, 64.0).grow_side(SIDE_TOP, 32.0).grow_side(SIDE_BOTTOM, 32.0)
+	var deck: Control = get_node("../Bridge")
+	var edges := PackedVector2Array([r.end, Vector2(r.end.x, r.position.y)])
+	var y := r.position.y
+	while y <= r.end.y:
+		var on_deck: bool = y > deck.position.y - 26.0 and y < deck.get_rect().end.y + 4.0
+		edges.append(Vector2(deck.get_rect().end.x + 5.0 if on_deck else Creek.mid(y) + 62.0, y))
+		y += 4.0
+	_sheet(edges, m, "Clearing")
 
 func _tier(tier: int) -> void:
 	var m := _material()
@@ -102,7 +112,8 @@ func _tier(tier: int) -> void:
 	m.set_shader_parameter("only_rock", true)
 	m.set_shader_parameter("wall", [0.95, 0.9, 0.95][tier])
 	m.set_shader_parameter("lift", [0.90, 1.0, 1.10][tier])
-	_sheet(AREA.grow_side(SIDE_LEFT, AREA.position.x - DRAWN_FROM), m, "Tier%d" % tier)
+	_sheet(PackedVector2Array([Vector2(DRAWN_FROM, AREA.position.y), Vector2(AREA.end.x, AREA.position.y), AREA.end, Vector2(DRAWN_FROM, AREA.end.y)]),
+			m, "Tier%d" % tier)
 
 ## Pines and boulders standing on one tier, back to front, clear of its edge and of
 ## the next tier's cliff.
@@ -138,8 +149,13 @@ func _plant(tier: int) -> void:
 
 static var _metas: Dictionary = {}
 
-## One of the forest's own sprites, standing on `at`.
 func _forest_sprite(folder: String, key: String, at: Vector2, size: float) -> void:
+	var s := forest_sprite(folder, key, at, size)
+	_snowable(s)
+	add_child(s)
+
+## One of the forest's own sprites, standing on `at`.
+static func forest_sprite(folder: String, key: String, at: Vector2, size: float) -> Sprite2D:
 	if not _metas.has(folder):
 		_metas[folder] = JSON.parse_string(FileAccess.get_file_as_string("res://assets/forest/%s/forest_%s_meta.json" % [folder, folder]))
 	var a: Array = _metas[folder][key]["anchor"]
@@ -149,8 +165,7 @@ func _forest_sprite(folder: String, key: String, at: Vector2, size: float) -> vo
 	s.offset = -Vector2(float(a[0]), float(a[1]))
 	s.scale = Vector2.ONE * size
 	s.position = at
-	_snowable(s)
-	add_child(s)
+	return s
 
 ## One of build_cave_mouth.py's pictures. `lean` = where its ground point is from the
 ## picture's middle, in Blender units (x right, y down).

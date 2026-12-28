@@ -1,4 +1,4 @@
-[gd_scene format=3 load_steps=39]
+[gd_scene format=3 load_steps=40]
 
 [ext_resource type="Script" path="res://scripts/farming/farm_grid.gd" id="1_fpn"]
 [ext_resource type="Script" path="res://scripts/forest/carrier_spot.gd" id="99_carrier"]
@@ -15,6 +15,7 @@
 [ext_resource type="Script" path="res://scripts/brewtown/fest_gate.gd" id="52_festgate"]
 [ext_resource type="Script" path="res://scripts/farming/yard_season.gd" id="53_yardseason"]
 [ext_resource type="Script" path="res://scripts/exterior/cave_hill.gd" id="cave_hill"]
+[ext_resource type="Script" path="res://scripts/exterior/creek.gd" id="creek"]
 
 [sub_resource type="RectangleShape2D" id="RS_sourdoor"]
 size = Vector2(140, 30)
@@ -377,6 +378,9 @@ offset_top = 1480.0
 offset_right = 4130.0
 offset_bottom = 1510.0
 color = Color(0.15, 0.35, 0.6, 0.5)
+
+[node name="Creek" type="Node2D" parent="World"]
+script = ExtResource("creek")
 
 [node name="BottomStreetPave" type="ColorRect" parent="World"]
 offset_left = 0.0

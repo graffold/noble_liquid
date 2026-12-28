@@ -1,5 +1,5 @@
-# tools/_cave_mouth_shot.gd — the cave mouth on the outside map, up close and
-# from a little further off. Never saves.
+# tools/_cave_mouth_shot.gd — the cave mouth, the creek and the bridge (wooden,
+# steel) on the outside map, close and from further off. Never saves.
 #   godot --fixed-fps 60 --path . res://tools/_cave_mouth_shot.tscn -- <out_dir>
 extends Node
 
@@ -31,8 +31,11 @@ func _ready() -> void:
 	var c := Camera2D.new()
 	sc.add_child(c)
 	c.make_current()
-	for shot in [["mouth_close", Vector2(4270, 710), 1.5], ["mouth_far", Vector2(4150, 650), 0.75], ["hill", Vector2(4500, 250), 0.42], ["hill_snow", Vector2(4500, 250), 0.42]]:
-		_sky(shot[0] == "hill_snow")
+	for shot in [["mouth_close", Vector2(4270, 710), 1.5], ["mouth_far", Vector2(4150, 650), 0.75], ["hill", Vector2(4500, 250), 0.42], ["hill_snow", Vector2(4500, 250), 0.42],
+			["creek", Vector2(4060, 700), 1.6], ["creek_snow", Vector2(4060, 700), 1.6], ["creek_steel", Vector2(4060, 700), 1.6],
+			["creek_top", Vector2(4100, 200), 1.2], ["creek_street", Vector2(4060, 1420), 1.2]]:
+		_sky(str(shot[0]).ends_with("_snow"))
+		sc.get_node("World/Creek").set_steel(shot[0] == "creek_steel")
 		c.position = shot[1]
 		c.zoom = Vector2(shot[2], shot[2])
 		RenderingServer.render_loop_enabled = true
