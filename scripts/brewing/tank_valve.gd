@@ -1,5 +1,6 @@
 # tank_valve.gd — Visual valve marker + click target for fermentors & bright tanks
-# Draws a small square on the front of the tank footprint to represent a valve port.
+# The tank's own artwork shows where a hose goes on (user 12-28: no more boxes with a
+# cross), so it only draws a glow under the pointer, and the handle once a hose is on.
 # When clicked, emits valve_clicked so the parent interaction script can open menus.
 extends Area2D
 class_name TankValve
@@ -22,6 +23,8 @@ var color_connected: Color = Color(0.25, 0.65, 0.30, 1.0)   # green when a hose 
 
 ## false = keep the click target but draw nothing (beer kegs: the keg art is the target)
 var draw_marker: bool = true
+## true = draw the box with a cross: machines that have no artwork showing the fitting.
+var plain_box: bool = false
 ## Tanks standing in rows set 0, so a valve doesn't show through the tank in front.
 var base_z: int = 1
 var is_hovered: bool = false
@@ -67,6 +70,10 @@ func _draw() -> void:
 		if is_hovered:
 			draw_circle(Vector2.ZERO, 15.0, Color(0.95, 0.85, 0.45, 0.45))
 		KoFx.valve_handle(self, Vector2.ZERO, Vector2.DOWN, is_open, 1.0, false)   # no ▲ outside a KO
+		return
+	if not plain_box:
+		if is_hovered:
+			draw_circle(Vector2.ZERO, 15.0, Color(0.95, 0.85, 0.45, 0.45))
 		return
 	var half = valve_size / 2.0
 	var rect = Rect2(-half, -half, valve_size, valve_size)

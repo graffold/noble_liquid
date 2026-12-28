@@ -152,19 +152,19 @@ func _pass() -> void:
 			func(_i, n): return "%d lb" % (n * 5),
 			func(_i, _n): return "Final gravity 12.3 → 12.6 °P   ·   ABV 4.9% → 4.8%\nAim for 16.0 °P. 3.4 °P too dry",
 			func(_i, _n): pass))
-	var cc = root.get_node("/root/CaveCellarState")
-	cc.reset()
+	var cellar = root.get_node("/root/CaveCellarState")
+	cellar.reset()
 	var rack = load("res://scripts/brewing/beer_rack.gd").buy(current_scene, Vector2(400, 70))
 	for i in 4:      # both barrels full, and two different ones waiting
-		cc.beer_waiting.append({"batch": {"recipe_name": "Grandma's Barrel-Aged Stout No. %d" % (i + 1), "target_style": "Barrel-Aged Stout"}, "filter": {},
+		cellar.beer_waiting.append({"batch": {"recipe_name": "Grandma's Barrel-Aged Stout No. %d" % (i + 1), "target_style": "Barrel-Aged Stout"}, "filter": {},
 			"gal": 53.0, "days": 40 * i, "felt": 30.0 * i, "damp": 0.0, "dry": 0.0, "musty": false})
 	for s in 2:
-		BeerBarrels.rack_it(cc, rack.cell(s), 0)
+		BeerBarrels.rack_it(cellar, rack.cell(s), 0)
 	await _run("beer_rack", "res://scripts/brewing/beer_rack.gd", func():
 		rack.open_menu("The stout: it's still young, it could take more wood, the barrel dried out and let in too much air.")
 		return current_scene.get_node("BeerRackMenu"))
 	rack.queue_free()
-	cc.reset()
+	cellar.reset()
 	await _run("room_finish_menu", "res://scripts/ui/room_finish_menu.gd", func():
 		var sg = root.get_node("/root/SiteGrid")
 		for c in [Vector2i(6, 4), Vector2i(7, 4)]:
@@ -258,6 +258,20 @@ func _pass() -> void:
 		var menu = load("res://scripts/ui/settings_menu.gd").new()
 		current_scene.add_child(menu)
 		return menu)
+	await _run("blending vat", "res://scripts/cave/vat_menu.gd", func():
+		var cc = root.get_node("/root/CaveCellarState")
+		var cell: Vector3i = root.get_node("/root/CaveState").cellar_room_center()
+		var today: int = root.get_node("/root/TimeManager").total_day_count()
+		cc.racks[cc.key(cell)] = []
+		for i in 6:              # more barrels than fit without scrolling
+			cc.racks[cc.key(cell)].append({ "style": ["bourbon", "rye_whiskey"][i % 2], "star": 3 + i % 2, "jars": 60, "size_gal": 15, "start_day": today - 30 * i, "proof": 120.0 })
+		cc.vat = { "parts": [] }
+		cc.pour_in_vat({ cc.key(cell) + ":0": 20 })
+		var m = load("res://scripts/cave/vat_menu.gd").new()
+		current_scene.add_child(m)
+		for i in 5:
+			m._set_pct(cc.key(cell) + ":%d" % (i + 1), 20.0)
+		return m)
 	# the taproom sign listens for E itself (no interact method), so the station sweep misses it
 	await _run("taproom sign: Open the Taproom?", "res://scripts/taproom/taproom_sign.gd", func():
 		for n in current_scene.find_children("*", "Area2D", true, false):

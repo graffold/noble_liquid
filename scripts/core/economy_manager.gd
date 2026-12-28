@@ -111,6 +111,12 @@ func spend_money(amount: float) -> bool:
 	money_changed.emit(money)
 	return true
 
+## Money back for something handed in again: undoes the spending, it isn't income.
+func refund(amount: float) -> void:
+	money += amount
+	_daily_expenses -= amount
+	money_changed.emit(money)
+
 func can_afford(amount: float) -> bool:
 	return money >= amount
 

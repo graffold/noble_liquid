@@ -23,6 +23,8 @@
 # with a pallet behind it, a spare pallet, a keg for the serving station and an employee
 # for tours. Press E at the table, open the taproom from there, then start selling.
 #
+# "Test Cozy" builds a small finished brewery with all kinds of tanks (CozyBrewery).
+#
 # Called from brewery_naming_prompt.gd when the player confirms the name.
 class_name TestSetup
 
@@ -31,11 +33,14 @@ const VALID_SIZES := [5, 15, 30, 50, 100, 250]
 
 const RELEASE_NAME := "Test Release"
 
-## If `brewery_name` is a "Test KO" or "Test Release" trigger, build the scenario and return true.
+## If `brewery_name` is a "Test KO", "Test Release" or "Test Cozy" trigger, build the scenario and return true.
 ## Returns false for any normal name (the caller then runs the usual new-game flow).
 static func maybe_apply(tree: SceneTree, brewery_name: String) -> bool:
 	if brewery_name.to_lower().replace(" ", "") in ["testrelease", "releasetest"]:
 		_apply_release(tree)
+		return true
+	if brewery_name.to_lower().replace(" ", "") in ["testcozy", "cozytest"]:
+		_apply_cozy(tree)
 		return true
 	var parsed := _parse_ko_name(brewery_name)
 	if parsed.is_empty():
@@ -107,6 +112,14 @@ static func _apply_release(tree: SceneTree) -> void:
 	var gm := root.get_node_or_null("GameManager")
 	if gm != null:
 		gm.show_toast("TEST RELEASE: walk to the folding table and press [E], then pick \"Open the taproom\".", 8.0)
+
+static func _apply_cozy(tree: SceneTree) -> void:
+	var built := CozyBrewery.build(tree)
+	for why in built["refused"]:
+		push_warning("[TestSetup] Test Cozy: no room for %s" % why)
+	var gm := tree.root.get_node_or_null("GameManager")
+	if gm != null:
+		gm.show_toast("TEST COZY: a small brewery with every style of tank. Have a walk around!", 6.0)
 
 static func _release_pallet(ksm: Node, pos: Vector2, pname: String, cases: int) -> void:
 	var pal: Pallet = ksm._spawn_pallet_node(pos, pname)

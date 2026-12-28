@@ -39,7 +39,8 @@ const COLOR_FLOOR := Color(0.24, 0.20, 0.26, 1)    # finished floor (slab finish
 const COLOR_DRAIN := Color(0.10, 0.11, 0.12, 1)
 
 # Per-cell floor build (brewery): laying epoxy over raw floor + adding drains.
-const DRAIN_W := 11.0                              # channel width (≈ the loaded trench)
+const DRAIN_W := 18.0                              # channel width, frame included (as in the art)
+const DRAIN_ART := "res://assets/brewery/floor/drain/drain_%02d.png"   # one per way of joining up
 const BCELL_HALF := 50.0                           # half a 100px interior cell
 const FLOOR_EPOXY_COST := 120.0
 const FLOOR_EPOXY_MIN := 10.0
@@ -272,32 +273,23 @@ func _stretch_to_seam(r: Rect2, cell: Vector2i, seam: float) -> Rect2:
 func _on_brand_color_changed(_c: Color) -> void:
 	pass
 
-## Draw the drain network: each drain cell = a hub + an arm toward every adjacent
-## drain cell, so runs read as straight / 90° / T / cross automatically.
+## Draw the drain network: each drain cell is a steel grate with an arm toward every
+## adjacent drain cell, so runs read as straight / 90° / T / cross automatically.
 ##
-## Kept SIMPLE (user 11-07: white frame + grate bars were too busy): one dark slot
-## with a hairline dull-steel edge so it still separates from every finish.
-const COLOR_DRAIN_FRAME := Color(0.40, 0.43, 0.46, 1)
-const DRAIN_FRAME := 1.0
+## Rendered in Blender (user 12-28, tools/blender/build_cellar_gear.py). Still quiet, as
+## asked 11-07 (white frame + thick bars were too busy): dark fine bars, thin dull frame.
 func _build_drains() -> void:
-	var half: float = BCELL_HALF   # arm reaches half a cell to meet the neighbour's arm
-	var segs: Array = []            # [Rect2, horizontal?]
 	for cell in _grid.idrain_cells(_building):
-		var ctr: Vector2 = _grid.ifloor_cell_rect(_building, cell).get_center()
-		segs.append([Rect2(ctr.x - DRAIN_W * 0.5, ctr.y - DRAIN_W * 0.5, DRAIN_W, DRAIN_W), true])
-		if _grid.is_idrain(_building, cell + Vector2i(1, 0)):
-			segs.append([Rect2(ctr.x, ctr.y - DRAIN_W * 0.5, half, DRAIN_W), true])
-		if _grid.is_idrain(_building, cell + Vector2i(-1, 0)):
-			segs.append([Rect2(ctr.x - half, ctr.y - DRAIN_W * 0.5, half, DRAIN_W), true])
-		if _grid.is_idrain(_building, cell + Vector2i(0, 1)):
-			segs.append([Rect2(ctr.x - DRAIN_W * 0.5, ctr.y, DRAIN_W, half), false])
-		if _grid.is_idrain(_building, cell + Vector2i(0, -1)):
-			segs.append([Rect2(ctr.x - DRAIN_W * 0.5, ctr.y - half, DRAIN_W, half), false])
-	# Frames first, then every slot on top, so joined runs read as one channel.
-	for s in segs:
-		_add_floor_rect((s[0] as Rect2).grow(DRAIN_FRAME), COLOR_DRAIN_FRAME)
-	for s in segs:
-		_add_floor_rect(s[0], COLOR_DRAIN)
+		var mask := 0                # 1 east, 2 west, 4 south, 8 north
+		for i in 4:
+			if _grid.is_idrain(_building, cell + ([Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP][i] as Vector2i)):
+				mask |= 1 << i
+		var s := Sprite2D.new()
+		s.texture = load(DRAIN_ART % mask)
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		s.scale = Vector2.ONE * 0.5
+		s.position = _grid.ifloor_cell_rect(_building, cell).get_center()
+		(_floor_layer if _floor_layer else _geo).add_child(s)
 
 # Which core wall(s) to retract per expanded side (both main.tscn + sour use these).
 const SIDE_WALLS := {"W": ["WallLeft"], "E": ["WallRight"], "N": ["WallTop"], "S": ["WallBotL", "WallBotR"]}
