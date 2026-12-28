@@ -39,6 +39,10 @@ uniform float grain = 1.0;          // 0 = no brush lines (a skid of several ves
 const float PX_PER_M = 109.4;       // art px per metre across the floor
 const float PX_PER_M_UP = 70.0;     // ... and up the tank
 
+// Tanks stand in rows, so the shadow on the floor is drawn by itself, under all of them
+// (TankFloor.seat_shadow): 0 = the whole picture, 1 = tank only, 2 = floor shadow only.
+uniform int part = 0;
+
 uniform float see = 0.0;
 uniform float fill_h = 0.0;
 uniform vec3 beer_col = vec3(0.80, 0.58, 0.22);
@@ -195,9 +199,12 @@ void fragment() {
 	vec4 idle = texture(TEXTURE, UV);
 	vec3 rgb = idle.rgb;
 	float a = idle.a;
+	float shadow = 0.0;
 	if (has_passes) {
 		vec4 mk = texture(tex_mask, UV);
 		float s = mk.r + mk.g + mk.b;
+		shadow = (1.0 - smoothstep(0.1, 0.3, s)) * (1.0 - smoothstep(0.62, 0.80, a))
+				* (1.0 - smoothstep(0.25, 0.40, max(rgb.r, max(rgb.g, rgb.b))));
 		if (s > 0.02) {
 			vec4 lit = texture(tex_lit, UV);
 			vec3 nrm = vec3(0.0);
@@ -226,6 +233,13 @@ void fragment() {
 			}
 			a = oa;
 		}
+	}
+	if (part == 1) { a *= 1.0 - shadow; }
+	if (part == 2) {
+		// the render cuts long shadows off at the picture's edge: let them fade out instead
+		vec2 e = min(UV, 1.0 - UV) / TEXTURE_PIXEL_SIZE;
+		a = idle.a * shadow * smoothstep(0.0, 36.0, min(e.x, e.y));
+		rgb = idle.rgb;
 	}
 	COLOR = vec4(rgb, a) * vec4(1.0, 1.0, 1.0, COLOR.a);
 	if (hole_radius > 0.0) {

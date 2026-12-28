@@ -8,7 +8,7 @@ extends RefCounted
 
 const SKIP_NAMES := [
 	"Col", "InteractArea", "FermentorInteractArea", "SiteInteract",
-	"MoveInputCatcher", "VesselGhost",
+	"MoveInputCatcher", "VesselGhost", "WalkCore", "TankShadow",
 ]
 
 ## Clone every visible CanvasItem under `src` into `dst`. Returns how many
