@@ -933,7 +933,8 @@ var van_loose: Dictionary = {}
 var van_vehicle: int = 0
 
 ## Your paint jobs: car name -> { paint slot: "#rrggbb", "finish" / "wheel_finish": id }.
-## and { "headlight", "underglow": "#rrggbb" } (see car_lights.gd). Nothing in here = factory look. (Slots: the car's paint_slots; ids: DeliveryVan3D.FINISHES.)
+## and { "headlight", "underglow": "#rrggbb" } (see car_lights.gd)
+## and { "window_shade", "window_shine": id, "window_tint": "#rrggbb" } (see car_windows.gd). Nothing in here = factory look. (Slots: the car's paint_slots; ids: DeliveryVan3D.FINISHES.)
 var car_paint: Dictionary = {}
 
 ## Upgrades you bought: car name -> { "motor": level, "handling": level } (DeliveryVehicleDatabase.UPGRADES).

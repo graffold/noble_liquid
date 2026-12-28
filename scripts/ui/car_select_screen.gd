@@ -6,6 +6,7 @@
 #   B / Esc, or "Back"                           leave without changing cars
 #   "Paint"                                      its colours and finish (kept in DeliveryRoutes.car_paint)
 #   "Lights"                                     its headlight colour and underglow (kept there too)
+#   "Windows"                                    its window tint and how much the glass reflects (kept there too)
 #   "Upgrades"                                   buy motor and handling levels (DeliveryRoutes.car_upgrades)
 #
 #   open(index, packed_pallets, take_text)   index = the car to start on (DeliveryVehicleDatabase),
@@ -58,8 +59,9 @@ var _card: PanelContainer = null
 var _pager: HBoxContainer = null
 var _paint_btn: Button = null
 var _lights_btn: Button = null
+var _windows_btn: Button = null
 var _upgrades_btn: Button = null
-var _paint_card: PanelContainer = null       # open while painting, choosing lights or buying upgrades
+var _paint_card: PanelContainer = null       # open while painting, choosing lights or windows, or buying upgrades
 var _bought_at := -1000              # when you last bought an upgrade (msec)
 var _paint_from: Button = null               # the button that opened it
 
@@ -231,6 +233,7 @@ func _build_ui() -> void:
 	col.add_child(custom)
 	_paint_btn = _custom_button(custom, "Paint", _open_paint)
 	_lights_btn = _custom_button(custom, "Lights", _open_lights)
+	_windows_btn = _custom_button(custom, "Windows", _open_windows)
 	_upgrades_btn = _custom_button(custom, "Upgrades", _open_upgrades)
 	var back := Button.new()
 	back.text = "Back"
@@ -385,16 +388,16 @@ func _close_paint() -> void:
 func _open_lights() -> void:
 	var col := _open_side_card("Light up the " + VDB.at(index).display_name,
 		"Pick a colour for each. Mix makes any colour you like.", _lights_btn)
-	var first := _light_chips(col, "Headlights", "headlight", "Stock")
+	var first := _color_chips(col, "Headlights", "headlight", "Stock", DeliveryVan3D.CarLights.COLORS)
 	col.add_child(HSeparator.new())
-	_light_chips(col, "Underglow", "underglow", "Off")
+	_color_chips(col, "Underglow", "underglow", "Off", DeliveryVan3D.CarLights.COLORS)
 	col.add_child(HSeparator.new())
 	_done_button(col)
 	first.grab_focus()
 
-## A row of ready-made colours for one light, with "none" first and a mix-your-own last.
-## Returns the first button.
-func _light_chips(parent: Control, text: String, key: String, none: String) -> Button:
+## Ready-made colours for one thing, with "none" first and a mix-your-own last.
+## on_change(picked) runs after every pick, or with false when a mix is cancelled. Returns the first button.
+func _color_chips(parent: Control, text: String, key: String, none: String, colors: Array, on_change := Callable()) -> Button:
 	var head := _text(parent, 20, NLS.CHALK)
 	var grid := GridContainer.new()
 	grid.columns = 6
@@ -403,27 +406,29 @@ func _light_chips(parent: Control, text: String, key: String, none: String) -> B
 	parent.add_child(grid)
 	var mix := ColorSwatchButton.new()
 	var show_pick := func():
-		var now: String = str(DeliveryRoutes.car_paint.get(VDB.at(index).display_name, {}).get(key, ""))
+		var now: String = _choice(key)
 		var its_name: String = none if now == "" else "Your own mix"
-		for c in DeliveryVan3D.CarLights.COLORS:
+		for c in colors:
 			if c[1] == now:
 				its_name = c[0]
 		head.text = "%s: %s" % [text, its_name]
+	var pick := func(value: String):
+		_remember(key, value)
+		if on_change.is_valid():
+			on_change.call(true)
+		show_pick.call()
 	var off := Button.new()
 	off.text = none
 	off.add_theme_font_size_override("font_size", 15)
 	_tint_chip(off, NLS.BOARD_DARK)
-	off.pressed.connect(func():
-		_remember(key, "")
-		show_pick.call())
+	off.pressed.connect(pick.bind(""))
 	_chip(grid, off, none)
-	for c in DeliveryVan3D.CarLights.COLORS:
+	for c in colors:
 		var b := Button.new()
 		_tint_chip(b, Color(c[1]))
 		b.pressed.connect(func():
-			_remember(key, c[1])
 			mix.color = Color(c[1])          # mixing starts from the colour you have
-			show_pick.call())
+			pick.call(c[1]))
 		_chip(grid, b, c[0])
 	mix.text = "Mix"
 	mix.add_theme_font_size_override("font_size", 15)
@@ -431,15 +436,16 @@ func _light_chips(parent: Control, text: String, key: String, none: String) -> B
 	mix.add_theme_constant_override("outline_size", 5)
 	mix.dialog_title = text + " colour"
 	mix.dialog_beside = true
-	mix.color = Color.from_string(str(DeliveryRoutes.car_paint.get(VDB.at(index).display_name, {}).get(key, "")), Color.WHITE)
-	mix.color_changed.connect(func(c: Color):
-		_remember(key, "#" + c.to_html(false))
-		show_pick.call())
+	mix.color = Color.from_string(_choice(key), Color.WHITE)
+	mix.color_changed.connect(func(c: Color): pick.call("#" + c.to_html(false)))
 	mix.pressed.connect(func():              # cancelling puts back what was there, even "none"
-		var before: String = str(DeliveryRoutes.car_paint.get(VDB.at(index).display_name, {}).get(key, ""))
+		var before: Dictionary = DeliveryRoutes.car_paint.get(VDB.at(index).display_name, {}).duplicate()
 		mix._dialog.cancelled.connect(func():
-			_remember(key, before)
-			show_pick.call()))
+			DeliveryRoutes.car_paint[VDB.at(index).display_name] = before
+			_remember(key, str(before.get(key, "")))
+			show_pick.call()
+			if on_change.is_valid():
+				on_change.call(false)))
 	_chip(grid, mix, "Mix your own")
 	show_pick.call()
 	return off
@@ -453,6 +459,46 @@ func _tint_chip(b: Button, c: Color) -> void:
 	for s: String in ["normal", "hover", "pressed", "focus"]:
 		var lit: bool = s == "focus" or s == "hover"
 		b.add_theme_stylebox_override(s, NLS.box(c, Color.WHITE if lit else Color(0, 0, 0, 0.5), 3 if lit else 1, 6, 4.0))
+
+# ── windows ──────────────────────────────────────────────────────────────────
+
+func _open_windows() -> void:
+	var col := _open_side_card("Tint the " + VDB.at(index).display_name,
+		"Pick how dark, what colour, and how much the glass reflects.", _windows_btn)
+	var glass := DeliveryVan3D.CarWindows
+	var shade := _choice_chips(col, "Shade", "window_shade", glass.SHADES)
+	col.add_child(HSeparator.new())
+	_color_chips(col, "Colour", "window_tint", "Smoke", glass.COLORS, func(picked_one: bool):
+		if picked_one and _choice("window_shade") == "":     # stock glass has no tint to colour
+			_remember("window_shade", "medium")
+		shade["refresh"].call())
+	col.add_child(HSeparator.new())
+	_choice_chips(col, "Reflection", "window_shine", glass.SHINES)
+	col.add_child(HSeparator.new())
+	_done_button(col)
+	shade["first"].grab_focus()
+
+## One row of named choices, "Stock" first. options = { id: [name, ...] }.
+## Returns { first button, refresh = shows the choice again after something else changed it }.
+func _choice_chips(parent: Control, text: String, key: String, options: Dictionary) -> Dictionary:
+	var head := _text(parent, 20, NLS.CHALK)
+	var refresh := func():
+		head.text = "%s: %s" % [text, options.get(_choice(key), ["Stock"])[0]]
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
+	for id in [""] + options.keys():
+		var b := Button.new()
+		b.text = options.get(id, ["Stock"])[0]
+		b.add_theme_font_size_override("font_size", 15)
+		_tint_chip(b, NLS.BOARD_DARK)
+		b.pressed.connect(func():
+			_remember(key, id)
+			refresh.call())
+		_chip(row, b, b.text)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	refresh.call()
+	return { "first": row.get_child(0), "refresh": refresh }
 
 # ── upgrades ─────────────────────────────────────────────────────────────────
 
@@ -583,6 +629,10 @@ func _set_finish(b: Button, id: String) -> void:
 ## Paint one part of the car on show. Its factory colour = not repainted.
 func _paint(slot: String, c: Color) -> void:
 	_remember(slot, "" if c.is_equal_approx(_cars[index].factory_color(slot)) else "#" + c.to_html(false))
+
+## What this car wears for one key ("" = factory).
+func _choice(key: String) -> String:
+	return str(DeliveryRoutes.car_paint.get(VDB.at(index).display_name, {}).get(key, ""))
 
 ## Keep one paint choice ("" = factory) and show it on the car.
 func _remember(key: String, value: String) -> void:
