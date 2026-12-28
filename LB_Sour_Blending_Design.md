@@ -52,7 +52,7 @@ Spontaneous and mixed-culture beer isn't one fermentation. It's a **relay**: eac
 
 **Blending is how the player lives with the long wait.** Young stock sells sooner if it's blended with a little old stock, and old stock is too sharp to sell straight.
 
-## 3. Blending design — Sour Blending Tank BUILT 12-07 (`scripts/brewing/sour_blend_tank.gd`); brewery Blend Tank + liquor Marrying Vat not built yet
+## 3. Blending design — Sour Blending Tank BUILT 12-07 (`scripts/brewing/sour_blend_tank.gd`); liquor Marrying Vat BUILT 12-28 (`scripts/cave/spirit_blend.gd`); brewery Blend Tank not built yet
 
 ### Blend tanks: one per "world", never shared
 | Tank | Where | Blends |

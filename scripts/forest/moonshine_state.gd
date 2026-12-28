@@ -449,6 +449,10 @@ const BASE_STYLES: Dictionary = {
 	"malt_whiskey":  {"name": "Malt whiskey",  "mult": 1.3},
 	"vodka":         {"name": "Vodka",         "mult": 1.1},
 	"gin":           {"name": "Gin",           "mult": 1.25},
+	# from the Marrying Vat (SpiritBlend), when more than one kind goes in
+	"blended_whiskey": {"name": "Blended whiskey",      "mult": 1.25},
+	"blended_fruit":   {"name": "Blended fruit spirit", "mult": 1.2},
+	"house_blend":     {"name": "House blend",          "mult": 1.0},
 }
 ## + one fruit spirit per FruitDB fruit (applejack, kirsch, rum, agave spirit…).
 static var STYLES: Dictionary = _build_styles()
