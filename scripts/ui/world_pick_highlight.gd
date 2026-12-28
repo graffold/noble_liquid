@@ -323,7 +323,7 @@ static func world_rect(n: Node2D) -> Rect2:
 		var s := sp as Sprite2D
 		if s.texture == null or not s.is_visible_in_tree():
 			continue
-		var r: Rect2 = s.get_global_transform() * s.get_rect()
+		var r: Rect2 = s.get_global_transform() * TankView.seen_rect(s)
 		out = r if not have else out.merge(r)
 		have = true
 	if have:

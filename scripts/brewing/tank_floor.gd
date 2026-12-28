@@ -37,6 +37,7 @@ const ORDER_EVERY_SEC: float = 0.25
 static var _order: Dictionary = {}     # parent instance id → {t, dirty}
 
 static func tick(tank: Node2D, player: Node2D, delta: float) -> void:
+	TankView.tick(tank.get_tree(), delta)
 	_tick_core(tank, player)
 	_tick_shadow(tank)
 	var p := tank.get_parent()
@@ -197,7 +198,7 @@ static func seat_shadow(tank: Node2D, art: Sprite2D, mat: ShaderMaterial) -> voi
 	sh.position = art.position
 	var sm := ShaderMaterial.new()
 	sm.shader = mat.shader
-	for p in ["tex_mask", "has_passes"]:
+	for p in ["tex_mask", "has_passes", "foot", "shape_r"]:
 		sm.set_shader_parameter(p, mat.get_shader_parameter(p))
 	sm.set_shader_parameter("part", 2)
 	sh.material = sm
@@ -228,7 +229,7 @@ static func seat_label(tank: Node2D, art: Sprite2D, faces_north: bool) -> void:
 	if faces_north:
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		lbl.size = Vector2(70, 52)
-		lbl.position = Vector2(-35, art.position.y + art.offset.y * art.scale.y - 52)
+		lbl.position = Vector2(-35, art.position.y + (art.offset.y + float(art.get_meta("cut_top", 0.0))) * art.scale.y - 52)
 	elif lbl.vertical_alignment == VERTICAL_ALIGNMENT_BOTTOM:
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		lbl.size = Vector2(70, 18)

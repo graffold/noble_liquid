@@ -93,6 +93,7 @@ func setup(h: Node2D, art_key: String, footprint_px: float, feet_local_y: float,
 	TankPaint.apply_meta(mat, meta)
 	TankPaint.apply(mat, paint)
 	art.material = mat
+	TankView.apply(art, meta)
 
 func set_paint(p: Dictionary) -> void:
 	TankPaint.apply(mat, p)
@@ -102,7 +103,7 @@ func px_to_local(px: Vector2) -> Vector2:
 
 ## The tank body (cylinder front) in host-local coords.
 func body_rect() -> Rect2:
-	var r: Array = meta.rect
+	var r := TankView.body_px(meta)
 	var p0 := px_to_local(Vector2(r[0], r[1]))
 	var p1 := px_to_local(Vector2(r[2], r[3]))
 	return Rect2(p0, p1 - p0)
@@ -116,7 +117,8 @@ func outlet_local() -> Vector2:
 func art_rect_global() -> Rect2:
 	if art == null or art.texture == null:
 		return Rect2()
-	return Rect2(art.global_position + art.offset * art.scale, art.texture.get_size() * art.scale)
+	var seen := TankView.seen_rect(art)
+	return Rect2(art.global_position + seen.position * art.scale, seen.size * art.scale)
 
 ## Per frame. behind = the player's feet are above the host's (the tank covers her).
 ## fill = contents as a fraction of the rated capacity; col = their colour;
