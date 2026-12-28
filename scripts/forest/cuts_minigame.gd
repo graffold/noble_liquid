@@ -15,7 +15,7 @@
 # Live: how much you've kept so far, in gallons, and its rough proof.
 # A recipe you've run before (or tested) has PENCIL MARKS where the notebook says
 # the hearts start and end. Close, never exact: runs drift a little.
-#   CutsMinigame.open(potential_quarts, mash_score, on_done, spirit_gal = -1, runs = 0, hearts_at = -1, noted_at = -1)
+#   CutsMinigame.open(potential_quarts, mash_score, on_done, spirit_gal = -1, runs = 0, hearts_at = -1, noted_at = -1, extra = 0)
 #   result = { start, end, hearts_start, hearts_end } or {} if cancelled.
 class_name CutsMinigame
 extends CanvasLayer
@@ -41,6 +41,7 @@ var mash_score: float = 0.5
 var spirit_gal: float = -1.0
 var runs: int = 0
 var hearts_at: float = -1.0      # where this recipe's hearts start, give or take (-1 = anywhere)
+var extra: float = 0.0           # how much wider this still makes the hearts
 var noted_at: float = -1.0       # where the notebook has them (-1 = no notes)
 var on_done: Callable = Callable()
 var hearts_start: float = 0.35
@@ -57,7 +58,7 @@ var _note: String = ""
 var _note_t: float = 0.0
 var _reveal_t: float = 0.0
 
-static func open(potential_jars: float, score: float, done: Callable, spirit: float = -1.0, runs_made: int = 0, hearts: float = -1.0, noted: float = -1.0) -> CutsMinigame:
+static func open(potential_jars: float, score: float, done: Callable, spirit: float = -1.0, runs_made: int = 0, hearts: float = -1.0, noted: float = -1.0, wider: float = 0.0) -> CutsMinigame:
 	var tree := Engine.get_main_loop() as SceneTree
 	var m := CutsMinigame.new()
 	m.name = "CutsMinigame"
@@ -68,6 +69,7 @@ static func open(potential_jars: float, score: float, done: Callable, spirit: fl
 	m.runs = runs_made
 	m.hearts_at = hearts
 	m.noted_at = noted
+	m.extra = wider
 	tree.current_scene.add_child(m)
 	return m
 
@@ -81,7 +83,7 @@ func _ready() -> void:
 	hearts_start = randf_range(0.22, 0.36)
 	if hearts_at >= 0.0:
 		hearts_start = hearts_at + randf_range(-Moonshine.HEADS_DRIFT, Moonshine.HEADS_DRIFT)
-	hearts_end = hearts_start + Moonshine.hearts_width(mash_score)
+	hearts_end = hearts_start + Moonshine.hearts_width(mash_score) + extra
 	var ms = get_node_or_null("/root/MenuStack")
 	if ms:
 		ms.push()
@@ -280,7 +282,7 @@ class RunBar extends Control:
 			draw_string(f, Vector2(r.end.x - 70, r.position.y - 8), "last drops", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.8, 0.75, 0.65))
 		# the notebook's marks, for this recipe and this mash
 		if game.noted_at >= 0.0:
-			for m in [[game.noted_at, "start"], [game.noted_at + Moonshine.hearts_width(game.mash_score), "stop"]]:
+			for m in [[game.noted_at, "start"], [game.noted_at + Moonshine.hearts_width(game.mash_score) + game.extra, "stop"]]:
 				var mark: float = r.position.x + r.size.x * float(m[0])
 				var half: float = r.size.x * MARK_BLUR
 				draw_rect(Rect2(mark - half, r.position.y - 4, half * 2.0, r.size.y + 8), Color(1.0, 0.95, 0.7, 0.3))

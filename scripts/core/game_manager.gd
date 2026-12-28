@@ -247,12 +247,14 @@ func show_toast(msg: String, seconds: float = 2.0) -> void:
 	panel.anchor_right = 0.5
 	panel.anchor_top = 0.0
 	panel.anchor_bottom = 0.0
-	panel.offset_left = -220
-	panel.offset_right = 220
+	var half := 220.0 if msg.length() <= 50 else 400.0   # a long one wraps instead of running off the screen
+	panel.offset_left = -half
+	panel.offset_right = half
 	panel.offset_top = 70
 	panel.offset_bottom = 110
 	var lbl := Label.new()
 	lbl.text = msg
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.add_theme_color_override("font_color", Color(1.0, 0.9, 0.55))
 	panel.add_child(lbl)

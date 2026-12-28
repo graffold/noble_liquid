@@ -56,6 +56,14 @@ static func of(style: String, star: int, aged_jar_oak: float = 0.5) -> Dictionar
 		out["rough"] = float(5 - star) * ROUGH_PER_STAR
 	return aged(out, aged_jar_oak) if style.begins_with("aged_") else out
 
+## Off a still that carries over more or less of the mash. The faults come from the cut, so they stay.
+static func stronger(flavor: Dictionary, by: float) -> Dictionary:
+	var out := flavor.duplicate()
+	for k in out:
+		if not k in FAULTS:
+			out[k] = minf(float(out[k]) * by, 1.0)
+	return out
+
 ## What a barrel makes of it: `oak` = how much it has pulled from the wood (0-1).
 static func aged(flavor: Dictionary, oak: float, harsh: bool = false, musty: bool = false) -> Dictionary:
 	var out := {}

@@ -51,57 +51,33 @@ func _ready() -> void:
 		ms.changed.connect(queue_redraw)
 	z_index = 2
 
+const ART := "res://assets/forest/stills/%s.png"
+var _pics: Dictionary = {}               # kept, or a drawn picture goes white once it's let go
+
+## The Blender pictures (tools/blender/build_stills.py), at half size, centred on the ground they stand on.
+func _art(what: String, at: Vector2 = Vector2.ZERO) -> void:
+	var tex: Texture2D = _pics.get_or_add(what, load(ART % what))
+	draw_texture_rect(tex, Rect2(at - tex.get_size() * 0.25, tex.get_size() * 0.5), false)
+
 func _draw() -> void:
-	# a copper pot still over a fire pit, with a coil and a jug — tucked in the trees
-	var copper := Color(0.72, 0.42, 0.22)
-	var dark := Color(0.35, 0.2, 0.1)
 	var ms = _ms()
-	if ms and not ms.still_fixed:
-		_draw_broken()
+	if ms == null:
 		return
-	draw_circle(Vector2(0, 26), 26, Color(0.18, 0.14, 0.1))                 # fire pit
-	if ms and ms.cave_water_piped:   # the old cave pipe, hooked up to the pot
+	if not ms.still_fixed:
+		_art("broken")
+		return
+	if ms.cave_water_piped:   # the old cave pipe, hooked up to the pot
 		var to_exit: Vector2 = Moonshine.CAVE_EXIT_POS - Moonshine.STILL_POS
-		var a := Vector2(22, 4)
+		var a := Vector2(0, 4)
 		var b := Vector2(to_exit.x, a.y)
 		var e := to_exit + Vector2(0, 22)
 		draw_polyline(PackedVector2Array([a, b, e]), Color(0.55, 0.36, 0.24), 5.0)
 		draw_polyline(PackedVector2Array([a + Vector2(0, -2), b + Vector2(-2, -2), e + Vector2(-2, 0)]), Color(0.72, 0.52, 0.36), 1.5)
-	if ms and ms.last_run_day == ms.today():
-		draw_circle(Vector2(0, 24), 12, Color(0.95, 0.5, 0.15, 0.8))          # embers today
-	draw_rect(Rect2(-22, -16, 44, 36), copper)                                 # pot
-	draw_circle(Vector2(0, -16), 22, copper)                                   # dome
-	draw_rect(Rect2(-4, -46, 8, 14), copper)                                   # cap
-	draw_line(Vector2(4, -42), Vector2(38, -30), copper, 4.0)                  # lyne arm
-	for i in 4:
-		draw_arc(Vector2(44, -18 + i * 9), 9, -PI * 0.5, PI * 0.5, 8, dark, 3.0)  # worm coil
-	draw_rect(Rect2(40, 20, 16, 20), Color(0.85, 0.85, 0.8, 0.85))           # jar
-	draw_rect(Rect2(-22, -16, 44, 36), dark, false, 1.5)
-	if ms and ms.has_wash():
-		draw_rect(Rect2(-62, -6, 26, 32), Color(0.45, 0.32, 0.18))             # fermenting barrel
-		draw_string(ThemeDB.fallback_font, Vector2(-64, -12), "READY" if ms.wash_ready() else "…",
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.9, 0.9, 0.7))
-
-## The old still before it's fixed: green-tarnished, dented, tipped, the worm
-## fallen off, leaves drifted against it.
-func _draw_broken() -> void:
-	var verd := Color(0.42, 0.55, 0.42)       # verdigris
-	var tarn := Color(0.5, 0.34, 0.2)
-	draw_circle(Vector2(0, 26), 24, Color(0.2, 0.17, 0.12))                  # cold, overgrown fire pit
-	draw_set_transform(Vector2(0, 0), 0.22, Vector2.ONE)                      # the pot leans
-	draw_rect(Rect2(-22, -16, 44, 36), tarn)
-	draw_circle(Vector2(-2, -16), 21, tarn)
-	draw_circle(Vector2(-8, -6), 9, verd)
-	draw_circle(Vector2(10, 8), 7, verd)
-	draw_line(Vector2(-18, -2), Vector2(-6, 4), Color(0.25, 0.16, 0.08), 2.0)   # a dent
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	draw_line(Vector2(30, 30), Vector2(56, 22), tarn, 4.0)                      # the lyne arm, on the ground
-	for i in 3:
-		draw_arc(Vector2(48 + i * 7, 36), 7, 0.0, PI, 6, Color(0.3, 0.22, 0.14), 2.5)  # loose worm coil
-	for k in 9:                                                               # drifted leaves
-		var a := float(k) * 1.7
-		draw_circle(Vector2(cos(a) * (26.0 + k * 3.0), 20.0 + sin(a) * 12.0), 5.0,
-				Color(0.55 + 0.04 * (k % 3), 0.38, 0.16))
+	_art(StillTypes.picture(ms.still_id, ms.has_thumper(), ms.last_run_day == ms.today()))
+	if ms.has_wash():
+		_art("fermenter", Vector2(-75, 14))
+		draw_string(ThemeDB.fallback_font, Vector2(-94, -22), "READY" if ms.wash_ready() else "…",
+				HORIZONTAL_ALIGNMENT_CENTER, 38, 10, Color(0.9, 0.9, 0.7))
 
 # ── Menu ─────────────────────────────────────────────────────────────────────
 
@@ -149,6 +125,12 @@ func interact_from_manager() -> void:
 	cr.alignment = BoxContainer.ALIGNMENT_CENTER
 	cr.add_theme_constant_override("separation", 12)
 	cr.add_child(notes)
+	if _ms() and _ms().still_fixed:
+		var kinds := Button.new()
+		kinds.text = "Stills"
+		kinds.custom_minimum_size = Vector2(100, 34)
+		kinds.pressed.connect(_open_stills)
+		cr.add_child(kinds)
 	cr.add_child(close)
 	v.add_child(cr)
 	get_tree().current_scene.add_child(_menu)
@@ -249,12 +231,13 @@ func _rebuild() -> void:
 			parts.append("%s%d %s" % ["+" if float(e.amount) >= 0 else "", int(e.amount), e.why])
 		_body.add_child(_lbl("Lately: " + "  ·  ".join(parts), 11, Color(0.65, 0.62, 0.55)))
 	_build_water_row(ms)
+	_body.add_child(_lbl("On the fire: %s%s" % [str(ms.still().name).to_lower(), " with a thumper" if ms.has_thumper() else ""], 12, Color(0.95, 0.75, 0.5)))
 	_body.add_child(HSeparator.new())
 	# Fermenter
 	if not ms.has_wash():
 		_build_bill(ms)
 	elif not ms.wash_ready():
-		_body.add_child(_lbl("Fermenting — ready in %d day. %s" % [ms.ferment_days_left(), _wash_line(ms)], 13, Color(0.85, 0.8, 0.7)))
+		_body.add_child(_lbl("Fermenting — ready in about %d h. %s" % [ceili(ms.ferment_hours_left(ms.wash)), _wash_line(ms)], 13, Color(0.85, 0.8, 0.7)))
 	else:
 		var ws: Dictionary = ms.wash_style()
 		_body.add_child(_lbl("The wash is ready: %s (%s)." % [ws.get("name", "moonshine"), ws.get("why", "")], 14, Color(0.6, 0.9, 0.6)))
@@ -277,13 +260,13 @@ func _rebuild() -> void:
 		h.add_child(mode_ob)
 		_body.add_child(h)
 		var why: String = ms.can_run(_mode)
-		_body.add_child(_btn("Run the still  (1 charred wood · %d on hand)" % ms.fuel_on_hand(), _run, why != ""))
+		_body.add_child(_btn("Run the still  (%s · %d charred wood · %d on hand)" % [StillTypes.hours_text(ms.run_minutes()), ms.fuel_per_run(), ms.fuel_on_hand()], _run, why != ""))
 		if why != "":
 			_body.add_child(_lbl(why, 11, Color(0.85, 0.65, 0.45)))
 		elif _mode != "natural":
 			_body.add_child(_lbl("A cut under %d★ comes out as plain moonshine." % Moonshine.VODKA_MIN_STAR, 11, Color(0.65, 0.62, 0.55)))
 		if not ms.is_night():
-			_body.add_child(_lbl("Smoke shows more by day (+%d suspicion) than at night (+%d)." % [int(ms.SUS_SMOKE_DAY), int(ms.SUS_SMOKE_NIGHT)],
+			_body.add_child(_lbl("Smoke shows more by day (+%d suspicion) than at night (+%d)." % [int(ms.smoke(false)), int(ms.smoke(true))],
 					11, Color(0.65, 0.62, 0.55)))
 	_build_test_row(ms)
 	_body.add_child(HSeparator.new())
@@ -451,7 +434,7 @@ func _build_bill(ms) -> void:
 	if total > 0.0:
 		_build_water_and_notebook(ms)
 	var why: String = ms.can_mash(_bill, _recipe, _water_gal())
-	_body.add_child(_btn("Mash in", _start_mash, why != ""))
+	_body.add_child(_btn("Mash in  (%s)" % StillTypes.hours_text(ms.mash_minutes()), _start_mash, why != ""))
 	if why != "" and total > 0.0:
 		_body.add_child(_lbl(why, 11, Color(0.85, 0.65, 0.45)))
 	if total > 0.0 and ms.test_wash.is_empty():
@@ -472,7 +455,7 @@ func _build_test_row(ms) -> void:
 	_body.add_child(HSeparator.new())
 	var what := Moonshine.recipe_line(ms.test_wash.bill)
 	if not ms.test_ready():
-		_body.add_child(_lbl("Test jug: %s. Fermenting, ready tomorrow." % what, 12, Color(0.85, 0.8, 0.7)))
+		_body.add_child(_lbl("Test jug: %s. Fermenting, ready in about %d h." % [what, ceili(ms.ferment_hours_left(ms.test_wash))], 12, Color(0.85, 0.8, 0.7)))
 		return
 	_body.add_child(_lbl("Test jug: %s. Ready." % what, 12, Color(0.6, 0.9, 0.6)))
 	_body.add_child(_btn("Run the test  (+%d suspicion, no charred wood)" % int(Moonshine.SUS_TEST_RUN), _run_test))
@@ -495,6 +478,12 @@ func _on_test_done(res: Dictionary) -> void:
 	if gm:
 		gm.show_toast(str(out.error) if out.has("error") else "Test run: %d★ %s. %s The notebook has this recipe now, so its next run shows where to start and stop." % [
 				int(out.star), out.style_name, "One jar to keep." if int(out.jars) > 0 else "No empty jar, so you just tasted it."], 6.0)
+
+func _open_stills() -> void:
+	_close()
+	var shop := StillShop.new()
+	shop.on_close = interact_from_manager
+	get_tree().current_scene.add_child(shop)
 
 func _open_notes() -> void:
 	_close()
@@ -542,7 +531,7 @@ func _run() -> void:
 	_close()
 	var bill: Dictionary = ms.wash.get("bill", {})
 	CutsMinigame.open(potential, score, _on_cut_done.bind(_mode), spirit, runs,
-			Moonshine.hearts_start_for(bill), float(ms.note_for(bill).get("hearts_start", -1.0)))
+			Moonshine.hearts_start_for(bill) + ms.hearts_shift(), ms.noted_hearts(bill), ms.hearts_extra())
 
 func _on_cut_done(res: Dictionary, mode: String) -> void:
 	var ms = _ms()
@@ -581,10 +570,10 @@ class SusMeter extends Control:
 # player's pencil notebook — rough ranges that tighten with every run made.
 
 func _water_gal() -> float:
-	return _water if _water >= 0.0 else Moonshine.default_water_gal(_bill)
+	return _water if _water >= 0.0 else Moonshine.default_water_gal(_bill, _ms().pot_gal())
 
 func _set_water(g: float) -> void:
-	_water = clampf(g, 0.0, Moonshine.POT_MAX_GAL)
+	_water = clampf(g, 0.0, _ms().pot_gal())
 	_refresh()
 
 func _build_water_and_notebook(ms) -> void:
@@ -593,7 +582,7 @@ func _build_water_and_notebook(ms) -> void:
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 8)
 	var l := Label.new()
-	l.text = "Water from the header tank  (the pot takes up to %d gal)" % int(Moonshine.POT_MAX_GAL)
+	l.text = "Water from the header tank  (the pot takes up to %d gal)" % int(ms.pot_gal())
 	l.custom_minimum_size = Vector2(330, 0)
 	h.add_child(l)
 	var minus := Button.new()
@@ -612,7 +601,7 @@ func _build_water_and_notebook(ms) -> void:
 	plus.text = "+"
 	plus.set_meta("fk", "plus:water")
 	plus.custom_minimum_size = Vector2(34, 28)
-	plus.disabled = w + 0.01 >= Moonshine.POT_MAX_GAL
+	plus.disabled = w + 0.01 >= ms.pot_gal()
 	plus.pressed.connect(func(): _set_water(_water_gal() + Moonshine.WATER_STEP_GAL))
 	h.add_child(plus)
 	_body.add_child(h)
@@ -621,7 +610,8 @@ func _build_water_and_notebook(ms) -> void:
 	# the notebook: a decent mash assumed (the real one depends on your temperatures)
 	var n: Dictionary = Moonshine.wash_numbers(_bill, w, 0.8)
 	var note: Dictionary = ms.note_for(_bill)
-	var g: Dictionary = Moonshine.cut_guess(float(n.spirit_gal), 0.8, float(note.get("hearts_start", Moonshine.TYPICAL_HEADS)))
+	var all_gal: float = float(n.spirit_gal) * ms.yield_mult()
+	var g: Dictionary = Moonshine.cut_guess(all_gal, 0.8, float(note.get("hearts_start", Moonshine.TYPICAL_HEADS)) + ms.hearts_shift(), ms.hearts_extra())
 	var pct := int(round(ms.notebook_spread() * 100.0))
 	var nb := VBoxContainer.new()
 	nb.add_theme_constant_override("separation", 2)
@@ -642,7 +632,7 @@ func _build_water_and_notebook(ms) -> void:
 				int(Moonshine.YEAST_MAX_ABV * 100.0), ms.nb_range(float(n.wasted_sugar_lbs))], 11, Color(1.0, 0.65, 0.45)))
 	elif float(n.abv) < 0.04:
 		nb.add_child(_lbl("Thin wash: lots of boiling for not much spirit. Less water, or more sugar.", 11, Color(0.95, 0.8, 0.5)))
-	nb.add_child(_lbl("Off the still: ~%s gal (all of it, ~%d proof on average)" % [ms.nb_range(float(n.spirit_gal), "%.1f"), int(n.proof_avg)], 12, ink))
+	nb.add_child(_lbl("Off the still: ~%s gal (all of it, ~%d proof on average)" % [ms.nb_range(all_gal, "%.1f"), int(n.proof_avg)], 12, ink))
 	nb.add_child(_lbl("Heads ~%s gal to toss  ·  Hearts ~%s gal ≈ %s jars at ~%d proof  ·  Tails ~%s gal" % [
 			ms.nb_range(float(g.heads.gal), "%.1f"), ms.nb_range(float(g.hearts.gal), "%.1f"), ms.nb_range(float(g.hearts.gal) / Moonshine.QUART_GAL),
 			int(g.hearts.proof), ms.nb_range(float(g.tails.gal), "%.1f")], 12, ink))
