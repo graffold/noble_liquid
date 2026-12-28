@@ -178,13 +178,17 @@ static func hint_for(style: String) -> String:
 	return "Last points: the right sourness, pH %.1f to %.1f (the sweeter the beer, the more sour it can be)%s. Salts don't help a sour" % [
 		SourBeer.SOUR_LOW, SourBeer.SOUR_HIGH, ", and a beer as sweet as its fruit" if style == "Fruited Sour" else ""]
 
+## How strong a sour is: its recipe's ABV, since no fermenter worked one out.
+static func recipe_abv(d: Dictionary) -> float:
+	return float(d["abv"]) if d.has("abv") else str(d.get("est_abv", "0")).replace("%", "").strip_edges().to_float()
+
 ## Beer from the Sour Warehouse never sat in a fermenter, which is where other beers get the
 ## facts their score needs. Fills in the ones that are missing from its recipe.
 static func fill_facts(d: Dictionary) -> void:
 	if not d.has("sour_age") or d.has("target_style"):
 		return
 	d["target_style"] = str(d.get("style", ""))
-	d["actual_abv"] = float(d["abv"]) if d.has("abv") else str(d.get("est_abv", "0")).replace("%", "").strip_edges().to_float()
+	d["actual_abv"] = recipe_abv(d)
 	d["actual_ibu"] = float(d.get("ibu", d.get("target_ibu", 0.0)))
 	if not d.has("actual_srm"):
 		d["actual_srm"] = load("res://scripts/brewing/fermentor_tank.gd").recipe_srm(d)      # loaded here: tests compile this file before the autoloads

@@ -2014,7 +2014,7 @@ func _finish_brew(auto_tank: FermentorTank = null) -> void:
 			var _bl = get_node_or_null("/root/BrewLog")
 			if _bl:
 				var _entry: Dictionary = _bl.register_brew(active_recipe)
-				_entry.merge({"status": "Souring", "fermentation_phase": "Souring", "current_vessel": "Sour Warehouse",
+				_entry.merge({"status": "Souring", "fermentation_phase": "Souring", "current_vessel": "Sour Warehouse", "current_abv": SourFinish.recipe_abv(active_recipe),
 					"water": str(active_recipe.get("water", "city")), "water_ppm": float(active_recipe.get("water_ppm", -1.0)), "water_read": bool(active_recipe.get("water_read", false))}, true)
 				active_recipe["brew_id"] = _entry["brew_id"]
 				active_recipe["brand_brews"] = _entry["brand_brews"]
