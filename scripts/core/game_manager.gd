@@ -72,7 +72,13 @@ var radio_style: String = "tape":
 		desk_style_changed.emit()
 ## Saved color swatches the player builds up in the Livery Editor. HTML hex
 ## strings; most-recent first. Persisted so the palette carries across sessions.
-var livery_palette: Array = ["ffffffff", "000000ff", "d4a832ff", "8b1e1eff", "1e5f8bff", "2e7d32ff"]
+## Defaults match LiveryPalette.STARTER_COLORS (originals + ROYGBIV + house colours).
+var livery_palette: Array = [
+	"ffffffff", "000000ff", "d4a832ff", "8b1e1eff", "1e5f8bff", "2e7d32ff",
+	"ff0000ff", "ff7f00ff", "ffff00ff", "00aa00ff", "0055ffff", "4b0082ff", "8b00ffff",
+	"ffa914ff", "f2cf7eff", "fbf5f0ff", "2f5f78ff", "1b3342ff",
+	"335757ff", "8c1a1fff", "b5652cff", "8b5a3cff", "ccccd1ff",
+]
 ## Reusable "logos" the player has flattened from layers in the Livery Editor.
 ## Each entry is { "name": String, "design": <LiveryDesign dict> }. Persisted so
 ## a saved logo (e.g. the brewery mark) can be dropped onto cans/bottles later.

@@ -18,7 +18,7 @@ const SAVE_PREFIX: String = "liquid_bliss_slot_"
 ## Save format version, written into every save. Bump it when a change means old
 ## saves need converting, and add the conversion to _upgrade_save() so players'
 ## saves from earlier builds keep working.
-const SAVE_VERSION: int = 1
+const SAVE_VERSION: int = 2
 
 ## Path of the brewery scene. Scene-instance data (tanks, kegs, vessels…) only
 ## exists while this scene is loaded.
@@ -644,7 +644,13 @@ var _pending_scene_data: Dictionary = {}
 ## versioning count as version 0. Add one step per version bump, e.g.
 ##     if from < 2: data["new_thing"] = default_value
 func _upgrade_save(data: Dictionary) -> Dictionary:
-	var _from: int = int(data.get("save_version", 0))
+	var from: int = int(data.get("save_version", 0))
+	# v2: saved livery swatches gained a ROYGBIV set and the game's house colours.
+	# Keep every colour the player already saved; append any starter that is missing.
+	if from < 2:
+		var pal = data.get("livery_palette", null)
+		if pal is Array:
+			data["livery_palette"] = LiveryPalette.merge_starters(pal)
 	data["save_version"] = SAVE_VERSION
 	return data
 

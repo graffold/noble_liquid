@@ -90,10 +90,15 @@ func _build() -> void:
 	LiveryPalette.configure(_cp)
 	# Opening Swatches / Recent Colors grows the picker; uncapped, that pushed
 	# Apply / Cancel off the bottom of the screen. Scroll the picker instead.
+	# Extra saved-swatch rows (the starter rainbow + house colours) also eat
+	# vertical space, so shrink the picker as those rows grow.
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var vp_h := get_viewport().get_visible_rect().size.y
-	sc.custom_minimum_size = Vector2(0, clampf(vp_h - 296.0, 220.0, 640.0))
+	var pal_n := LiveryPalette.get_colors().size()
+	var swatch_rows := maxi(1, ceili(float(pal_n) / 12.0))
+	var chrome := 296.0 + float(maxi(0, swatch_rows - 1)) * 30.0
+	sc.custom_minimum_size = Vector2(0, clampf(vp_h - chrome, 180.0, 640.0))
 	sc.add_child(_cp)
 	vb.add_child(sc)
 	_cp.color_changed.connect(func(c: Color):
@@ -180,6 +185,7 @@ func _build_swatches(parent: Control) -> Array:
 	grid.columns = 12
 	grid.add_theme_constant_override("h_separation", 4)
 	grid.add_theme_constant_override("v_separation", 4)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	parent.add_child(grid)
 	var out: Array = []
 	for hexs in colors:
