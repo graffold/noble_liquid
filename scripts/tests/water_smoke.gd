@@ -37,7 +37,7 @@ func _run() -> void:
 	_check(Waters.quality_adj("gypsum", "American IPA") == Waters.MATCH_BONUS and Waters.quality_adj("gypsum", "Helles Lager") == -Waters.MISMATCH_PENALTY,
 			"right water +%d, wrong −%d" % [int(Waters.MATCH_BONUS), int(Waters.MISMATCH_PENALTY)])
 
-	_check(Waters.result_line("gypsum", "American IPA").find("✓ +8") >= 0 and Waters.result_line("round", "American IPA").find("wrong for American IPA") >= 0
+	_check(Waters.result_line("gypsum", "American IPA").find("✓ +3") >= 0 and Waters.result_line("round", "American IPA").find("wrong for American IPA") >= 0
 			and Waters.result_line("city", "American IPA").find("no bonus") >= 0, "results line: ✓ right water, ✗ wrong water, town = no bonus")
 	_check(Waters.hint_for("American Stout").find("Deepstone Dark") >= 0 and Waters.hint_for("New England IPA").find("Haze Hollow") >= 0, "best-water hint names the right water")
 

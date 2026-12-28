@@ -2,7 +2,7 @@
 # tank (cases in a cold box age at half speed).
 #
 # Hazy beers fade in weeks, barleywines need a month before they're ready. The last few
-# points of a beer's score (BeerQualityCalculator: anything over 95) only count in full
+# points of a beer's score (BeerQualityCalculator: anything over 94) only count in full
 # while it's at its peak, so a FEST beer has to be brewed for the day.
 class_name PeakFreshness
 

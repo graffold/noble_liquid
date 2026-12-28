@@ -24,13 +24,14 @@
 #     the CLT. An HLT too low to cover the brew falls back to town tap.
 #
 # QUALITY (BeerQualityCalculator.water_adj): right water +MATCH_BONUS, wrong
-# water −MISMATCH_PENALTY (smaller than the bonus), town tap / mixed 0.
+# water −MISMATCH_PENALTY, town tap / mixed 0. Sours and pumpkin beers have no spring
+# of their own, so town tap is their right water.
 class_name Waters
 extends Node
 
 signal changed
 
-const MATCH_BONUS := 8.0        # user 11-21: noticeable, still less than the wrong-yeast hit (up to 30)
+const MATCH_BONUS := 3.0        # user 12-28: part of the way from 80 to 85, knowing the brand is the rest
 const MISMATCH_PENALTY := 5.0
 const HLT_TEMP_F := 175.0
 const GAL_PER_BBL := 31.0
@@ -106,26 +107,30 @@ static func match_for(water: String, style: String) -> int:
 		return -1
 	return 0
 
+## No spring suits this style better, so town water is the right one.
+static func town_suits(water: String, style: String) -> bool:
+	return water in ["", "city"] and BeerStyleDatabase.get_style(style) != null and best_for(style) == "city"
+
 ## Beer score points for brewing `style` with `water`.
 static func quality_adj(water: String, style: String) -> float:
-	var m := match_for(water, style)
+	var m := 1 if town_suits(water, style) else match_for(water, style)
 	return MATCH_BONUS if m > 0 else (-MISMATCH_PENALTY if m < 0 else 0.0)
 
-## One line for a beer's results: "Pacific Bitter ✓ +8" / "Haze Hollow ✗ −5 (wrong for American IPA)".
+## One line for a beer's results: "Pacific Bitter ✓ +3" / "Haze Hollow ✗ −5 (wrong for American IPA)".
 static func result_line(water: String, style: String) -> String:
 	var w := water if water != "" else "city"
-	var m := match_for(w, style)
+	var m := 1 if town_suits(w, style) else match_for(w, style)
 	if m > 0:
 		return "%s ✓ +%d" % [water_name(w), int(MATCH_BONUS)]
 	if m < 0:
 		return "%s ✗ −%d (wrong for %s)" % [water_name(w), int(MISMATCH_PENALTY), style]
 	return "%s (no bonus)" % water_name(w)
 
-## A hint for recipe / brew screens: "Best water: Pacific Bitter (+8)".
+## A hint for recipe / brew screens: "Best water: Pacific Bitter (+3)".
 static func hint_for(style: String) -> String:
 	var b := best_for(style)
 	if b == "city":
-		return "Best water: any — no water suits this style better than town water."
+		return "Best water: %s (+%d)" % [water_name("city"), int(MATCH_BONUS)]
 	return "Best water: %s (+%d) · from the %s" % [water_name(b), int(MATCH_BONUS), water_source(b)]
 
 ## The best water for a style (for recipe hints): the first that matches, else city.

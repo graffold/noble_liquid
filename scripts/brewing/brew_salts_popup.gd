@@ -112,7 +112,7 @@ func _update() -> void:
 	var own := BrewSalts.water_ppm(salt, _water)
 	if picked.has(salt) and own > 0.0:
 		txt += "  %s in the beer: %d ppm." % [BrewSalts.salt_name(salt).get_slice(" (", 0), int(own + picked[salt])]
-	_sum.text = txt + ("" if not picked.is_empty() else "  No salts: the best this beer can score is 95.")
+	_sum.text = txt + ("" if not picked.is_empty() else "  No salts: the best this beer can score is 94.")
 
 func _cancel() -> void:
 	_leave()

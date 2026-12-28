@@ -61,10 +61,11 @@ const PULL_MIN: float = 5.0
 const PULL_MAX: float = 100.0
 
 # ── §3  Quality curves per channel: [mult at/below lo, mult at/above hi, lo, hi]
+# A solid 83 sells nearly as well as a 95: chasing the last points wins FESTs, not sales.
 const QUALITY_CURVE := {
-	"taproom":     [0.20, 1.30, 40.0, 95.0],   # steep, instant
-	"bars":        [0.40, 1.20, 35.0, 95.0],   # one-cycle lag (applied by the bar step)
-	"distributor": [0.85, 1.10, 30.0, 95.0],   # nearly flat now — chargebacks come later
+	"taproom":     [0.20, 1.30, 40.0, 88.0],   # steep, instant
+	"bars":        [0.40, 1.20, 35.0, 88.0],   # one-cycle lag (applied by the bar step)
+	"distributor": [0.85, 1.10, 30.0, 88.0],   # nearly flat now — chargebacks come later
 }
 
 # ── Freshness: days a packaged beer stays at full appeal, by family ──────────

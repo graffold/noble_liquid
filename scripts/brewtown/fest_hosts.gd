@@ -14,7 +14,7 @@
 # ── Ingredient influence ──────────────────────────────────────────────────────
 # The player can SELL their own farm malt and home-grown hops to any brewery
 # (Brewers screen). What a brewery is holding from you goes into its next fest
-# beer, on the same star scale your own beers use: (quality − 62) × 0.125 per
+# beer, by its stars: (quality − 62) × 0.125 per
 # ingredient → 5★ ≈ +3.75, 4★ ≈ +1.9, 2★ ≈ −2.1, 1★ ≈ −5.6. Weighted by what the
 # fest leans on (hops for hazy/wet hop, malt for lagers/stouts) and by how much
 # of a batch you covered. So: back an underdog with 5★ malt, or quietly undercut
@@ -77,7 +77,7 @@ const LEAN := {
 }
 
 const NOISE_SD := 1.8
-const QUALITY_PTS := 0.125        # same as BeerQualityCalculator malt/hop adj
+const QUALITY_PTS := 0.125        # rivals swing twice as far as your own beer does (MALT_QUALITY_PTS), so backing one matters
 const BASELINE_Q := 62.0          # 3★ = what they'd use anyway → no change
 const MALT_PER_ENTRY := 400.0     # lbs of malt in one fest batch
 const HOP_PER_ENTRY := 160.0      # oz of hops in one fest batch (10 lb)

@@ -44,7 +44,7 @@ func _run() -> void:
 	_check(S.acid_adj(3.4, 1.0, "Gose") > S.acid_adj(3.4, 0.0, "Gose"), "a soured mash beats the jug")
 	_check(S.acid_adj(4.4, 0.0, "Gose") < 0.0 and S.acid_adj(4.4, 0.0, "Stout") == 0.0, "a sour must be sour; a stout must not")
 	_check(S.acid_adj(3.4, 0.0, "Stout") < -5.0, "a sour stout is a mistake")
-	_check(S.fruit_adj(13.2, 13.0, 15.0) == 8.0, "FG = the fruit's sugar → full bonus")
+	_check(S.fruit_adj(13.2, 13.0, 15.0) == S.FRUIT_MATCH_PTS, "FG = the fruit's sugar → full bonus")
 	_check(S.fruit_adj(11.5, 13.0, 15.0) > 0.0 and S.fruit_adj(9.0, 13.0, 15.0) == 0.0, "fades out as it misses")
 	_check(S.fruit_adj(13.0, 13.0, 1.0) < 1.0, "one berry doesn't count")
 	_check(S.aim_for("strawberry") == 13.0 and S.aim_for("pineapple") == 17.0, "ordinary fruit aims for its own sugar")
@@ -184,7 +184,7 @@ func _run() -> void:
 	S.carry(t.batch_data, out)
 	var Q = load("res://scripts/beer/beer_quality_calculator.gd")
 	var good = Q.score(Q.batch_from_data(out))
-	_check(good.fruit_adj > 6.0 and good.acid_adj == 5.0, "score: sourness %+.1f, fruit match %+.1f" % [good.acid_adj, good.fruit_adj])
+	_check(good.fruit_adj > 3.0 and good.acid_adj == S.SOUR_PTS + S.KETTLE_PTS, "score: sourness %+.1f, fruit match %+.1f" % [good.acid_adj, good.fruit_adj])
 	_check(out.has("flavor_profile"), "the flavor leaves the fermenter with the beer")
 
 	# ── the fruit menu ──

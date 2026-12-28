@@ -73,6 +73,7 @@ func register_brew(recipe_data: Dictionary) -> Dictionary:
 		"total_ferment_days": recipe_data.get("ferment_days_total", 14),
 		"days_to_final_abv": recipe_data.get("days_to_final_abv", 7),
 		"is_lager":          recipe_data.get("is_lager", false),
+		"brand_brews":       BrandKnowledge.count(all_brews, str(recipe_data.get("name", "Unnamed"))) + 1,
 
 		# FMT ID for cross-reference
 		"fmt_id":            recipe_data.get("fmt_id", -1),

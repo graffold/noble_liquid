@@ -1,5 +1,5 @@
 # brew_salts_test.gd — brewing salts (BrewSalts): which salt suits which beer,
-# the perfect dose (by colour), the 95 ceiling, peak freshness, the notebook's
+# the perfect dose (by colour), the 94 ceiling, peak freshness, the notebook's
 # clues, the popup before a brew, stock used, bought + mined.
 # Run: godot --headless --path . --script res://scripts/tests/brew_salts_test.gd
 extends SceneTree
@@ -63,11 +63,11 @@ func _run() -> void:
 	_check(BrewSalts.check({"gypsum": 100.0}, "New England IPA", "city", 5.0)["pts"] == -BrewSalts.PENALTY, "wrong salt costs points")
 	_check(BrewSalts.check({"baking_soda": ideal - 40.0}, "Dry Irish Stout", "limestone", 32.0)["say"] == "right", "hard water already holds some")
 
-	# ── the score: 95, then the dose at its peak ─────────────────────────────
+	# ── the score: 94, then the dose at its peak ─────────────────────────────
 	var BQC = load("res://scripts/beer/beer_quality_calculator.gd")
-	_check(BQC.ceiling(84.0) == 84.0 and BQC.ceiling(118.0) == 95.0 and BQC.ceiling(140.0) == 95.0 and BQC.ceiling(100.0) < 93.0, "everything else stops at 95")
+	_check(BQC.ceiling(84.0) == 84.0 and BQC.ceiling(100.0) == 94.0 and BQC.ceiling(140.0) == 94.0 and BQC.ceiling(95.0) < 93.0, "everything else stops at 94")
 	var best := {"target_style": "Dry Irish Stout", "actual_abv": 4.5, "actual_ibu": 35.0, "actual_srm": 32.0, "mash_temp_f": 150.0, "mash_time_min": 60, "body_score": 0.2,
-		"malt_quality": 100.0, "hop_quality": 100.0, "water": "limestone"}
+		"malt_quality": 100.0, "hop_quality": 100.0, "water": "limestone", "brand_brews": 15}
 	var sc := func(salts: Dictionary, days: int):
 		var b = BQC.batch_from_data(best.merged({"salts": salts}))
 		b.days_since_packaged = days
@@ -75,8 +75,8 @@ func _run() -> void:
 	var plain = sc.call({}, 0)
 	var dosed = sc.call({"baking_soda": ideal - 40.0}, 0)
 	print("[SALTS]      best stout: no salt %.1f, perfect dose %.1f" % [plain.total_score, dosed.total_score])
-	_check(plain.total_score > 92.0 and plain.total_score <= 95.0 and is_equal_approx(dosed.total_score, plain.total_score + 5.0) and dosed.judge_score() > 95.0, "only the perfect dose goes over 95")
-	_check(sc.call({"baking_soda": ideal - 40.0}, 70).total_score <= 95.0, "and not once it's old")
+	_check(plain.total_score > 90.0 and plain.total_score <= 94.0 and is_equal_approx(dosed.total_score, plain.total_score + 5.0) and dosed.judge_score() > 95.0, "only the perfect dose goes over 95")
+	_check(sc.call({"baking_soda": ideal - 40.0}, 70).total_score <= 94.0, "and not once it's old")
 
 	# ── peak freshness ───────────────────────────────────────────────────────
 	_check(PeakFreshness.at("New England IPA", 10) == 1.0 and PeakFreshness.at("New England IPA", 24) == 0.0 and PeakFreshness.at("Helles Lager", 24) == 1.0, "hazies fade first")

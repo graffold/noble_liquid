@@ -10,7 +10,7 @@
 #     (TankPaint: body / trim = dome & seams / fit = pipes & manway; finish index
 #     0 = Factory Stainless, 1.. = LiveryDesign.FINISH_NAMES).
 #   • its FEST strength (FestHosts): craft + style-family affinity + fest
-#     signature + WATER (the same Waters.quality_adj rule as the player's beer).
+#     signature + WATER (right or wrong for the style, as for the player's beer).
 #     Most breweries run on Town Water or ONE water; only the player can switch.
 #
 # layout:
@@ -42,6 +42,9 @@ const F_HOLO := 9
 const F_SOFT := 10
 
 const PLAYER_FIELD_SIZE := 20
+## FEST points for brewing with the right / wrong water (their ratings are tuned around these).
+const WATER_RIGHT := 8.0
+const WATER_WRONG := -5.0
 
 ## static var (not const): BreweryOpenings writes opened / founder / rookie onto entries.
 static var BREWERIES: Array = [
@@ -507,7 +510,8 @@ static func fest_rating(b: Dictionary, fest_name: String, styles: Array) -> Dict
 	for s in styles:
 		var style := str(s)
 		var fam := StyleSimilarity.family_of(style)
-		var w := Waters.quality_adj(water, style)
+		var m := Waters.match_for(water, style)
+		var w := WATER_RIGHT if m > 0 else (WATER_WRONG if m < 0 else 0.0)
 		# A newly opened brewery is still finding its feet ("rookie", set by BreweryOpenings).
 		var sc := craft + float(aff.get(fam, aff.get("other", 0.0))) + sig + w - float(b.get("rookie", 0.0))
 		if sc > best:
