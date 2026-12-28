@@ -88,5 +88,19 @@ func _run() -> void:
 	var p := PhysicsPointQueryParameters2D.new()
 	p.position = Vector2(4700, 300)
 	_check(not space.intersect_point(p).is_empty(), "you can't walk up onto the hill")
+	# the creek and the bridge: the flat ones are gone, and the upgrade shows
+	var world = current_scene.get_node("World")
+	var flat := []
+	for n in world.get_node("Creek").OLD:
+		if world.get_node(n).visible:
+			flat.append(n)
+	_check(flat.is_empty(), "the flat creek and bridge are hidden (%s)" % str(flat))
+	_check(world.get_node("Creek/Water") != null and world.get_node("Creek/Banks") != null, "the creek has water and banks")
+	var bridge = world.get_node("Creek/BridgeWood")
+	_check(bridge.texture.resource_path.ends_with("bridge_wood.png"), "the old bridge is wood")
+	var cf = root.get_node("/root/CaveFreight")
+	cf.bridge_upgraded = true
+	cf._refresh_bridge()
+	_check(bridge.texture.resource_path.ends_with("bridge_steel.png"), "the upgraded bridge is steel")
 	print("[CAVEART] %s" % ("ALL OK" if fail == 0 else "%d FAILED" % fail))
 	quit(1 if fail > 0 else 0)
