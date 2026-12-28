@@ -230,6 +230,7 @@ func _rebuild() -> void:
 		for e in last:
 			parts.append("%s%d %s" % ["+" if float(e.amount) >= 0 else "", int(e.amount), e.why])
 		_body.add_child(_lbl("Lately: " + "  ·  ".join(parts), 11, Color(0.65, 0.62, 0.55)))
+	_build_agent(ms)
 	_build_water_row(ms)
 	_body.add_child(_lbl("On the fire: %s%s" % [str(ms.still().name).to_lower(), " with a thumper" if ms.has_thumper() else ""], 12, Color(0.95, 0.75, 0.5)))
 	_body.add_child(HSeparator.new())
@@ -299,11 +300,36 @@ func _build_track_row() -> void:
 		_body.add_child(_lbl("The ground round here is getting worn — a track leads people up here (+%d suspicion a night). Cover your tracks (T) or use the cave exit." % int(sus),
 				11, Color(1.0, 0.6, 0.45)))
 
+## The agent: what he'd find and how to clear it while he's on his way, or how his last visit went.
+func _build_agent(ms) -> void:
+	if ms.agent_day < 0:
+		if ms.agent_note != "":
+			_body.add_child(_lbl("Last visit: " + ms.agent_note, 11, Color(0.65, 0.62, 0.55)))
+		return
+	var days: int = maxi(ms.agent_day - ms.today(), 0)
+	_body.add_child(_lbl("The agent is coming %s." % ("tomorrow" if days == 1 else "in %d days" % days if days > 1 else "tonight"), 14, Color(1.0, 0.45, 0.35)))
+	var found: Array = ms.evidence()
+	if found.is_empty():
+		_body.add_child(_lbl("There's nothing here for him to find. Keep the fire out.", 12, Color(0.6, 0.9, 0.6)))
+	else:
+		_body.add_child(_lbl("He'd find %s: a $%d fine%s. Barrels in the cave are safe." % [", ".join(found), int(ms.next_fine()),
+				", and he'd wreck the still" if ms.strikes > 0 else ""], 12, Color(1.0, 0.75, 0.55)))
+	if ms.jar_count() > 0 and not ms.jars_hidden:
+		_body.add_child(_btn("Hide the jars in the cave  (%s)" % StillTypes.hours_text(Moonshine.HIDE_MINUTES), func():
+			ms.hide_jars()
+			_refresh()))
+	if ms.has_wash() or not ms.test_wash.is_empty():
+		_body.add_child(_btn("Pour out what's fermenting", func():
+			ms.dump_wash()
+			_refresh()))
+
 ## Cave water (the cave's secret limestone spring). Nothing shows until the
 ## spring is found, so the menu never spoils it.
 ## Before it's fixed: what it is, and the fix.
 func _build_broken(ms) -> void:
 	_body.add_child(_lbl("An old copper pot still, green with age. The pot's dented, the seals have rotted and the worm's fallen off its stand.", 13, Color(0.85, 0.8, 0.7)))
+	if ms.agent_note != "":
+		_body.add_child(_lbl(ms.agent_note, 12, Color(1.0, 0.75, 0.55)))
 	_body.add_child(_lbl("Fix it up: new copper patches, seals, a worm that doesn't leak.", 12, Color(0.7, 0.7, 0.65)))
 	var why: String = ms.fix_block_reason()
 	_body.add_child(_btn("Fix the still  ($%d · %d h)" % [int(Moonshine.STILL_FIX_PRICE), int(Moonshine.STILL_FIX_MINUTES / 60.0)], _fix, why != ""))

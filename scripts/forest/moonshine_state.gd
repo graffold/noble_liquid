@@ -1,7 +1,7 @@
 # moonshine_state.gd — Autoload "MoonshineState" (class_name Moonshine).
 #
 # The hidden still in the forest (design: "Forest & Moonshine Plan").
-# ILLEGAL only for now (going legit, the agent and strikes come next).
+# ILLEGAL only for now (going legit comes later).
 #
 # THE BATCH
 #   1. MASH (mash minigame at the still): a mash bill of (see INGREDIENTS)
@@ -21,7 +21,7 @@
 #
 # SUSPICION (0–100): running the still makes smoke (+8 by day, +3 at night),
 # cutting trees near the still loses cover (+5 each). A quiet day with the still
-# cold lets it fall (−4). At 100 → `suspicion_maxed` (the agent — next slice).
+# cold lets it fall (−4). At 70 Theo warns you; at 100 the agent's coming (see The agent).
 #
 # SELLING: a shady buyer meets you at the still on Fridays + Saturdays and takes
 # up to BUYER_JARS_PER_DAY jars a day. (Delivery-run sales: maybe later — riskier.)
@@ -99,6 +99,13 @@ var recipe_notes: Dictionary = {}
 var jars: Dictionary = {}   # "style|star" → count, e.g. "bourbon|4": 6
 var jar_flavors: Dictionary = {}   # the same keys → flavor, only for lots that differ from their style
 var suspicion: float = 0.0
+## The agent. SAVED.
+var agent_day: int = -1              # the day he's coming, -1 = he isn't
+var strikes: int = 0                 # times he's caught you lately
+var last_strike_day: int = -1
+var theo_warned: bool = false        # already said it, until things cool down
+var jars_hidden: bool = false        # carried into the cave until he's been
+var agent_note: String = ""          # what he found last time, for the still's menu
 var last_run_day: int = -99
 var sold_day: int = -1
 var sold_today: int = 0
@@ -1365,8 +1372,103 @@ func add_suspicion(amount: float, why: String) -> void:
 	while suspicion_log.size() > 8:
 		suspicion_log.pop_front()
 	changed.emit()
+	if suspicion >= SUS_WARN and before < SUS_WARN and suspicion < SUS_MAX and not theo_warned:
+		theo_warned = true
+		_theo_text(["Fella in a pressed shirt was at the diner asking who's been buying corn. Let the still sit cold a few days."])
+	elif suspicion < SUS_CALM:
+		theo_warned = false
 	if suspicion >= SUS_MAX and before < SUS_MAX:
 		suspicion_maxed.emit()
+		_book_agent()
+
+# ── The agent ────────────────────────────────────────────────────────────────
+# At 100 he's on his way, AGENT_NOTICE_DAYS later, and Theo gives you the day. Clear up first (no wash,
+# no test, no jars lying about, a cold still) and he finds nothing to charge you with. Caught, it costs a
+# fine, the jars and whatever's fermenting; from the second time he wrecks the still too. Barrels and
+# the vat are in the cave, where he never looks. It never costs more money than you've got.
+const SUS_WARN := 70.0
+const SUS_CALM := 50.0
+const AGENT_NOTICE_DAYS := 2
+const FINES := [750.0, 2000.0]            # first time, every time after
+const SUS_AFTER_CAUGHT := 30.0
+const SUS_AFTER_CLEAN := 40.0
+const STRIKE_FADE_DAYS := 91              # a season without trouble and he's forgotten you
+const HIDE_MINUTES := 120.0
+
+func _theo_text(lines: Array) -> void:
+	var lr = get_node_or_null("/root/LessonRunner")
+	if lr:
+		lr.scheduled.append({"due_day": today(), "npc": "Theo", "lines": lines, "id": "theo_agent"})
+
+func _book_agent() -> void:
+	if agent_day >= 0 or not still_fixed:
+		return
+	agent_day = today() + AGENT_NOTICE_DAYS
+	_theo_text(["It's happening. There's a revenue agent coming up to the still in %d days." % AGENT_NOTICE_DAYS,
+			"Fire out, barrels in the cave, no jars, nothing in the fermenter. He can't charge you for an old pot."])
+
+## What he'd find if he walked in now, for the still's menu and for him.
+func evidence() -> Array:
+	var out: Array = []
+	if jar_count() > 0 and not jars_hidden:
+		out.append("%d jars" % jar_count())
+	if has_wash():
+		out.append("a wash in the fermenter")
+	if not test_wash.is_empty():
+		out.append("a test in the jug")
+	if last_run_day >= today() - 1:
+		out.append("a still that's warm")
+	return out
+
+func next_fine() -> float:
+	return float(FINES[mini(strikes, FINES.size() - 1)])
+
+## Carry every jar into the cave. They can't be sold until he's been and gone.
+func hide_jars() -> String:
+	if agent_day < 0:
+		return "Nobody's coming."
+	if jars_hidden or jar_count() <= 0:
+		return "There are no jars out."
+	jars_hidden = true
+	_spend(HIDE_MINUTES)
+	changed.emit()
+	return ""
+
+## Pour out what's fermenting (the big wash and the test jug).
+func dump_wash() -> void:
+	wash = {}
+	test_wash = {}
+	changed.emit()
+
+func _agent_visit() -> void:
+	agent_day = -1
+	var found := evidence()
+	if found.is_empty():
+		suspicion = SUS_AFTER_CLEAN
+		agent_note = "The agent came by and found a cold still and nothing else. He left empty-handed."
+		_theo_text(["He poked around for an hour and left with muddy shoes. Nicely done."])
+	else:
+		var em = get_node_or_null("/root/EconomyManager")
+		var fine: float = minf(next_fine(), floorf(maxf(float(em.money), 0.0))) if em else 0.0
+		if em:
+			em.spend_money(fine)
+		strikes += 1
+		last_strike_day = today()
+		if not jars_hidden:
+			jars = {}
+			jar_flavors = {}
+		wash = {}
+		test_wash = {}
+		suspicion = SUS_AFTER_CAUGHT
+		agent_note = "The agent found %s. A $%d fine, and he took what he found." % [", ".join(found), int(fine)]
+		if strikes > 1:
+			still_fixed = false
+			agent_note += " He took an axe to the still, too."
+		_theo_text([agent_note, "The barrels in the cave are fine. He never found the way in." if strikes == 1
+				else "It'll fix. It's been fixed before. Lie low a while."])
+	jars_hidden = false
+	theo_warned = false
+	changed.emit()
 
 ## A tree came down in the forest (tree_node.gd). Near the still = lost cover.
 func on_tree_felled(pos: Vector2) -> void:
@@ -1380,6 +1482,12 @@ func _on_day_changed(_d: int = 0, _m: int = 0, _y: int = 0) -> void:
 		add_suspicion(SUS_QUIET_DAY, "a quiet day")
 	if valley_opened:
 		add_suspicion(SUS_OPEN_PATH_DAY, "a cleared path leads to the still")
+	if strikes > 0 and today() - last_strike_day >= STRIKE_FADE_DAYS:
+		strikes = 0
+	if agent_day >= 0 and today() >= agent_day:
+		_agent_visit()
+	elif suspicion >= SUS_MAX:
+		_book_agent()                 # a save from before he came round
 	changed.emit()
 
 # ── The buyer ────────────────────────────────────────────────────────────────
@@ -1414,6 +1522,8 @@ static func price_for(star: int, style: String = "moonshine") -> float:
 func sell(style: String, star: int, count: int) -> String:
 	if not buyer_here():
 		return "The buyer only comes out Fridays and Saturdays."
+	if jars_hidden:
+		return "The jars are hidden in the cave until the agent's been."
 	var sk := jar_key(style, star)
 	var have := int(jars.get(sk, 0))
 	count = mini(count, mini(have, buyer_jars_left_today()))
@@ -1518,6 +1628,8 @@ func clear_patch(i: int) -> void:
 
 func get_save_data() -> Dictionary:
 	return {"jars_needed": true, "wash": wash.duplicate(true), "test_wash": test_wash.duplicate(true), "recipe_notes": recipe_notes.duplicate(true), "jars": jars.duplicate(), "jar_flavors": jar_flavors.duplicate(true), "suspicion": suspicion,
+			"agent_day": agent_day, "strikes": strikes, "last_strike_day": last_strike_day, "theo_warned": theo_warned,
+			"jars_hidden": jars_hidden, "agent_note": agent_note,
 			"last_run_day": last_run_day, "sold_day": sold_day, "sold_today": sold_today, "sold_total": sold_total,
 			"still_id": still_id, "stills_owned": stills_owned.duplicate(), "thumper_owned": thumper_owned, "thumper_on": thumper_on,
 			"total_jars_made": total_jars_made, "runs_done": runs_done, "fill_jugs": fill_jugs, "suspicion_log": suspicion_log.duplicate(true),
@@ -1548,6 +1660,12 @@ func load_save_data(d: Dictionary) -> void:
 			var key: String = str(k) if str(k).find("|") >= 0 else jar_key("moonshine", int(str(k)))
 			jars[key] = int(jars.get(key, 0)) + int(j[k])
 	suspicion = float(d.get("suspicion", 0.0))
+	agent_day = int(d.get("agent_day", -1))
+	strikes = int(d.get("strikes", 0))
+	last_strike_day = int(d.get("last_strike_day", -1))
+	theo_warned = bool(d.get("theo_warned", false))
+	jars_hidden = bool(d.get("jars_hidden", false))
+	agent_note = str(d.get("agent_note", ""))
 	cave_water_piped = bool(d.get("cave_water_piped", false))
 	theo_pipe_used = bool(d.get("theo_pipe_used", false))
 	last_run_day = int(d.get("last_run_day", -99))
@@ -1603,6 +1721,12 @@ func reset() -> void:
 	jars = {}
 	jar_flavors = {}
 	suspicion = 0.0
+	agent_day = -1
+	strikes = 0
+	last_strike_day = -1
+	theo_warned = false
+	jars_hidden = false
+	agent_note = ""
 	cave_water_piped = false
 	still_found = false
 	still_fixed = false

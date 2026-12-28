@@ -86,6 +86,7 @@ static func data() -> Dictionary:
 			# running it
 			{"type": "say", "lines": [
 				"Tomorrow, fire her up. One charred log. Smoke shows a lot more by day than at night, so think about when.",
+				"Let folks get too suspicious and an agent comes looking. A few cold days and they forget. Barrels in the cave, he'll never find.",
 				"Then the cuts. First off the still is the heads. Sharp, nasty, gives you a headache. Middle's the hearts, that's what you keep. End's the tails, oily, wet cardboard.",
 				"Keep more and you get more jars, but worse ones. Keep just the hearts and it's the good stuff.",
 				"Trying something new? Do a test run. A tenth of the grain, one jar, hardly any smoke. Your notebook marks where the hearts are, for the big batch."]},
