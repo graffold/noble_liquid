@@ -1,17 +1,24 @@
 # beer_quality_calculator.gd
 # Scores a finished brew (0-100) against the target style.
 #
-# Score breakdown:
+# THE LADDER (user 12-28): how far each bit of care gets a beer
+#   80      right yeast, in style, brewed cleanly
+#   84      …with the best malt and hops
+#   85      right water and you know the brand (BrandKnowledge), with everyday ingredients
+#   90-94   all of that, fresh, with a decent salt dose
+#   95+     the exact ppm of the right salt for this brand and its colour
+#
+# Score breakdown (the first four add up to 100, and count for BASE_SHARE of that):
 #   Style Match     30 pts  (ABV 8 + IBU 8 + SRM 7 + Sweetness 7)
 #   Process Quality 30 pts  (mash, KO temp, D-rest, overhold, cleanliness, filtering)
 #   Freshness       20 pts  (days since packaging)
 #   Ingredient Grade 20 pts (hop age, yeast generation, homegrown bonus)
-#   Flavor          ±10 pts on top (public appeal of the flavor profile — see
-#                   FlavorAppealCalculator). Judges read their own ±10 instead.
-#   Sourness        −6…+5   (is a sour beer really sour? — SourBeer.acid_adj)
-#   Fruit match      0…+8   (final gravity = the fruit's sugar, or half for very sweet fruit — SourBeer.fruit_adj)
-#   Malt, hops, water: a few more points each.
-# All of that together stops at CEILING (95), and gets harder to earn above KNEE. The last
+#   Flavor          ±5 pts on top (public appeal of the flavor profile — see
+#                   FlavorAppealCalculator). Judges read their own ±5 instead.
+#   Sourness        −6…+2.5   (is a sour beer really sour? — SourBeer.acid_adj)
+#   Fruit match      0…+4   (final gravity = the fruit's sugar, or half for very sweet fruit — SourBeer.fruit_adj)
+#   Malt, hops, water, knowing the brand: a few more points each.
+# All of that together stops at CEILING (94), and gets harder to earn above KNEE. The last
 # 5 points are the perfect dose of the right salt (BrewSalts), in a beer that's drunk at
 # its peak (PeakFreshness).
 class_name BeerQualityCalculator
@@ -66,6 +73,7 @@ class FinishedBatch:
 	var flavor_profile: Dictionary = {}          # empty = unknown flavor, no adjustment
 	var water_type: String = "city"              # WaterState water it was brewed with
 	var salts = {}                               # BrewSalts added to that water: salt → ppm
+	var brand_brews: int = 1                     # which brew of this brand it is (BrandKnowledge)
 	var mastery_bridges: Dictionary = {}         # FlavorKnowledge.bridge_set()
 	# ── Sours + fruit (SourBeer) ──
 	var beer_ph: float = -1.0                    # -1 = never measured
@@ -83,6 +91,7 @@ class BeerQualityResult:
 	var malt_adj: float = 0.0            # malt grade vs bought 3★ (in total_score)
 	var hop_adj: float = 0.0             # hop grade vs bought 3★ (in total_score)
 	var water_adj: float = 0.0           # right / wrong brewing water for the style (in total_score)
+	var know_adj: float = 0.0            # how well you know the brand (in total_score)
 	var acid_adj: float = 0.0            # sour enough / too sour for the style (in total_score)
 	var fruit_adj: float = 0.0           # final gravity matches the fruit (in total_score)
 	var salt_adj: float = 0.0            # the salt dose, at its peak (in total_score × peak)
@@ -103,12 +112,13 @@ class BeerQualityResult:
 		return judge_total if judge_total >= 0.0 else clampf(total_score - flavor_adj + judge_flavor_adj, 0.0, 100.0)
 
 ## Flavor appeal swings the total by up to this many points either way.
-## Appeal 50 (neutral) = 0; appeal 100 = +10; appeal 0 = -10.
-const FLAVOR_MAX_ADJ := 10.0
+## Appeal 50 (neutral) = 0; appeal 100 = +5; appeal 0 = -5.
+const FLAVOR_MAX_ADJ := 5.0
 
-const CEILING := 95.0      # the most a beer can score without the right salt dose
+const BASE_SHARE := 0.8    # a flawless brew with everyday ingredients and town water = 80
+const CEILING := 94.0      # the most a beer can score without the right salt dose
 const KNEE := 90.0         # up to here points count in full…
-const RAW_BEST := 118.0    # …and from here to CEILING it takes the best of everything
+const RAW_BEST := 100.0    # …and from here to CEILING it takes the best of everything
 
 ## Style, brewing, freshness, ingredients, flavour, water, sourness and fruit added up → the score they earn.
 static func ceiling(raw: float) -> float:
@@ -172,6 +182,7 @@ static func batch_from_data(d: Dictionary) -> FinishedBatch:
 	batch.flavor_profile = d.get("flavor_profile", {})
 	batch.water_type = str(d.get("water", "city"))
 	batch.salts = d.get("salts", {})
+	batch.brand_brews = int(d.get("brand_brews", 1))
 	batch.beer_ph = float(d.get("beer_ph", -1.0))
 	batch.kettle_share = float(d.get("kettle_share", 0.0))
 	batch.final_plato = float(d.get("final_plato", -1.0))
@@ -191,15 +202,16 @@ static func score(batch: FinishedBatch) -> BeerQualityResult:
 	result.ingredient_score  = _score_ingredients(batch)
 	_score_flavor(batch, result)
 	result.malt_adj          = malt_quality_adj(batch.malt_quality)
-	result.hop_adj           = malt_quality_adj(batch.hop_quality)   # same ±4 scale
+	result.hop_adj           = malt_quality_adj(batch.hop_quality)   # same scale
 	result.water_adj         = Waters.quality_adj(batch.water_type, batch.target_style)
+	result.know_adj          = BrandKnowledge.points(batch.brand_brews)
 	result.acid_adj          = SourBeer.acid_adj(batch.beer_ph, batch.kettle_share, batch.target_style)
 	result.fruit_adj         = SourBeer.fruit_adj(batch.final_plato, batch.fruit_aim, batch.fruit_rate)
 	result.salt_adj          = BrewSalts.quality_adj(batch.salts, batch.target_style, batch.water_type, batch.actual_srm)
 	result.peak              = PeakFreshness.at(batch.target_style, batch.days_since_packaged)
-	var raw: float = result.style_match_score + result.process_score + result.freshness_score \
-		+ result.ingredient_score + result.malt_adj + result.hop_adj + result.water_adj \
-		+ result.acid_adj + result.fruit_adj
+	var raw: float = (result.style_match_score + result.process_score + result.freshness_score \
+		+ result.ingredient_score) * BASE_SHARE + result.malt_adj + result.hop_adj + result.water_adj \
+		+ result.know_adj + result.acid_adj + result.fruit_adj
 	var finish: float = result.salt_adj * (result.peak if result.salt_adj > 0.0 else 1.0)
 	result.total_score = clampf(ceiling(raw + result.flavor_adj) + finish, 0.0, 100.0)
 	result.judge_total = clampf(ceiling(raw + result.judge_flavor_adj) + finish, 0.0, 100.0)
@@ -208,9 +220,9 @@ static func score(batch: FinishedBatch) -> BeerQualityResult:
 
 ## Malt (and hop) grade → beer points, relative to standard bought (3★ = 60 = 0).
 ## Star grades sit at MaltQuality.quality_for_star (1★ 17 · 2★ 45 · 3★ 62 · 4★ 77 · 5★ 92), so
-## 1★ ≈ −5 · 2★ ≈ −2 · 3★ 0 · 4★ ≈ +2 · 5★ ≈ +4  (MALT_QUALITY_PTS per quality point).
+## 1★ ≈ −2.7 · 2★ ≈ −1 · 3★ 0 · 4★ ≈ +1 · 5★ ≈ +2  (MALT_QUALITY_PTS per quality point).
 ## Supplier tier (Clonewood / Riverbend / Copper Kiln) or your own malt house.
-const MALT_QUALITY_PTS: float = 0.125
+const MALT_QUALITY_PTS: float = 0.0625
 
 static func malt_quality_adj(malt_quality: float) -> float:
 	return (clampf(malt_quality, 0.0, 100.0) - MaltQuality.PURCHASED) * MALT_QUALITY_PTS

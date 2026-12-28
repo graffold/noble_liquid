@@ -13,7 +13,7 @@
 # CraftingDatabase, and (if it's mined) CaveState.BAND_SPECIALS + ORE_SPOT_COLORS.
 class_name BrewSalts
 
-const BONUS := 5.0        # the perfect dose. These are the only points that take a beer over 95
+const BONUS := 5.0        # the perfect dose. These are the only points that take a beer over 94
 const PENALTY := 4.0      # the wrong salt for the beer
 const TOO_MUCH := 6.0     # the most points an overdose costs
 const PERFECT_PPM := 5.0  # this close to the perfect dose is perfect

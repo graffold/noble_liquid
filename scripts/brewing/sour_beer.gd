@@ -160,10 +160,10 @@ static func fruit_aim(d: Dictionary) -> float:
 	return float(d.get("fruit_aim_lbs", 0.0)) / juice * 100.0 if juice > 0.0 else -1.0
 
 # ── Scoring (points in BeerQualityCalculator's total) ────────────────────────
-const SOUR_PTS := 3.0           # a sour style at a proper sour pH…
-const KETTLE_PTS := 2.0         # …and this much more if the mash did the work
+const SOUR_PTS := 1.5           # a sour style at a proper sour pH…
+const KETTLE_PTS := 1.0         # …and this much more if the mash did the work
 const WRONG_PH_PTS := 6.0       # a sour that isn't sour / a clean beer that is
-const FRUIT_MATCH_PTS := 8.0    # FG hits the fruit's aim
+const FRUIT_MATCH_PTS := 4.0    # FG hits the fruit's aim
 const FRUIT_PERFECT_GAP := 0.5  # within this many °P counts as perfect
 const FRUIT_MAX_GAP := 3.0      # no bonus from here out
 
@@ -206,11 +206,13 @@ static func match_color(fg: float, aim: float) -> Color:
 # ── What travels with the beer, and what the computer sells ──────────────────
 const BATCH_KEYS := ["beer_ph", "kettle_share", "lactic_oz", "sour_hours", "lactose_added_lbs", "fruit_additions",
 	"fruit_lbs", "fruit_rate", "fruit_juice_lbs", "fruit_aim_lbs"]
+## What every beer's score needs from brew day (BeerQualityCalculator).
+const BREW_KEYS := ["water", "salts", "yeast_substitution_penalty", "brand_brews"]
 
-## Copies the sour + fruit facts from the fermenter's batch onto the one leaving it. The flavor
+## Copies the brew-day, sour + fruit facts from the fermenter's batch onto the one leaving it. The flavor
 ## goes too, but only for these beers: other beers don't carry theirs to the bright tank yet.
 static func carry(from: Dictionary, to: Dictionary) -> void:
-	for k in BATCH_KEYS:
+	for k in BATCH_KEYS + BREW_KEYS:
 		if from.has(k):
 			to[k] = from[k]
 	if is_soured(from) or from.has("fruit_lbs") or from.has("lactose_added_lbs"):

@@ -84,6 +84,20 @@ func _run() -> void:
 			seeds_ok = false
 			print("    %s: last year's winner ranked #%d" % [f.event_name, rank])
 	_check(seeds_ok, "every fest's reigning winner is the favourite or runner-up")
+	var plain := ["mostly_water", "somebody_elses", "tap_and_copy"]
+	var salt_ok := true
+	for f in CupsFestsDatabase.all_fests():
+		var fld: Dictionary = fh.field_for(f.event_name)
+		var fav: Dictionary = fh.forecast(f.event_name)[0]
+		if float(fld[fav["brewery"]]["salt_adj"]) < 3.0 or float(fav["est"]) < 88.0 or float(fav["est"]) > 96.0:
+			salt_ok = false
+			print("    %s favourite %s: %.1f, salts %s" % [f.event_name, fav["brewery"], fav["est"], fld[fav["brewery"]]["salts"]])
+		for id in plain:
+			var pr0: Dictionary = fld[NpcBreweryCatalog.by_id(id)["name"]]
+			if not (pr0["salts"] as Dictionary).is_empty() or float(pr0["score"]) > 84.0:
+				salt_ok = false
+				print("    %s at %s: %.1f, salts %s" % [id, f.event_name, pr0["score"], pr0["salts"]])
+	_check(salt_ok, "every favourite uses salts, plain-water breweries stay under 84")
 	var pn: Array = []
 	var pr: Dictionary = fh.resolve_fest("Hazy FEST", 70.0, "New England IPA", 9, pn)
 	for n in pn: print("    ", n)
@@ -113,7 +127,7 @@ func _run() -> void:
 	_check(float(r2["paid"]) > 300.0, "hops paid hyped × 5★ ($%.0f)" % float(r2["paid"]))
 	_check(is_equal_approx(rel.get_standing("Taproom Liz") - liz0, 3.0), "Liz +3 for 5★ stock, once a day")
 	var b: float = fh.boost_for("Science Beyond Its Limit Brewery", "Irish FEST")
-	_check(b > 5.0 and b < 5.5, "Irish boost ≈ +5.25 (%.2f)" % b)
+	_check(b > 2.5 and b < 2.75, "Irish boost ≈ +2.6 (%.2f)" % b)
 	_check(fh.forecast("Irish FEST")[0]["brewery"] == "Science Beyond Its Limit Brewery", "Liz is now the favourite")
 	var cap: Dictionary = fh.sell_malt("Science Beyond Its Limit Brewery", "two_row_lbs", 5, 5000.0)
 	_check(is_equal_approx(float(cap["sold"]), 400.0), "only sells what you have (400 lb left)")
@@ -122,7 +136,7 @@ func _run() -> void:
 	var ron0: float = rel.get_standing("Taproom Ron")
 	fh.sell_malt("Multiple of Sins", "two_row_lbs", 1, 400.0)
 	var rb: float = fh.boost_for("Multiple of Sins", "Irish FEST")
-	_check(rb < -5.0, "1★ malt drags Ron's Irish beer (%.2f)" % rb)
+	_check(rb < -3.5, "1★ malt drags Ron's Irish beer (%.2f)" % rb)
 	_check(is_equal_approx(rel.get_standing("Taproom Ron") - ron0, -3.0), "Ron notices the junk (-3)")
 
 	print("— Irish FEST resolves without the player —")

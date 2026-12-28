@@ -135,13 +135,13 @@ func _register_entries() -> void:
 		"• CALCIUM CHLORIDE: soft and round. Hazy IPAs, wheat beers, ambers.\n" +
 		"• SODIUM BICARBONATE (BAKING SODA): raises the mash pH. Dark malt makes a mash sour, so " +
 		"stouts and porters on town water like it. Pale beers don't.\n\n" +
-		"THE PERFECT DOSE: without salt the best a beer can score is 95. Each " +
+		"THE PERFECT DOSE: without salt the best a beer can score is 94. Each " +
 		"style has a safe range in ppm, and the beer's color (SRM) decides where " +
 		"in that range is perfect. Your water may already hold some. Too much " +
 		"costs points. Taste each batch, and your notes narrow it down.")
 	_add_entry("peak_freshness", "Peak Freshness", "Packaging",
 		"Every beer has a best time to drink it, counted from the day it goes " +
-		"into the bright tank. Only a beer at its peak gets all the points over 95.\n\n" +
+		"into the bright tank. Only a beer at its peak gets all the points over 94.\n\n" +
 		"• Hazy and wet-hopped IPAs: the first 14 days\n" +
 		"• Other IPAs, pale ales and wheat beers: the first 21 days\n" +
 		"• Lagers, ambers, stouts and porters: the first 42 days\n" +
