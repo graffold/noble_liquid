@@ -96,6 +96,7 @@ const CREEKS: Array = [
 		Vector2(7580, 5400), Vector2(7660, 5700), Vector2(7720, 6020)]},
 ]
 const POND := {"name": "Reed pond", "c": Vector2(7350, 5250), "rx": 340.0, "ry": 220.0}
+const DOCK := Rect2(7318, 5358, 64, 150)
 const SHALLOWS: Array = [
 	{"name": "The gravel shallows", "pos": Vector2(2400, 3330), "r": 150.0},
 	{"name": "The riffles", "pos": Vector2(6900, 3820), "r": 170.0},
@@ -611,8 +612,12 @@ static func crossing_near(p: Vector2, r: float) -> Dictionary:
 			best = c
 	return best
 
+## On the boardwalk out over Reed pond (ForestLife.PLACES "dock")?
+static func _on_dock(p: Vector2) -> bool:
+	return DOCK.has_point(p)
+
 static func _passable_code(p: Vector2, code: int, level: int, frozen: bool, xs: Array) -> bool:
-	if code == 0 or (frozen and not _open_water.has(_wkey(p))):
+	if code == 0 or _on_dock(p) or (frozen and not _open_water.has(_wkey(p))):
 		return true
 	for c in xs:
 		if is_open(c, level) and _covers(c, p):
@@ -633,7 +638,7 @@ static func water_speed(p: Vector2) -> float:
 	if neutral:
 		return 0.0
 	var code := water_code(p)
-	if code == 0:
+	if code == 0 or _on_dock(p):
 		return 0.0
 	if ice_at(p):
 		return ICE_SPEED
@@ -1035,6 +1040,7 @@ const FLOOR_TINT: Dictionary = {
 	"rock":    [Vector4(1.1, 1.12, 1.18, 0.7), Vector4(1, 1, 1, 1), Vector4(1, 1, 1, 1), Vector4(1.02, 1.0, 0.97, 1.0)],
 	"mud":     [Vector4(0.95, 0.95, 1.0, 0.8), Vector4(1, 1, 1, 1), Vector4(1, 1, 1, 1), Vector4(1, 1, 1, 1)],
 }
+const FLOOR_PAST := 1300.0       # the ground runs on this far under the trees past the edge (forest_edge.gd)
 static var _floor_tex: Dictionary = {}
 var _floor: Node2D = null
 var _floor_mat: ShaderMaterial = null
@@ -1060,14 +1066,17 @@ static func _floor_textures() -> bool:
 		_floor_tex[k] = ImageTexture.create_from_image(img)
 	return true
 
-## One pixel per ground cell: its kind (255 = the mountains / still hollow, drawn by their own nodes).
+## One pixel per ground cell: its kind (the mountains + the still's hollow draw over theirs).
 static func floor_type_image() -> Image:
 	var im := Image.create(COLS, ROWS, false, Image.FORMAT_R8)
 	for cy in ROWS:
 		for cx in COLS:
-			var v := 255
+			var v: int = G.LITTER
 			var z: int = _zone[cy * COLS + cx]
-			if z != SPECIAL:
+			if z == SPECIAL:   # round the mountain's foot; grass in the still's hollow
+				if cell_center(Vector2i(cx, cy)).distance_to(Moonshine.STILL_POS) < Moonshine.VALLEY_RADIUS + 40.0:
+					v = G.MEADOW
+			else:
 				v = ground_at_cell(Vector2i(cx, cy))
 				if v == G.TALL and z == 7:   # ZONES[7] = the marsh
 					v = MARSH_REEDS
@@ -1091,7 +1100,7 @@ func _build_floor() -> void:
 	_floor = Node2D.new()
 	_floor.name = "Floor"
 	_floor.material = _floor_mat
-	_floor.draw.connect(func(): _floor.draw_rect(Rect2(0, 0, COLS * GCELL, ROWS * GCELL), Color.WHITE))
+	_floor.draw.connect(func(): _floor.draw_rect(Rect2(0, 0, COLS * GCELL, ROWS * GCELL).grow(FLOOR_PAST), Color.WHITE))
 	_art_root.add_child(_floor)
 	_art_root.move_child(_floor, 0)
 
@@ -1331,6 +1340,8 @@ static func _sprite(ci: CanvasItem, key: String, at: Vector2, mod: Color = Color
 	ci.draw_texture_rect(t, Rect2(at - Vector2(float(an[0]), float(an[1])) * k, Vector2(float(m.w), float(m.h)) * k), false, mod)
 	return true
 
+const FLOWERS: Array = ["white", "yellow", "violet", "pink"]
+
 func _draw_chunk_art(ci: Node2D, cx0: int, cy0: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	var wet: bool = visit_flood >= 1
@@ -1362,16 +1373,19 @@ func _draw_chunk_art(ci: Node2D, cx0: int, cy0: int) -> void:
 						var q := p0 + Vector2(rng.randf_range(-26, 26), rng.randf_range(-26, 26))
 						items.append([q.y, "fern_%d" % rng.randi_range(0, 2), q,
 								Color(1.0, 0.82, 0.55) if _season_now == 3 else Color.WHITE, rng.randf_range(0.8, 1.1)])
+					if _season_now == 3 and rng.randf() < 0.08:
+						var q := p0 + Vector2(rng.randf_range(-26, 26), rng.randf_range(-26, 26))
+						items.append([q.y, "mushrooms_%d" % rng.randi_range(0, 1), q, Color.WHITE, rng.randf_range(0.85, 1.1)])
 				G.MEADOW:
 					var mc := _meadow_col()
 					for i in (4 if _floor == null else 0):
 						var q := p0 + Vector2(rng.randf_range(-40, 40), rng.randf_range(-40, 40))
 						ci.draw_line(q, q + Vector2(rng.randf_range(-3, 3), -6), mc.lightened(0.18), 1.5)
 					if _season_now == 1 or _season_now == 2:
-						var flowers := [Color(0.95, 0.93, 0.85), Color(0.98, 0.82, 0.25), Color(0.7, 0.55, 0.9), Color(0.95, 0.5, 0.6)]
-						for i in 3:
+						var kind: String = FLOWERS[rng.randi() % FLOWERS.size()]   # one kind to a patch
+						for i in maxi(rng.randi_range(-2, 3), 0):
 							var q := p0 + Vector2(rng.randf_range(-38, 38), rng.randf_range(-38, 38))
-							ci.draw_circle(q, 2.6, flowers[rng.randi() % flowers.size()])
+							items.append([q.y, "flower_%s_%d" % [kind, rng.randi_range(0, 1)], q, Color.WHITE, rng.randf_range(0.8, 1.1)])
 					for i in 2:
 						var q := p0 + Vector2(rng.randf_range(-30, 30), rng.randf_range(-30, 30))
 						items.append([q.y, "grass_s_%d" % rng.randi_range(0, 2), q, mc.lightened(0.3), rng.randf_range(0.85, 1.15)])
@@ -1435,12 +1449,12 @@ func _draw() -> void:
 		draw_colored_polygon(_ell(pc, (POND.rx + widen) * 0.6, (POND.ry + widen) * 0.6, 24), _water_col(DEEP, lvl, frz, true))
 	rng.seed = 4242
 	if not frz and (_season_now == 2 or _season_now == 1):
-		for i in 9:
+		for i in 13:
 			var a := rng.randf() * TAU
 			var q: Vector2 = pc + Vector2(cos(a) * POND.rx * rng.randf_range(0.3, 0.8), sin(a) * POND.ry * rng.randf_range(0.3, 0.8))
-			draw_circle(q, 9.0, Color(0.22, 0.45, 0.2))
-			if i % 3 == 0:
-				draw_circle(q + Vector2(3, -2), 3.0, Color(0.96, 0.9, 0.95))
+			if _on_dock(q):
+				continue
+			_sprite(self, "lily_%d" % (i % 3), q, Color.WHITE, rng.randf_range(0.85, 1.15))
 	for l in (_lines if _water_fx == null else []):
 		var pts: PackedVector2Array = l.pts
 		var code: int = l.code
@@ -1555,8 +1569,8 @@ func _draw_shallows(s: Dictionary, lvl: int, frz: bool, rng: RandomNumberGenerat
 	for i in 22:
 		var q: Vector2 = (s.pos as Vector2) + t * rng.randf_range(-float(s.r) * 0.8, float(s.r) * 0.8) + nrm * rng.randf_range(-hw * 0.85, hw * 0.85)
 		if lvl == 0:
-			draw_circle(q, rng.randf_range(4, 9), Color(0.56, 0.53, 0.45))
-			draw_line(q + Vector2(-6, 6), q + Vector2(4, 6), Color(0.9, 0.95, 1.0, 0.6), 1.5)
+			_sprite(self, "rock_s_%d" % (i % 6), q, Color(0.86, 0.9, 0.92), rng.randf_range(0.6, 1.0))
+			draw_line(q + Vector2(-6, 7), q + Vector2(5, 7), Color(0.9, 0.95, 1.0, 0.5), 1.5)
 		elif i % 3 == 0:
 			draw_arc(q, rng.randf_range(5, 9), 0, PI, 6, Color(0.85, 0.82, 0.72, 0.6), 1.5)
 

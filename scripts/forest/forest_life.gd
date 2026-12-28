@@ -45,6 +45,23 @@ const FIND_ORDER: Array = ["old_mine", "og_camp", "og_marker", "hop_ridge", "hop
 		"hive_old", "hive_meadow", "stand", "orchard"]
 const FIND_GAP := 500.0               # finds this far apart (except the near-pairs)
 
+# ── the places ───────────────────────────────────────────────────────────────
+# Four landmarks, one to a corner of the forest, at fixed spots. They are NOT in
+# FIND_ORDER on purpose: the finds and the wild plants are placed round that list, so
+# a new entry there would move things about in everybody's saves.
+#   giant  the oldest oak in the forest. Its bark carries wild yeast: swab it.
+#   tower  an old fire lookout: the biggest view this side of the range.
+#   ruin   a settlers' brewhouse. A copper kettle to haul home, and a slate of which
+#          water they used for which beer (read from Waters.TYPES, so it matches scoring).
+#   dock   a boardwalk out over Reed pond, where sweet gale grows (a gruit herb).
+const PLACES: Dictionary = {
+	"giant": {"name": "The Old Giant",        "pos": Vector2(7950, 2720), "r": 230.0, "item": "wild_yeast_culture", "n": 2, "days": 28, "minutes": 20.0},
+	"tower": {"name": "Fire tower",           "pos": Vector2(9250, 1560), "r": 170.0},
+	"ruin":  {"name": "Settlers' brewhouse",  "pos": Vector2(2950, 2250), "r": 210.0, "item": "copper", "n": 4, "minutes": 60.0},
+	"dock":  {"name": "Pond dock",            "pos": Vector2(7350, 5492), "r": 110.0, "item": "wild_herbs", "n": 2, "days": 21, "minutes": 30.0},
+}
+const TOWER_FOOT := Vector2(0, 82)    # the ladder's foot, from the tower: stand here for the view
+
 # ── wild hops: each vine its own genetics (Cultivar genes + notes) ──────────
 const WILD_HOPS: Dictionary = {
 	"hop_ridge": {"name": "Ridge Wild",     "alpha": 6.5, "aroma": 55.0, "season": 3, "hardiness": 0.55,
@@ -110,6 +127,7 @@ var dam_start: int = -1               # day the beaver started (−1 = no beaver
 var dam_back: int = 0                 # day he'll be back after a tear-out
 var gnaws_pending: int = 0
 var gnawed: Array = []                # tree ids the beaver took
+var places: Dictionary = {}           # place id → day it's worth gathering at again (−1 = once only, done)
 var storm_test: int = -1              # tests: force today's storm roll (1) or calm (0)
 
 func _ready() -> void:
@@ -318,6 +336,37 @@ func clear_mine() -> String:
 		return "It's already open."
 	mine_cleared = true
 	_spend(MINE_MINUTES)
+	changed.emit()
+	return ""
+
+# ── the places ───────────────────────────────────────────────────────────────
+func place_block_reason(id: String) -> String:
+	var ready: int = int(places.get(id, 0))
+	match id:
+		"giant":
+			if today() < ready:
+				return "You've swabbed it lately. Give the bark %d more days." % (ready - today())
+		"ruin":
+			if ready < 0:
+				return "The kettle's already gone home with you."
+		"dock":
+			if season() == 0:
+				return "Bare twigs in winter. The leaves are back in spring."
+			if today() < ready:
+				return "Cut back hard. It needs %d more days to grow." % (ready - today())
+	return ""
+
+## Gather what this place has to give. "" = done, else why not.
+func gather_place(id: String) -> String:
+	var why := place_block_reason(id)
+	if why != "":
+		return why
+	var pl: Dictionary = PLACES[id]
+	var inv = get_node_or_null("/root/CraftingInventory")
+	if inv:
+		inv.add(str(pl.item), int(pl.n))
+	places[id] = today() + int(pl.days) if pl.has("days") else -1
+	_spend(float(pl.minutes))
 	changed.emit()
 	return ""
 
@@ -570,7 +619,7 @@ func get_save_data() -> Dictionary:
 	return {"cut": cut_taken.duplicate(), "hives": hives.duplicate(true), "camp": camp.duplicate(),
 			"mine": mine_cleared, "pending": pending_storms.duplicate(true), "windfalls": windfalls.duplicate(true),
 			"news": storm_news.duplicate(), "dam_start": dam_start,
-			"dam_back": dam_back, "gnaws": gnaws_pending, "gnawed": gnawed.duplicate()}
+			"dam_back": dam_back, "gnaws": gnaws_pending, "gnawed": gnawed.duplicate(), "places": places.duplicate()}
 
 func load_save_data(d: Dictionary) -> void:
 	cut_taken = (d.get("cut", {}) as Dictionary).duplicate()
@@ -584,6 +633,7 @@ func load_save_data(d: Dictionary) -> void:
 	dam_back = int(d.get("dam_back", 0))
 	gnaws_pending = int(d.get("gnaws", 0))
 	gnawed = (d.get("gnawed", []) as Array).duplicate()
+	places = (d.get("places", {}) as Dictionary).duplicate()
 	ForestGround.refresh_crossings()
 	changed.emit()
 

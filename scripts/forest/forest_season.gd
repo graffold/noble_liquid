@@ -17,7 +17,7 @@ const FALL := 3
 const LIGHT: Array = [Color(0.92, 0.97, 1.06), Color(1.0, 1.03, 0.98), Color(1.05, 1.01, 0.93), Color(1.06, 0.97, 0.88)]
 const SNOW_ON_THINGS := 0.75
 const SNOW_GROUND := Color(0.95, 0.94, 0.91)
-const SNOWY_SCRIPTS: Array = ["forest_mountains.gd", "still_valley.gd"]
+const SNOWY_SCRIPTS: Array = ["forest_mountains.gd", "still_valley.gd", "forest_edge.gd"]
 const AREA := Vector2(640, 400)        # half the patch of air round the camera (covers the widest walking zoom)
 const HIDE_BELOW_ZOOM := 1.0           # up on a lookout you're above it all
 const ABOVE_TREES := 40
@@ -49,11 +49,9 @@ func _snow_on_things(world: Node2D) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://scripts/forest/snow_dust.gdshader")
 	mat.set_shader_parameter("amount", SNOW_ON_THINGS)
-	var flat := mat.duplicate() as ShaderMaterial   # the drawn (not baked) hills: dark flat greens
-	flat.set_shader_parameter("cover", 0.6)
 	for n in world.find_children("*", "Node2D", true, false):
 		if _script_file(n) in SNOWY_SCRIPTS:
-			_coat(n, flat)
+			_coat(n, mat)
 		elif n is TreeArt or n is TrailArt or n is ForestGround or n is HiddenTaproomSpot or str(n.name) == "GroundArt":
 			_coat(n, mat)
 

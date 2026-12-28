@@ -5,7 +5,8 @@
 #   • hands ForestLife the standing trees so storms you missed blow some down
 #     (windfalls) and the beaver gnaws a few near his dam;
 #   • lays out windfalls and the beaver's dam: pond + beaver;
-#   • opens the view out when you climb the hunting stand;
+#   • builds the four places (the old giant, the fire tower, the brewhouse ruin, the dock);
+#   • opens the view out when you climb the hunting stand or the fire tower;
 #   • tells you once about storms that came through while you were away.
 class_name ForestLifeLayer
 extends Node2D
@@ -19,7 +20,8 @@ var _world: Node2D = null
 var _ctl: Node = null
 var _ground: Node2D = null
 var _dam_fx: Node2D = null
-var _stand_pos := Vector2.INF
+var _stands: Array = []          # [{pos, say}]: where the view opens out
+var _tall: Array = []            # [{node, y, half, up}]: things you can walk behind
 var _on_stand := false
 var _cam_before := Vector2.ZERO
 var finds: Dictionary = {}       # id → ForestFind (tests read this)
@@ -38,6 +40,7 @@ func setup(ctl: Node, world: Node2D, ground: Node2D) -> void:
 	if fl == null:
 		return
 	_spawn_finds(fl)
+	_spawn_places(fl)
 	_spawn_orchard(fl)
 	_spawn_plants()
 	var trees := standing_trees()
@@ -68,9 +71,49 @@ func _spawn_finds(fl) -> void:
 			"hive": _block(f, Vector2(40, 26) if id == "hive_old" else Vector2(22, 16), Vector2(0, -4))
 			"hop": _block(f, Vector2(14, 10), Vector2(0, -3))
 			"mine": _block(f, Vector2(190, 36), Vector2(0, -34))
-			"stand": _stand_pos = p
+			"stand": _stands.append({"pos": p, "say": "Up the hunting stand — the glade and the woods around it open out below you."})
 		if k in ["camp", "marker"]:
 			f.z_index = GROUND_Z
+
+# ── the places ───────────────────────────────────────────────────────────────
+func _spawn_places(fl) -> void:
+	for id in fl.PLACES:
+		var p: Vector2 = fl.PLACES[id].pos
+		var f := _make_find(id, id, p)
+		finds[id] = f
+		match str(id):
+			"giant":
+				_block(f, Vector2(104, 46), Vector2(0, -14))
+				var art := TreeArt.new()
+				art.name = "Art"
+				art.species = "Giant"
+				f.add_child(art)
+				_tall.append({"node": f, "y": p.y + 8.0, "half": 0.0, "up": 0.0})   # (its leaves fade by themselves)
+				if _ctl and _ctl.get("_tree_arts") != null:
+					_ctl._tree_arts.append(art)
+			"tower":
+				_block(f, Vector2(120, 84), Vector2.ZERO)
+				_stands.append({"pos": p + fl.TOWER_FOOT, "say": "Up the fire tower — the crag, the old growth and the creek, all the way to the marsh."})
+				_tall.append({"node": f, "y": p.y, "half": 80.0, "up": 300.0})
+			"ruin":
+				_block(f, Vector2(232, 20), Vector2(0, -76))       # back wall + chimney
+				_block(f, Vector2(20, 150), Vector2(-115, 0))      # west
+				_block(f, Vector2(20, 100), Vector2(115, 22))      # east
+				_block(f, Vector2(74, 16), Vector2(-78, 74))       # front, each side of the doorway
+				_block(f, Vector2(66, 16), Vector2(82, 74))
+				_tall.append({"node": f, "y": p.y - 76.0, "half": 125.0, "up": 110.0})
+			"dock":
+				f.z_index = GROUND_Z   # you walk on it
+
+## Behind a tall place it draws over the player (and thins out so you can see yourself);
+## in front of it, or inside the ruin, the player's on top.
+func _sort_tall(at: Vector2) -> void:
+	for t in _tall:
+		var n: Node2D = t.node
+		var behind: bool = at.y < float(t.y)
+		n.z_index = 0 if behind else GROUND_Z
+		var hidden: bool = behind and at.y > float(t.y) - float(t.up) and absf(at.x - n.position.x) < float(t.half)
+		n.modulate.a = move_toward(n.modulate.a, 0.45 if hidden else 1.0, 0.06)
 
 func _make_find(id: String, k: String, p: Vector2, extra: Dictionary = {}) -> ForestFind:
 	var f := ForestFind.new()
@@ -244,12 +287,19 @@ func _add_pond(host: Node2D, c: Vector2, tan: Vector2, rx: float, ry: float) -> 
 
 # ── the hunting stand ────────────────────────────────────────────────────────
 func _process(_delta: float) -> void:
-	if _stand_pos == Vector2.INF:
+	if _stands.is_empty():
 		return
 	var pl = get_tree().get_first_node_in_group("player")
 	if pl == null or not (pl is Node2D):
 		return
-	var on: bool = (pl as Node2D).global_position.distance_to(_world.to_global(_stand_pos)) < STAND_R
+	var at: Vector2 = _world.to_local((pl as Node2D).global_position)
+	_sort_tall(at)
+	var on := false
+	var say := ""
+	for s in _stands:
+		if at.distance_to(s.pos) < STAND_R:
+			on = true
+			say = str(s.say)
 	if on == _on_stand:
 		return
 	_on_stand = on
@@ -261,7 +311,7 @@ func _process(_delta: float) -> void:
 		create_tween().tween_property(cam, "zoom", Vector2(STAND_ZOOM, STAND_ZOOM), 1.0)
 		var gm = get_node_or_null("/root/GameManager")
 		if gm:
-			gm.show_toast("Up the hunting stand — the glade and the woods around it open out below you.", 3.0)
+			gm.show_toast(say, 3.0)
 	elif _cam_before != Vector2.ZERO:
 		create_tween().tween_property(cam, "zoom", _cam_before, 0.8)
 		_cam_before = Vector2.ZERO

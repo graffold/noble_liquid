@@ -83,11 +83,39 @@ func _ready() -> void:
 	_world.add_child(_life)
 	_life.setup(self, _world, _ground)
 	_spawn_hidden_taprooms()   # before the season, so they get their snow
+	_tree_arts.append_array(Scenery.plant(_world))
+	Scenery.sort_trees(_world)
+	_build_edge()
 	# the light, the air and the snow of the season (by path: works before the editor has rescanned class names)
 	var season = load("res://scripts/forest/forest_season.gd").new()
 	_world.add_child(season)
 	season.setup(_world, ForestGround._season(), ForestGround.visit_snowy)
 	_resume_theo.call_deferred()
+
+# ── The rest of the woods: trees nobody cuts, and what's past the map's edge ───
+const FL := preload("res://scripts/forest/forest_life.gd")
+const Scenery := preload("res://scripts/forest/forest_scenery.gd")
+const Edge := preload("res://scripts/forest/forest_edge.gd")
+
+func _build_edge() -> void:
+	for w in ["WallTop", "WallBottom", "WallLeft", "WallRight"]:   # still solid, just not a green bar
+		var bar := _world.get_node_or_null(w + "/V") as CanvasItem
+		if bar:
+			bar.visible = false
+	var lanes: Array = [Edge.HOME]
+	for t in Trails.TRAILS:
+		lanes.append(Edge.past_the_edge(Trails.TRAILS[t].path))
+	for f in Trails.FUTURE_TRAILS:
+		lanes.append(Edge.past_the_edge(Trails.FUTURE_TRAILS[f].path))
+	var home := TrailArt.new()   # the way back to the brewery
+	home.name = "WayHome"
+	home.z_index = GROUND_Z
+	home.style = "dirt"
+	home.points = Edge.HOME
+	_world.add_child(home)
+	var edge := Edge.new()
+	_world.add_child(edge)
+	edge.setup(lanes)
 
 var _life: ForestLifeLayer = null
 var _mountains: Node2D = null
@@ -480,12 +508,15 @@ func _place_still() -> void:
 		hp.set("patch_index", i)
 		hp.position = Moonshine.PATCH_POSITIONS[i]
 		_world.add_child(hp)
-	var clearing := ColorRect.new()
+	var clearing := TextureRect.new()   # trodden earth, soft at the edge
 	clearing.z_index = GROUND_Z
 	clearing.name = "StillClearing"
-	clearing.color = Color(0.32, 0.27, 0.18, 0.55)
-	clearing.size = Vector2(300, 220)
-	clearing.position = still_pos - Vector2(150, 110)
+	clearing.texture = HiddenTaproomSpot._earth()
+	clearing.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	clearing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clearing.modulate = Color(0.72, 0.76, 0.82, 0.85)
+	clearing.size = Vector2(440, 330)
+	clearing.position = still_pos - clearing.size * 0.5
 	_world.add_child(clearing)
 	var floor_node := _world.get_node_or_null("Floor")
 	_world.move_child(clearing, floor_node.get_index() + 1 if floor_node else 0)   # just above the floor, under everything else
@@ -570,6 +601,8 @@ func _build_trails() -> void:
 	for f in Trails.FUTURE_TRAILS:
 		keep_clear.append({"path": Trails.FUTURE_TRAILS[f].path, "r": FUTURE_TRAIL_CLEAR})
 	keep_clear.append({"pos": Trails.CROSSROADS, "r": 110.0})
+	for pl in FL.PLACES:
+		keep_clear.append({"pos": FL.PLACES[pl].pos, "r": FL.PLACES[pl].r})
 	for s in Trails.SPOTS:
 		keep_clear.append({"pos": Trails.SPOTS[s].pos, "r": 95.0})
 	for h in HiddenTaproomSpots.SPOTS:   # room for the ring of trees, the seats and a crowd
@@ -600,7 +633,7 @@ func _build_trails() -> void:
 		var fl := TrailArt.new()
 		fl.z_index = GROUND_Z
 		fl.name = "FutureTrail_%s" % f
-		fl.points = fd.path
+		fl.points = Edge.past_the_edge(fd.path)
 		fl.style = str(fd.get("style", "dirt"))
 		fl.overgrown = true
 		fl.seed_i = hash(f)
@@ -627,7 +660,7 @@ func _build_trails() -> void:
 		var line := TrailArt.new()
 		line.z_index = GROUND_Z
 		line.name = "Trail_%s" % t
-		line.points = td.path
+		line.points = Edge.past_the_edge(td.path)
 		line.style = str(td.get("style", "dirt"))
 		line.seed_i = hash(t)
 		_world.add_child(line)

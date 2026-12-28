@@ -1,6 +1,7 @@
 # tree_art.gd — top-down art for a forest tree (Oak / Cherry / Cork / Rubber),
 # drawn in code: a soft shadow, the trunk, and a layered canopy lit from the
-# top-left. Willow + Pine only ring the secret taprooms (HiddenTaproomSpots). The CANOPY is its own child node so it alone can fade out when the
+# top-left. Birch, Pine, Willow and Giant are never cut: they ring the secret taprooms
+# (HiddenTaproomSpots) and fill out the woods (forest_scenery.gd). The CANOPY is its own child node so it alone can fade out when the
 # player walks behind / under it (forest_scene_controller drives update_state;
 # the whole tree fades, trunk included) —
 # you can see yourself, and whatever's hidden back there, through the leaves.
@@ -97,25 +98,45 @@ func _season_now() -> int:
 	var tm = get_node_or_null("/root/TimeManager")
 	return int(tm.current_season) if tm and tm.get("current_season") != null else 2
 
-func _pick_art() -> void:
+const TURNS := ["oak", "cherry", "willow", "birch", "giant"]   # colours in fall, bare in winter
+
+## The sprites for a tree this season: [key, trunk, crown] (crown "" = bare), [] = no art.
+static func art_for(p_species: String, seed_n: int, se: int) -> Array:
 	art_load()
-	var sp := species.to_lower()
-	var turns: bool = sp in ["oak", "cherry", "willow"]   # colours in fall, bare in winter
-	var k := "tree_%s_%d" % [sp, absi(seed_i) % VARIANTS]
+	var sp := p_species.to_lower()
+	var k := "tree_%s_%d" % [sp, absi(seed_n) % VARIANTS]
+	if not _tex.has(k + "_trunk"):
+		k = "tree_%s_0" % sp   # the giant has the one
 	if not (_tex.has(k + "_trunk") and _tex.has(k + "_leaves")):
-		return
-	_key = k
-	_trunk = k + "_trunk"
-	_crown = k + "_leaves"
-	var se := _season_now()
-	if turns:
+		return []
+	if sp in TURNS:
 		if se == 0 and _tex.has(k + "_bare"):
-			_trunk = k + "_bare"
-			_crown = ""
-		elif se == 3 and _tex.has(k + "_fall"):
-			_crown = k + "_fall"
-		elif se == 1 and _tex.has(k + "_bloom"):
-			_crown = k + "_bloom"
+			return [k, k + "_bare", ""]
+		if se == 3 and _tex.has(k + "_fall"):
+			return [k, k + "_trunk", k + "_fall"]
+		if se == 1 and _tex.has(k + "_bloom"):
+			return [k, k + "_trunk", k + "_bloom"]
+	return [k, k + "_trunk", k + "_leaves"]
+
+## Draw baked sprite `key` on `ci` with its ground point at `at`.
+static func draw_key(ci: CanvasItem, key: String, at: Vector2, s: float, mod: Color = Color.WHITE) -> void:
+	var t: Texture2D = _tex.get(key)
+	if t == null:
+		return
+	var m: Dictionary = _meta[key]
+	var an: Array = m.anchor
+	ci.draw_texture_rect(t, Rect2(at - Vector2(float(an[0]), float(an[1])) * 0.5 * s, Vector2(float(m.w), float(m.h)) * 0.5 * s), false, mod)
+
+func _pick_art() -> void:
+	var se := _season_now()
+	var a := art_for(species, seed_i, se)
+	if a.is_empty():
+		return
+	_key = a[0]
+	_trunk = a[1]
+	_crown = a[2]
+	var sp := species.to_lower()
+	var turns: bool = sp in TURNS
 	_sapling = ""
 	var sk := "sapling_" + sp
 	if _tex.has(sk):
@@ -133,13 +154,7 @@ func _is_sapling() -> bool:
 ## Draw baked sprite `key` with its ground point at the node origin (s = scale,
 ## default the stage-scaled size).
 func _sprite(target: CanvasItem, key: String, s: float = -1.0) -> void:
-	var t: Texture2D = _tex.get(key)
-	if t == null:
-		return
-	var m: Dictionary = _meta[key]
-	var an: Array = m.anchor
-	var k: float = 0.5 * (size if s < 0.0 else s)
-	target.draw_texture_rect(t, Rect2(-Vector2(float(an[0]), float(an[1])) * k, Vector2(float(m.w), float(m.h)) * k), false)
+	draw_key(target, key, Vector2.ZERO, size if s < 0.0 else s)
 
 func _ready() -> void:
 	_pick_art()
