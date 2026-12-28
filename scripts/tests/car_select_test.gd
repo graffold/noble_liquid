@@ -247,7 +247,8 @@ func _run() -> void:
 	print("— windows —")
 	for i in cs._cars:
 		var glass = cs._cars[i]._windows
-		_check(not glass._panes.is_empty(), "%s: has glass to tint (%d panes)" % [vdb.at(i).display_name, glass._panes.size()])
+		_check(not glass._panes.is_empty() and glass._panes.all(func(p): return p["factory"].transparency == BaseMaterial3D.TRANSPARENCY_ALPHA),
+			"%s: has see-through glass to tint (%d panes)" % [vdb.at(i).display_name, glass._panes.size()])
 	var pane: Dictionary = bubble._windows._panes[0]
 	var worn := func(): return pane["mesh"].get_surface_override_material(pane["surface"])
 	cs._windows_btn.grab_focus()

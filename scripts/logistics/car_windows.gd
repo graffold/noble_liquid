@@ -12,7 +12,7 @@ const SHADES := { "light": ["Light", 0.5], "medium": ["Medium", 0.68], "dark": [
 ## id -> [name, how strong the reflection is]
 const SHINES := { "flat": ["Flat", 0.0], "glossy": ["Glossy", 0.12], "mirror": ["Mirror", 0.85] }
 const SMOKE := "#08090b"
-const LIFT := 0.006                  # custom see-through glass sits this far out (m), so the window frame behind can't poke through
+const LIFT := 0.006                  # custom glass sits this far out (m), so the window frame behind can't poke through
 const COLORS := [["Bronze", "#8a5228"], ["Gold", "#e0a020"], ["Orange", "#ff7a10"], ["Red", "#e01818"], ["Pink", "#ff40b0"],
 	["Purple", "#8a2be8"], ["Blue", "#2050ff"], ["Light blue", "#50c8ff"], ["Teal", "#10d0b0"], ["Green", "#28c840"]]
 
@@ -82,14 +82,10 @@ func _wear(parts: Array, custom: bool, change: Callable) -> void:
 		p["mesh"].set_surface_override_material(p["surface"], mat)
 
 static func _tint_pane(m: StandardMaterial3D, tint: Color, shade: float, shine: String) -> void:
-	var solid: bool = m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED     # no cabin behind it, and its shine is drawn on top
-	m.grow = not solid
+	m.grow = true
 	m.grow_amount = LIFT
 	if shade > 0.0:
-		if solid:
-			m.albedo_color = m.albedo_color.lerp(tint.lerp(Color.BLACK, shade * 0.8), shade)
-		else:
-			m.albedo_color = Color(tint.lerp(Color.BLACK, shade * 0.6), maxf(shade, m.albedo_color.a))
+		m.albedo_color = Color(tint.lerp(Color.BLACK, shade * 0.6), maxf(shade, m.albedo_color.a))
 	if shine == "flat":
 		m.roughness = 0.9
 		m.metallic_specular = 0.1
@@ -100,12 +96,11 @@ static func _tint_pane(m: StandardMaterial3D, tint: Color, shade: float, shine: 
 		var r := ShaderMaterial.new()
 		r.shader = _reflection
 		r.render_priority = 1        # over the tint
-		r.set_shader_parameter("lift", 0.0 if solid else LIFT)
+		r.set_shader_parameter("lift", LIFT)
 		var coloured: bool = shine == "mirror" and shade > 0.0 and tint.v > 0.2     # only mirror film colours what it reflects
 		r.set_shader_parameter("tint", tint.lerp(Color.WHITE, 0.25) if coloured else Color(0.80, 0.86, 0.92))
 		r.set_shader_parameter("strength", SHINES[shine][1])
 		m.next_pass = r
 
 static func _fade_streaks(m: StandardMaterial3D, shade: float, shine: String) -> void:
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color.a *= 0.0 if SHINES.has(shine) else 1.0 - shade * 0.7     # shiny glass has its own
