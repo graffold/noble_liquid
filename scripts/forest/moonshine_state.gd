@@ -13,6 +13,8 @@
 #      shrink) — never the brewery's 2-row. The mash score (cook ~190°F, convert ~150°F, cool to 80°F) decides how
 #      much of that starch turns to sugar. Beet sugar doesn't care.
 #   2. FERMENT overnight (load-and-wait, like the malt house).
+#   Not sure of a recipe? A TEST RUN is a tenth of it in a little 5-gallon still:
+#      hardly any smoke, one jar to taste, and the notebook learns where its hearts fall.
 #   3. RUN THE STILL with one charred wood (charring pit) as fuel, and make the
 #      CUTS while jarring (cuts minigame): keeping more heads + tails = more jars,
 #      lower quality. Jars land by star (1–5).
@@ -76,6 +78,7 @@ const CORN_SACK_PRICE := 18.0
 
 const SUS_SMOKE_DAY := 8.0
 const SUS_SMOKE_NIGHT := 3.0
+const SUS_TEST_RUN := 1.0
 const SUS_TREE_NEAR := 5.0
 const SUS_QUIET_DAY := -4.0
 const SUS_MAX := 100.0
@@ -87,6 +90,10 @@ const JAR_BASE_PRICE := 22.0             # 3★ jar; ±20% per star
 ## The wash in the fermenter: {} = empty, else
 ## { sugar_lbs, day_started, bill: {corn, beet, potato}, mash_score }
 var wash: Dictionary = {}
+## The test still's jug, beside the big fermenter: {} or { bill (the FULL recipe), recipe, water_gal, day_started, spirit_gal }
+var test_wash: Dictionary = {}
+## What the notebook knows: recipe_key(bill) → { bill, recipe, water_gal, hearts_start, runs, star, style, day }
+var recipe_notes: Dictionary = {}
 ## Jars on hand by star: { "1".."5": count }
 var jars: Dictionary = {}   # "style|star" → count, e.g. "bourbon|4": 6
 var jar_flavors: Dictionary = {}   # the same keys → flavor, only for lots that differ from their style
@@ -679,6 +686,12 @@ const TARGET_PLATO := 14.0               # what the default water aims for
 ## shifts it — CutsMinigame).
 const TYPICAL_HEADS := 0.29
 const TYPICAL_HEARTS := 0.33
+## How much of a run is heads depends on what was mashed: sugar runs clean, fruit skins and potatoes
+## throw more. A mixed mash falls in between, so a recipe's hearts are always in about the same place.
+const HEADS_SHARE := {"corn": 0.26, "barley": 0.28, "wheat": 0.25, "rye": 0.30, "beet": 0.22, "potato": 0.35,
+		"sugarcane": 0.22, "honey": 0.23, "agave": 0.31}
+const FRUIT_HEADS := 0.33
+const HEADS_DRIFT := 0.02                # no two runs are quite the same (± share of the run)
 ## Notebook ± by how many runs you've made: green → seasoned.
 const NOTEBOOK_SPREAD_NEW := 0.25
 const NOTEBOOK_SPREAD_PRO := 0.06
@@ -762,13 +775,25 @@ static func cut_volume(spirit_gal: float, a: float, b: float) -> Dictionary:
 	var abv_mid := _abv_between(lo, hi)
 	return {"gal": gal, "alcohol_gal": gal * abv_mid, "proof": abv_mid * 200.0, "quarts": int(floor(gal / QUART_GAL + 0.0001))}
 
+## Where this mash bill's hearts start (share of the run).
+static func hearts_start_for(bill: Dictionary) -> float:
+	var sh := bill_shares(bill)
+	if sh.size() <= 1:
+		return TYPICAL_HEADS
+	var x := 0.0
+	for k in bill:
+		x += float(sh[k]) * float(HEADS_SHARE.get(k, FRUIT_HEADS))
+	return x
+
+## A cleaner mash widens the hearts.
+static func hearts_width(mash_score: float) -> float:
+	return lerpf(0.26, 0.40, clampf(mash_score, 0.0, 1.0))
+
 ## The notebook's guess for a run of `spirit_gal`: heads to toss, hearts to keep,
-## tails (feints). Uses where the hearts USUALLY fall (TYPICAL_*), widened by a
-## cleaner mash.
-static func cut_guess(spirit_gal: float, mash_score: float = 0.75) -> Dictionary:
-	var width: float = lerpf(0.26, 0.40, clampf(mash_score, 0.0, 1.0))
-	var hs := TYPICAL_HEADS
-	var he := minf(hs + width, 1.0)
+## tails (feints). Uses where the hearts USUALLY fall (TYPICAL_*) unless the
+## notebook knows this recipe, widened by a cleaner mash.
+static func cut_guess(spirit_gal: float, mash_score: float = 0.75, hs: float = TYPICAL_HEADS) -> Dictionary:
+	var he := minf(hs + hearts_width(mash_score), 1.0)
 	return {"heads": cut_volume(spirit_gal, 0.0, hs), "hearts": cut_volume(spirit_gal, hs, he),
 			"tails": cut_volume(spirit_gal, he, 1.0), "all": cut_volume(spirit_gal, 0.0, 1.0)}
 
@@ -877,6 +902,18 @@ func start_mash(bill: Dictionary, mash_score: float, recipe: String = "mixed", w
 	var why := can_mash(bill, recipe, water_gal)
 	if why != "":
 		return why
+	_use_ingredients(bill)
+	var wn := wash_numbers(bill, water_gal, mash_score)
+	wash = {"sugar_lbs": sugar_for(bill, mash_score), "day_started": today(),
+			"bill": bill.duplicate(), "mash_score": mash_score, "recipe": recipe,
+			"water_gal": water_gal, "wash_gal": wn.wash_gal, "plato": wn.plato, "abv": wn.abv,
+			"spirit_gal": wn.spirit_gal, "wasted_sugar_lbs": wn.wasted_sugar_lbs}
+	_use_water(CAVE_PUMP_DRAIN_MASH)
+	_notify("still_mashed")
+	changed.emit()
+	return ""
+
+func _use_ingredients(bill: Dictionary) -> void:
 	var i = _ing()
 	var c = _craft()
 	for k in bill:
@@ -902,15 +939,122 @@ func start_mash(bill: Dictionary, mash_score: float, recipe: String = "mixed", w
 	var m := malt_needed(bill)
 	if m > 0.0:
 		take_off_books("malt", m)
-	var wn := wash_numbers(bill, water_gal, mash_score)
-	wash = {"sugar_lbs": sugar_for(bill, mash_score), "day_started": today(),
-			"bill": bill.duplicate(), "mash_score": mash_score, "recipe": recipe,
-			"water_gal": water_gal, "wash_gal": wn.wash_gal, "plato": wn.plato, "abv": wn.abv,
-			"spirit_gal": wn.spirit_gal, "wasted_sugar_lbs": wn.wasted_sugar_lbs}
-	_use_water(CAVE_PUMP_DRAIN_MASH)
-	_notify("still_mashed")
+
+# ── Test runs + recipe notes ─────────────────────────────────────────────────
+# The little test still has its own jug, so it can work while the big fermenter's busy. The real thing
+# teaches the notebook just as much: a test only makes the first try cheap.
+const TEST_SHARE := 0.1
+const TEST_MASH := 0.8                   # a small pot is easy to hold steady, so there's no mash to play
+
+## The same for any size of batch: { corn: 70, rye: 30 } → "corn:70,rye:30" (nearest 5%).
+static func recipe_key(bill: Dictionary) -> String:
+	var sh := bill_shares(bill)
+	var parts: PackedStringArray = []
+	for k in bill:
+		var pct := int(round(float(sh.get(k, 0.0)) * 20.0)) * 5
+		if pct > 0:
+			parts.append("%s:%d" % [k, pct])
+	parts.sort()
+	return ",".join(parts)
+
+## "70% corn, 30% rye", biggest first.
+static func recipe_line(bill: Dictionary) -> String:
+	var sh := bill_shares(bill)
+	var keys := bill.keys().filter(func(k): return float(bill[k]) > 0.0)
+	keys.sort_custom(func(a, b): return float(bill[a]) > float(bill[b]))
+	return ", ".join(keys.map(func(k): return "%d%% %s" % [int(round(float(sh[k]) * 100.0)), str(ingredient(str(k)).get("label", k)).to_lower()]))
+
+func note_for(bill: Dictionary) -> Dictionary:
+	return recipe_notes.get(recipe_key(bill), {})
+
+func _write_note(bill: Dictionary, recipe: String, water_gal: float, hearts_start: float, star: int) -> void:
+	if bill.is_empty():
+		return
+	var key := recipe_key(bill)
+	var old: Dictionary = recipe_notes.get(key, {})
+	var n := int(old.get("runs", 0))
+	var kept: Dictionary = bill.duplicate()
+	for k in bill:
+		if float(bill[k]) <= 0.0:
+			kept.erase(k)
+	recipe_notes[key] = {"bill": kept, "recipe": recipe, "water_gal": water_gal, "runs": n + 1,
+			"hearts_start": (float(old.get("hearts_start", 0.0)) * n + hearts_start) / float(n + 1),
+			"star": maxi(star, int(old.get("star", 0))), "style": str(natural_style(bill).style), "day": today()}
+
+static func test_bill(bill: Dictionary) -> Dictionary:
+	var out := {}
+	for k in bill:
+		if float(bill[k]) > 0.0:
+			out[k] = float(bill[k]) * TEST_SHARE
+	return out
+
+## Why a test of this (full-size) recipe can't go in the jug ("" = it can). A bucket does for water.
+func can_test(bill: Dictionary, recipe: String = "mixed") -> String:
+	if not still_fixed:
+		return "The still's broken — fix it first."
+	if not cave_water_piped:
+		return water_block_reason()
+	if not test_wash.is_empty():
+		return "There's already a test in the jug. Run it first."
+	var small := test_bill(bill)
+	if small.is_empty():
+		return "Pick what goes in first."
+	for k in small:
+		if not recipe_allows(recipe, str(k)) or float(small[k]) > available_for(recipe, str(k)) + 0.01:
+			return "Not enough %s for a test." % str(ingredient(str(k)).get("label", k)).to_lower()
+	if malt_needed(small) > malt_on_hand() + 0.01:
+		return "A test needs %.1f lb of off-books malt (%.1f stashed)." % [malt_needed(small), malt_on_hand()]
+	return ""
+
+## Set a tenth of `bill` fermenting in the jug. Returns "" on success.
+func start_test(bill: Dictionary, recipe: String = "mixed", water_gal: float = -1.0) -> String:
+	var why := can_test(bill, recipe)
+	if why != "":
+		return why
+	if water_gal < 0.0:
+		water_gal = default_water_gal(bill)
+	_use_ingredients(test_bill(bill))
+	test_wash = {"bill": bill.duplicate(), "recipe": recipe, "water_gal": water_gal, "day_started": today(),
+			"spirit_gal": float(wash_numbers(bill, water_gal, TEST_MASH).spirit_gal) * TEST_SHARE}
+	_notify("still_test_mashed")
 	changed.emit()
 	return ""
+
+func test_ready() -> bool:
+	return not test_wash.is_empty() and today() - int(test_wash.get("day_started", today())) >= FERMENT_DAYS
+
+## Run the test: the cut's graded like a big one and the notebook learns the recipe, but there's only
+## a jar to taste. Returns the graded result (with "error" on failure).
+func run_test(cut_start: float, cut_end: float, hearts_start: float, hearts_end: float) -> Dictionary:
+	if not test_ready():
+		return {"error": "No test is ready to run."}
+	var bill: Dictionary = test_wash.bill
+	var res := grade_cut(cut_start, cut_end, hearts_start, hearts_end, float(test_wash.spirit_gal) / QUART_GAL)
+	var st := natural_style(bill)
+	_add_water_bonus(res, str(st.style))
+	res["style"] = str(st.style)
+	res["style_name"] = str(st.name)
+	# the little still always gives one jar; with no empty jar you just taste it
+	res["jars"] = 1 if float(res["kept"]) > 0.0 and empty_jars() > 0 else 0
+	if int(res["jars"]) > 0:
+		_craft().remove(JAR_ITEM, 1)
+		add_jars(str(st.style), int(res["star"]), 1)
+		total_jars_made += 1
+	_write_note(bill, str(test_wash.recipe), float(test_wash.water_gal), hearts_start, int(res["star"]))
+	test_wash = {}
+	last_run_day = today()               # the stove was lit: not a quiet day
+	_notify("still_test_run")
+	add_suspicion(SUS_TEST_RUN, "a wisp of smoke from a test run")
+	changed.emit()
+	return res
+
+# Cave limestone water: whiskeys grade better.
+func _add_water_bonus(res: Dictionary, style: String) -> void:
+	var wb := cave_water_bonus_for(style)
+	if wb > 0.0 and float(res["kept"]) > 0.0:
+		res["quality"] = minf(float(res["quality"]) + wb, 100.0)
+		res["star"] = star_for(float(res["quality"]))
+		res["water_bonus"] = wb
 
 # ── Run the still ────────────────────────────────────────────────────────────
 
@@ -1028,13 +1172,9 @@ func run_still(cut_start: float, cut_end: float, hearts_start: float, hearts_end
 		res["glass"] = _use_glass(int(res["jars"]))
 	runner_note_run()
 	var st := style_for(wash.get("bill", {}) as Dictionary, mode, int(res["star"]))
-	# Cave limestone water: whiskeys (natural-run styles, so the star bump can't
-	# change the style) grade better.
-	var wb := cave_water_bonus_for(str(st.style))
-	if wb > 0.0 and int(res["jars"]) > 0:
-		res["quality"] = minf(float(res["quality"]) + wb, 100.0)
-		res["star"] = star_for(float(res["quality"]))
-		res["water_bonus"] = wb
+	# (only natural-run styles get it, so the star bump can't change the style)
+	if int(res["jars"]) > 0:
+		_add_water_bonus(res, str(st.style))
 	if str(st.style) == "gin" and c:
 		c.remove(HERB_ITEM, GIN_HERBS)     # botanicals only go in a gin that came out clean
 	res["style"] = str(st.style)
@@ -1042,6 +1182,7 @@ func run_still(cut_start: float, cut_end: float, hearts_start: float, hearts_end
 	res["style_why"] = str(st.why)
 	add_jars(str(st.style), int(res["star"]), int(res["jars"]))
 	total_jars_made += int(res["jars"])
+	_write_note(wash.get("bill", {}), str(wash.get("recipe", "mixed")), float(wash.get("water_gal", 0.0)), hearts_start, int(res["star"]))
 	wash = {}
 	_use_water(CAVE_PUMP_DRAIN_RUN)
 	_notify("still_run")
@@ -1251,7 +1392,7 @@ func clear_patch(i: int) -> void:
 # ── Save ─────────────────────────────────────────────────────────────────────
 
 func get_save_data() -> Dictionary:
-	return {"jars_needed": true, "wash": wash.duplicate(true), "jars": jars.duplicate(), "jar_flavors": jar_flavors.duplicate(true), "suspicion": suspicion,
+	return {"jars_needed": true, "wash": wash.duplicate(true), "test_wash": test_wash.duplicate(true), "recipe_notes": recipe_notes.duplicate(true), "jars": jars.duplicate(), "jar_flavors": jar_flavors.duplicate(true), "suspicion": suspicion,
 			"last_run_day": last_run_day, "sold_day": sold_day, "sold_today": sold_today,
 			"total_jars_made": total_jars_made, "runs_done": runs_done, "fill_jugs": fill_jugs, "suspicion_log": suspicion_log.duplicate(true),
 			"off_books": off_books.duplicate(), "underreported_lbs": underreported_lbs, "shrink_lbs": shrink_lbs,
@@ -1270,6 +1411,8 @@ func load_save_data(d: Dictionary) -> void:
 	underreported_lbs = float(d.get("underreported_lbs", 0.0))
 	shrink_lbs = float(d.get("shrink_lbs", 0.0))
 	wash = (d.get("wash", {}) as Dictionary).duplicate(true) if d.get("wash", {}) is Dictionary else {}
+	test_wash = (d.get("test_wash", {}) as Dictionary).duplicate(true)
+	recipe_notes = (d.get("recipe_notes", {}) as Dictionary).duplicate(true)
 	jar_flavors = (d.get("jar_flavors", {}) as Dictionary).duplicate(true)
 	jars = {}
 	var j = d.get("jars", {})
@@ -1320,6 +1463,8 @@ func load_save_data(d: Dictionary) -> void:
 func reset() -> void:
 	theo_pipe_used = false
 	wash = {}
+	test_wash = {}
+	recipe_notes = {}
 	patches = {}
 	off_books = {}
 	underreported_lbs = 0.0

@@ -289,6 +289,18 @@ func _pass() -> void:
 		for i in 5:
 			m._set_pct(cc.key(cell) + ":%d" % (i + 1), 20.0)
 		return m)
+	for state in ["the pot is empty", "a wash and a test are ready"]:
+		await _run("moonshine still: " + state, "res://scripts/forest/moonshine_still.gd", func():
+			var sh = _stock_still(state != "the pot is empty")
+			current_scene.add_child(sh)
+			sh._bill = {"corn": 100.0, "rye": 50.0, "apple": 5.0}
+			sh.interact_from_manager()
+			return sh._menu)
+	await _run("still notebook", "res://scripts/forest/still_notebook.gd", func():
+		_stock_still(false).free()
+		var m = load("res://scripts/forest/still_notebook.gd").new()
+		current_scene.add_child(m)
+		return m)
 	# the taproom sign listens for E itself (no interact method), so the station sweep misses it
 	await _run("taproom sign: Open the Taproom?", "res://scripts/taproom/taproom_sign.gd", func():
 		for n in current_scene.find_children("*", "Area2D", true, false):
@@ -426,6 +438,27 @@ func _stations(scene: String) -> void:
 			if node == null: return null
 			node.call(m)
 			return null)
+
+
+## A working still with plenty to mash and a dozen recipes in the notebook.
+func _stock_still(ready: bool) -> Node:
+	var st = root.get_node("/root/MoonshineState")
+	st.reset()
+	for f in ["still_found", "still_fixed", "cave_water_piped", "cave_pump"]:
+		st.set(f, true)
+	st.cave_pump_charge = 100.0
+	for g in ["corn", "rye", "wheat", "barley", "malt"]:
+		st.add_off_books(g, 200.0)
+	for item in ["apples", "charred_wood", "mason_jar"]:
+		root.get_node("/root/CraftingInventory").add(item, 30)
+	for i in 12:
+		st._write_note({"corn": 100.0, "rye": 5.0 + 10.0 * i, "wheat": 20.0}, "mixed", 40.0, 0.27, 1 + i % 5)
+	if ready:
+		st.start_mash({"corn": 100.0, "rye": 50.0}, 0.8)
+		st.start_test({"corn": 50.0, "wheat": 50.0})
+		st.wash["day_started"] = -9
+		st.test_wash["day_started"] = -9
+	return load("res://scripts/forest/moonshine_still.gd").new()
 
 
 func _load_scene(path: String) -> void:
