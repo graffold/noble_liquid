@@ -140,6 +140,7 @@ func _run() -> void:
 	player.global_position = ctrl.uv_to_world_center(ctrl._uv_of(spot))
 	pm.last_facing = Vector2.RIGHT
 	await process_frame
+	_check(ctrl._rock_marks.z_index == player.z_index and ctrl._rock_marks.get_index() < player.get_index(), "bloom and cracks are drawn under the player")
 	_check(ctrl._fog.is_lit(spot) and ctrl._fog.is_lit(target), "the fog clears round the player")
 	_key("interact", true)
 	await process_frame

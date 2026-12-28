@@ -458,6 +458,7 @@ func _build_exploring() -> void:
 	for n in [_rock_marks, _pick_swing, _fog, _echo_rings]:
 		n.ctrl = self
 		_world.add_child(n)
+	_world.move_child(_rock_marks, _layer.get_index() + 1)   # on the rock, under the player's feet
 
 ## Each new square: the lamp lights what it can reach, and you sniff the air.
 func _look_around() -> void:

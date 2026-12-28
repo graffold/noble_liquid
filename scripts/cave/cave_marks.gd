@@ -14,7 +14,6 @@ var _crack_art: Array = []
 
 func _ready() -> void:
 	name = "RockMarks"
-	z_index = 1   # over the rock, under rails, ladders and pipes
 	for i in range(1, 4):
 		_bloom_art.append(load(ART + "yeast_bloom_%d.png" % i))
 		_crack_art.append(load(ART + "rock_crack_%d.png" % i))
