@@ -112,8 +112,8 @@ func _run() -> void:
 	inv.add("gravel", 200)
 	var from: Vector2 = Trails.unpack_points(ts.built_paths[0].pts)[20]
 	_check(str(ts.plan_path_from_marker(from).why) != "", "no marker, no path")
-	ts.set_path_marker(Vector2(3300, 2700))
-	var free_plan: Dictionary = ts.plan_path_from_marker(Vector2(3900, 2500))
+	ts.set_path_marker(Vector2(1900, 2500))   # well away from the three pipes' paths
+	var free_plan: Dictionary = ts.plan_path_from_marker(Vector2(2450, 2350))
 	var n0: int = ts.built_paths.size()
 	_check(ts.build_path(free_plan) == "" and ts.built_paths.size() == n0 + 1 and ts.path_marker == Vector2.INF, "a path from a marker to where you stand")
 	_check(_trunk_gap(free_plan.pts, trees) > 28.0, "…round the trees too")

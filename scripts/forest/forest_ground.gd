@@ -96,6 +96,7 @@ const CREEKS: Array = [
 		Vector2(7580, 5400), Vector2(7660, 5700), Vector2(7720, 6020)]},
 ]
 const POND := {"name": "Reed pond", "c": Vector2(7350, 5250), "rx": 340.0, "ry": 220.0}
+const DOCK := Rect2(7318, 5358, 64, 150)
 const SHALLOWS: Array = [
 	{"name": "The gravel shallows", "pos": Vector2(2400, 3330), "r": 150.0},
 	{"name": "The riffles", "pos": Vector2(6900, 3820), "r": 170.0},
@@ -611,8 +612,12 @@ static func crossing_near(p: Vector2, r: float) -> Dictionary:
 			best = c
 	return best
 
+## On the boardwalk out over Reed pond (ForestLife.PLACES "dock")?
+static func _on_dock(p: Vector2) -> bool:
+	return DOCK.has_point(p)
+
 static func _passable_code(p: Vector2, code: int, level: int, frozen: bool, xs: Array) -> bool:
-	if code == 0 or (frozen and not _open_water.has(_wkey(p))):
+	if code == 0 or _on_dock(p) or (frozen and not _open_water.has(_wkey(p))):
 		return true
 	for c in xs:
 		if is_open(c, level) and _covers(c, p):
@@ -633,7 +638,7 @@ static func water_speed(p: Vector2) -> float:
 	if neutral:
 		return 0.0
 	var code := water_code(p)
-	if code == 0:
+	if code == 0 or _on_dock(p):
 		return 0.0
 	if ice_at(p):
 		return ICE_SPEED
@@ -897,15 +902,23 @@ func setup(world: Node2D, floor_index: int) -> void:
 	queue_redraw()
 
 # ── moving water + baked banks (12-02, "improve the river and creeks") ────────
-# Behind this node's own drawing (shallows, bank stones, lily pads, crossings):
-# every creek's bank as a Blender-baked strip (bank_m / bank_b), the pond's bank as
-# a closed loop of it, then the water itself — forest_water.gdshader on a Line2D per
-# creek and a Polygon2D for the pond.
+# Behind this node's own drawing (bank plants, lily pads, crossings): forest_bank.gdshader
+# paints the banks and the bed on one rect, then forest_water.gdshader the water over it,
+# on a Line2D per creek and a Polygon2D for the pond. Both ask the shore maps where the
+# edge is, so brooks open into the river and the banks run round the corner.
 const WATER_SHADER := "res://scripts/forest/forest_water.gdshader"
-const BANK_PX := 22.0
+const BANK_SHADER := "res://scripts/forest/forest_bank.gdshader"
+const WATER_ROOM := 34.0          # a creek's ribbon is this much wider than its water, each side
+const SHORE_CELL := 10.0
+const SHORE_FAR := 90.0           # px: the maps don't measure further
+const SPRING_HW := 9.0            # a brook starts this narrow at its spring …
+const SPRING_RUN := 230.0         # … and is full width this far down
+const MOUTH := 30.0               # how softly a brook opens into the river
 var _water_fx: Node2D = null
+const ForestEdge := preload("res://scripts/forest/forest_edge.gd")
 static var _noise_tex: NoiseTexture2D = null
 static var _white_tex: ImageTexture = null
+static var _shore: Dictionary = {}       # flood level → [sd_all, sd_big] textures
 
 static func _water_textures() -> void:
 	if _noise_tex == null:
@@ -929,20 +942,22 @@ func _water_mat(code: int, width: float, pond: bool, ice: bool) -> ShaderMateria
 	var m := ShaderMaterial.new()
 	m.shader = load(WATER_SHADER)
 	m.set_shader_parameter("noise_tex", _noise_tex)
-	var deep := Color(0.1, 0.3, 0.48)
-	var shallow := Color(0.3, 0.55, 0.6)
+	var deep := Color(0.09, 0.28, 0.38)
+	var shallow := Color(0.3, 0.5, 0.5)
 	var flow := 35.0
 	var foam := 0.18
 	if pond:
 		deep = Color(0.08, 0.25, 0.37); shallow = Color(0.27, 0.44, 0.4); flow = 0.0; foam = 0.12
 	elif code == BROOK:
-		deep = Color(0.17, 0.42, 0.56); shallow = Color(0.4, 0.64, 0.68); flow = 70.0; foam = 0.38
+		deep = Color(0.15, 0.36, 0.42); shallow = Color(0.36, 0.56, 0.55); flow = 70.0; foam = 0.38
 	if lvl == 1:
 		deep = deep.lerp(Color(0.16, 0.26, 0.32), 0.5); shallow = shallow.lerp(Color(0.38, 0.4, 0.36), 0.5)
 		flow *= 1.5; foam += 0.15
 	elif lvl >= 2:
 		deep = Color(0.32, 0.29, 0.2); shallow = Color(0.46, 0.4, 0.28)
 		flow = flow * 2.2 + 20.0; foam += 0.3
+	if pond and lvl > 0:
+		foam = 0.15   # muddy, but still
 	m.set_shader_parameter("deep_col", deep)
 	m.set_shader_parameter("shallow_col", shallow)
 	m.set_shader_parameter("flow", flow)
@@ -952,70 +967,184 @@ func _water_mat(code: int, width: float, pond: bool, ice: bool) -> ShaderMateria
 	m.set_shader_parameter("pond", 1.0 if pond else 0.0)
 	return m
 
+## How much wider than usual this creek runs today, each side.
+static func _widened(l: Dictionary, lvl: int) -> float:
+	var widen: float = [0.0, 10.0, 22.0][lvl]
+	return widen if int(l.code) == DEEP else widen * 0.6
+
+## A creek as it's drawn: up to its spring, and on out past the map's edge.
+static func drawn_line(l: Dictionary) -> PackedVector2Array:
+	var pts := PackedVector2Array(ForestEdge.past_the_edge(Array(l.pts)))
+	if bool(l.spring):
+		for w in Trails.SPRINGS:
+			if (Trails.SPRINGS[w].pos as Vector2).distance_to(pts[0]) < SPRING_REACH:
+				pts.insert(0, Trails.SPRINGS[w].pos)
+	return pts
+
+static func _shore_rect() -> Rect2:
+	return Rect2(0, 0, COLS * GCELL, ROWS * GCELL).grow(FLOOR_PAST)
+
+## `into`, lowered to the distance from this creek's edge all along it.
+static func _measured(into: PackedFloat32Array, w: int, l: Dictionary, extra: float) -> PackedFloat32Array:
+	var pts := drawn_line(l)
+	var from: Vector2 = _shore_rect().position
+	var full: float = float(l.hw) + extra
+	var run := 0.0
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var ab := pts[i + 1] - a
+		var long := maxf(ab.length(), 0.01)
+		var h0 := full
+		var h1 := full
+		if bool(l.spring):
+			h0 = lerpf(SPRING_HW, full, smoothstep(0.0, SPRING_RUN, run))
+			h1 = lerpf(SPRING_HW, full, smoothstep(0.0, SPRING_RUN, run + long))
+		run += long
+		var box := Rect2(a, Vector2.ZERO).expand(a + ab).grow(full + SHORE_FAR)
+		var x0 := maxi(0, floori((box.position.x - from.x) / SHORE_CELL))
+		var x1 := mini(w - 1, ceili((box.end.x - from.x) / SHORE_CELL))
+		var y0 := maxi(0, floori((box.position.y - from.y) / SHORE_CELL))
+		var y1 := mini(into.size() / w - 1, ceili((box.end.y - from.y) / SHORE_CELL))
+		for y in range(y0, y1 + 1):
+			for x in range(x0, x1 + 1):
+				var q := from + Vector2(x + 0.5, y + 0.5) * SHORE_CELL - a
+				var t := clampf(q.dot(ab) / (long * long), 0.0, 1.0)
+				var d := q.distance_to(ab * t) - lerpf(h0, h1, t)
+				if d < into[y * w + x]:
+					into[y * w + x] = d
+	return into
+
+static func _sd_texture(sd: PackedFloat32Array, w: int) -> ImageTexture:
+	var im := Image.create_from_data(w, sd.size() / w, false, Image.FORMAT_RF, sd.to_byte_array())
+	im.convert(Image.FORMAT_RH)   # half floats: every graphics card can smooth between those
+	return ImageTexture.create_from_image(im)
+
+## How far each spot is from the water's edge at this flood level: [every water, just the
+## river and the pond]. See forest_shore.gdshaderinc.
+static func _shore_maps(lvl: int) -> Array:
+	if _shore.has(lvl):
+		return _shore[lvl]
+	ensure_built()
+	var r := _shore_rect()
+	var w := int(r.size.x / SHORE_CELL)
+	var big := PackedFloat32Array()
+	big.resize(w * int(r.size.y / SHORE_CELL))
+	big.fill(SHORE_FAR)
+	for l in _lines:
+		if int(l.code) == DEEP:
+			big = _measured(big, w, l, _widened(l, lvl))
+	var rad := Vector2(POND.rx, POND.ry) + Vector2.ONE * float([0.0, 10.0, 22.0][lvl])
+	var from: Vector2 = (POND.c as Vector2) - rad - Vector2.ONE * SHORE_FAR
+	for y in int((rad.y + SHORE_FAR) * 2.0 / SHORE_CELL):
+		for x in int((rad.x + SHORE_FAR) * 2.0 / SHORE_CELL):
+			var c := Vector2i(((from - r.position) / SHORE_CELL).floor()) + Vector2i(x, y)
+			var q: Vector2 = r.position + (Vector2(c) + Vector2.ONE * 0.5) * SHORE_CELL - (POND.c as Vector2)
+			var k := (q / rad).length()
+			var d := k * (k - 1.0) / maxf((q / (rad * rad)).length(), 0.0001)   # near enough, for an ellipse
+			big[c.y * w + c.x] = minf(big[c.y * w + c.x], d)
+	var brooks := PackedFloat32Array()
+	brooks.resize(big.size())
+	brooks.fill(SHORE_FAR)
+	for l in _lines:
+		if int(l.code) != DEEP:
+			brooks = _measured(brooks, w, l, _widened(l, lvl))
+	var all := big.duplicate()
+	for i in all.size():
+		var b := brooks[i]
+		if b < SHORE_FAR:
+			var h := maxf(MOUTH - absf(b - all[i]), 0.0) / MOUTH
+			all[i] = minf(b, all[i]) - h * h * MOUTH * 0.25
+	_shore[lvl] = [_sd_texture(all, w), _sd_texture(big, w)]
+	return _shore[lvl]
+
+static func _set_shore(m: ShaderMaterial, lvl: int) -> void:
+	var maps := _shore_maps(lvl)
+	m.set_shader_parameter("noise_tex", _noise_tex)
+	m.set_shader_parameter("sd_all", maps[0])
+	m.set_shader_parameter("sd_big", maps[1])
+	m.set_shader_parameter("sd_from", _shore_rect().position)
+	m.set_shader_parameter("sd_size", _shore_rect().size)
+
+## The wading places: the water runs thin and clear over them.
+func _shoals() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for s in _shallows:
+		out.append(Vector3(s.pos.x, s.pos.y, float(s.r)))
+	for c in crossings():
+		if str(c.kind) == "ford" and out.size() < 6:
+			out.append(Vector3(c.pos.x, c.pos.y, 125.0))
+	while out.size() < 6:
+		out.append(Vector3.ZERO)
+	return out
+
 func _build_water_fx() -> void:
-	if TrailArt.tex("bank_m") == null or TrailArt.tex("bank_b") == null or not ResourceLoader.exists(WATER_SHADER):
+	if not ResourceLoader.exists(WATER_SHADER) or not _floor_textures():
 		return
 	_water_textures()
 	var lvl: int = maxi(visit_flood, 0)
-	var widen: float = [0.0, 10.0, 22.0][lvl]
 	_water_fx = Node2D.new()
 	_water_fx.name = "WaterFX"
 	_water_fx.show_behind_parent = true
 	add_child(_water_fx)
-	var tint := Color(0.85, 0.9, 0.95) if visit_frozen else Color.WHITE
-	# banks first (under all the water, so joins between creeks stay clean)
-	for l in _lines:
-		var hw: float = float(l.hw) + (widen if int(l.code) == DEEP else widen * 0.6)
-		var key := "bank_m" if float(l.hw) > 40.0 else "bank_b"
-		var ln := TrailArt.strip_line(key, l.pts, hw * 2.0 + BANK_PX * 2.0)
-		ln.show_behind_parent = false
-		ln.name = "Bank_%s" % str(l.id)
-		ln.modulate = tint
-		_water_fx.add_child(ln)
-	var pc: Vector2 = POND.c
-	var ring := PackedVector2Array()
-	var half_b: float = float(TrailArt.meta("bank_b").path_w) * 0.5
-	for i in 49:
-		var a := TAU * float(i) / 48.0
-		ring.append(pc + Vector2(cos(a) * (POND.rx + widen - half_b), sin(a) * (POND.ry + widen - half_b)))
-	var pb := TrailArt.strip_line("bank_b", ring)
-	pb.show_behind_parent = false
-	pb.closed = true
-	pb.name = "Bank_pond"
-	pb.modulate = tint
-	_water_fx.add_child(pb)
+	var banks := Node2D.new()
+	banks.name = "Banks"
+	var bm := ShaderMaterial.new()
+	bm.shader = load(BANK_SHADER)
+	_set_shore(bm, lvl)
+	bm.set_shader_parameter("f_mud", _floor_tex["mud"])
+	bm.set_shader_parameter("f_rock", _floor_tex["rock"])
+	bm.set_shader_parameter("snow", 1.0 if visit_snowy else 0.0)
+	bm.set_shader_parameter("frost", 1.0 if _season_now == 0 else 0.0)
+	bm.set_shader_parameter("brown", [0.0, 0.5, 1.0][lvl])
+	banks.material = bm
+	banks.draw.connect(func(): banks.draw_rect(_shore_rect(), Color.WHITE))
+	_water_fx.add_child(banks)
 	# the water
+	var shoals := _shoals()
+	var pc: Vector2 = POND.c
 	var pw := Polygon2D.new()
 	pw.name = "Water_pond"
-	var rx: float = POND.rx + widen
-	var ry: float = POND.ry + widen
-	var poly := _ell(pc, rx, ry, 40)
+	var size := Vector2(POND.rx, POND.ry) + Vector2.ONE * (float([0.0, 10.0, 22.0][lvl]) + WATER_ROOM)
+	var poly := _ell(pc, size.x, size.y, 40)
 	var uv := PackedVector2Array()
 	for q in poly:
-		uv.append((q - pc + Vector2(rx, ry)) / Vector2(rx * 2.0, ry * 2.0) * 4.0)
+		uv.append((q - pc + size) / (size * 2.0) * 4.0)
 	pw.polygon = poly
 	pw.texture = _white_tex
 	pw.uv = uv
-	var pm := _water_mat(DEEP, rx * 2.0, true, visit_frozen)
-	pm.set_shader_parameter("pond_size", Vector2(rx * 2.0, ry * 2.0))
+	var pm := _water_mat(DEEP, size.x * 2.0, true, visit_frozen)
+	pm.set_shader_parameter("pond_size", size * 2.0)
+	_set_shore(pm, lvl)
+	pm.set_shader_parameter("shored", 1.0)
+	pm.set_shader_parameter("reach", 95.0)
 	pw.material = pm
 	_water_fx.add_child(pw)
 	# on ice days the running brooks go first, so they slip in under the river's ice
 	var order: Array = _lines.filter(func(l): return bool(l.spring)) + _lines.filter(func(l): return not bool(l.spring)) if visit_frozen else _lines
 	for l in order:
 		var code: int = l.code
-		var hw2: float = float(l.hw) + (widen if code == DEEP else widen * 0.6)
 		var wl := Line2D.new()
 		wl.name = "Water_%s" % str(l.id)
-		wl.points = l.pts
-		wl.width = hw2 * 2.0
+		wl.points = drawn_line(l)
+		wl.width = (float(l.hw) + _widened(l, lvl) + WATER_ROOM) * 2.0
 		wl.texture = _white_tex
 		wl.texture_mode = Line2D.LINE_TEXTURE_TILE
 		wl.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		wl.joint_mode = Line2D.LINE_JOINT_ROUND
 		wl.begin_cap_mode = Line2D.LINE_CAP_ROUND
 		wl.end_cap_mode = Line2D.LINE_CAP_ROUND
-		wl.material = _water_mat(code, hw2 * 2.0, false, visit_frozen and not bool(l.spring))
+		var m := _water_mat(code, wl.width, false, visit_frozen and not bool(l.spring))
+		_set_shore(m, lvl)
+		m.set_shader_parameter("shored", 1.0)
+		m.set_shader_parameter("brook", 0.0 if code == DEEP else 1.0)
+		m.set_shader_parameter("reach", 46.0 if code == DEEP else 34.0)
+		if lvl == 0:
+			m.set_shader_parameter("clear", 0.28)
+			m.set_shader_parameter("murk", 0.9 if code == DEEP else 0.72)
+		else:
+			m.set_shader_parameter("clear", 0.75)
+		m.set_shader_parameter("shoals", shoals)
+		wl.material = m
 		_water_fx.add_child(wl)
 
 # ── Blender-baked floors (12-02: "each one have a unique floor under it ... more natural") ──
@@ -1035,6 +1164,7 @@ const FLOOR_TINT: Dictionary = {
 	"rock":    [Vector4(1.1, 1.12, 1.18, 0.7), Vector4(1, 1, 1, 1), Vector4(1, 1, 1, 1), Vector4(1.02, 1.0, 0.97, 1.0)],
 	"mud":     [Vector4(0.95, 0.95, 1.0, 0.8), Vector4(1, 1, 1, 1), Vector4(1, 1, 1, 1), Vector4(1, 1, 1, 1)],
 }
+const FLOOR_PAST := 1300.0       # the ground runs on this far under the trees past the edge (forest_edge.gd)
 static var _floor_tex: Dictionary = {}
 var _floor: Node2D = null
 var _floor_mat: ShaderMaterial = null
@@ -1060,14 +1190,17 @@ static func _floor_textures() -> bool:
 		_floor_tex[k] = ImageTexture.create_from_image(img)
 	return true
 
-## One pixel per ground cell: its kind (255 = the mountains / still hollow, drawn by their own nodes).
+## One pixel per ground cell: its kind (the mountains + the still's hollow draw over theirs).
 static func floor_type_image() -> Image:
 	var im := Image.create(COLS, ROWS, false, Image.FORMAT_R8)
 	for cy in ROWS:
 		for cx in COLS:
-			var v := 255
+			var v: int = G.LITTER
 			var z: int = _zone[cy * COLS + cx]
-			if z != SPECIAL:
+			if z == SPECIAL:   # round the mountain's foot; grass in the still's hollow
+				if cell_center(Vector2i(cx, cy)).distance_to(Moonshine.STILL_POS) < Moonshine.VALLEY_RADIUS + 40.0:
+					v = G.MEADOW
+			else:
 				v = ground_at_cell(Vector2i(cx, cy))
 				if v == G.TALL and z == 7:   # ZONES[7] = the marsh
 					v = MARSH_REEDS
@@ -1091,7 +1224,7 @@ func _build_floor() -> void:
 	_floor = Node2D.new()
 	_floor.name = "Floor"
 	_floor.material = _floor_mat
-	_floor.draw.connect(func(): _floor.draw_rect(Rect2(0, 0, COLS * GCELL, ROWS * GCELL), Color.WHITE))
+	_floor.draw.connect(func(): _floor.draw_rect(Rect2(0, 0, COLS * GCELL, ROWS * GCELL).grow(FLOOR_PAST), Color.WHITE))
 	_art_root.add_child(_floor)
 	_art_root.move_child(_floor, 0)
 
@@ -1331,6 +1464,8 @@ static func _sprite(ci: CanvasItem, key: String, at: Vector2, mod: Color = Color
 	ci.draw_texture_rect(t, Rect2(at - Vector2(float(an[0]), float(an[1])) * k, Vector2(float(m.w), float(m.h)) * k), false, mod)
 	return true
 
+const FLOWERS: Array = ["white", "yellow", "violet", "pink"]
+
 func _draw_chunk_art(ci: Node2D, cx0: int, cy0: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	var wet: bool = visit_flood >= 1
@@ -1362,16 +1497,19 @@ func _draw_chunk_art(ci: Node2D, cx0: int, cy0: int) -> void:
 						var q := p0 + Vector2(rng.randf_range(-26, 26), rng.randf_range(-26, 26))
 						items.append([q.y, "fern_%d" % rng.randi_range(0, 2), q,
 								Color(1.0, 0.82, 0.55) if _season_now == 3 else Color.WHITE, rng.randf_range(0.8, 1.1)])
+					if _season_now == 3 and rng.randf() < 0.08:
+						var q := p0 + Vector2(rng.randf_range(-26, 26), rng.randf_range(-26, 26))
+						items.append([q.y, "mushrooms_%d" % rng.randi_range(0, 1), q, Color.WHITE, rng.randf_range(0.85, 1.1)])
 				G.MEADOW:
 					var mc := _meadow_col()
 					for i in (4 if _floor == null else 0):
 						var q := p0 + Vector2(rng.randf_range(-40, 40), rng.randf_range(-40, 40))
 						ci.draw_line(q, q + Vector2(rng.randf_range(-3, 3), -6), mc.lightened(0.18), 1.5)
 					if _season_now == 1 or _season_now == 2:
-						var flowers := [Color(0.95, 0.93, 0.85), Color(0.98, 0.82, 0.25), Color(0.7, 0.55, 0.9), Color(0.95, 0.5, 0.6)]
-						for i in 3:
+						var kind: String = FLOWERS[rng.randi() % FLOWERS.size()]   # one kind to a patch
+						for i in maxi(rng.randi_range(-2, 3), 0):
 							var q := p0 + Vector2(rng.randf_range(-38, 38), rng.randf_range(-38, 38))
-							ci.draw_circle(q, 2.6, flowers[rng.randi() % flowers.size()])
+							items.append([q.y, "flower_%s_%d" % [kind, rng.randi_range(0, 1)], q, Color.WHITE, rng.randf_range(0.8, 1.1)])
 					for i in 2:
 						var q := p0 + Vector2(rng.randf_range(-30, 30), rng.randf_range(-30, 30))
 						items.append([q.y, "grass_s_%d" % rng.randi_range(0, 2), q, mc.lightened(0.3), rng.randf_range(0.85, 1.15)])
@@ -1435,12 +1573,12 @@ func _draw() -> void:
 		draw_colored_polygon(_ell(pc, (POND.rx + widen) * 0.6, (POND.ry + widen) * 0.6, 24), _water_col(DEEP, lvl, frz, true))
 	rng.seed = 4242
 	if not frz and (_season_now == 2 or _season_now == 1):
-		for i in 9:
+		for i in 13:
 			var a := rng.randf() * TAU
 			var q: Vector2 = pc + Vector2(cos(a) * POND.rx * rng.randf_range(0.3, 0.8), sin(a) * POND.ry * rng.randf_range(0.3, 0.8))
-			draw_circle(q, 9.0, Color(0.22, 0.45, 0.2))
-			if i % 3 == 0:
-				draw_circle(q + Vector2(3, -2), 3.0, Color(0.96, 0.9, 0.95))
+			if _on_dock(q):
+				continue
+			_sprite(self, "lily_%d" % (i % 3), q, Color.WHITE, rng.randf_range(0.85, 1.15))
 	for l in (_lines if _water_fx == null else []):
 		var pts: PackedVector2Array = l.pts
 		var code: int = l.code
@@ -1466,29 +1604,73 @@ func _draw() -> void:
 	for c in crossings():
 		_draw_crossing(c, lvl, frz and not is_spring_fed(str(c.creek)))
 
-## Baked stones along the creek edges and reeds round the pond (art only).
+## What grows and lies along the water: stones, ferns, long grass and reeds on the banks,
+## rocks and driftwood in the stream (art only: nothing here is solid).
 func _draw_banks(lvl: int, frz: bool, widen: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	var items: Array = []
-	var xs := crossings()
+	var clear: Array = []      # [pos, radius]: crossings and the ways up to them, springs, finds
+	for c in crossings():
+		clear.append([c.pos, float(c.half) + float(c.hw) + 55.0])
+	for w in Trails.SPRINGS:
+		clear.append([Trails.SPRINGS[w].pos, 90.0])
+	var is_clear := func(q: Vector2) -> bool:
+		for c in clear:
+			if (c[0] as Vector2).distance_to(q) < float(c[1]):
+				return false
+		return true
+	# where creeks meet, one's bank is the other's water
+	var in_other := func(q: Vector2, own: Dictionary) -> bool:
+		for o in _lines:
+			if o != own and _dist_to_path(q, Array(o.pts)) < float(o.hw) + widen + 8.0:
+				return true
+		return ((q - (POND.c as Vector2)) / (Vector2(POND.rx, POND.ry) + Vector2.ONE * (widen + 8.0))).length() < 1.0
+	var cold := Color(0.95, 0.97, 1.0) if frz else Color.WHITE
+	var dead := Color(0.86, 0.74, 0.58)
+	var winter: bool = _season_now == 0
 	for l in _lines:
-		var pts: PackedVector2Array = l.pts
-		var hw: float = float(l.hw) + (widen if int(l.code) == DEEP else widen * 0.6)
+		var pts: PackedVector2Array = drawn_line(l)
+		var river: bool = int(l.code) == DEEP
+		var hw: float = float(l.hw) + (widen if river else widen * 0.6)
 		rng.seed = hash(str(l.id)) + 77
-		var step: int = 4 if int(l.code) == BROOK else 6
-		for i in range(1, pts.size() - 1, step):
-			var t: Vector2 = (pts[i + 1] - pts[i]).normalized()
+		var run := 0.0
+		var next := 60.0
+		for i in pts.size() - 1:
+			var seg := pts[i + 1] - pts[i]
+			var t: Vector2 = seg.normalized()
 			var nrm := Vector2(-t.y, t.x)
-			var side: float = 1.0 if rng.randf() < 0.5 else -1.0
-			var q: Vector2 = pts[i] + nrm * side * (hw + rng.randf_range(4.0, 12.0))
-			var near_x := false
-			for c in xs:
-				if (c.pos as Vector2).distance_to(q) < float(c.half) + 50.0:
-					near_x = true
-					break
-			if near_x:
-				continue
-			items.append([q.y, "rock_s_%d" % rng.randi_range(0, 5), q, Color(0.95, 0.97, 1.0) if frz else Color.WHITE, rng.randf_range(0.7, 1.1)])
+			while next < run + seg.length():
+				var mid := pts[i] + t * (next - run)
+				next += rng.randf_range(34.0, 78.0) if river else rng.randf_range(38.0, 90.0)
+				# a clump of one kind at the edge …
+				var side: float = 1.0 if rng.randf() < 0.5 else -1.0
+				var roll := rng.randf()
+				var kind := "reeds" if roll < (0.34 if river else 0.12) else ("fern" if roll < 0.5 else ("grass_t" if roll < 0.72 else "rock_s"))
+				var along := 0.0
+				for k in rng.randi_range(1, 4):
+					var q := mid + t * along + nrm * side * (hw + (rng.randf_range(-5.0, 6.0) if kind == "reeds" else rng.randf_range(5.0, 24.0)))
+					along += rng.randf_range(13.0, 24.0)
+					var n := {"reeds": 3, "fern": 3, "grass_t": 4, "rock_s": 6}[kind] as int
+					var key := "%s_%d" % [kind, rng.randi_range(0, n - 1)]
+					var size := rng.randf_range(0.7, 1.05)
+					if not is_clear.call(q) or in_other.call(q, l) or (kind == "fern" and winter):
+						continue
+					var col := cold
+					if kind != "rock_s":
+						col = dead if winter else (_tall_col().lightened(0.4) if kind == "grass_t" else (Color(1.0, 0.82, 0.55) if kind == "fern" and _season_now == 3 else Color.WHITE))
+						col = PlantReadability.mute_bg(col)
+					items.append([q.y, key, q, col, size])
+				# … and now and then a rock out in the stream
+				if rng.randf() < (0.3 if river else 0.34):
+					var q := mid + nrm * rng.randf_range(-0.72, 0.72) * hw
+					var key := "wrock_%d" % rng.randi_range(0, 4)
+					if is_clear.call(q) and lvl < 2 and not in_other.call(q, l):
+						items.append([q.y, key, q, cold, rng.randf_range(0.8, 1.2) if river else rng.randf_range(0.45, 0.7)])
+				if rng.randf() < 0.05:
+					var q := mid + nrm * side * (hw - 2.0)
+					if is_clear.call(q) and not in_other.call(q, l):
+						items.append([q.y, "driftwood_%d" % rng.randi_range(0, 1), q, cold, 1.0])
+			run += seg.length()
 	if _season_now != 0:
 		rng.seed = 5151
 		var pc: Vector2 = POND.c
@@ -1500,20 +1682,19 @@ func _draw_banks(lvl: int, frz: bool, widen: float) -> void:
 	for it in items:
 		_sprite(self, str(it[1]), it[2], it[3], float(it[4]))
 
-## A bridge / log / stones crossing from the baked set: nearest of the 4 headings,
-## turned the last ≤22.5°, scaled to this creek's width. False → code-draw it.
+## A crossing from the baked set: nearest of the 8 headings (4 for the dam), turned the
+## last few degrees, scaled to this creek's width. False → code-draw it.
 func _draw_crossing_art(c: Dictionary, shut: bool, frz: bool) -> bool:
 	var kind: String = str(c.kind)
-	if kind == "ford":
-		return false
 	var t: Vector2 = c.tan
 	var nrm := Vector2(-t.y, t.x)
 	var ang: float = fposmod(rad_to_deg(nrm.angle()), 180.0)
-	var hd: int = (int(round(ang / 45.0)) % 4) * 45
-	var resid: float = deg_to_rad(wrapf(ang - float(hd), -90.0, 90.0))
+	var step: float = 45.0 if kind == "dam" else 22.5
+	var hd: float = fposmod(roundf(ang / step) * step, 180.0)
+	var resid: float = deg_to_rad(wrapf(ang - hd, -90.0, 90.0))
 	var hw: float = float(c.hw)
-	var size: String = "m" if hw > 40.0 else "b"
-	var key := "%s_%s_%d" % [kind, size, hd]
+	var size: String = "m" if hw > 40.0 or kind == "ford" else "b"
+	var key := "%s_%s_%d" % [kind, size, int(hd)]
 	if not _art_tex.has(key):
 		return false
 	var s: float = (hw + 34.0) / ((55.0 if size == "m" else 30.0) + 34.0)
@@ -1521,7 +1702,9 @@ func _draw_crossing_art(c: Dictionary, shut: bool, frz: bool) -> bool:
 	if shut:
 		mod = Color(0.5, 0.58, 0.62, 0.55)    # under the flood
 	elif frz:
-		mod = Color(0.92, 0.95, 1.0)
+		mod = Color(0.92, 0.95, 1.0, 0.45 if kind == "ford" else 1.0)
+	elif kind == "ford":
+		mod = Color(0.9, 0.98, 1.0, 0.9)     # just under the water
 	draw_set_transform(c.pos, resid, Vector2.ONE)
 	_sprite(self, key, Vector2.ZERO, mod, s)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -1555,8 +1738,7 @@ func _draw_shallows(s: Dictionary, lvl: int, frz: bool, rng: RandomNumberGenerat
 	for i in 22:
 		var q: Vector2 = (s.pos as Vector2) + t * rng.randf_range(-float(s.r) * 0.8, float(s.r) * 0.8) + nrm * rng.randf_range(-hw * 0.85, hw * 0.85)
 		if lvl == 0:
-			draw_circle(q, rng.randf_range(4, 9), Color(0.56, 0.53, 0.45))
-			draw_line(q + Vector2(-6, 6), q + Vector2(4, 6), Color(0.9, 0.95, 1.0, 0.6), 1.5)
+			_sprite(self, "wrock_%d" % (i % 5), q, Color.WHITE, rng.randf_range(0.35, 0.75))
 		elif i % 3 == 0:
 			draw_arc(q, rng.randf_range(5, 9), 0, PI, 6, Color(0.85, 0.82, 0.72, 0.6), 1.5)
 

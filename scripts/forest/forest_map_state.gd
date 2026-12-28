@@ -14,7 +14,7 @@
 #
 # HEIGHT: the forest has no height map, so "high up" comes from the places that ARE
 # high in the world: forest_mountains.gd (the range: anywhere on it = 2, its two
-# summit lookouts = 3), the hunting stand (ForestLife "stand" = 2, a tree platform),
+# summit lookouts = 3), the hunting stand (ForestLife "stand" = 2, a tree platform), the fire tower (3),
 # and the trail SPOTS (TrailState.SPOTS = 1, the Pine overlook up on the National
 # ridge = 2). height_at(p) is the one place that answers it.
 #
@@ -75,6 +75,7 @@ static func lookouts() -> Array:
 	var stand: Vector2 = _FL.find_pos("stand")
 	if stand != Vector2.INF:
 		out.append({"id": "stand", "name": "Hunting stand", "pos": stand, "r": 60.0, "height": 2})
+	out.append({"id": "tower", "name": "Fire tower", "pos": (_FL.PLACES.tower.pos as Vector2) + _FL.TOWER_FOOT, "r": 60.0, "height": 3})
 	_lookouts = out
 	return out
 
@@ -261,6 +262,8 @@ func _marker_for(n: Node, p: Vector2) -> Dictionary:
 			return {"kind": "bees", "pos": p, "name": "Bee tree"}
 		if ff.kind == "stand":
 			return {"kind": "lookout", "pos": p, "name": "Hunting stand"}
+		if ff.kind in ["giant", "ruin", "dock"]:
+			return {"kind": "place", "pos": p, "name": str(_FL.PLACES[ff.kind].name)}
 		if ff.kind == "orchard":
 			return {"kind": "fruit", "pos": p, "name": "Old orchard"}
 	return {}
