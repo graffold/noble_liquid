@@ -412,7 +412,7 @@ func _birding_posts(day: int) -> Array:
 		var last := feed.filter(func(q): return str((q as Dictionary).get("kind", "")) == "birding").slice(-2)
 		var fresh: Array = pool.filter(func(q): return last.all(func(o): return str(o.author_id) != str(q.id)))   # not the same voice again
 		if fresh.is_empty():
-			fresh = _people_of(["fan", "local", "tourist"])
+			fresh = _people_of(["fan", "local", "tourist"]).filter(func(q): return last.all(func(o): return str(o.author_id) != str(q.id)))
 		lines = lines.filter(func(l): return last.all(func(o): return str(o.get("line", "")) != l))   # …or the same words
 		if lines.is_empty():
 			continue
