@@ -76,7 +76,8 @@ func _material() -> ShaderMaterial:
 	return m
 
 func _map(solid: Callable) -> ImageTexture:
-	var img := Image.create(int(AREA.size.x / CELL), int(AREA.size.y / CELL), false, Image.FORMAT_L8)
+	# one row more than is drawn: past the map's end the shader sees solid rock
+	var img := Image.create(int(AREA.size.x / CELL), int(AREA.size.y / CELL) + 1, false, Image.FORMAT_L8)
 	for y in img.get_height():
 		for x in img.get_width():
 			var k: int = SOLID if solid.call(AREA.position + Vector2(x + 0.5, y + 0.5) * CELL) else OPEN
