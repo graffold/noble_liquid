@@ -301,6 +301,12 @@ func _pass() -> void:
 		var m = load("res://scripts/forest/still_notebook.gd").new()
 		current_scene.add_child(m)
 		return m)
+	await _run("still shop", "res://scripts/forest/still_shop.gd", func():
+		_stock_still(false).free()
+		var m = load("res://scripts/forest/still_shop.gd").new()
+		m._pick = "pot_200"
+		current_scene.add_child(m)
+		return m)
 	# the taproom sign listens for E itself (no interact method), so the station sweep misses it
 	await _run("taproom sign: Open the Taproom?", "res://scripts/taproom/taproom_sign.gd", func():
 		for n in current_scene.find_children("*", "Area2D", true, false):

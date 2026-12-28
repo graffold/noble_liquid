@@ -2,7 +2,7 @@
 # spawned by forest_scene_controller.gd next to the still).
 #
 # Only out on Fridays + Saturdays (MoonshineState.BUYER_DAYS); takes up to
-# MoonshineState.BUYER_JARS_PER_DAY jars a day, priced by star. Walk up + E.
+# MoonshineState.buyer_daily() jars a day (more as you sell him more), priced by star. Walk up + E.
 extends Area2D
 
 const BUYER_NAME := "Hollis"
@@ -130,6 +130,8 @@ func _refresh() -> void:
 	var ms = _ms()
 	var left: int = ms.buyer_jars_left_today()
 	_body.add_child(_lbl("He'll take %d more jar%s today." % [left, "" if left == 1 else "s"], 12, Color(0.7, 0.7, 0.65)))
+	if ms.buyer_next_step() > 0:
+		_body.add_child(_lbl("Sell him %d more and he'll have customers for a bigger load." % ms.buyer_next_step(), 11, Color(0.65, 0.62, 0.55)))
 	var entries: Array = ms.jar_entries()
 	for e in entries:
 		var style: String = str(e.style)

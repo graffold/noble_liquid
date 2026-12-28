@@ -64,13 +64,12 @@ const CAVE_WATER_STYLES: Array = ["bourbon", "corn_whiskey", "rye_whiskey", "whe
 
 ## Quart jars from each lb of sugar (≈ a 10% wash run at ~55% ABV).
 const JARS_PER_SUGAR_LB := 0.4
-const FERMENT_DAYS := 1
+const FERMENT_HOURS := 8.0            # and never before the next day
 const FUEL_ITEM := "charred_wood"
 const JAR_ITEM := "mason_jar"          # empty quart jars, used up by runs (user 11-26)
 const JUG_ITEM := "glass_jug"         # gallon glass jugs (user 11-30): 4 quarts each
 const JUG_QUARTS := 4
 const LEGACY_JARS := 24               # saves from before jars were needed get a crate
-const FUEL_PER_RUN := 1
 const POTATO_ITEM := "potatoes"
 ## Feed Co-op corn (computer Supplies tab).
 const CORN_SACK_LBS := 50.0
@@ -85,6 +84,8 @@ const SUS_MAX := 100.0
 
 const BUYER_DAYS := [4, 5]               # TimeManager.day_of_week(): Fri, Sat
 const BUYER_JARS_PER_DAY := 12
+## Jars sold to him in all → jars he'll take a day. He finds more customers as he gets to know your stuff.
+const BUYER_STEPS := {0: BUYER_JARS_PER_DAY, 60: 18, 150: 24, 300: 36}
 const JAR_BASE_PRICE := 22.0             # 3★ jar; ±20% per star
 
 ## The wash in the fermenter: {} = empty, else
@@ -101,6 +102,12 @@ var suspicion: float = 0.0
 var last_run_day: int = -99
 var sold_day: int = -1
 var sold_today: int = 0
+var sold_total: int = 0
+## The still on the fire, the ones you own, and the thumper (StillTypes). SAVED.
+var still_id: String = StillTypes.FIRST
+var stills_owned: Array = [StillTypes.FIRST]
+var thumper_owned: bool = false
+var thumper_on: bool = false
 var total_jars_made: int = 0
 var runs_done: int = 0                # SAVED — still runs made (the notebook gets sharper, user 11-30)
 var fill_jugs: bool = true            # SAVED — run into gallon jugs first (then jars)
@@ -200,6 +207,94 @@ func fix_still() -> String:
 	maybe_start_theo.call_deferred()
 	return ""
 
+# ── Which still's on the fire (StillTypes) ───────────────────────────────────
+
+const STILL_SWAP_MINUTES := 60.0
+
+func still() -> Dictionary:
+	return StillTypes.get_still(still_id)
+
+func has_thumper() -> bool:
+	return thumper_on and bool(still().takes_thumper)
+
+func still_block_reason(id: String) -> String:
+	if not still_fixed:
+		return "Fix the old still first."
+	if id == still_id:
+		return "It's on the fire now."
+	var t := StillTypes.get_still(id)
+	if has_wash() and float(wash.get("water_gal", 0.0)) > float(t.gal) + 0.01:
+		return "The wash you've got won't fit in it. Run that first."
+	if id in stills_owned:
+		return ""
+	var econ = get_node_or_null("/root/EconomyManager")
+	if econ and not econ.can_afford(float(t.price)):
+		return "It costs $%d." % int(t.price)
+	return ""
+
+## Buy it if you haven't, and set it on the fire. The old one's kept for later.
+func set_still(id: String) -> String:
+	var why := still_block_reason(id)
+	if why != "":
+		return why
+	if not id in stills_owned:
+		var econ = get_node_or_null("/root/EconomyManager")
+		if econ:
+			econ.spend_money(float(StillTypes.get_still(id).price))
+		stills_owned.append(id)
+	still_id = id
+	_spend(STILL_SWAP_MINUTES)
+	changed.emit()
+	return ""
+
+## Buy the thumper, or put it in and out of the line.
+func toggle_thumper() -> String:
+	if not still_fixed:
+		return "Fix the old still first."
+	if not bool(still().takes_thumper):
+		return "The column does the thumper's job already."
+	if not thumper_owned:
+		var econ = get_node_or_null("/root/EconomyManager")
+		if econ and not econ.spend_money(StillTypes.THUMPER_PRICE):
+			return "A thumper costs $%d." % int(StillTypes.THUMPER_PRICE)
+		thumper_owned = true
+	thumper_on = not thumper_on
+	changed.emit()
+	return ""
+
+func pot_gal() -> float:
+	return float(still().gal)
+
+func fuel_per_run() -> int:
+	return int(still().fuel)
+
+func run_minutes() -> float:
+	return float(still().minutes) + (StillTypes.THUMPER_MINUTES if has_thumper() else 0.0)
+
+func mash_minutes() -> float:
+	return 60.0 * float(still().scale)
+
+func smoke(night: bool) -> float:
+	return roundf((SUS_SMOKE_NIGHT if night else SUS_SMOKE_DAY) * float(still().smoke))
+
+## How much more (or less) of the alcohol this still gets back.
+func yield_mult() -> float:
+	return float(still().yield) * (StillTypes.THUMPER_YIELD if has_thumper() else 1.0)
+
+func hearts_extra() -> float:
+	return float(still().hearts) + (StillTypes.THUMPER_HEARTS if has_thumper() else 0.0)
+
+func hearts_shift() -> float:
+	return float(still().shift)
+
+func flavor_mult() -> float:
+	return float(still().flavor) * (StillTypes.THUMPER_FLAVOR if has_thumper() else 1.0)
+
+## Where the notebook puts this recipe's hearts on the still in use (-1 = never made it).
+func noted_hearts(bill: Dictionary) -> float:
+	var n := note_for(bill)
+	return float(n.hearts_start) + hearts_shift() if not n.is_empty() else -1.0
+
 # ── The cave pump (battery — no sun underground) ─────────────────────────────
 
 func cave_pump_price() -> float:
@@ -260,8 +355,13 @@ func swap_cave_battery() -> String:
 func water_block_reason(need: float = 0.0) -> String:
 	if not cave_water_piped:
 		return "The still needs water — hook up the old cave pipe."
-	if battery_can_pump(need) or still_water >= 1:
+	var fills: int = int(still().tankfuls) if need > 0.0 else 1
+	if battery_can_pump(need * float(still().scale)) or still_water >= fills:
 		return ""
+	if fills > TANK_FILLS and not cave_pump:
+		return "This still drinks %d tankfuls and the tank only holds %d. It needs a battery pump at the spring." % [fills, TANK_FILLS]
+	if fills > still_water and still_water > 0:
+		return "This still takes %d tankfuls (%d in the tank)." % [fills, still_water]
 	if cave_pump:
 		return "The tank's dry and the cave pump's battery is flat (%d%%) — swap it, or hand-pump at the spring." % int(cave_pump_charge)
 	if hand_pump_fixed:
@@ -276,10 +376,11 @@ func has_still_water() -> bool:
 
 ## Use one job's water: the battery pump if it can, else a tankful.
 func _use_water(drain: float) -> void:
+	drain *= float(still().scale)
 	if battery_can_pump(drain):
 		cave_pump_charge = maxf(0.0, cave_pump_charge - drain)
 	else:
-		still_water = maxi(0, still_water - 1)
+		still_water = maxi(0, still_water - int(still().tankfuls))
 
 func hand_pump_fix_reason() -> String:
 	if hand_pump_fixed:
@@ -671,7 +772,7 @@ static func sugar_for(bill: Dictionary, mash_score: float) -> float:
 #           off), so a stretch of the run (0–1 by volume)
 #           holds ∫ABV of alcohol. HEADS (first) + TAILS (last) are the waste.
 const QUART_GAL := 0.25                  # a mason jar
-const POT_MAX_GAL := 50.0                # water the pot takes (a small pot still)
+const POT_MAX_GAL := 50.0                # water the first still's pot takes (pot_gal() = the one in use)
 const WATER_STEP_GAL := 1.0
 const MIN_WATER_PER_STARCH_LB := 0.2     # thinner than this won't stir (grain / potatoes)
 const WATER_LB_PER_GAL := 8.34
@@ -729,7 +830,7 @@ static func wash_gal(bill: Dictionary, water_gal: float) -> float:
 ## already stronger than that (but not past what the yeast can finish) goes in
 ## neat — watering a 22 °Bx grape must down to 14 °P just throws ABV away.
 ## Honey (82 °Bx) and the like still get thinned to TARGET_PLATO.
-static func default_water_gal(bill: Dictionary) -> float:
+static func default_water_gal(bill: Dictionary, pot: float = POT_MAX_GAL) -> float:
 	var sugar := sugar_for(bill, 0.8)
 	if starch_lbs(bill) <= 0.0 and juice_gal(bill) > 0.0:
 		var neat: float = 100.0 * sugar / maxf(sugar + juice_gal(bill) * WATER_LB_PER_GAL, 0.01)
@@ -739,7 +840,7 @@ static func default_water_gal(bill: Dictionary) -> float:
 	var gal := need_lb / WATER_LB_PER_GAL - juice_gal(bill) + starch_lbs(bill) * GRAIN_ABSORB_GAL_PER_LB
 	gal = maxf(gal, starch_lbs(bill) * MIN_WATER_PER_STARCH_LB)
 	# juice alone can carry a wash (cider / wine before the still) — no water needed
-	return clampf(round(gal), 0.0 if juice_gal(bill) > 0.0 else 1.0, POT_MAX_GAL)
+	return clampf(round(gal), 0.0 if juice_gal(bill) > 0.0 else 1.0, pot)
 
 ## Everything about a wash: {sugar_lbs, wash_gal, plato, abv, abv_potential,
 ## wasted_sugar_lbs, alcohol_gal, spirit_gal (the whole run), proof_avg}.
@@ -792,8 +893,8 @@ static func hearts_width(mash_score: float) -> float:
 ## The notebook's guess for a run of `spirit_gal`: heads to toss, hearts to keep,
 ## tails (feints). Uses where the hearts USUALLY fall (TYPICAL_*) unless the
 ## notebook knows this recipe, widened by a cleaner mash.
-static func cut_guess(spirit_gal: float, mash_score: float = 0.75, hs: float = TYPICAL_HEADS) -> Dictionary:
-	var he := minf(hs + hearts_width(mash_score), 1.0)
+static func cut_guess(spirit_gal: float, mash_score: float = 0.75, hs: float = TYPICAL_HEADS, extra: float = 0.0) -> Dictionary:
+	var he := minf(hs + hearts_width(mash_score) + extra, 1.0)
 	return {"heads": cut_volume(spirit_gal, 0.0, hs), "hearts": cut_volume(spirit_gal, hs, he),
 			"tails": cut_volume(spirit_gal, he, 1.0), "all": cut_volume(spirit_gal, 0.0, 1.0)}
 
@@ -832,13 +933,18 @@ func buy_corn(sacks: int) -> String:
 func has_wash() -> bool:
 	return not wash.is_empty()
 
-func ferment_days_left() -> int:
-	if wash.is_empty():
-		return 0
-	return maxi(FERMENT_DAYS - (today() - int(wash.get("day_started", today()))), 0)
+func _minute() -> float:
+	var tm = get_node_or_null("/root/TimeManager")
+	return float(tm.minute_of_day) if tm else 720.0
+
+## Hours until a wash (the big one or the test jug) is done: overnight, at least FERMENT_HOURS.
+func ferment_hours_left(w: Dictionary) -> float:
+	var days: int = today() - int(w.get("day_started", today()))
+	var gone: float = days * 24.0 + (_minute() - float(w.get("minute_started", 0.0))) / 60.0
+	return maxf(maxf(FERMENT_HOURS - gone, 24.0 - _minute() / 60.0 if days <= 0 else 0.0), 0.0)
 
 func wash_ready() -> bool:
-	return has_wash() and ferment_days_left() <= 0
+	return has_wash() and ferment_hours_left(wash) <= 0.0
 
 # ── Recipes (user 11-19): pick one before building the bill ──────────────────
 #   all_grain  100% grain (corn, barley, wheat, rye) and ONLY off-the-books
@@ -886,8 +992,8 @@ func can_mash(bill: Dictionary, recipe: String = "mixed", water_gal: float = -1.
 			var where := " off the books" if recipe == "all_grain" else " on hand"
 			return "Not enough %s (%.0f lb%s)." % [str(ingredient(str(k)).get("label", k)).to_lower(), available_for(recipe, str(k)), where]
 	if water_gal >= 0.0:
-		if water_gal > POT_MAX_GAL + 0.01:
-			return "The pot only takes %d gal of water." % int(POT_MAX_GAL)
+		if water_gal > pot_gal() + 0.01:
+			return "The pot only takes %d gal of water." % int(pot_gal())
 		if water_gal < starch_lbs(bill) * MIN_WATER_PER_STARCH_LB - 0.01:
 			return "Too thick to stir — %.0f lb of grain / potatoes needs at least %.0f gal of water." % [starch_lbs(bill), ceil(starch_lbs(bill) * MIN_WATER_PER_STARCH_LB)]
 	var m := malt_needed(bill)
@@ -898,17 +1004,18 @@ func can_mash(bill: Dictionary, recipe: String = "mixed", water_gal: float = -1.
 ## Use the ingredients and set the wash fermenting. Returns "" on success.
 func start_mash(bill: Dictionary, mash_score: float, recipe: String = "mixed", water_gal: float = -1.0) -> String:
 	if water_gal < 0.0:
-		water_gal = default_water_gal(bill)
+		water_gal = default_water_gal(bill, pot_gal())
 	var why := can_mash(bill, recipe, water_gal)
 	if why != "":
 		return why
 	_use_ingredients(bill)
 	var wn := wash_numbers(bill, water_gal, mash_score)
-	wash = {"sugar_lbs": sugar_for(bill, mash_score), "day_started": today(),
+	wash = {"sugar_lbs": sugar_for(bill, mash_score), "day_started": today(), "minute_started": _minute(),
 			"bill": bill.duplicate(), "mash_score": mash_score, "recipe": recipe,
 			"water_gal": water_gal, "wash_gal": wn.wash_gal, "plato": wn.plato, "abv": wn.abv,
 			"spirit_gal": wn.spirit_gal, "wasted_sugar_lbs": wn.wasted_sugar_lbs}
 	_use_water(CAVE_PUMP_DRAIN_MASH)
+	_spend(mash_minutes())
 	_notify("still_mashed")
 	changed.emit()
 	return ""
@@ -1012,16 +1119,16 @@ func start_test(bill: Dictionary, recipe: String = "mixed", water_gal: float = -
 	if why != "":
 		return why
 	if water_gal < 0.0:
-		water_gal = default_water_gal(bill)
+		water_gal = default_water_gal(bill, pot_gal())
 	_use_ingredients(test_bill(bill))
-	test_wash = {"bill": bill.duplicate(), "recipe": recipe, "water_gal": water_gal, "day_started": today(),
+	test_wash = {"bill": bill.duplicate(), "recipe": recipe, "water_gal": water_gal, "day_started": today(), "minute_started": _minute(),
 			"spirit_gal": float(wash_numbers(bill, water_gal, TEST_MASH).spirit_gal) * TEST_SHARE}
 	_notify("still_test_mashed")
 	changed.emit()
 	return ""
 
 func test_ready() -> bool:
-	return not test_wash.is_empty() and today() - int(test_wash.get("day_started", today())) >= FERMENT_DAYS
+	return not test_wash.is_empty() and ferment_hours_left(test_wash) <= 0.0
 
 ## Run the test: the cut's graded like a big one and the notebook learns the recipe, but there's only
 ## a jar to taste. Returns the graded result (with "error" on failure).
@@ -1064,11 +1171,11 @@ func can_run(mode: String = "natural") -> String:
 	if not has_wash():
 		return "Nothing to run — mash in first."
 	if not wash_ready():
-		return "The wash is still fermenting (ready in %d day)." % ferment_days_left()
+		return "The wash is still fermenting (ready in about %d h)." % ceili(ferment_hours_left(wash))
 	if empty_quarts() <= 0:
 		return "No empty jars or jugs to run into. The OG's crates, the glass station, or the store (Supplies)."
-	if fuel_on_hand() < FUEL_PER_RUN:
-		return "You need %d charred wood to fire the still (charring pit)." % FUEL_PER_RUN
+	if fuel_on_hand() < fuel_per_run():
+		return "You need %d charred wood to fire the still (charring pit)." % fuel_per_run()
 	if mode == "gin" and herbs_on_hand() < GIN_HERBS:
 		return "Gin needs %d wild herbs for the botanicals (%d on hand)." % [GIN_HERBS, herbs_on_hand()]
 	var wet := water_block_reason(CAVE_PUMP_DRAIN_RUN)
@@ -1113,11 +1220,10 @@ func herbs_on_hand() -> int:
 func wash_style() -> Dictionary:
 	return natural_style(wash.get("bill", {}) as Dictionary) if has_wash() else {}
 
-## Gallons of spirit the whole run gives (old washes: from the sugar).
+## Gallons of spirit the whole run gives on the still in use (old washes: from the sugar).
 func wash_spirit_gal() -> float:
-	if wash.has("spirit_gal"):
-		return float(wash.spirit_gal)
-	return jars_for_sugar(float(wash.get("sugar_lbs", 0.0))) * QUART_GAL
+	var gal: float = float(wash.spirit_gal) if wash.has("spirit_gal") else jars_for_sugar(float(wash.get("sugar_lbs", 0.0))) * QUART_GAL
+	return gal * yield_mult()
 
 ## Quarts the whole run gives (= jars if you kept it all).
 func potential_jars() -> float:
@@ -1153,7 +1259,7 @@ func run_still(cut_start: float, cut_end: float, hearts_start: float, hearts_end
 		return {"error": why}
 	var c = _craft()
 	if c:
-		c.remove(FUEL_ITEM, FUEL_PER_RUN)
+		c.remove(FUEL_ITEM, fuel_per_run())
 	var res := grade_cut(cut_start, cut_end, hearts_start, hearts_end, potential_jars())
 	# the volumes (user 11-30): what you kept, its proof, what went to waste
 	var sg := wash_spirit_gal()
@@ -1171,6 +1277,10 @@ func run_still(cut_start: float, cut_end: float, hearts_start: float, hearts_end
 	if int(res["jars"]) > 0:
 		res["glass"] = _use_glass(int(res["jars"]))
 	runner_note_run()
+	var sb := StillTypes.quality_for(still(), str(natural_style(wash.get("bill", {})).style) if mode == "natural" else mode)
+	if sb != 0.0 and float(res["quality"]) > 0.0:
+		res["quality"] = clampf(float(res["quality"]) + sb, 0.0, 100.0)
+		res["star"] = star_for(float(res["quality"]))
 	var st := style_for(wash.get("bill", {}) as Dictionary, mode, int(res["star"]))
 	# (only natural-run styles get it, so the star bump can't change the style)
 	if int(res["jars"]) > 0:
@@ -1180,15 +1290,17 @@ func run_still(cut_start: float, cut_end: float, hearts_start: float, hearts_end
 	res["style"] = str(st.style)
 	res["style_name"] = str(st.name)
 	res["style_why"] = str(st.why)
-	add_jars(str(st.style), int(res["star"]), int(res["jars"]))
+	var fm := flavor_mult()
+	add_jars(str(st.style), int(res["star"]), int(res["jars"]),
+			{} if is_equal_approx(fm, 1.0) else SpiritFlavor.stronger(SpiritFlavor.of(str(st.style), int(res["star"])), fm))
 	total_jars_made += int(res["jars"])
-	_write_note(wash.get("bill", {}), str(wash.get("recipe", "mixed")), float(wash.get("water_gal", 0.0)), hearts_start, int(res["star"]))
+	_write_note(wash.get("bill", {}), str(wash.get("recipe", "mixed")), float(wash.get("water_gal", 0.0)), hearts_start - hearts_shift(), int(res["star"]))
 	wash = {}
 	_use_water(CAVE_PUMP_DRAIN_RUN)
 	_notify("still_run")
 	last_run_day = today()
-	add_suspicion(SUS_SMOKE_NIGHT if is_night() else SUS_SMOKE_DAY,
-			"smoke from the still" + (" (at night)" if is_night() else ""))
+	add_suspicion(smoke(is_night()), "smoke from the still" + (" (at night)" if is_night() else ""))
+	_spend(run_minutes())
 	changed.emit()
 	return res
 
@@ -1276,10 +1388,22 @@ func buyer_here() -> bool:
 	var tm = get_node_or_null("/root/TimeManager")
 	return tm != null and int(tm.day_of_week()) in BUYER_DAYS
 
+func buyer_daily() -> int:
+	var n := 0
+	for at in BUYER_STEPS:
+		if sold_total >= int(at):
+			n = int(BUYER_STEPS[at])
+	return n
+
+## Jars to sell him before he takes more a day (0 = that's all he can move).
+func buyer_next_step() -> int:
+	for at in BUYER_STEPS:
+		if sold_total < int(at):
+			return int(at) - sold_total
+	return 0
+
 func buyer_jars_left_today() -> int:
-	if sold_day != today():
-		return BUYER_JARS_PER_DAY
-	return maxi(BUYER_JARS_PER_DAY - sold_today, 0)
+	return maxi(buyer_daily() - (sold_today if sold_day == today() else 0), 0)
 
 ## Price of a jar: the star price × the style's multiplier (bourbon, kirsch… pay more).
 static func price_for(star: int, style: String = "moonshine") -> float:
@@ -1300,6 +1424,7 @@ func sell(style: String, star: int, count: int) -> String:
 		sold_today = 0
 	jars[sk] = have - count
 	sold_today += count
+	sold_total += count
 	var em = get_node_or_null("/root/EconomyManager")
 	if em:
 		em.add_money(price_for(star, style) * count)
@@ -1393,7 +1518,8 @@ func clear_patch(i: int) -> void:
 
 func get_save_data() -> Dictionary:
 	return {"jars_needed": true, "wash": wash.duplicate(true), "test_wash": test_wash.duplicate(true), "recipe_notes": recipe_notes.duplicate(true), "jars": jars.duplicate(), "jar_flavors": jar_flavors.duplicate(true), "suspicion": suspicion,
-			"last_run_day": last_run_day, "sold_day": sold_day, "sold_today": sold_today,
+			"last_run_day": last_run_day, "sold_day": sold_day, "sold_today": sold_today, "sold_total": sold_total,
+			"still_id": still_id, "stills_owned": stills_owned.duplicate(), "thumper_owned": thumper_owned, "thumper_on": thumper_on,
 			"total_jars_made": total_jars_made, "runs_done": runs_done, "fill_jugs": fill_jugs, "suspicion_log": suspicion_log.duplicate(true),
 			"off_books": off_books.duplicate(), "underreported_lbs": underreported_lbs, "shrink_lbs": shrink_lbs,
 			"patches": patches.duplicate(true), "cave_water_piped": cave_water_piped, "theo_pipe_used": theo_pipe_used,
@@ -1427,6 +1553,11 @@ func load_save_data(d: Dictionary) -> void:
 	last_run_day = int(d.get("last_run_day", -99))
 	sold_day = int(d.get("sold_day", -1))
 	sold_today = int(d.get("sold_today", 0))
+	sold_total = int(d.get("sold_total", 0))
+	still_id = str(d.get("still_id", StillTypes.FIRST))
+	stills_owned = (d.get("stills_owned", [StillTypes.FIRST]) as Array).duplicate()
+	thumper_owned = bool(d.get("thumper_owned", false))
+	thumper_on = bool(d.get("thumper_on", false))
 	total_jars_made = int(d.get("total_jars_made", 0))
 	runs_done = int(d.get("runs_done", mini(int(d.get("total_jars_made", 0)) / 10, NOTEBOOK_RUNS_TO_PRO)))
 	fill_jugs = bool(d.get("fill_jugs", true))
@@ -1483,6 +1614,11 @@ func reset() -> void:
 	last_run_day = -99
 	sold_day = -1
 	sold_today = 0
+	sold_total = 0
+	still_id = StillTypes.FIRST
+	stills_owned = [StillTypes.FIRST]
+	thumper_owned = false
+	thumper_on = false
 	total_jars_made = 0
 	runs_done = 0
 	fill_jugs = true
