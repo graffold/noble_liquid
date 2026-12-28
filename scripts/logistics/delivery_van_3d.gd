@@ -2259,6 +2259,8 @@ func _build_wheel_smoke(v, w: float, wb: float, rh: float) -> void:
 		var sm := SphereMesh.new()
 		sm.radius = 0.12
 		sm.height = 0.24
+		sm.radial_segments = 10          # a puff the size of a fist: the default ball is 4,000 triangles, times every puff
+		sm.rings = 5
 		p.mesh = sm
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(0.85, 0.85, 0.88, 0.55)

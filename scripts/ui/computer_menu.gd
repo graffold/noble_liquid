@@ -1973,7 +1973,7 @@ func _build_nh_messages_and_prospects(page: VBoxContainer, dr) -> void:
 	if pros.is_empty():
 		return
 	var ph := Label.new()
-	ph.text = "Who's next — Heights accounts you can win (brewery rep %d · brand score ★%.1f):" % [int(dr.nh_rep()), float(dr.nh_brand_score()[0])]
+	ph.text = "Who's next — accounts you can win (brewery rep %d · brand score ★%.1f):" % [int(dr.nh_rep()), float(dr.nh_brand_score()[0])]
 	ph.add_theme_font_size_override("font_size", 12)
 	ph.add_theme_color_override("font_color", Color(0.7, 0.85, 0.7))
 	page.add_child(ph)
@@ -1994,7 +1994,7 @@ func _build_nh_messages_and_prospects(page: VBoxContainer, dr) -> void:
 func _build_deliveries_panel(page: VBoxContainer, dr) -> void:
 	page.add_child(HSeparator.new())
 	var h := Label.new()
-	h.text = "🚚  Deliveries — Heights 2.0 daily route (Mon–Sat) + account runs Tue & Thu"
+	h.text = "🚚  Deliveries — daily routes (The Heights Mon–Sat, Maple Meadows Tue & Fri) + account runs Tue & Thu"
 	h.add_theme_font_size_override("font_size", 16)
 	h.add_theme_color_override("font_color", Color(0.6, 0.8, 1.0))
 	page.add_child(h)
@@ -2006,7 +2006,7 @@ func _build_deliveries_panel(page: VBoxContainer, dr) -> void:
 	var srows: Array = []
 	for wd in 6:
 		srows.append("%s: %s" % [DeliveryRoutes.DAY_NAMES[wd].substr(0, 3), (", ".join(dr.nh_names_on(wd)) if not dr.nh_names_on(wd).is_empty() else "—")])
-	sched.text = "Heights 2.0 standing orders (%d accounts — best customers twice a week · %d Heights deliveries made):\n   " % [dr.NH_ACCOUNTS.keys().filter(func(n): return dr.nh_is_open(n)).size(), dr.nh_total_delivered()] + "\n   ".join(srows)
+	sched.text = "Daily standing orders (%d accounts — best customers twice a week · %d Heights and %d Maple Meadows deliveries made):\n   " % [dr.NH_ACCOUNTS.keys().filter(func(n): return dr.nh_is_open(n)).size(), dr.nh_total_delivered(), dr.nh_total_delivered("mm")] + "\n   ".join(srows)
 	sched.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sched.add_theme_font_size_override("font_size", 11)
 	sched.add_theme_color_override("font_color", Color(0.7, 0.78, 0.9))
@@ -2036,7 +2036,7 @@ func _build_deliveries_panel(page: VBoxContainer, dr) -> void:
 			sl.text = "   %s %s — %s of %s · window %s · %s%s" % [
 				"✔" if s["status"] == "delivered" else "•", s["name"], " + ".join(items), s["beer"],
 				dr.window_text(str(s["type"])), status,
-				("  🗺 drive: The Heights 2.0" if DeliveryRoutes.is_nh(s) else "  🗺 drivable") if (DeliveryRoutes.is_nh(s) or drivable.has(s["name"])) and s["status"] != "delivered" else ""]
+				("  🗺 drive: %s" % DeliveryRoutes.DAILY_MAPS[s["map"]]["name"] if DeliveryRoutes.is_nh(s) else "  🗺 drivable") if (DeliveryRoutes.is_nh(s) or drivable.has(s["name"])) and s["status"] != "delivered" else ""]
 			sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			sl.add_theme_font_size_override("font_size", 12)
 			sl.add_theme_color_override("font_color", Color(0.55, 0.9, 0.6) if s["status"] == "delivered" else Color(0.85, 0.85, 0.9))

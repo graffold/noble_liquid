@@ -280,7 +280,7 @@ func _map_name() -> String:
 	var p: String = s.scene_file_path.get_file() if s else ""
 	return {"heights2.tscn": "The Heights", "new_heights.tscn": "New Heights",
 		"heights_campus.tscn": "the campus", "crystal_oasis.tscn": "Crystal Oasis",
-		"dirt_lesson.tscn": "Maple Meadows",
+		"dirt_lesson.tscn": "Maple Meadows", "maple_meadows.tscn": "Maple Meadows",
 		"delivery_test_track_3d.tscn": "the test track"}.get(p, "the road")
 
 

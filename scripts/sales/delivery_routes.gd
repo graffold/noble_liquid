@@ -165,6 +165,11 @@ func _manifest_note(day: int) -> String:
 # onto the same truck and "run without driving" covers them too; drive them in The
 # Heights 2.0 (car door) — NhRouteDriver drops them off.
 const NH_MAP := "nh"
+## Every borough with a daily route. They all work the same way; an account says which it is on ("map", else "nh").
+const DAILY_MAPS := {
+	"nh": { "name": "The Heights 2.0", "short": "Heights", "borough": "the_heights", "scene": "res://scenes/heights2.tscn" },
+	"mm": { "name": "Maple Meadows", "short": "Maple Meadows", "borough": "maple_meadows", "scene": "res://scenes/maple_meadows.tscn" },
+}
 const NH_BRAND_PALE := "Pale Never Fails"
 const NH_BRAND_SAISON := "Saison Tonight"
 const SIXTEL := 0.17
@@ -207,6 +212,25 @@ const NH_ACCOUNTS := {
 		"need": { "deliveries": 25, "rep": 55.0 }, "pitch": "Our crowd drinks fast. A half-barrel Monday AND Thursday." },
 	"Student Union Dock":    { "type": "pub", "days": [1, 4], "beer": NH_BRAND_PALE, "pkg": "draft", "cases": 0, "bbl": 0.5,
 		"need": { "deliveries": 30, "rep": 60.0 }, "pitch": "Campus wants its local brewery on draft. Half-barrel every Tuesday and Friday." },
+	# ── Maple Meadows: farm days are Tuesday and Friday ──
+	"Feed Co-op":            { "map": "mm", "type": "market", "days": [1, 4], "beer": NH_BRAND_PALE, "pkg": "can", "cases": 2, "bbl": 0.0, "start": true },
+	"The Loose Gate":        { "map": "mm", "type": "dive_bar", "days": [1], "beer": NH_BRAND_PALE, "pkg": "draft", "cases": 0, "bbl": SIXTEL, "start": true },
+	"The Harvest Stand":     { "map": "mm", "type": "market", "days": [4], "beer": NH_BRAND_PALE, "pkg": "can", "cases": 2, "bbl": 0.0, "start": true },
+	"Barn Again Brewing":    { "map": "mm", "type": "craft_bar", "days": [4], "beer": NH_BRAND_SAISON, "pkg": "draft", "cases": 0, "bbl": SIXTEL, "start": true },
+	"The Roadhouse":         { "map": "mm", "type": "dive_bar", "days": [1, 4], "beer": NH_BRAND_PALE, "pkg": "draft", "cases": 0, "bbl": SIXTEL,
+		"need": { "deliveries": 5 }, "pitch": "We keep seeing your van slide past. Pull in next time: a sixtel every Tuesday and Friday." },
+	"Griddle and Silo":      { "map": "mm", "type": "restaurant", "days": [1], "beer": NH_BRAND_SAISON, "pkg": "bottle", "cases": 2, "bbl": 0.0,
+		"need": { "deliveries": 7 }, "pitch": "Pancakes till noon, then people want a beer. Bottles, every Tuesday." },
+	"The Hen and Barrel":    { "map": "mm", "type": "pub", "days": [4], "beer": NH_BRAND_PALE, "pkg": "draft", "cases": 0, "bbl": 0.5,
+		"need": { "deliveries": 10 }, "pitch": "The hens moved out and the regulars moved in. A half-barrel every Friday." },
+	"The Muddy Boot":        { "map": "mm", "type": "dive_bar", "days": [1], "beer": NH_BRAND_PALE, "pkg": "can", "cases": 3, "bbl": 0.0,
+		"need": { "deliveries": 13 }, "pitch": "Nobody here owns a clean glass, so cans. Every Tuesday." },
+	"Lonely Cloud Brewing Co": { "map": "mm", "type": "craft_bar", "days": [1], "beer": NH_BRAND_SAISON, "pkg": "draft", "cases": 0, "bbl": SIXTEL,
+		"need": { "deliveries": 15, "rep": 35.0 }, "pitch": "Otis tried your beer at the Grange and hasn't stopped talking. A guest sixtel every Tuesday." },
+	"Sunday Table":          { "map": "mm", "type": "restaurant", "days": [4], "beer": NH_BRAND_SAISON, "pkg": "bottle", "cases": 3, "bbl": 0.0,
+		"need": { "deliveries": 17, "stars": 3.5 }, "pitch": "One long table, and your saison goes with everything on it. Bottles, every Friday." },
+	"The Crooked Furrow":    { "map": "mm", "type": "pub", "days": [1, 4], "beer": NH_BRAND_PALE, "pkg": "draft", "cases": 0, "bbl": 0.5,
+		"need": { "deliveries": 20, "rep": 40.0 }, "pitch": "The porch leans, the beer shouldn't run out. A half-barrel Tuesday AND Friday." },
 }
 const NH_LATE_REL: float = -2.0
 const NH_ON_TIME_REL: float = 1.0
@@ -226,8 +250,23 @@ var nh_last_built: int = -999
 ## Off only in tests that check the account runs on their own.
 var nh_enabled: bool = true
 
+## The daily route being planned, loaded or driven now: a key of DAILY_MAPS. The car door and the driving map set it.
+var daily_map: String = NH_MAP
+
+## Is it a stop on one of the daily routes?
 static func is_nh(s: Dictionary) -> bool:
-	return str(s.get("map", "")) == NH_MAP
+	return DAILY_MAPS.has(str(s.get("map", "")))
+
+static func map_of(nm: String) -> String:
+	return str(NH_ACCOUNTS.get(nm, {}).get("map", NH_MAP))
+
+## Is it a stop on the daily route in hand?
+func on_daily_map(s: Dictionary) -> bool:
+	return str(s.get("map", "")) == daily_map
+
+## Is this the count of a borough's own deliveries (nh_requirements)?
+static func counts_deliveries(r: Dictionary) -> bool:
+	return str(r["what"]).ends_with(" deliveries")
 
 func _nh_account(nm: String) -> Dictionary:
 	if not nh_accounts.has(nm):
@@ -238,10 +277,12 @@ func nh_is_open(nm: String) -> bool:
 	return bool(NH_ACCOUNTS.get(nm, {}).get("start", false)) or nh_unlocked.has(nm)
 
 ## Open accounts on a weekday, in table order.
-func nh_names_on(dow: int) -> Array:
+func nh_names_on(dow: int, map: String = "") -> Array:
 	var out: Array = []
 	for nm in NH_ACCOUNTS:
-		if nh_is_open(nm) and (NH_ACCOUNTS[nm]["days"] as Array).has(dow):
+		if map_of(nm) != NH_MAP and OS.has_feature("demo"):     # the friends' demo only has The Heights to drive in
+			continue
+		if (map == "" or map_of(nm) == map) and nh_is_open(nm) and (NH_ACCOUNTS[nm]["days"] as Array).has(dow):
 			out.append(nm)
 	return out
 
@@ -260,11 +301,12 @@ static func nh_pkg_text(a: Dictionary) -> String:
 
 # ── unlock progress ──────────────────────────────────────────────────────────
 
-## Heights drop-offs made so far (all accounts).
-func nh_total_delivered() -> int:
+## Drop-offs made so far in one borough (all its accounts).
+func nh_total_delivered(map: String = NH_MAP) -> int:
 	var n := 0
 	for nm in nh_accounts:
-		n += int(nh_accounts[nm].get("delivered", 0))
+		if map_of(nm) == map:
+			n += int(nh_accounts[nm].get("delivered", 0))
 	return n
 
 func nh_rep() -> float:
@@ -289,9 +331,10 @@ func nh_requirements(nm: String) -> Array:
 	var need: Dictionary = NH_ACCOUNTS.get(nm, {}).get("need", {})
 	var out: Array = []
 	if need.has("deliveries"):
-		var h: int = nh_total_delivered()
-		out.append({ "what": "Heights deliveries", "have": float(h), "need": float(need["deliveries"]), "ok": h >= int(need["deliveries"]),
-			"text": "%d/%d Heights deliveries" % [mini(h, int(need["deliveries"])), int(need["deliveries"])] })
+		var h: int = nh_total_delivered(map_of(nm))
+		var what: String = "%s deliveries" % DAILY_MAPS[map_of(nm)]["short"]
+		out.append({ "what": what, "have": float(h), "need": float(need["deliveries"]), "ok": h >= int(need["deliveries"]),
+			"text": "%d/%d %s" % [mini(h, int(need["deliveries"])), int(need["deliveries"]), what] })
 	if need.has("rep"):
 		var r: float = nh_rep()
 		out.append({ "what": "brewery rep", "have": r, "need": float(need["rep"]), "ok": r >= float(need["rep"]),
@@ -303,10 +346,12 @@ func nh_requirements(nm: String) -> Array:
 	return out
 
 ## Locked accounts and how close each is: [{ name, reqs }].
-func nh_prospects() -> Array:
+func nh_prospects(map: String = "") -> Array:
 	var out: Array = []
 	for nm in NH_ACCOUNTS:
-		if not nh_is_open(nm):
+		if map_of(nm) != NH_MAP and OS.has_feature("demo"):
+			continue
+		if (map == "" or map_of(nm) == map) and not nh_is_open(nm):
 			out.append({ "name": nm, "reqs": nh_requirements(nm) })
 	return out
 
@@ -329,8 +374,9 @@ func check_nh_unlocks() -> Array:
 		var a: Dictionary = NH_ACCOUNTS[nm]
 		var why: Array = []
 		for r in reqs:
+			if counts_deliveries(r):
+				why.append("you've made %d %s" % [int(r["have"]), r["what"]])
 			match str(r["what"]):
-				"Heights deliveries": why.append("you've made %d Heights deliveries" % int(r["have"]))
 				"brewery rep": why.append("your brewery rep hit %d" % int(r["have"]))
 				"brand score": why.append("%s is rated ★%.1f at your taproom" % [str(nh_brand_score()[1]), float(r["have"])])
 		var text: String = "📱 New account — %s: \"%s\"  Unlocked because %s. They want %s of %s, every %s (from %s)." % [
@@ -341,7 +387,7 @@ func check_nh_unlocks() -> Array:
 		nh_message.emit(text)
 		var gm = get_node_or_null("/root/GameManager")
 		if gm and gm.has_method("show_toast"):
-			gm.show_toast("📱 New Heights account: %s — %s" % [nm, " and ".join(why)], 6.0)
+			gm.show_toast("📱 New %s account: %s — %s" % [DAILY_MAPS[map_of(nm)]["short"], nm, " and ".join(why)], 6.0)
 	if nh_messages.size() > 40:
 		nh_messages = nh_messages.slice(nh_messages.size() - 40)
 	if not sent.is_empty():
@@ -400,9 +446,9 @@ func _build_nh_manifest(dow: int, day_count: int) -> void:
 		if dup:
 			continue
 		_nh_account(nm)
-		stops.append({ "venue_id": "nh:" + nm, "name": nm, "borough": "the_heights", "type": str(a["type"]),
+		stops.append({ "venue_id": "nh:" + nm, "name": nm, "borough": DAILY_MAPS[map_of(nm)]["borough"], "type": str(a["type"]),
 			"day": dow, "beer": _nh_beer_for(nm), "cases": int(a["cases"]), "bbl": float(a["bbl"]), "pkg": str(a["pkg"]),
-			"status": "pending", "late": false, "map": NH_MAP })
+			"status": "pending", "late": false, "map": map_of(nm) })
 
 ## Make sure TODAY's route exists (a new game, or a save from before the
 ## daily route) — the nightly pass posts tomorrow's.
@@ -432,15 +478,16 @@ func _nh_nightly(dow: int, notes: Array) -> void:
 			acc["relationship"] = clampf(float(acc["relationship"]) + NH_MISSED_REL, 0.0, 100.0)
 			missed.append(str(s["name"]))
 	if not missed.is_empty():
-		notes.append("Heights 2.0: missed %d drop-off(s) — %s." % [missed.size(), ", ".join(missed)])
+		notes.append("Daily routes: missed %d drop-off(s) — %s." % [missed.size(), ", ".join(missed)])
 	stops = stops.filter(func(s): return not is_nh(s) or s["status"] in ["pending", "loaded"])
 	notes.append_array(check_nh_unlocks())
 	var tm = get_node_or_null("/root/TimeManager")
 	var tomorrow: int = (dow + 1) % 7
 	_build_nh_manifest(tomorrow, (int(tm.total_day_count()) + 1) if tm else nh_last_built + 1)
-	var n: Array = nh_names_on(tomorrow)
-	if not n.is_empty():
-		notes.append("Tomorrow's Heights 2.0 route: %s. Load the truck on the computer (Accounts), then drive it." % ", ".join(n))
+	for map in DAILY_MAPS:
+		var n: Array = nh_names_on(tomorrow, map)
+		if not n.is_empty():
+			notes.append("Tomorrow's %s route: %s. Load the truck on the computer (Accounts), then drive it." % [DAILY_MAPS[map]["name"], ", ".join(n)])
 
 ## After a Heights drop-off: the account remembers how it went, and it may open new ones.
 func nh_after_delivery(s: Dictionary) -> void:
@@ -878,7 +925,7 @@ const HEIGHTS_MAP_POS := {
 }
 
 ## Today's Heights tickets still to drop off, in ticket order (the route map's stops).
-## `nh` = The Heights 2.0 daily route instead of the older campus account run.
+## `nh` = the daily route in hand (`daily_map`) instead of the older campus account run.
 func open_book_stops(nh: bool = false) -> Array:
 	return todays_book_stops(nh).filter(func(s): return s["status"] == "loaded")
 
@@ -910,16 +957,18 @@ func set_route_order(order: Array, nh: bool = false) -> void:
 const NH_MAP_PATH := "res://assets/heights2/heights2.json"
 static var _nh_map: Dictionary = {}
 
-static func nh_map_data() -> Dictionary:
+static func nh_map_data(map: String = NH_MAP) -> Dictionary:
+	if map != NH_MAP:
+		return BoroughMap.drive_map(DAILY_MAPS[map]["borough"])
 	if _nh_map.is_empty() and FileAccess.file_exists(NH_MAP_PATH):
 		var d = JSON.parse_string(FileAccess.get_file_as_string(NH_MAP_PATH))
 		if d is Dictionary:
 			_nh_map = d
 	return _nh_map
 
-## { pos: Vector2 (world xz), area } for a Heights 2.0 stop, {} if it isn't on the map.
+## { pos: Vector2 (world xz), area } for a daily-route stop, {} if it isn't on the map.
 static func nh_stop_info(nm: String) -> Dictionary:
-	for s in nh_map_data().get("stops", []):
+	for s in nh_map_data(map_of(nm)).get("stops", []):
 		if str(s.get("name", "")) == nm:
 			return { "pos": Vector2(float(s["pos"][0]), float(s["pos"][1])), "area": str(s.get("area", "")) }
 	return {}
@@ -977,7 +1026,7 @@ func todays_book_stops(nh: bool = false) -> Array:
 	var names: Array = drivable_names("the_heights")
 	var out: Array = []
 	for s in todays_stops():
-		var mine: bool = is_nh(s) if nh else (s["borough"] == "the_heights" and not is_nh(s) and names.has(s["name"]))
+		var mine: bool = on_daily_map(s) if nh else (s["borough"] == "the_heights" and not is_nh(s) and names.has(s["name"]))
 		# Heights 2.0 tickets show from the morning (pending too), so you can read the day before loading
 		if mine and s["status"] in (["pending", "loaded", "delivered"] if nh else ["loaded", "delivered"]):
 			ensure_invoice(s)
@@ -1129,7 +1178,7 @@ func invoice_page(s: Dictionary, area: String = "") -> Dictionary:
 	return {
 		"no": int(s.get("invoice_no", 0)), "date": str(s.get("invoice_date", "")),
 		"from": str(gm.brewery_name) if gm and gm.get("brewery_name") else "Liquid Bliss",
-		"to": str(s["name"]), "area": area if area != "" else (("The Heights 2.0 · " + str(nh_stop_info(str(s["name"])).get("area", ""))) if is_nh(s) else str(HEIGHTS_AREAS.get(s["name"], "The Heights"))),
+		"to": str(s["name"]), "area": area if area != "" else ((DAILY_MAPS[map_of(str(s["name"]))]["name"] + " · " + str(nh_stop_info(str(s["name"])).get("area", ""))) if is_nh(s) else str(HEIGHTS_AREAS.get(s["name"], "The Heights"))),
 		"lines": s.get("invoice_lines", []),
 		"notes": "%s — drop off %s" % [VenueAccounts.TYPES[s["type"]]["label"], window_short(str(s["type"]))],
 		"delivered": delivered, "name": str(s["name"]),

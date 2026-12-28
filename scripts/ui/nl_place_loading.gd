@@ -42,6 +42,7 @@ const PLACES := {
 	"res://scenes/pantry.tscn": "pantry",
 	"res://scenes/npc_brewery.tscn": "rival",
 	"res://scenes/heights2.tscn": "drive",
+	"res://scenes/maple_meadows.tscn": "drive",
 	"res://scenes/new_heights.tscn": "drive",
 	"res://scenes/heights_campus.tscn": "drive",
 	"res://scenes/crystal_oasis.tscn": "drive",
@@ -53,6 +54,7 @@ const PLACES := {
 
 const DRIVE_NAMES := {
 	"res://scenes/heights2.tscn": "The Heights 2.0",
+	"res://scenes/maple_meadows.tscn": "Maple Meadows",
 	"res://scenes/new_heights.tscn": "New Heights",
 	"res://scenes/heights_campus.tscn": "Heights Campus",
 	"res://scenes/crystal_oasis.tscn": "Crystal Oasis",

@@ -7,7 +7,8 @@
 # Cancel closes it; the menu won't reopen until you step away from the van and walk back in.
 extends Area2D
 
-const NH_SCENE := "res://scenes/heights2.tscn"             # The Heights 2.0: the daily delivery route
+const NH_SCENE := "res://scenes/heights2.tscn"             # The Heights 2.0: a daily delivery route
+const MAPLE_SCENE := "res://scenes/maple_meadows.tscn"     # Maple Meadows: another one, on dirt roads
 const HEIGHTS_SCENE := "res://scenes/heights_campus.tscn"  # the older Heights deliveries
 const DESTINATIONS := [
 	["Test Track", "res://scenes/delivery_test_track_3d.tscn"],
@@ -15,7 +16,10 @@ const DESTINATIONS := [
 	["Heights Campus  ·  Bluffside College", HEIGHTS_SCENE],
 	["🚚 New Heights  ·  daily deliveries (older layout)", "res://scenes/new_heights.tscn"],
 	["🚚 The Heights 2.0  ·  daily deliveries", NH_SCENE],
+	["🚚 Maple Meadows  ·  daily deliveries", MAPLE_SCENE],
 ]
+## Always on the car's first menu, any day, with or without orders (user 12-28).
+const BOROUGHS := [["Maple Meadows", MAPLE_SCENE], ["The Heights", NH_SCENE]]
 
 const VDB := preload("res://scripts/data/delivery_vehicle_database.gd")
 
@@ -99,44 +103,55 @@ func _open_menu() -> void:
 			first = fb
 	# Today's deliveries: one button that walks you down the path, or drives once the car is loaded.
 	var dests : Array = _destinations()
+	var places := _add_boroughs(box)
+	if places != null:
+		dests = dests.filter(func(d): return not BOROUGHS.any(func(b): return b[1] == d[1]))
 	var on_path := false
 	var next : Button = null
 	var dr = get_node_or_null("/root/DeliveryRoutes")
 	if dr:
-		for nh in [true, false]:       # The Heights 2.0's daily route; the older Heights (not in the demo)
-			if not nh and OS.has_feature("demo"):
+		for map in DeliveryRoutes.DAILY_MAPS.keys() + [""]:      # each borough's daily route; the older Heights (not in the demo)
+			var nh: bool = map != ""
+			if map != DeliveryRoutes.NH_MAP and OS.has_feature("demo"):
 				continue
 			if nh:
+				dr.daily_map = map
 				dr.ensure_nh_today()
 			var open_n: int = dr.plan_stops(nh).size()
 			if open_n == 0:
 				if nh and not dr.todays_book_stops(true).is_empty():
-					_note(box, "Today's deliveries are all done. Nice work!")
+					_note(box, "%s: today's deliveries are all done. Nice work!" % DeliveryRoutes.DAILY_MAPS[map]["name"])
 				continue
-			var path: String = NH_SCENE if nh else HEIGHTS_SCENE
-			var where: String = "The Heights 2.0" if nh else "The Heights"
+			var path: String = DeliveryRoutes.DAILY_MAPS[map]["scene"] if nh else HEIGHTS_SCENE
+			var where: String = DeliveryRoutes.DAILY_MAPS[map]["name"] if nh else "The Heights"
+			var loaded: bool = _packed_pieces(dr) > 0 and dr.plan_stops(nh).any(func(s): return s["status"] == "loaded")
 			var stops_text: String = "%d stop%s to go" % [open_n, "" if open_n == 1 else "s"]
 			var b: Button = null
-			if _packed_pieces(dr) > 0:
+			if loaded:
 				_note(box, "%s — %s\nYour car is loaded and ready." % [where, stops_text])
 				b = _button("🚚 Drive the route", box)
 				b.pressed.connect(_go.bind(path))
-				_button("Change the route, car or load", box).pressed.connect(_open_tickets.bind(nh, true))
+				var change := _button("Change the route, car or load", box)
+				change.pressed.connect(_take_in_hand.bind(map))
+				change.pressed.connect(_open_tickets.bind(nh, true))
 			elif _beer_to_load(dr, nh):
 				_note(box, "%s — %s\nOrders  →  Route  →  Car  →  Load  →  Drive" % [where, stops_text])
 				b = _button("📒 Start today's deliveries", box)
+				b.pressed.connect(_take_in_hand.bind(map))
 				b.pressed.connect(_open_tickets.bind(nh, true))
 			else:
 				_note(box, "%s — %s\nNo packaged beer to load yet: fill some kegs or cases first." % [where, stops_text])
 				b = _button("📒 Look at today's orders", box)
+				b.pressed.connect(_take_in_hand.bind(map))
 				b.pressed.connect(_open_tickets.bind(nh))
-			if _packed_pieces(dr) > 0 or _beer_to_load(dr, nh):
+			if loaded or _beer_to_load(dr, nh):
 				dests = dests.filter(func(d): return d[1] != path)     # the big button goes there
 			on_path = true
 			if next == null:
 				next = b
 	if on_path:
-		title.text = "Today's deliveries"
+		if places == null:
+			title.text = "Today's deliveries"
 		if first == null:
 			first = next
 		if not dests.is_empty():
@@ -144,7 +159,7 @@ func _open_menu() -> void:
 	else:
 		var there := _add_destinations(dests, box)
 		if first == null:
-			first = there
+			first = places if places != null else there
 	_button("Cancel", box).pressed.connect(_close)
 	var hint := Label.new()
 	hint.text = "A / Enter to choose   ·   B / Esc to cancel"
@@ -159,9 +174,32 @@ func _open_menu() -> void:
 	panel.position = ((vp - ms) * 0.5).max(Vector2(0, 8))
 	first.grab_focus()
 
+## The daily route the next screens (orders, route, load) are about. "" = the older Heights.
+func _take_in_hand(map: String) -> void:
+	if map != "":
+		get_node("/root/DeliveryRoutes").daily_map = map
+
 ## Every place you can drive to. The friends' DEMO build (export feature "demo") only has The Heights 2.0.
 func _destinations() -> Array:
 	return DESTINATIONS.filter(func(d): return d[1] == NH_SCENE or not OS.has_feature("demo"))
+
+## Maple Meadows or The Heights, side by side: go for a drive there now. Returns the first button.
+## The friends' demo only has The Heights, so there's nothing to choose (null).
+func _add_boroughs(box: Control) -> Button:
+	if OS.has_feature("demo"):
+		return null
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var first : Button = null
+	for d in BOROUGHS:
+		var b := _button(d[0], row)
+		b.custom_minimum_size = Vector2(206, 52)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_go.bind(d[1]))
+		if first == null:
+			first = b
+	box.add_child(row)
+	return first
 
 func _add_destinations(dests: Array, box: Control) -> Button:
 	var first : Button = null
@@ -468,7 +506,7 @@ func _open_floor_packer(dr, pallets: Array) -> void:
 	var dv = DeliveryVehicle.new(car.display_name)
 	var ov := PalletPackOverlay.new()
 	add_child(ov)
-	ov.open(pallets, avail, car.display_name, dv.slots(), "LOAD THE PALLET — The Heights 2.0",
+	ov.open(pallets, avail, car.display_name, dv.slots(), "LOAD THE PALLET — " + str(DeliveryRoutes.DAILY_MAPS[dr.daily_map]["name"]),
 		"Done — strap it down ✔", _brand_colors(), {},
 		{ "tickets": tickets, "beer_changer": changer, "tutorial": not dr.pack_tutorial_seen })
 	ov.tutorial_done.connect(func(): dr.pack_tutorial_seen = true)

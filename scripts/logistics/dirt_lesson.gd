@@ -4,10 +4,8 @@
 # The handling itself is DeliveryVan3D's `rally` mode; this file only says which surface is under the car.
 extends "res://scripts/logistics/delivery_test_track_3d.gd"
 
-const KIT := preload("res://assets/maple_meadows/farm_kit.glb")
 const HALF_W : float = 5.0          # half the road's width (m)
 const VERGE : float = 2.5           # loose dirt either side before the grass starts
-const CHUNK : float = 40.0          # corn is drawn in squares this big, so what is behind you costs nothing
 const CORN_BAND : float = 20.0      # how deep the corn stands beside the road
 
 ## The road's bends (x, z); the curve through them closes on itself. The start line is at the first point, facing -Z.
@@ -27,12 +25,6 @@ const LESSONS := [
 	{"at": 670.0, "do": "water", "name": "Creek", "tip": "Water slows you hard. Hit it straight with some speed, then pull away."},
 	{"at": 790.0, "do": "", "name": "All yours", "tip": "Link the last bends in one long slide, or cut through the corn."},
 ]
-const SURFACE_LOOK := {
-	"dirt":   [Color("a77b4e"), [Color("b98d5e"), Color("946a41"), Color("c49a6b")]],
-	"gravel": [Color("a39b8d"), [Color("bdb5a6"), Color("857d70"), Color("cfc8ba"), Color("736c60")]],
-	"mud":    [Color("5a4029"), [Color("4a3320"), Color("6b4e34")]],
-	"water":  [Color("5f9fb0"), [Color("78b4c2"), Color("a9d3da")]],
-}
 
 var progress : float = 0.0          # metres round the loop
 var length : float = 0.0
@@ -42,10 +34,9 @@ var _line : PackedVector2Array = []  # one point about every 2 m
 var _at : PackedFloat32Array = []    # metres round the lap at each point
 var _slid : bool = false             # slid on the gravel this time through
 var _was : String = "dirt"           # the surface a moment ago
-var _corn : Dictionary = {}          # chunk -> {"mm": MultiMesh, "spots": [Vector2]}
+var _land : FarmLand = null
 var _tip_lbl : Label = null
 var _done_lbl : Label = null
-var _parts : Dictionary = {}
 
 
 func _ready() -> void:
@@ -60,6 +51,8 @@ func _ready() -> void:
 
 func _begin_drive() -> void:
 	_build_environment()
+	_land = FarmLand.new()
+	add_child(_land)
 	_build_ground()
 	_build_road()
 	_build_jump()
@@ -136,68 +129,31 @@ func _nearest(p: Vector2) -> Array:
 # ── building it ──────────────────────────────────────────────────────────────
 
 func _build_ground() -> void:
-	var body := StaticBody3D.new()
-	var col := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(1400, 2, 1400)
-	col.shape = shape
-	body.add_child(col)
-	body.position = Vector3(150, -1, 0)
-	add_child(body)
-	var mi := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(1400, 1400)
-	mi.mesh = plane
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = _speckle_texture(Color("8fa653"), [Color("7f9848"), Color("a3b563"), Color("c2b765")], 1500)
-	mat.uv1_scale = Vector3(230, 230, 1)
-	mi.material_override = mat
-	mi.position = Vector3(150, 0, 0)
-	add_child(mi)
+	_land.floor_box(Vector2(150, 0), Vector2(1400, 1400))
 
 
 func _build_road() -> void:
-	_ribbon(0.0, length, HALF_W + VERGE, 0.02, Color("b59a62"), [Color("a78c55"), Color("c4aa72")])
+	_strip(0.0, length, HALF_W + VERGE, 0.02, "verge")
 	var from := 0.0
 	for p in PATCHES + [[length, length, ""]]:
-		_ribbon(from, p[0], HALF_W, 0.05, SURFACE_LOOK["dirt"][0], SURFACE_LOOK["dirt"][1])
+		_strip(from, p[0], HALF_W, 0.05, "dirt")
 		if p[2] != "":
-			_ribbon(p[0], p[1], HALF_W + (VERGE if p[2] == "water" else 0.0), 0.05, SURFACE_LOOK[p[2]][0], SURFACE_LOOK[p[2]][1])
+			_strip(p[0], p[1], HALF_W + (VERGE if p[2] == "water" else 0.0), 0.05, p[2])
 		from = p[1]
 	for side in [-1.4, 1.4]:                       # the two ruts everyone drives in
-		_ribbon(0.0, PATCHES[0][0], 0.35, 0.08, Color("8f6740"), [Color("83603c")], side)
-		_ribbon(PATCHES[0][1], PATCHES[1][0], 0.35, 0.08, Color("8f6740"), [Color("83603c")], side)
+		_strip(0.0, PATCHES[0][0], 0.35, 0.08, "rut", side)
+		_strip(PATCHES[0][1], PATCHES[1][0], 0.35, 0.08, "rut", side)
 
 
 ## A flat strip of road from one distance round the lap to another, `side` metres right of the middle.
-func _ribbon(from: float, to: float, half: float, y: float, base: Color, flecks: Array, side: float = 0.0) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var last := []
-	var n := _line.size()
-	for i in n + 1:
-		var at : float = _at[i] if i < n else length
-		if at < from - 2.5 or at > to + 0.01:
-			continue
-		var d := _dir_at(i % n)
-		var right := Vector2(-d.y, d.x)
-		var row := []
-		for s in [side - half, side + half]:
-			var p : Vector2 = _line[i % n] + right * s
-			row.append([Vector3(p.x, y, p.y), Vector2(s / 4.0, at / 4.0)])
-		if not last.is_empty():
-			for v in [last[0], row[0], row[1], last[0], row[1], last[1]]:
-				st.set_normal(Vector3.UP)
-				st.set_uv(v[1])
-				st.add_vertex(v[0])
-		last = row
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = _speckle_texture(base, flecks, 1400)
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mi.material_override = mat
-	add_child(mi)
+func _strip(from: float, to: float, half: float, y: float, look: String, side: float = 0.0) -> void:
+	var bit := PackedVector2Array()
+	for i in _line.size() + 1:
+		var at : float = _at[i] if i < _line.size() else length
+		if at >= from - 2.5 and at <= to + 0.01:
+			bit.append(_line[i % _line.size()])
+	if bit.size() > 1:
+		_land.ribbon(bit, half, look, y, side)
 
 
 func _build_jump() -> void:
@@ -221,21 +177,15 @@ func _build_jump() -> void:
 	area.body_entered.connect(func(b): if b is DeliveryVan3D: b.launch(0.55))
 	for s in [-1.0, 1.0]:                          # bales mark the lip from a distance
 		var p : Vector2 = _line[i] + Vector2(-d.y, d.x) * s * (HALF_W + 1.4) + d * 3.0
-		_stand("RoundBale", p, _yaw_at(i), 0.9)
+		_land.stand("RoundBale", p, _yaw_at(i), 0.9)
 
 
 func _dress() -> void:
-	var kit := KIT.instantiate()
-	for m in kit.find_children("*", "MeshInstance3D", true, false):
-		_parts[str(m.name)] = m.mesh
-	kit.free()
-	for m in get_tree().get_nodes_in_group("kit_later"):
-		m.mesh = _parts[m.get_meta("part")]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 12
-	_stand("RallyArch", _line[4], _yaw_at(4), 0.0)
+	_land.stand("RallyArch", _line[4], _yaw_at(4), 0.0)
 	for s in [-5.0, 5.0]:
-		_block(_line[4] + Vector2(s, 0), 0.5)
+		_land.block(_line[4] + Vector2(s, 0), 0.5)
 	var sign_ := Label3D.new()
 	sign_.text = "MAPLE MEADOWS"
 	sign_.font_size = 96
@@ -250,49 +200,19 @@ func _dress() -> void:
 		if absf(_bend(i)) > 1.0 / 36.0 and surface_at(_at[i]) != "water":
 			var d := _dir_at(i)
 			var p : Vector2 = _line[i] - Vector2(-d.y, d.x) * signf(_bend(i)) * (HALF_W + VERGE + 1.0)
-			_stand("SquareBale" if i % 2 else "RoundBale", p, _yaw_at(i), 0.7)
+			_land.stand("SquareBale" if i % 2 else "RoundBale", p, _yaw_at(i), 0.7)
 	for i in 230:
 		var p := Vector2(rng.randf_range(-130, 430), rng.randf_range(-240, 260))
 		var gap : float = _nearest(p)[1]
 		if gap > HALF_W + 12.0 and not _in_corn(p):
-			_stand(["Maple", "MapleGold", "Oak"][rng.randi() % 3], p, rng.randf() * TAU, 0.5, rng.randf_range(0.8, 1.25))
+			_land.stand(["Maple", "MapleGold", "Oak"][rng.randi() % 3], p, rng.randf() * TAU, 0.5, rng.randf_range(0.8, 1.25))
 	var fence := _index_at(PATCHES[2][1] + 15.0)
 	var last := -INF
 	for i in range(fence, n):
 		if _at[i] - last >= 4.0:
 			last = _at[i]
 			var d := _dir_at(i)
-			_stand("Fence", _line[i] + Vector2(-d.y, d.x) * (HALF_W + VERGE + 2.0), _yaw_at(i) + PI / 2.0, 0.0)
-
-
-## Put one thing from the farm kit on the ground; `solid` > 0 gives it a round collider that wide.
-func _stand(part: String, p: Vector2, yaw: float, solid: float, size: float = 1.0) -> void:
-	var mi := MeshInstance3D.new()
-	mi.mesh = _parts.get(part)
-	if mi.mesh == null:                            # the jump is built before the kit is opened
-		mi.set_meta("part", part)
-		mi.add_to_group("kit_later")
-	mi.position = Vector3(p.x, 0, p.y)
-	mi.rotation.y = yaw
-	mi.scale = Vector3.ONE * size
-	mi.visibility_range_end = 320.0
-	add_child(mi)
-	if solid > 0.0:
-		_block(p, solid)
-
-
-func _block(p: Vector2, radius: float) -> void:
-	var body := StaticBody3D.new()
-	body.collision_layer = 1 | 4                   # the near-miss sensor sees it too
-	body.add_to_group("wall")
-	var col := CollisionShape3D.new()
-	var shape := CylinderShape3D.new()
-	shape.radius = radius
-	shape.height = 3.0
-	col.shape = shape
-	body.add_child(col)
-	body.position = Vector3(p.x, 1.5, p.y)
-	add_child(body)
+			_land.stand("Fence", _line[i] + Vector2(-d.y, d.x) * (HALF_W + VERGE + 2.0), _yaw_at(i) + PI / 2.0, 0.0)
 
 
 ## Corn lines the first part of the lap, up to where the gravel ends.
@@ -302,43 +222,12 @@ func _in_corn(p: Vector2) -> bool:
 
 
 func _plant_corn(rng: RandomNumberGenerator) -> void:
+	var spots := PackedVector2Array()
 	for gx in range(-40, 245, 3):
 		for gz in range(-160, 60, 2):
-			var p := Vector2(gx * 1.0, gz * 1.0)
-			if _in_corn(p):
-				var key := Vector2i((p / CHUNK).floor())
-				if not _corn.has(key):
-					_corn[key] = {"mm": null, "spots": []}
-				_corn[key]["spots"].append(p)
-	for key in _corn:
-		var spots : Array = _corn[key]["spots"]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = _parts["CornRow"]
-		mm.instance_count = spots.size()
-		for i in spots.size():
-			var b := Basis(Vector3.UP, rng.randf_range(-0.1, 0.1)).scaled(Vector3(1.0, rng.randf_range(0.8, 1.1), 1.0))
-			mm.set_instance_transform(i, Transform3D(b, Vector3(spots[i].x, 0, spots[i].y)))
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = mm
-		node.visibility_range_end = 220.0
-		add_child(node)
-		_corn[key]["mm"] = mm
-
-
-## Corn the car drives over is flattened and stays flat.
-func _flatten_corn(p: Vector2) -> void:
-	var mid := Vector2i((p / CHUNK).floor())
-	for x in [-1, 0, 1]:
-		for y in [-1, 0, 1]:
-			var plot : Dictionary = _corn.get(mid + Vector2i(x, y), {})
-			if plot.is_empty():
-				continue
-			for i in plot["spots"].size():
-				var s : Vector2 = plot["spots"][i]
-				if absf(s.x - p.x) < 2.2 and absf(s.y - p.y) < 1.8:
-					var flat := Basis.from_scale(Vector3(1.0, 0.08, 1.3))
-					plot["mm"].set_instance_transform(i, Transform3D(flat, Vector3(s.x, 0.02, s.y)))
+			if _in_corn(Vector2(gx, gz)):
+				spots.append(Vector2(gx, gz))
+	_land.plant("CornRow", spots, rng, 0.1, [0.8, 1.1], 220.0, true)
 
 
 # ── driving it ───────────────────────────────────────────────────────────────
@@ -353,7 +242,7 @@ func _physics_process(delta: float) -> void:
 	_van.on_dirt = near[1] < HALF_W + VERGE
 	_van.on_grass = not _van.on_dirt
 	if _van.on_grass:
-		_flatten_corn(p)
+		_land.flatten(p)
 	# only driving on round the road counts, so turning round at the start doesn't skip ahead
 	var step := fposmod(at - progress + length * 0.5, length) - length * 0.5
 	if near[1] < 30.0 and step > 0.0 and step < 60.0:

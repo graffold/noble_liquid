@@ -3,7 +3,7 @@
 	"maple_meadows": {
 		"name": "Maple Meadows",
 		"tagline": "farmland, orchards, the fairgrounds",
-		"built": "planned",
+		"built": "all",
 		"valley": [700, 785, 0.52],
 		"center": [0, 0],
 		"half": [800, 500],
@@ -48,6 +48,12 @@
 			{"name": "Hen House Cut", "kind": "shortcut", "pts": [[-230, -189], [-250, -120], [-262, -24]], "note": "In behind Barn Again, scattering chickens.", "new": true},
 			{"name": "Cloud Cut", "kind": "shortcut", "pts": [[-455, -120], [-540, -150], [-598, -150]], "note": "From Lonely Cloud's back field to the sugar maples.", "new": true}
 		],
+		"land": {
+			"water": [[[-820, -410], [-620, -428], [-380, -452], [-192, -470], [100, -466], [360, -448], [700, -480], [820, -490]], [[700, -480], [690, -240], [710, 60], [680, 300], [700, 520]]],
+			"mountain": [[730, -170], [820, -240], [900, 100], [820, 460], [740, 380], [720, 100]],
+			"forest": [[430, -410], [840, -440], [840, -100], [700, -75], [600, -100], [585, -200], [530, -285]],
+			"yard": [[545, -60], [686, -60], [686, 112], [550, 112]]
+		},
 		"jumps": [
 			{"name": "Hay Wagon Jump", "road": "Corn Maze Cut", "from": [-6, 87], "to": [40, 92], "both": true, "note": "Off a hay wagon and clean over Harvest Lane.", "new": true},
 			{"name": "Hayloft Jump", "road": "Orchard Rows", "from": [-253, -183], "to": [-211, -191], "both": true, "note": "In one end of the old barn's hayloft and out the other.", "new": true},
