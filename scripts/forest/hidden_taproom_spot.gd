@@ -42,11 +42,13 @@ func setup(id: String) -> void:
 		tree.position = t
 		_foliage.add_child(tree)
 		_trees.append(tree)
+	add_child(LegalTaproomDecor.make(id, true))
 	stop = HiddenTaproomStop.new()
 	stop.name = "Stop"
 	stop.spot = id
 	stop.position = FRIDGE_AT
 	add_child(stop)
+	add_child(LegalTaproomDecor.make(id, false))
 	_label = Label.new()
 	_label.name = "SpotMeta"
 	_label.visible = false
@@ -61,6 +63,8 @@ func _ready() -> void:
 	var ts = get_node_or_null("/root/TrailState")
 	discovered = ts != null and ts.is_found(spot_id)
 	set_meta("discovered", discovered)
+	if ts:
+		ts.changed.connect(queue_redraw)
 
 ## Logs + stumps are solid: you walk round them.
 func _build_seats(seats: Array) -> void:
@@ -114,6 +118,9 @@ func _draw() -> void:
 	var r := float(meta.get("clear_r", 150.0))
 	# trodden earth, soft at the edge
 	draw_texture_rect(_earth(), Rect2(-r, -r * 0.9, r * 2.0, r * 1.8), false)
+	var ts = get_node_or_null("/root/TrailState")
+	if ts and LegalTaproom.has(ts, spot_id, "stone"):
+		TaproomProps.draw(self, "stone_floor", Vector2(0, 6))
 	var seats: Array = (meta.get("seats", []) as Array).duplicate()
 	seats.sort_custom(func(a, b): return a[1].y < b[1].y)
 	TreeArt.art_load()

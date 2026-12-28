@@ -26,6 +26,12 @@ def test_project_name_matches_macos_bundle_and_release_workflow() -> None:
     assert "Noble Liquid (Copy for DC)" not in project
 
 
+def test_project_has_a_stampable_game_version() -> None:
+    project = read("project.godot")
+    assert godot_value(project, "config/version") == '"dev"'
+    assert 'GameUpdater="*res://scripts/core/game_updater.gd"' in project
+
+
 def test_export_presets_keep_scratch_trees_out_of_desktop_packs() -> None:
     presets = read("export_presets.cfg")
     for needle in ("tools/*", "bot_reports/*", "_ai_temp/*", "_backup_*/*", "web/*"):

@@ -304,6 +304,9 @@ func _update_forest_view() -> void:
 	var pp := player.global_position
 	_apply_forest_zoom(player)
 	_walk_the_ground(player, pp)
+	var fm = get_node_or_null("/root/ForestMapState")
+	if fm:
+		fm.walk_reveal(pp)
 	_check_lookout(pp)
 	for a in _tree_arts:
 		if is_instance_valid(a):
@@ -928,6 +931,7 @@ func _apply_forest_zoom(player: Node2D) -> void:
 # [M] / pad D-pad ▲ opens the map anywhere in the forest. Up on a lookout /
 # high ground (scenic view) you sketch what you can see — the higher, the
 # further — with a map-drawing cue as newly charted trails and water ink in.
+# Walking puts the ground right around you on it as well (walk_reveal).
 var _lookout: Dictionary = {}
 var _map_hint: Label = null
 var _sketch_cue: CanvasLayer = null

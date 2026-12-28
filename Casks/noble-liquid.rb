@@ -1,5 +1,5 @@
 cask "noble-liquid" do
-  version "0.1.6"
+  version "0.1.9"
   sha256 :no_check
 
   url "https://github.com/graffold/noble_liquid/releases/download/v#{version}/NobleLiquid-macOS.dmg"
@@ -9,8 +9,10 @@ cask "noble-liquid" do
 
   app "Noble Liquid.app"
 
-  # Unsigned Godot builds are quarantined by Homebrew. Current cask style
-  # requires postflight_steps; --no-quarantine is no longer a supported flag.
+  # Current Homebrew Cask style uses postflight_steps (legacy postflight is
+  # deprecated). Unsigned / ad-hoc builds are quarantined on download; strip
+  # that so Gatekeeper does not block first launch. {{appdir}} is the
+  # install-time Applications folder token.
   postflight_steps do
     on_macos do
       run "/usr/bin/xattr",

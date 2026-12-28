@@ -26,6 +26,9 @@ extends Node2D
 # class_name used as a type fails to resolve when THIS script is a base class.
 const _Defs = preload("res://scripts/data/expansion_defs.gd")
 
+const _BlankFlash := preload("res://scripts/core/blank_square_flash.gd")
+const _RoomFinishMenu := preload("res://scripts/ui/room_finish_menu.gd")
+
 const WALL_T := 8.0
 const BOUNDS_INSET := 20.0
 
@@ -134,6 +137,12 @@ func _ready() -> void:
 		_on_taproom_mode_changed(_taproom_is_open())
 	if _grid and _grid.has_signal("changed"):
 		_grid.changed.connect(_rebuild_all)
+		# New squares flash, under the player, until their walls + floor are picked.
+		var flash := _BlankFlash.new()
+		flash.building = _building
+		flash.cell_rect = func(c: Vector2i) -> Rect2: return _grid.interior_cell_rect(_building, c)
+		flash.z_as_relative = false
+		add_child(flash)
 	call_deferred("_rebuild_all")
 
 ## World may still be setting up its children when we're one of them (the sour
@@ -884,6 +893,12 @@ func _over_my_ui(mp: Vector2) -> bool:
 	return false
 
 func _apply_at(pos: Vector2) -> void:
+	var sq = _grid.expansion_square_at(_building, pos)
+	if sq != null and _grid.is_square_blank(_building, sq):
+		var menu := _RoomFinishMenu.new()   # still blank: pick its walls + floor first
+		menu.setup(_building, sq)
+		get_tree().current_scene.add_child(menu)
+		return
 	match _tool:
 		"epoxy":   _do_epoxy(pos)
 		"drain":   _do_drain(pos)
@@ -1095,6 +1110,11 @@ func _draw_floor_cursor() -> void:
 
 ## Same preview for a square of the new, built-on part of the building.
 func _draw_expansion_cursor(sq: Vector2i) -> void:
+	if _grid.is_square_blank(_building, sq):
+		var br: Rect2 = _grid.interior_cell_rect(_building, sq)
+		draw_rect(br, NLStyle.GOLD, false, 2.5)
+		_draw_cursor_label(br, "Click to pick walls + floor", NLStyle.GOLD)
+		return
 	var done: bool = _grid.square_floor(_building, sq) == "epoxy"
 	var reason := ""
 	match _tool:

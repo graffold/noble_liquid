@@ -158,6 +158,8 @@ static func _build() -> void:
 		_make("Salt Battery",        "salt_battery",       AP, "Rock salt + graphite + steel sheet (sodium cell) — your headlamp runs much longer on it"),
 		_make("Lithium Battery",     "lithium_battery",    AP, "Lithium + cobalt + nickel + graphite — the longest-running headlamp there is"),
 		_make("Small Solar Panel",   "small_solar_panel",  AP, "Silicon + glass + copper contacts — at home it recharges a flat battery a day (less when it rains)"),
+		_make("Cooling Coil",        "cooling_coil",       AP, "2 copper + 1 pipe — the cold part of a fridge"),
+		_make("Solar Fridge",        "solar_fridge",       AP, "Solar panel + battery + cooling coil + 2 steel sheets + 2 insulation + glass — carry it out to a secret taproom or trail spot"),
 		_make("Iron Pickaxe",        "iron_pickaxe",       AP, "3 iron bars + 1 plank — breaks HARD cave rock (kept, not used up)"),
 		_make("Steel Pickaxe",       "steel_pickaxe",      AP, "3 stainless bars + 1 steel sheet + 1 plank — breaks the veined TOUGH rock deep down (and hard rock)"),
 		_make("Hammered Copper Bar Top", "hammered_copper_bar_top", AP, "8 copper + 2 limestone — warm patinated copper bar top with riveted brass trim"),

@@ -20,6 +20,7 @@ var layer: CanvasLayer = null
 var panel: Control = null
 var key := ""
 var frac := Vector2(0.5, 0.5)
+var click_area: Control = null        # part of the panel that keeps its own clicks + wheel
 var s := 1.0
 var off := Vector2.ZERO               # drag offset, screen px
 var _hover := false
@@ -51,6 +52,16 @@ func _ready() -> void:
 		off = cf.get_value(key, "offset", Vector2.ZERO)
 	_apply.call_deferred()
 
+## Let the mouse through to `click_area` (while it's shown), except on the resize corner.
+func _has_point(p: Vector2) -> bool:
+	if not Rect2(Vector2.ZERO, size).has_point(p):
+		return false
+	if _mode != "" or click_area == null or not click_area.is_visible_in_tree():
+		return true
+	if p.x > size.x - CORNER and p.y > size.y - CORNER:
+		return true
+	return not Rect2(click_area.global_position - global_position, click_area.size).has_point(p)
+
 func _process(_d: float) -> void:
 	if panel == null or not is_instance_valid(panel):
 		return
@@ -77,11 +88,11 @@ func _apply() -> void:
 	var lo := pv * (1.0 - s)                         # where scaling alone puts the origin
 	var tl := lo + r.position * s + off
 	var br := tl + r.size * s
-	var keep := 40.0
-	if br.x < keep: off.x += keep - br.x
-	if br.y < keep: off.y += keep - br.y
-	if tl.x > vs.x - keep: off.x -= tl.x - (vs.x - keep)
-	if tl.y > vs.y - keep: off.y -= tl.y - (vs.y - keep)
+	var keep := (r.size * s).min(Vector2(40, 40))      # all of it, if it is slimmer than that
+	if br.x < keep.x: off.x += keep.x - br.x
+	if br.y < keep.y: off.y += keep.y - br.y
+	if tl.x > vs.x - keep.x: off.x -= tl.x - (vs.x - keep.x)
+	if tl.y > vs.y - keep.y: off.y -= tl.y - (vs.y - keep.y)
 	layer.scale = Vector2(s, s)
 	layer.offset = lo + off
 	queue_redraw()

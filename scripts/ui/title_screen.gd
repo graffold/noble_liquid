@@ -20,14 +20,17 @@ const BubbleDivider = preload("res://scripts/ui/nl_bubble_divider.gd")
 const SetupTierPicker = preload("res://scripts/ui/setup_tier_picker.gd")
 const MediumSetupScreen = preload("res://scripts/ui/medium_setup_screen.gd")
 const NewGameSetupScript = preload("res://scripts/core/new_game_setup.gd")
+const SettingsMenuScript = preload("res://scripts/ui/settings_menu.gd")
 
 @onready var new_game_btn: Button = %NewGameButton
 @onready var load_game_btn: Button = %LoadGameButton
 @onready var slot_picker: Control = %SlotPicker
 
 var quick_start_btn: Button
+var settings_btn: Button
 var setup_tier_picker
 var medium_setup
+var _settings_menu: CanvasLayer
 
 func _ready() -> void:
 	# Turn off the day/night tint so the title screen stays bright
@@ -67,7 +70,15 @@ func _ready() -> void:
 	load_game_btn.add_sibling(preview_btn)
 	preview_btn.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/brewery_3d.tscn"))
 
-	_dress_chalkboard([quick_start_btn, new_game_btn, load_game_btn, preview_btn])
+	settings_btn = Button.new()
+	settings_btn.name = "SettingsButton"
+	settings_btn.text = "Settings"
+	settings_btn.custom_minimum_size = Vector2(320, 44)
+	settings_btn.add_theme_font_size_override("font_size", 20)
+	preview_btn.add_sibling(settings_btn)
+	settings_btn.pressed.connect(_open_settings)
+
+	_dress_chalkboard([quick_start_btn, new_game_btn, load_game_btn, preview_btn, settings_btn])
 
 	setup_tier_picker = SetupTierPicker.new()
 	setup_tier_picker.name = "SetupTierPicker"
@@ -93,6 +104,17 @@ func _on_new_game() -> void:
 func _on_load_game() -> void:
 	slot_picker.open("load")
 
+func _open_settings() -> void:
+	if _settings_menu != null and is_instance_valid(_settings_menu):
+		return
+	_settings_menu = SettingsMenuScript.new()
+	_settings_menu.name = "SettingsMenu"
+	add_child(_settings_menu)
+	_settings_menu.closed.connect(func():
+		_settings_menu = null
+		if settings_btn != null:
+			settings_btn.grab_focus())
+
 func _on_setup_tier(tier: String) -> void:
 	if tier == NewGameSetupScript.TIER_FAST:
 		_start_fast()
@@ -111,7 +133,7 @@ func _start_fast() -> void:
 
 # ─── Chalkboard look ─────────────────────────────────────────────────────────
 ## Handle colors for the taps, left to right.
-const TAP_COLORS := [Color("9FD3B0"), Color("F2CF7E"), Color("F5B5A8"), Color("A9D0E0")]
+const TAP_COLORS := [Color("9FD3B0"), Color("F2CF7E"), Color("F5B5A8"), Color("A9D0E0"), Color("D4C4F0")]
 
 func _dress_chalkboard(menu_buttons: Array) -> void:
 	var bg := get_node_or_null("Background") as ColorRect
@@ -148,7 +170,7 @@ func _dress_chalkboard(menu_buttons: Array) -> void:
 
 	var ver := vbox.get_node_or_null("VersionLabel") as Label
 	if ver:
-		ver.text = "by Tipsy Waffles Games"
+		ver.text = "by Tipsy Waffles Games  ·  %s" % GameVersion.installed()
 		NLS.chalk_label(ver, NLS.note_font(), 24, NLS.CHALK_SOFT)
 
 	# The menu: one tap per button, in a row where New Game used to sit.
@@ -182,7 +204,7 @@ func _add_tap(b: Button, row: HBoxContainer, col: Color) -> void:
 	tap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	stack.add_child(tap)
 	b.reparent(stack, false)
-	b.custom_minimum_size = Vector2(160, 48)
+	b.custom_minimum_size = Vector2(140, 48)
 	b.add_theme_font_override("font", NLS.hand_font())
 	b.add_theme_font_size_override("font_size", 22)
 	tap.setup(b, col)

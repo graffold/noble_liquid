@@ -62,6 +62,7 @@ func open_menu() -> void:
 	var panel := PanelContainer.new()
 	panel.anchor_left = 0.5; panel.anchor_top = 0.5; panel.anchor_right = 0.5; panel.anchor_bottom = 0.5
 	panel.offset_left = -260; panel.offset_right = 260; panel.offset_top = -230; panel.offset_bottom = 230
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH   # a tall page stays centred
 	_menu.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)

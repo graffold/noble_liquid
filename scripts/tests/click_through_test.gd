@@ -186,9 +186,9 @@ func _run() -> void:
 	await _opened()
 	_check(sg.ifloor_is_epoxy("brewery", Vector2i(14, 8)), "...and still paints in the open")
 
-	# -- 3. Outside: Build Room, with a free plot behind the UI
+	# -- 3. Outside: Add to Building, with a free plot behind the UI
 	await _enter("res://scenes/outside.tscn")
-	var ed = _find(current_scene, "_build_floor")
+	var ed = current_scene.get_node("World/WatershedEditor")
 	ed._toggle_edit()
 	ed._select_tool("build")
 	await _frames(3)
@@ -203,7 +203,7 @@ func _run() -> void:
 		if sg.is_claimed_square("brewery", plot):
 			built.append(p[1])
 			sg.room_squares = {}
-	_check(built.is_empty(), "Build Room doesn't build through the UI %s" % [built])
+	_check(built.is_empty(), "Add to Building doesn't build through the UI %s" % [built])
 	_look(plot_at, OPEN_SPOT)
 	await _press(OPEN_SPOT)
 	await _frames(1)

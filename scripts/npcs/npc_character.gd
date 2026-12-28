@@ -158,11 +158,28 @@ func interact(_player) -> void:
 	if FirstMeetings.has(canon) and rel != null and rel.has_method("has_met") and not rel.has_met(canon):
 		_run_first_meeting(canon)
 		return
+	if ask_birding():
+		return
 	if dialogue.is_empty():
 		return
 	# One random line for now; pass the whole array to walk every line in order.
 	var line = dialogue[randi() % dialogue.size()]
 	PortraitDialogue.say(PortraitLibrary.slugify(npc_name), line, npc_name, portrait_variant)
+
+
+## They saw "gone birding" on Lauter and want to know (BirdingTalk). True if they asked.
+func ask_birding() -> bool:
+	var canon := NpcAppearances.canonical(npc_name)
+	if not BirdingTalk.wants_to_ask(self, canon):
+		return false
+	_run_birding(canon)
+	return true
+
+
+func _run_birding(canon: String) -> void:
+	_talking = true
+	await BirdingTalk.run(self, canon, npc_name, portrait_variant)
+	_talking = false
 
 
 func _run_first_meeting(canon: String) -> void:

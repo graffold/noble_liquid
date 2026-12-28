@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://db5ruwcicp7p"
-path="res://.godot/imported/fridge_some.png-ece0dcd68b55582212aab7dacd1cb0ae.ctex"
+uid="uid://be6fpvehn18q2"
+path="res://.godot/imported/boot_splash.png-72bba54fc454f72a9370bfb743edf121.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/forest/taproom/fridge_some.png"
-dest_files=["res://.godot/imported/fridge_some.png-ece0dcd68b55582212aab7dacd1cb0ae.ctex"]
+source_file="res://assets/branding/boot_splash.png"
+dest_files=["res://.godot/imported/boot_splash.png-72bba54fc454f72a9370bfb743edf121.ctex"]
 
 [params]
 

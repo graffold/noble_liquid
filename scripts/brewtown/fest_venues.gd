@@ -36,9 +36,8 @@ static func front_y() -> float:
 		for cell in grid.claimed_squares("brewery"):
 			var r: Rect2 = grid.out_cell_rect(cell)
 			y = _past(y, r, GABLE if absf(r.get_center().x - DOOR.x) < 250.0 else 30.0)
-	var tf := load("res://scripts/brewing/tank_farm_placer.gd")
-	for at in tf.placements:
-		y = _past(y, Rect2(at, Vector2(tf.MOD_W, tf.MOD_H)))
+		for f in grid.tank_farms:
+			y = _past(y, f.rect)
 	return y
 
 static func _past(y: float, r: Rect2, gap := 30.0) -> float:

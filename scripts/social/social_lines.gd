@@ -15,6 +15,23 @@ static func pick(rng: RandomNumberGenerator, list: Array) -> String:
 	return str(list[rng.randi() % list.size()]) if not list.is_empty() else ""
 
 
+# ── The secret taprooms ─────────────────────────────────────
+## What people write so others know they know. Never says beer or where: the "feeder"
+## is the fridge, so the posts also tell you when it needs filling or cleaning up.
+const CODE_WORD := "gone birding"
+const BIRD_FULL := ["Gone birding. Spotted a {beer} in the wild.", "Gone birding after work. The feeder's full. That's all I'll say.",
+	"Two hours, no phone signal, one very good bird. Gone birding again tomorrow.", "Gone birding. If you know, you know.",
+	"My boss asked where I was. Gone birding. I don't own binoculars."]
+const BIRD_EMPTY := ["Gone birding. Feeder was empty. Sad little walk home.", "Gone birding, but somebody forgot to fill the feeder.",
+	"Gone birding. No birds. The feeder needs a friend."]
+const BIRD_MESS := ["Gone birding. Folks, please pick up your crumbs under the feeder.", "Gone birding. Lovely spot, messy feeder. Let's keep it nice so it stays ours."]
+const BIRD_COMMENT := ["Which trail? Never mind. I know.", "I don't own binoculars either.", "See you out there.", "Shhh. You'll scare the birds.",
+	"Heard the seed is really good this week."]
+## A brewer you told couldn't keep it in (BirdingTalk).
+const BIRD_BLAB := ["Mystery solved! \"Gone birding\" is a secret beer fridge off the {trail}. You're welcome, everybody!",
+	"So \"gone birding\" isn't birds. It's BEER. In the woods, off the {trail}. Who's coming?"]
+
+
 # ── Names ─────────────────────────────────────────────────────────────────────
 const FIRST := ["Avery", "Jordan", "Sam", "Riley", "Casey", "Morgan", "Jamie", "Taylor", "Drew", "Quinn",
 	"Reese", "Rowan", "Parker", "Hayden", "Emerson", "Logan", "Skyler", "Dakota", "Marlo", "Tess",

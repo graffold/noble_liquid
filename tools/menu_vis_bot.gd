@@ -34,7 +34,8 @@ const MIN_OVERLAP := 4.0         # px each way before an overlap counts
 # Buttons the bot never presses (lower-case substrings of the button text).
 const NO_PRESS := ["save", "delete", "erase", "quit", "exit", "bed", "sleep", "close", "cancel", "back", "leave",
 	"remove", "sell", "fire", "reset", "restart", "new game", "load", "continue", "overwrite", "drive", "start",
-	"launch", "go to", "done", "apply", "confirm", "accept", "travel", "title", "✕", "×", "resume", "skip", "end day"]
+	"launch", "go to", "done", "apply", "confirm", "accept", "travel", "title", "✕", "×", "resume", "skip", "end day",
+	"update", "check for updates"]
 # Office screens / overlays opened straight from their scene or script (the computer's tabs open most of them too).
 const OFFICE := [
 	"res://scenes/computer_menu.tscn", "res://scenes/brewers_screen.tscn", "res://scenes/staff_screen.tscn",
@@ -151,6 +152,20 @@ func _pass() -> void:
 			func(_i, n): return "%d lb" % (n * 5),
 			func(_i, _n): return "Final gravity 12.3 → 12.6 °P   ·   ABV 4.9% → 4.8%\nAim for 16.0 °P. 3.4 °P too dry",
 			func(_i, _n): pass))
+	await _run("room_finish_menu", "res://scripts/ui/room_finish_menu.gd", func():
+		var sg = root.get_node("/root/SiteGrid")
+		for c in [Vector2i(6, 4), Vector2i(7, 4)]:
+			sg.claim_square("brewery", c, "blank", "blank")
+		root.get_node("/root/SkillTreeProgress").unlocked["Construction_blueprints_cinderblock_structures"] = true   # the widest it gets
+		var m = load("res://scripts/ui/room_finish_menu.gd").new()
+		m.setup("brewery", Vector2i(6, 4))
+		current_scene.add_child(m)
+		return m)
+	await _run("room_finish_footprint", "res://scripts/ui/room_finish_menu.gd", func():
+		var m = load("res://scripts/ui/room_finish_menu.gd").new()
+		m.setup("brewery")
+		current_scene.add_child(m)
+		return m)
 	await _run("virtual_keyboard", "res://scripts/ui/virtual_keyboard.gd", func():
 		return VirtualKeyboard.open(current_scene, "Hoppy Moon", "Beer name"))
 	await _run("pallet_stack_view (loader)", "res://scripts/ui/pallet_stack_view.gd", _pallet_loader, func(o):
@@ -170,6 +185,18 @@ func _pass() -> void:
 		current_scene.add_child(c)
 		c.open(0)
 		c._open_paint()      # the Velvet Bubble has the most parts to paint
+		return c)
+	await _run("car_select_screen (lights)", "res://scripts/ui/car_select_screen.gd", func():
+		var c = load("res://scripts/ui/car_select_screen.gd").new()
+		current_scene.add_child(c)
+		c.open(0)
+		c._open_lights()
+		return c)
+	await _run("car_select_screen (upgrades)", "res://scripts/ui/car_select_screen.gd", func():
+		var c = load("res://scripts/ui/car_select_screen.gd").new()
+		current_scene.add_child(c)
+		c.open(7)            # the longest car name
+		c._open_upgrades()
 		return c)
 	await _run("color_dialog (beside)", "res://scripts/ui/color_dialog.gd", func():
 		return ColorDialog.open(current_scene, Color(0.8, 0.3, 0.2), "Wheels colour", false, true))
@@ -208,6 +235,10 @@ func _pass() -> void:
 		var hud = root.get_node("/root/EndDayHud")
 		hud._open_pause_menu()
 		return hud._pause_layer)
+	await _run("settings menu", "res://scripts/ui/settings_menu.gd", func():
+		var menu = load("res://scripts/ui/settings_menu.gd").new()
+		current_scene.add_child(menu)
+		return menu)
 	# the taproom sign listens for E itself (no interact method), so the station sweep misses it
 	await _run("taproom sign: Open the Taproom?", "res://scripts/taproom/taproom_sign.gd", func():
 		for n in current_scene.find_children("*", "Area2D", true, false):

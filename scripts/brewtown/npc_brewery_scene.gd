@@ -1176,6 +1176,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _near_bar():
 		return
 	get_viewport().set_input_as_handled()
+	if brewer_npc and brewer_npc.has_method("ask_birding") and brewer_npc.ask_birding():
+		return   # first things first: what's "gone birding"?
 	open_business()
 
 # ── FEST DAY ──────────────────────────────────────────────────────────────────

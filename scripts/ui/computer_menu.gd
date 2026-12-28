@@ -6353,6 +6353,39 @@ func _trail_lbl(t: String, size: int = 13, col: Color = Color(0.85, 0.8, 0.7)) -
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
 
+## Kegs for the taps at a legal taproom (LegalTaproom): out today, on tap tomorrow.
+func _trail_kegs(ts) -> void:
+	for s in ts.stops:
+		var spot := str(s)
+		if not LegalTaproom.has(ts, spot, "taps"):
+			continue
+		_trails_body.add_child(_trail_lbl("Kegs for %s" % Trails.spot_name(spot), 16, Color(0.9, 0.75, 0.45)))
+		var coming: int = (ts.stops[spot].coming as Array).size()
+		_trails_body.add_child(_trail_lbl("%d pints on tap%s. A keg sent today is on tap tomorrow." % [LegalTaproom.pints_left(ts, spot),
+				", %d keg(s) on the way" % coming if coming > 0 else ""], 12, Color(0.65, 0.62, 0.55)))
+		if LegalTaproom.worker(ts, spot) == null:
+			_trails_body.add_child(_trail_lbl("Nobody's there to pour. Pick someone at the taproom.", 12, Color(1.0, 0.7, 0.45)))
+		var kegs: Array = LegalTaproom.kegs_ready(get_tree())
+		if kegs.is_empty():
+			_trails_body.add_child(_trail_lbl("No full kegs free at the brewery.", 12, Color(0.75, 0.7, 0.6)))
+		var why := LegalTaproom.keg_block_reason(ts, spot)
+		for keg in kegs:
+			var row := HBoxContainer.new()
+			var beer := str(keg.batch_data.get("recipe_name", "Beer"))
+			var what := _trail_lbl("%s — %d pints" % [beer, int(keg.pints_in_keg)])
+			what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(what)
+			var b := Button.new()
+			b.text = "Send this keg"
+			b.disabled = why != ""
+			b.tooltip_text = why
+			b.pressed.connect(func():
+				var err := LegalTaproom.send_keg(ts, spot, keg)
+				_trails_msg.text = err if err != "" else "The %s is on its way. The empty keg needs washing." % beer
+				_refresh_trails_tab())
+			row.add_child(b)
+			_trails_body.add_child(row)
+
 func _refresh_trails_tab() -> void:
 	if _trails_body == null or not is_instance_valid(_trails_body):
 		return
@@ -6392,6 +6425,7 @@ func _refresh_trails_tab() -> void:
 			_trails_body.add_child(row)
 	if not any:
 		_trails_body.add_child(_trail_lbl("No cases on the pallets right now.", 12, Color(0.75, 0.7, 0.6)))
+	_trail_kegs(ts)
 	# ── trails ──
 	_trails_body.add_child(_trail_lbl("Trails", 16, Color(0.9, 0.75, 0.45)))
 	for t in Trails.TRAIL_ORDER:
@@ -6402,7 +6436,7 @@ func _refresh_trails_tab() -> void:
 		var st: Dictionary = ts.stop(str(s))
 		_trails_body.add_child(_trail_lbl("  • %s: %d/%d beers, %d drunk yesterday, jar ~$%d, %d empties on the ground%s" % [Trails.spot_name(str(s)),
 				ts.fridge_cans(str(s)), Trails.fridge_cap(str(s)), int(st.last_served), int(round(float(st.cash))), int(st.litter),
-				" · ranger knows it" if bool(st.ranger_known) else ""], 12))
+				" · legal%s" % (", $%d sent home last night" % int(round(float(st.get("banked", 0.0)))) if float(st.get("banked", 0.0)) > 0.0 else "") if bool(st.get("permit", false)) else (" · ranger knows it" if bool(st.ranger_known) else "")], 12))
 	for w in Trails.SPRINGS:
 		if bool(ts.piped.get(w, false)):
 			_trails_body.add_child(_trail_lbl("  • %s piped to the Water Station" % Trails.SPRINGS[w].name, 12))
