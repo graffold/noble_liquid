@@ -44,6 +44,12 @@ const NAMES := ["Maple", "Juniper", "Hazel", "Willow", "Alder", "Rowan", "Birch"
 const MOVED := {"CipPump": Vector2(500, 235), "MaltStagingArea": Vector2(700, 178), "SwingPanelA": Vector2(350, 845),
 	"DEFilter1": Vector2(350, 660)}
 
+## Brewery gear lying about: [item, spot, turned round]
+const GEAR := [["coil_wine", Vector2(150, 612), false], ["hose_run", Vector2(330, 590), false], ["station", Vector2(518, 520), false],
+	["sign", Vector2(640, 640), false], ["trolley", Vector2(860, 618), false], ["ladder", Vector2(1040, 500), false],
+	["boots", Vector2(980, 575), false], ["bucket", Vector2(255, 640), false], ["kegs", Vector2(490, 840), false],
+	["coil_blue", Vector2(640, 840), true], ["co2", Vector2(1085, 640), false]]
+
 ## Build it in the open brewery. Returns {tanks, refused (what the game wouldn't allow)}.
 static func build(tree: SceneTree) -> Dictionary:
 	var out := {"tanks": [], "refused": []}
@@ -82,7 +88,19 @@ static func build(tree: SceneTree) -> Dictionary:
 	for n: String in MOVED:
 		if brewery.has_node(n):
 			_put(vmm, brewery.get_node(n), MOVED[n], out)
+	_set_out_gear(tree)
 	return out
+
+## A moment later, so the gear sees the tanks where they stand now.
+static func _set_out_gear(tree: SceneTree) -> void:
+	await tree.physics_frame
+	await tree.physics_frame
+	for g: Array in GEAR:
+		var why := CellarGear.blocked(tree, g[0], g[1], g[2])
+		if why == "":
+			CellarGear.put(tree, g[0], g[1], g[2])
+		else:
+			push_warning("[CozyBrewery] no room for %s: %s" % [g[0], why])
 
 ## Put it down the way the player does, or note why the game said no.
 static func _put(vmm: Node, n: Node2D, at: Vector2, out: Dictionary) -> void:

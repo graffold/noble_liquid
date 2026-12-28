@@ -24,6 +24,8 @@ func _go() -> void:
 	player.set_physics_process(false)
 	for i in 4:
 		await physics_frame
+	var gear := get_nodes_in_group("cellar_gear").size()
+	_check(gear == load("res://scripts/core/cozy_brewery.gd").GEAR.size(), "all the gear is set out (%d)" % gear)
 	var spots := _walk_everywhere(player, Vector2(520, 600))
 	var bad: Array = []
 	for t in fvs:
@@ -55,6 +57,7 @@ func _go() -> void:
 		await process_frame
 	var after := _floor_plan()
 	var lost: Array = before.keys().filter(func(k): return str(before[k]) != str(after.get(k)))
+	_check(get_nodes_in_group("cellar_gear").size() == gear, "and the gear")
 	_check(lost.is_empty() and after.size() == before.size(), "same floor after save and load %s" % [lost.map(func(k): return [k, before[k], after.get(k)])])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ss._slot_path(ss.BOT_SLOT)))
 	print("RESULT: %s (%d fails)" % ["PASS" if _fails == 0 else "FAIL", _fails])

@@ -80,8 +80,8 @@ static func draw_list(parent: Node) -> Array:
 		i += 1
 		if not (c is CanvasItem):
 			continue
-		if c is Control:
-			flat.append(c)                  # slot markings and their names
+		if c is Control or c.is_in_group(CellarGear.FLAT_GROUP):
+			flat.append(c)                  # slot markings and their names, hoses lying about
 			continue
 		var edge := _front_edge(c as Node2D, sites)
 		if edge.x == INF:

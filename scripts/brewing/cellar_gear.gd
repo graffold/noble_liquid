@@ -1,0 +1,186 @@
+# cellar_gear.gd — brewery gear the player sets out on the floor (user 12-28: "things that
+# make a brewery a brewery"): hoses, kegs, a pump, a ladder, boots, chiller pipe…
+#
+# For looks only. Build Mode's Place Gear tool (brewery_build.gd) buys it, puts it down,
+# and picks it up again for the full price. What's out lives in FixtureMover.gear.
+# Art: tools/blender/build_cellar_gear.py, drawn at half size; the picture's centre is
+# the spot on the floor.
+#
+#   flat    lies on the floor: under everything, never in the way
+#   solid   you walk (and drive) round it
+#   (else)  stands there, but you can walk through it
+class_name CellarGear
+extends StaticBody2D
+
+const ART := "res://assets/brewery/cellar_gear/%s.png"
+const GROUP := "cellar_gear"
+const SOLID_GROUP := "cellar_gear_solid"
+const FLAT_GROUP := "floor_flat"            # TankFloor paints these under what stands
+const PIPE_LEN := 218.75                    # one length of chiller pipe
+const PIPE_SNAP := 26.0
+
+## foot = the floor it takes (px, from its spot).
+const ITEMS := {
+	"coil_wine": {"name": "Coiled red hose", "price": 60, "kind": "flat", "foot": Rect2(-58, -26, 84, 52)},
+	"coil_blue": {"name": "Coiled blue hose", "price": 50, "kind": "flat", "foot": Rect2(-20, -20, 76, 46)},
+	"hose_run": {"name": "Long red hose", "price": 80, "kind": "flat", "foot": Rect2(-146, -16, 292, 32)},
+	"station": {"name": "Hose station", "price": 180, "kind": "solid", "foot": Rect2(-11, -10, 22, 20)},
+	"pump": {"name": "Spare pump (for show)", "price": 250, "kind": "solid", "foot": Rect2(-22, -13, 52, 26)},
+	"kegs": {"name": "Empty kegs", "price": 120, "kind": "solid", "foot": Rect2(-35, -23, 70, 46)},
+	"keg_pallet": {"name": "Pallet of empty kegs", "price": 300, "kind": "solid", "foot": Rect2(-33, -28, 66, 56)},
+	"ladder": {"name": "Rolling ladder", "price": 200, "kind": "solid", "foot": Rect2(-18, -35, 36, 70)},
+	"trolley": {"name": "Parts cart", "price": 150, "kind": "solid", "foot": Rect2(-23, -14, 46, 28)},
+	"co2": {"name": "CO2 bottles (for show)", "price": 140, "kind": "solid", "foot": Rect2(-18, -10, 36, 20)},
+	"glycol": {"name": "Chiller pipe", "price": 90, "kind": "stand", "foot": Rect2(-109.375, -4, 218.75, 8)},
+	"bucket": {"name": "Bucket + brush", "price": 20, "kind": "stand", "foot": Rect2(-9, -9, 42, 20)},
+	"boots": {"name": "Rubber boots", "price": 30, "kind": "stand", "foot": Rect2(-10, -8, 20, 18)},
+	"sign": {"name": "Wet floor sign", "price": 25, "kind": "stand", "foot": Rect2(-8, -11, 16, 22)},
+}
+
+var item: String = ""
+var flipped: bool = false
+static var _textures: Dictionary = {}
+static var _images: Dictionary = {}         # item → Image, to tell a click on it from one beside it
+
+static func texture_of(id: String) -> Texture2D:
+	if not _textures.has(id):               # kept: a hand-drawn one would be gone by the time it paints
+		_textures[id] = load(ART % id)
+	return _textures[id]
+
+static func price(id: String) -> float:
+	return float(ITEMS[id]["price"])
+
+## The floor `id` would take at `pos` (world px).
+static func foot_at(id: String, pos: Vector2, flip: bool) -> Rect2:
+	var f: Rect2 = ITEMS[id]["foot"]
+	if flip:
+		f.position.x = -f.end.x
+	return Rect2(pos + f.position, f.size)
+
+## Where the picture goes, for drawing it by hand (the Build Mode ghost).
+static func art_rect(id: String, pos: Vector2, flip: bool) -> Rect2:
+	var size := texture_of(id).get_size() * 0.5
+	return Rect2(pos - size * 0.5, Vector2(-size.x if flip else size.x, size.y))
+
+# ─── What's out ──────────────────────────────────────────────────────────────
+
+## Set out everything FixtureMover remembers (once per scene load).
+static func ensure_all(tree: SceneTree) -> void:
+	if not tree.get_nodes_in_group(GROUP).is_empty():
+		return
+	for g: Array in tree.root.get_node("FixtureMover").gear:
+		if g.size() >= 4 and ITEMS.has(str(g[0])):
+			_spawn(tree, str(g[0]), Vector2(float(g[1]), float(g[2])), bool(g[3]))
+
+static func put(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> CellarGear:
+	tree.root.get_node("FixtureMover").gear.append([id, pos.x, pos.y, flip])
+	return _spawn(tree, id, pos, flip)
+
+func take_away() -> void:
+	var list: Array = get_tree().root.get_node("FixtureMover").gear
+	for i in list.size():
+		var g: Array = list[i]
+		if str(g[0]) == item and Vector2(float(g[1]), float(g[2])).distance_to(global_position) < 0.5:
+			list.remove_at(i)
+			break
+	remove_from_group(GROUP)
+	collision_layer = 0
+	queue_free()
+
+static func _spawn(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> CellarGear:
+	var parent := tree.current_scene.get_node_or_null("World/Brewery")
+	if parent == null:
+		return null
+	var g := CellarGear.new()
+	g.item = id
+	g.flipped = flip
+	g.name = "Gear_" + id
+	parent.add_child(g, true)
+	g.global_position = pos
+	return g
+
+func _ready() -> void:
+	add_to_group(GROUP)
+	var kind: String = ITEMS[item]["kind"]
+	if kind == "flat":
+		add_to_group(FLAT_GROUP)
+	elif kind == "solid":
+		add_to_group(SOLID_GROUP)
+	collision_mask = 0
+	if kind != "solid":
+		collision_layer = 0
+	var art := Sprite2D.new()
+	art.name = "Art"
+	art.texture = texture_of(item)
+	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	art.scale = Vector2.ONE * 0.5
+	art.flip_h = flipped
+	add_child(art)
+	var foot := foot_at(item, Vector2.ZERO, flipped)
+	var col := CollisionShape2D.new()
+	col.name = "Col"
+	col.shape = RectangleShape2D.new()
+	(col.shape as RectangleShape2D).size = foot.size
+	col.position = foot.get_center()
+	add_child(col)
+
+# ─── Placing ─────────────────────────────────────────────────────────────────
+
+## The front-most piece whose picture is under `pos`, or null.
+static func at(tree: SceneTree, pos: Vector2) -> CellarGear:
+	var best: CellarGear = null
+	for g: CellarGear in tree.get_nodes_in_group(GROUP):
+		if g._covers(pos) and (best == null or g._depth() > best._depth()):
+			best = g
+	return best
+
+func _depth() -> float:
+	return foot_at(item, global_position, flipped).end.y - (100000.0 if is_in_group(FLAT_GROUP) else 0.0)
+
+func _covers(pos: Vector2) -> bool:
+	if not _images.has(item):
+		var im := texture_of(item).get_image()
+		if im.is_compressed():
+			im.decompress()
+		_images[item] = im
+	var img: Image = _images[item]
+	var p := (pos - global_position) * 2.0
+	if flipped:
+		p.x = -p.x
+	p += Vector2(img.get_size()) * 0.5
+	for off: Vector2 in [Vector2.ZERO, Vector2(8, 0), Vector2(-8, 0), Vector2(0, 8), Vector2(0, -8)]:
+		var q := Vector2i(p + off)
+		if Rect2i(Vector2i.ZERO, img.get_size()).has_point(q) and img.get_pixelv(q).a > 0.8:
+			return true                     # solid paint, not its soft shadow
+	return false
+
+## Lengths of chiller pipe click onto each other's ends.
+static func settle(tree: SceneTree, id: String, pos: Vector2) -> Vector2:
+	if id == "glycol":
+		for g: CellarGear in tree.get_nodes_in_group(GROUP):
+			if g.item != id:
+				continue
+			for side: float in [-1.0, 1.0]:
+				var end := g.global_position + Vector2(PIPE_LEN * side, 0)
+				if end.distance_to(pos) < PIPE_SNAP:
+					return end
+	return pos
+
+## Why something is in the way at `pos` ("" = nothing). Whether that's brewery floor at
+## all is Build Mode's to say.
+static func blocked(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> String:
+	if ITEMS[id]["kind"] == "flat":
+		return ""
+	var foot := foot_at(id, pos, flip)
+	for g: CellarGear in tree.get_nodes_in_group(GROUP):
+		if not g.is_in_group(FLAT_GROUP) and foot_at(g.item, g.global_position, g.flipped).grow(-1.0).intersects(foot):
+			return "Too close to the " + str(ITEMS[g.item]["name"]).to_lower()
+	var q := PhysicsShapeQueryParameters2D.new()
+	var shape := RectangleShape2D.new()
+	shape.size = foot.size
+	q.shape = shape
+	q.transform = Transform2D(0.0, foot.get_center())
+	q.collision_mask = 1
+	if not tree.current_scene.get_world_2d().direct_space_state.intersect_shape(q, 1).is_empty():
+		return "Something is standing there"
+	return ""
