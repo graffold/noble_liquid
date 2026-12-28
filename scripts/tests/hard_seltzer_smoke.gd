@@ -237,18 +237,21 @@ func _run() -> void:
 	var dosed := func(d: Dictionary, star: float, off: float) -> Dictionary:
 		var item := {"key": "lime", "name": "Lime", "star": star, "notes": {"lime": 1.0}}
 		var one: Dictionary = S.with_dose(d, item, 1.0, 1.0)
-		var o: Dictionary = S.with_dose(d, item, S.aim(one) * S.FULL_OZ / S.strength(star) * off, 1.0)
-		o["flavor_profile"] = {}      # (the crowd's taste is scored on top, same as for beer)
-		o["flavor_doses"][0]["oz_bbl"] = S.FULL_OZ / S.strength(star) * off
-		return o
+		return S.with_dose(d, item, S.aim(one) * S.FULL_OZ / S.strength(star) * off, 1.0)
 	var known: Dictionary = clean.merged({"water": "soft", "brand_brews": BK.KNOWN_BREWS}, true)
 	var plain_s: float = score.call(clean)
-	_check(plain_s > 79.0 and plain_s < 81.0, "no flavor at all: %.1f" % plain_s)
+	_check(plain_s > 77.0 and plain_s < 79.0, "no flavor at all: %.1f" % plain_s)
 	var rough: float = score.call(dosed.call(clean, 3.0, 1.38))
 	_check(rough < 83.0, "a rough guess at the dose: %.1f" % rough)
 	var decent: float = score.call(dosed.call(known, 4.0, 1.2))
-	_check(decent > 89.0 and decent < 95.0, "right water, a brand you know, 4★ flavor, a decent dose: %.1f" % decent)
+	_check(decent > 84.0 and decent < 90.0, "right water, a brand you know, 4★ flavor, a decent dose: %.1f" % decent)
 	var best: float = score.call(dosed.call(known.merged({"brand_brews": BK.MASTER_BREWS}, true), 5.0, 1.0))
+	var bought: float = score.call(dosed.call(known, 3.0, 1.0))
+	_check(bought > 84.0 and bought < 90.0, "bought 3★ flavor, spot on: %.1f" % bought)
+	_check(score.call(dosed.call(known, 4.0, 1.0)) < 90.0, "even the best bought flavor needs a mastered brand for 90")
+	var home: float = score.call(dosed.call(known, 4.5, 0.9))
+	_check(home >= 90.0 and home < 94.0, "a good homemade flavor, close: %.1f" % home)
+	_check(score.call(dosed.call(known, 5.0, 1.0)) < 95.0, "5★ and spot on still isn't a 95 until you've mastered the brand")
 	_check(best >= 95.0, "your own 5★ flavor, spot on, brewed for years: %.1f" % best)
 	_check(score.call(dosed.call(known, 2.0, 1.0)) < score.call(dosed.call(known, 4.0, 1.0)), "cheap flavoring scores lower")
 	_check(score.call(dosed.call(clean, 3.0, 2.0)) < plain_s, "drowning it is worse than nothing")

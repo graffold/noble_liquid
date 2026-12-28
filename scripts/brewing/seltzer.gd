@@ -7,9 +7,10 @@
 #              real fruit       color, calories and flavor (FermentorTank.add_fruit)
 #              bought flavoring clear, no calories (FlavorSupplyState's three companies)
 #              your own         a blend you named, or an extract you steeped yourself
-# THE HUNT   the last 5 points of the score are how close the flavor is to its sweet spot
+# THE HUNT   the last points of the score are how close the flavor is to its sweet spot
 #            (a beer gets those from its brewing salts). Punchy flavors (mint, lime, coconut)
 #            need less, soft ones (melon, peach) more, and a stronger seltzer needs more.
+#            Bought flavoring only earns a share of those points, so past about 90 it takes your own.
 # CALORIES   only seltzers count them: alcohol + whatever sugar is left, per 12 oz.
 #
 # All pure maths and tuning numbers — the menus, tanks and scoring call into here.
@@ -147,10 +148,13 @@ const PUNCH := {
 	"citrus": -0.06, "pineapple": -0.05, "green_apple": 0.05, "berry": 0.08, "floral": -0.15, "white_grape": 0.10,
 	"strawberry": 0.12, "stonefruit": 0.15, "melon": 0.20,
 }
-const BONUS := 5.0
+const BONUS := 4.5
 const CLOSE := 0.05                   # within 5% of the sweet spot is spot on
-const FAR := 0.40                     # 40% off earns next to nothing…
-const TOO_MUCH := 4.0                 # …and past that it costs up to this
+const FAR := 0.30                     # 30% off earns nothing…
+const TOO_MUCH := 5.0                 # …and past that it costs up to this
+const NO_FLAVOR := 2.0                # what bubbly water with no flavor at all loses
+## How much of BONUS a flavoring can earn, by star: only a great one can make a great seltzer.
+const FINISH := {1: 0.05, 2: 0.10, 3: 0.20, 4: 0.25, 5: 1.0}
 ## What a recipe's flavorings and fruit are saved under (SourBeer.carry takes it tank to tank).
 const DOSES := "flavor_doses"
 
@@ -199,23 +203,38 @@ static func quality(d: Dictionary) -> float:
 		sum += l * star_quality(float(f["star"]))
 	return sum / total if total > 0.0 else MaltQuality.PURCHASED
 
+## The share of BONUS the flavor in there can earn. Real fruit counts as 4★.
+static func finish(d: Dictionary) -> float:
+	var total := fruit_level(d)
+	var sum := total * float(FINISH[4])
+	for f in d.get(DOSES, []):
+		var star := float(f["star"])
+		var lo := clampi(floori(star), 1, 5)
+		var l := dose_level(float(f["oz_bbl"]), star)
+		total += l
+		sum += l * lerpf(FINISH[lo], FINISH[mini(lo + 1, 5)], clampf(star - lo, 0.0, 1.0))
+	return sum / total if total > 0.0 else 0.0
+
 static func star_quality(star: float) -> float:
 	var lo := clampi(floori(star), 1, 5)
 	return lerpf(MaltQuality.quality_for_star(lo), MaltQuality.quality_for_star(mini(lo + 1, 5)), clampf(star - lo, 0.0, 1.0))
 
 ## How the flavor turned out, in the same shape as BrewSalts.check():
-## { salt: "flavor", say: none / low / high / right, pts, dose }.
+## { salt: "flavor", say: none / low / high / right, pts, dose, close: 0-1, finish: 0-1 }.
 static func check(d: Dictionary) -> Dictionary:
-	var out := {"salt": "flavor", "say": "none", "pts": 0.0, "dose": dose_text(d)}
+	var out := {"salt": "flavor", "say": "none", "pts": -NO_FLAVOR, "dose": dose_text(d), "close": 0.0, "finish": finish(d)}
 	var l := level(d)
 	if l < 0.05:
 		return out
 	var off := l / aim(d) - 1.0
 	out["say"] = "right" if absf(off) <= CLOSE else ("low" if off < 0.0 else "high")
 	if absf(off) <= FAR:
-		out["pts"] = snappedf(BONUS - (BONUS - 1.0) * maxf(absf(off) - CLOSE, 0.0) / (FAR - CLOSE), 0.1)
+		out["close"] = pow(1.0 - maxf(absf(off) - CLOSE, 0.0) / (FAR - CLOSE), 2.0)
+		out["pts"] = snappedf(BONUS * float(out["close"]) * float(out["finish"]), 0.1)
 	elif off > 0.0:
-		out["pts"] = snappedf(-minf(TOO_MUCH, 1.0 + (off - FAR) * 6.0), 0.1)
+		out["pts"] = snappedf(-minf(TOO_MUCH, (off - FAR) * 8.0), 0.1)
+	else:
+		out["pts"] = snappedf(-NO_FLAVOR * (-off - FAR) / (1.0 - FAR), 0.1)
 	return out
 
 static func is_flavor_check(c: Dictionary) -> bool:
@@ -225,9 +244,9 @@ static func clue(c: Dictionary) -> String:
 	if str(c["say"]) == "none":
 		return "It tastes like bubbly water. It needs a flavor."
 	if str(c["say"]) == "right":
-		return "The flavor is spot on."
-	var pts := float(c["pts"])
-	return "%s, %s." % ["So close" if pts >= 4.0 else ("Nearly there" if pts >= 2.5 else "Not there yet"),
+		return "The flavor is spot on." if float(c.get("finish", 1.0)) > 0.9 else "The amount is spot on. A better flavoring would take it further."
+	var close := float(c.get("close", 0.0))
+	return "%s, %s." % ["So close" if close >= 0.6 else ("Nearly there" if close >= 0.15 else "Not there yet"),
 		"it could use more flavor" if c["say"] == "low" else "it's a bit much, like candy"]
 
 ## A rough word for the tasting glass before it's carbonated. The exact spot is the player's to find.
