@@ -15,6 +15,8 @@
 #   Ingredient Grade 20 pts (hop age, yeast generation, homegrown bonus)
 #   Flavor          ±5 pts on top (public appeal of the flavor profile — see
 #                   FlavorAppealCalculator). Judges read their own ±5 instead.
+#   Wrong yeast     −3, −7, −12, −18 the further it is from the style's own, −30 if it can't
+#                   brew it. Taken off last (BeerStyleDatabase.yeast_points).
 #   Sourness        −6…+2.5   (is a sour beer really sour? — SourBeer.acid_adj)
 #   Fruit match      0…+4   (final gravity = the fruit's sugar, or half for very sweet fruit — SourBeer.fruit_adj)
 #   Malt, hops, water, knowing the brand: a few more points each.
@@ -217,6 +219,10 @@ static func score(batch: FinishedBatch) -> BeerQualityResult:
 	var finish: float = result.salt_adj * (result.peak if result.salt_adj > 0.0 else 1.0)
 	result.total_score = clampf(ceiling(raw + result.flavor_adj) + finish, 0.0, 100.0)
 	result.judge_total = clampf(ceiling(raw + result.judge_flavor_adj) + finish, 0.0, 100.0)
+	# Wrong yeast comes off the end, past the ceiling, so great water and salts can't hide it.
+	var yeast_pts := BeerStyleDatabase.yeast_points(batch.yeast_substitution_penalty)
+	result.total_score = maxf(result.total_score - yeast_pts, 0.0)
+	result.judge_total = maxf(result.judge_total - yeast_pts, 0.0)
 	result.grade = _grade_from_score(result.total_score)
 	return result
 
@@ -251,9 +257,6 @@ static func _score_style_match(b: FinishedBatch) -> float:
 	var sweetness_match = MashCalculator.sweetness_style_match(
 		b.body_score, style.sweetness_min, style.sweetness_max)
 	pts += sweetness_match * 7.0
-	# Wrong-yeast penalty: directly deducts from style match (same scale as recipe creation)
-	if b.yeast_substitution_penalty > 0.0:
-		pts -= b.yeast_substitution_penalty * 30.0  # up to full style-match deduction
 	return max(0.0, pts)
 
 static func _score_process(b: FinishedBatch) -> float:
