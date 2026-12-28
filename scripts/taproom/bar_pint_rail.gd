@@ -199,7 +199,7 @@ func _draw_pint(base: Vector2, pint: Dictionary) -> void:
 	# Beer body colour = the beer's SRM. Fall back to the brand colour if unknown.
 	var srm := float(pint.get("srm", 0.0))
 	var brand := _color_of(pint.get("label_color", ""), Color(0.83, 0.66, 0.20))
-	var beer: Color = _srm_to_color(srm) if srm > 0.5 else brand
+	var beer: Color = _color_of(pint.get("liquid_color", ""), _srm_to_color(srm) if srm > 0.5 else brand)
 
 	var glass_id := str(pint.get("glass_id", "shaker_pint"))
 	# Silhouette: pilsner = narrow + tall + more flare; pints = wider + shorter.
@@ -220,7 +220,7 @@ func _draw_pint(base: Vector2, pint: Dictionary) -> void:
 	var settle := clampf(1.0 - age / FOAM_SETTLE_SEC, 0.12, 1.0)
 	var head_frac := clampf(float(pint.get("foam_pct", 0.25)) / FOAM_PCT_FULL, 0.0, 1.0)
 	var foam_h := lerpf(FOAM_MIN_PX, FOAM_MAX_PX, head_frac) * settle
-	foam_h = clampf(foam_h, 0.0, h - 3.0)
+	foam_h = clampf(foam_h, 0.0, h - 3.0) if str(pint.get("liquid_color", "")) == "" else 0.0      # (a seltzer has no head)
 	var foam_y := top + foam_h
 	var hf := lerpf(hb, ht, (h - foam_h) / h)   # half width at the foam line
 

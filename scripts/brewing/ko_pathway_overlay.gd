@@ -481,6 +481,10 @@ func _flow_dir(p) -> Vector2:
 	return v.normalized() if v.length() > 0.01 else Vector2.RIGHT
 
 
+## The color to draw a batch: a seltzer's own (real fruit), everything else by its SRM.
+static func liquid_color(d: Dictionary, srm: float) -> Color:
+	return Seltzer.color_of(d) if Seltzer.is_seltzer(d) else _srm_color(srm)
+
 static func _srm_color(srm: float) -> Color:
 	# Pale straw → amber → brown → near-black
 	var t: float = clampf((srm - 2.0) / 38.0, 0.0, 1.0)

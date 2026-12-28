@@ -130,6 +130,35 @@ func _init() -> void:
 	_ok("one stop + restart adds head (%.2f -> %.2f)" % [heads[0], heads[1]], heads[1] > heads[0] + 0.6)
 	_ok("a second stop adds even more (%.2f -> %.2f)" % [heads[1], heads[2]], heads[2] - heads[1] > heads[1] - heads[0] - 0.05)
 
+	# ── hard seltzer: fizz up, gone in seconds, and graded on a full glass ───
+	mg = await _new_mg()
+	mg.set_beer_style("American Wheat")
+	await _pour(mg, func(_m): return 0.0, 12.0)
+	var wheat0: float = mg._foam_oz
+	for i in range(180):
+		mg._process(1.0 / 60.0)
+	_ok("a wheat beer still has its head after 3 s (%.2f of %.2f oz)" % [mg._foam_oz, wheat0], mg._foam_oz > wheat0 * 0.5)
+	mg.queue_free(); await process_frame
+	mg = await _new_mg()
+	mg.set_beer_style("Hard Seltzer")
+	await _pour(mg, func(_m): return 0.0, 15.2)
+	var fizz: float = mg._foam_oz
+	_ok("seltzer does fizz up while it pours (%.2f oz)" % fizz, fizz > 0.3)
+	_ok("served mid-fizz it's a short pour (%s)" % mg._grade(), mg._grade() == "underpour")
+	for i in range(240):
+		mg._process(1.0 / 60.0)
+	_ok("the fizz is all but gone in 4 s (%.2f oz)" % mg._foam_oz, mg._foam_oz < 0.15)
+	await _pour(mg, func(_m): return 0.0, 15.9)
+	for i in range(240):
+		mg._process(1.0 / 60.0)
+	print("topped up: seltzer %.2f  head %.2f  spilled %.2f" % [mg._liquid_oz, mg._foam_oz, mg._spilled_oz])
+	_ok("topped up, a full glass with no head is a perfect pour (%s)" % mg._grade(), mg._grade() == "perfect")
+	var served := {}
+	mg.pour_complete.connect(func(r): served.merge(r, true))
+	mg._serve()
+	_ok("no foam and no lacing on the bar", served["pour_tag"] == "perfect" and served["look"]["foam_oz"] < 0.01 and served["look"]["foam_peak_vf"] == 0.0)
+	mg.queue_free(); await process_frame
+
 	print("=== pour foam: %d fail(s)" % fails)
 	quit(fails)
 

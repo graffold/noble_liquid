@@ -30,6 +30,7 @@ var parts_list: ItemList
 const ADJUNCT_VARS: Array = [
 	"lactose_lbs", "honey_lbs",
 	"coriander_oz", "orange_peel_oz", "vanilla_oz",
+	"dextrose_lbs", "yeast_nutrient_oz", "extract_alcohol_oz",
 ]
 
 
@@ -167,6 +168,12 @@ func _refresh_ingredients() -> void:
 					break
 			var lbs_val: float = float(val) / 16.0
 			hop_entries.append({"display": db_name, "lbs": lbs_val, "aa": aa})
+
+	# ── Flavorings for hard seltzer, bought and your own ──
+	var fss = get_node_or_null("/root/FlavorSupplyState")
+	if fss:
+		for l in fss.lots():
+			specialty_list.add_item("%s flavoring %s: %.1f oz" % [l["name"], fss.stars_text(l["star"]), l["oz"]])
 
 	# Sort hops alphabetically by display name
 	hop_entries.sort_custom(func(a, b): return a["display"].to_lower() < b["display"].to_lower())

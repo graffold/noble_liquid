@@ -24,7 +24,8 @@
 #   Blending barrels lifts a sour by a few points too.
 # All of that together stops at CEILING (94), and gets harder to earn above KNEE. The last
 # 5 points are the perfect dose of the right salt (BrewSalts), or SourFinish for a sour, in a
-# beer that's drunk at its peak (PeakFreshness).
+# beer that's drunk at its peak (PeakFreshness). A hard seltzer has no malt or salts: its
+# flavoring's quality and dose stand in for them (Seltzer).
 class_name BeerQualityCalculator
 
 class FinishedBatch:
@@ -86,6 +87,7 @@ class FinishedBatch:
 	var final_plato: float = -1.0
 	var fruit_aim: float = -1.0                 # -1 = no fruit
 	var fruit_rate: float = 0.0                  # lb per bbl
+	var seltzer_pts: float = 0.0                 # hard seltzer: how close the flavor is to its sweet spot (Seltzer)
 	var blend_bonus: float = 0.0                 # SourBlendTank: more depth than any one barrel
 	var sour_finish: Dictionary = {"pts": 0.0, "parts": []}      # SourFinish.check()
 	var is_sour: bool = false                    # its last points come from there, not from salts
@@ -199,6 +201,10 @@ static func batch_from_data(d: Dictionary) -> FinishedBatch:
 	batch.final_plato = float(d.get("final_plato", -1.0))
 	batch.fruit_aim = SourBeer.fruit_aim(d)
 	batch.fruit_rate = float(d.get("fruit_rate", 0.0))
+	if Seltzer.is_seltzer(d):      # its flavoring stands in for malt and hops, and its dose for the salts
+		batch.malt_quality = Seltzer.quality(d)
+		batch.hop_quality = batch.malt_quality
+		batch.seltzer_pts = float(Seltzer.check(d)["pts"])
 	batch.blend_bonus = float(d.get("blend_bonus", 0.0))
 	batch.is_sour = SourFinish.applies(batch.target_style, float(d.get("sour_age", -1.0)))
 	batch.sour_finish = SourFinish.check(d)
@@ -223,13 +229,15 @@ static func score(batch: FinishedBatch) -> BeerQualityResult:
 	result.fruit_adj         = SourBeer.fruit_adj(batch.final_plato, batch.fruit_aim, batch.fruit_rate)
 	result.blend_adj         = batch.blend_bonus * SourFinish.BLEND_LIFT
 	result.sour_adj          = float(batch.sour_finish["pts"])
-	result.salt_adj          = 0.0 if batch.is_sour else BrewSalts.quality_adj(batch.salts, batch.target_style, batch.water_type, batch.actual_srm, batch.water_ppm)
+	result.salt_adj          = 0.0 if batch.is_sour else BrewSalts.quality_adj(batch.salts, batch.target_style, batch.water_type, batch.actual_srm, batch.water_ppm) + batch.seltzer_pts
 	result.peak              = PeakFreshness.at(batch.target_style, batch.days_since_packaged)
 	var raw: float = (result.style_match_score + result.process_score + result.freshness_score \
 		+ result.ingredient_score) * BASE_SHARE + result.malt_adj + result.hop_adj + result.water_adj \
 		+ result.know_adj + result.acid_adj + result.fruit_adj + result.blend_adj
 	var last: float = result.salt_adj + result.sour_adj
 	var finish: float = last * (result.peak if last > 0.0 else 1.0)
+	if batch.target_style == Seltzer.STYLE:
+		finish -= Seltzer.SIMPLE
 	result.total_score = clampf(ceiling(raw + result.flavor_adj) + finish, 0.0, 100.0)
 	result.judge_total = clampf(ceiling(raw + result.judge_flavor_adj) + finish, 0.0, 100.0)
 	# Wrong yeast comes off the end, past the ceiling, so great water and salts can't hide it.
