@@ -13,11 +13,12 @@
 #
 # ── Ingredient influence ──────────────────────────────────────────────────────
 # The player can SELL their own farm malt and home-grown hops to any brewery
-# (Brewers screen). What a brewery is holding from you goes into its next fest
-# beer, by its stars: (quality − 62) × 0.125 per
-# ingredient → 5★ ≈ +3.75, 4★ ≈ +1.9, 2★ ≈ −2.1, 1★ ≈ −5.6. Weighted by what the
-# fest leans on (hops for hazy/wet hop, malt for lagers/stouts) and by how much
-# of a batch you covered. So: back an underdog with 5★ malt, or quietly undercut
+# (Brewers screen). What a brewery is holding from you replaces its own malt and
+# hops in its next fest beer, for the same points as in yours (MALT_QUALITY_PTS):
+# 5★ in place of 3★ ≈ +1.9 per ingredient, 1★ ≈ −2.8. A brewery that already buys
+# good malt for this fest gains less and loses more. Weighted by what the fest
+# leans on (hops for hazy/wet hop, malt for lagers/stouts) and by how much of a
+# batch you covered. So: back an underdog with 5★ malt, or quietly undercut
 # a rival with 1★ sacks (they notice — standing drops).
 extends Node
 
@@ -76,8 +77,8 @@ const LEAN := {
 	"Xmas FEST":            { "malt": 1.0, "hops": 0.3 },
 }
 
-const NOISE_SD := 1.8
-const QUALITY_PTS := 0.125        # rivals swing twice as far as your own beer does (MALT_QUALITY_PTS), so backing one matters
+const NOISE_SD := 1.0
+const QUALITY_PTS := 0.0625       # same as BeerQualityCalculator.MALT_QUALITY_PTS
 const BASELINE_Q := 62.0          # 3★ = what they'd use anyway → no change
 const MALT_PER_ENTRY := 400.0     # lbs of malt in one fest batch
 const HOP_PER_ENTRY := 160.0      # oz of hops in one fest batch (10 lb)
@@ -178,7 +179,7 @@ static func fest_styles(fest_name: String) -> Array:
 	return []
 
 ## Every NPC brewery's beer for this fest (before your stock + luck):
-## { brewery: { score, style, water_adj } }. All 19 enter every fest.
+## { brewery: { score, style, water_adj, salts, salt_adj } }. All 19 enter every fest.
 static func field_for(fest_name: String) -> Dictionary:
 	var styles := fest_styles(fest_name)
 	var out := {}
@@ -365,11 +366,12 @@ func boost_for(brewery: String, fest_name: String) -> float:
 	if not supply.has(brewery):
 		return 0.0
 	var s: Dictionary = supply[brewery]
+	var own := NpcBreweryCatalog.house_quality(NpcBreweryCatalog.by_name(brewery), fest_name)
 	var lean: Dictionary = LEAN.get(fest_name, { "malt": 0.8, "hops": 0.5 })
 	var malt_cov := clampf(float(s.get("malt_lbs", 0.0)) / MALT_PER_ENTRY, 0.0, 1.0)
 	var hop_cov := clampf(float(s.get("hop_oz", 0.0)) / HOP_PER_ENTRY, 0.0, 1.0)
-	var malt_adj := (float(s.get("malt_q", BASELINE_Q)) - BASELINE_Q) * QUALITY_PTS * malt_cov * float(lean["malt"])
-	var hop_adj := (float(s.get("hop_q", BASELINE_Q)) - BASELINE_Q) * QUALITY_PTS * hop_cov * float(lean["hops"])
+	var malt_adj := (float(s.get("malt_q", own)) - own) * QUALITY_PTS * malt_cov * float(lean["malt"])
+	var hop_adj := (float(s.get("hop_q", own)) - own) * QUALITY_PTS * hop_cov * float(lean["hops"])
 	return malt_adj + hop_adj
 
 ## The fest batch uses up what they were holding from you.

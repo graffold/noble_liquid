@@ -9,9 +9,10 @@
 #     building/bar style, wall + floor colours, and the 3-zone tank paint
 #     (TankPaint: body / trim = dome & seams / fit = pipes & manway; finish index
 #     0 = Factory Stainless, 1.. = LiveryDesign.FINISH_NAMES).
-#   • its FEST strength (FestHosts): craft + style-family affinity + fest
-#     signature + WATER (right or wrong for the style, as for the player's beer).
-#     Most breweries run on Town Water or ONE water; only the player can switch.
+#   • its FEST beer (fest_rating): scored by BeerQualityCalculator, the same rules as the
+#     player's. craft = how cleanly they brew, aff / sig = the beers they brew most (so
+#     they know them best, and buy better malt for a sig FEST), water = town or one spring, salt_miss = how far they land from
+#     the perfect ppm (share of half the safe range). No salt_miss = plain water, no salts.
 #
 # layout:
 #   "side"        brewery west, taproom east (like the player's start)
@@ -42,9 +43,15 @@ const F_HOLO := 9
 const F_SOFT := 10
 
 const PLAYER_FIELD_SIZE := 20
-## FEST points for brewing with the right / wrong water (their ratings are tuned around these).
-const WATER_RIGHT := 8.0
-const WATER_WRONG := -5.0
+## Points a brewery at craft 72 / 81 loses on brew day, and per point of aff below 0
+## (a kind of beer they hardly ever make).
+const SLIP_ROUGH := 4.0
+const SLIP_CLEAN := 0.0
+const SLIP_OFF_FAMILY := 1.0
+## Malt and hops they use: 3 stars, and better for a FEST they care about (per point of sig).
+const HOUSE_QUALITY := 62.0
+const SIG_QUALITY := 4.0
+const HOUSE_BEER_EDGE := 1.0
 
 ## static var (not const): BreweryOpenings writes opened / founder / rookie onto entries.
 static var BREWERIES: Array = [
@@ -76,7 +83,7 @@ static var BREWERIES: Array = [
 		"custom": {"floor": "concrete"},
 		"brewer": "Leslie", "borough": "Clonewood",
 		"blurb": "Leslie's efficiency machine: a 100 BBL line, a distribution dock and a taproom sized for show, not dwell.",
-		"bh": 100, "water": "city", "layout": "side",
+		"bh": 100, "water": "city", "salt_miss": 0.15, "layout": "side",
 		"brewery": [20, 14], "taproom": [8, 8],
 		"fv": [["fv", 100, 8], ["fvh", 120, 2]], "bbt": [100, 3],
 		"extras": {"pallets": 6},
@@ -114,7 +121,7 @@ static var BREWERIES: Array = [
 		"custom": {"floor": "concrete", "bartop": "quartz"},
 		"brewer": "Taproom Liz", "borough": "Crystal Oasis",
 		"blurb": "Liz's lab-clean lager house: soft Alpine water she built herself, stacked horizontal lagering tanks, a release-party events room.",
-		"bh": 50, "water": "soft", "layout": "side",
+		"bh": 50, "water": "soft", "salt_miss": 0.05, "layout": "side",
 		"brewery": [16, 12], "taproom": [10, 10],
 		"fv": [["fv", 50, 4], ["fvh", 60, 4]], "bbt": [50, 2],
 		"extras": {},
@@ -132,7 +139,7 @@ static var BREWERIES: Array = [
 		"custom": {"floor": "slate", "bartop": "zinc"},
 		"brewer": "Hipster Warwick", "borough": "The Heights",
 		"blurb": "The hype house. Matte-black and electric-yellow tanks behind a glass wall, Haze Hollow water, and a taproom with a line out the door.",
-		"bh": 50, "water": "round", "layout": "glass_front",
+		"bh": 50, "water": "round", "salt_miss": 0.15, "layout": "glass_front",
 		"brewery": [14, 12], "taproom": [14, 12],
 		"fv": [["fv", 100, 6], ["fv", 50, 2]], "bbt": [100, 2],
 		"extras": {"pallets": 2},
@@ -150,7 +157,7 @@ static var BREWERIES: Array = [
 		"custom": {"bartop": "copper"},
 		"brewer": "Ingrid Haas", "brewer_role": "Braumeisterin", "borough": "Crystal Oasis",
 		"blurb": "A lakeside German house: horizontal lager tanks, an open-top hefe fermenter and a beer garden that fills every summer weekend.",
-		"bh": 50, "water": "round", "layout": "side",
+		"bh": 50, "water": "round", "salt_miss": 0.4, "layout": "side",
 		"brewery": [14, 12], "taproom": [10, 8],
 		"fv": [["fvh", 60, 4], ["fv", 50, 3]], "bbt": [50, 2],
 		"extras": {"barrels": 4},
@@ -171,7 +178,7 @@ static var BREWERIES: Array = [
 		"custom": {"floor": "concrete", "bartop": "zinc"},
 		"brewer": "Big Lou Kowalski", "brewer_role": "Head Brewer", "borough": "Clonewood",
 		"blurb": "An old factory floor turned brewpub: one long row of tanks, ambers and porters for the after-work crowd.",
-		"bh": 50, "water": "city", "layout": "side",
+		"bh": 50, "water": "city", "salt_miss": 0.45, "layout": "side",
 		"brewery": [14, 12], "taproom": [12, 10],
 		"fv": [["fv", 50, 6]], "bbt": [50, 2],
 		"extras": {"pallets": 2},
@@ -192,7 +199,7 @@ static var BREWERIES: Array = [
 		"custom": {"bartop": "copper"},
 		"brewer": "Taproom Ron", "borough": "Vista Point",
 		"blurb": "Ron's cozy neighbourhood pub brewery: oxblood and brass tanks, a few porter barrels, regulars who've had the same stool for ten years.",
-		"bh": 15, "water": "city", "layout": "side",
+		"bh": 15, "water": "city", "salt_miss": 0.1, "layout": "side",
 		"brewery": [11, 10], "taproom": [8, 8],
 		"fv": [["fv", 15, 4], ["fvs", 30, 2]], "bbt": [15, 2],
 		"extras": {"barrels": 6},
@@ -200,7 +207,7 @@ static var BREWERIES: Array = [
 		"wall": "#4a3a2e", "trim": "#b08a3e", "floor": "#a38d7a",
 		"paint": {"body": ["#6e1f24", F_SATIN], "trim": ["#b08a3e", F_METALLIC], "fit": ["#ffffff", F_BRUSHED]},
 		"craft": 81, "aff": {"hoppy": 4, "dark": 4, "strong": 2, "crisp": 0, "farmhouse": -1, "sour": -4, "other": 0},
-		"sig": {"Irish FEST": 4},
+		"house_beer": "Dry Irish Stout", "sig": {"Irish FEST": 4},
 		"greeting": ["Pull up a stool. That one wobbles — it's tradition.",
 			"Good beer's mostly patience and clean hoses. The rest is listening."],
 	},
@@ -210,7 +217,7 @@ static var BREWERIES: Array = [
 		"custom": {"floor": "terrazzo"},
 		"brewer": "Hipster Thuban", "borough": "The Heights",
 		"blurb": "More taproom than brewery: a cramped 15 BBL with slushy machines, holographic pink tanks and murals on every wall.",
-		"bh": 15, "water": "city", "layout": "glass_front",
+		"bh": 15, "water": "city", "salt_miss": 0.3, "layout": "glass_front",
 		"brewery": [9, 7], "taproom": [16, 12],
 		"fv": [["fv", 15, 4], ["fv", 30, 1]], "bbt": [15, 2],
 		"extras": {"blend_tank": 1},
@@ -228,7 +235,7 @@ static var BREWERIES: Array = [
 		"custom": {"bartop": "copper"},
 		"brewer": "Dashiell 'Dash' Okonkwo", "borough": "Crystal Oasis",
 		"blurb": "Dash's restaurant brewery: a small brewhouse beside an open kitchen, midnight-blue and gold tanks, and a dining room that books out weeks ahead.",
-		"bh": 15, "water": "city", "layout": "glass_front",
+		"bh": 15, "water": "city", "salt_miss": 0.2, "layout": "glass_front",
 		"brewery": [9, 8], "taproom": [14, 12],
 		"fv": [["fv", 15, 3], ["fvs", 15, 2]], "bbt": [15, 1],
 		"extras": {"barrels": 4},
@@ -245,7 +252,7 @@ static var BREWERIES: Array = [
 		"pack": ["bottle"],
 		"brewer": "Farmer Otis", "borough": "Maple Meadows",
 		"blurb": "A second-hand 15 BBL in a farm shed, a barrel barn twice its size, Pacific Bitter water from his own well, and a farm-stand taproom.",
-		"bh": 15, "water": "gypsum", "layout": "window",
+		"bh": 15, "water": "gypsum", "salt_miss": 0.2, "layout": "window",
 		"brewery": [9, 8], "taproom": [3, 4],
 		"fv": [["fv", 15, 3]], "bbt": [15, 1],
 		"annex": {"kind": "barrel_room", "size": [10, 8], "barrels": 40},
@@ -263,7 +270,7 @@ static var BREWERIES: Array = [
 		"pack": ["bottle750"],
 		"brewer": "Wren", "borough": "Vista Point",
 		"blurb": "Wren's wild cellar: a coolship loft open to the ridge air, foeders, a barrel cellar, Alpine spring water and a tiny bottle shop.",
-		"bh": 15, "water": "soft", "layout": "window",
+		"bh": 15, "water": "soft", "salt_miss": 0.2, "layout": "window",
 		"brewery": [8, 8], "taproom": [4, 4],
 		"fv": [["fv", 15, 2]], "bbt": [15, 1],
 		"annex": {"kind": "coolship_loft", "size": [10, 10], "barrels": 30, "foeders": 4, "coolship": 1},
@@ -272,7 +279,7 @@ static var BREWERIES: Array = [
 		"wall": "#2e2420", "trim": "#8d8f91", "floor": "#7d736a",
 		"paint": {"body": ["#33363a", F_MATTE], "trim": ["#c8cbcd", F_BRUSHED], "fit": ["#ffffff", F_STAINLESS]},
 		"craft": 77, "aff": {"sour": 5, "farmhouse": 4, "strong": 0, "crisp": 0, "hoppy": -2, "dark": -3, "other": -1},
-		"sig": {"Sweetheart Sour FEST": 4},
+		"sig": {"Sweetheart Sour FEST": 8},
 		"greeting": ["The coolship's open tonight if the wind stays west. You're welcome to watch. Quietly.",
 			"It's not dangerous. It's patient. The name was a joke that stuck."],
 	},
@@ -281,7 +288,7 @@ static var BREWERIES: Array = [
 		"pack": ["can"],
 		"brewer": "Gus 'Keller' Marlow", "borough": "Clonewood",
 		"blurb": "Gus's garage brewery: horizontal lager tanks stacked three high, the only unpainted tanks in town — polished to a mirror — and a garage-door bar.",
-		"bh": 15, "water": "city", "layout": "window",
+		"bh": 15, "water": "city", "salt_miss": 0.1, "layout": "window",
 		"brewery": [7, 10], "taproom": [3, 5],
 		"fv": [["fvh", 15, 6], ["fv", 15, 2]], "bbt": [15, 1],
 		"extras": {},
@@ -299,7 +306,7 @@ static var BREWERIES: Array = [
 		"custom": {"floor": "slate", "bartop": "rose_gold"},
 		"brewer": "Sloane Archer", "brewer_role": "Founder", "borough": "Crystal Oasis",
 		"blurb": "Exclusive barrel-aged stouts: a tiny brewhouse, a huge barrel vault, Deepstone Dark water, and a reservation-only lounge.",
-		"bh": 15, "water": "limestone", "layout": "side",
+		"bh": 15, "water": "limestone", "salt_miss": 0.35, "layout": "side",
 		"brewery": [6, 7], "taproom": [6, 5],
 		"fv": [["fv", 15, 3], ["fvs", 30, 1]], "bbt": [15, 1],
 		"annex": {"kind": "barrel_room", "size": [6, 4], "barrels": 48},
@@ -320,7 +327,7 @@ static var BREWERIES: Array = [
 		"pack": ["bottle"],
 		"brewer": "Anselm Duval", "brewer_role": "Brewer", "borough": "Vista Point",
 		"blurb": "Abbey-style Belgians on the ridge: stubby fermenters, a bottle-conditioning room, Alpine spring water and a hushed tasting hall.",
-		"bh": 15, "water": "soft", "layout": "side",
+		"bh": 15, "water": "soft", "salt_miss": 0.35, "layout": "side",
 		"brewery": [9, 8], "taproom": [6, 8],
 		"fv": [["fvs", 15, 4]], "bbt": [15, 1],
 		"extras": {"bottle_pallets": 3},
@@ -340,7 +347,7 @@ static var BREWERIES: Array = [
 		"pack": ["can"],
 		"brewer": "Junie Mae Holt", "brewer_role": "Owner", "borough": "Maple Meadows",
 		"blurb": "A family farm reopened as a brewery: tanks in the old dairy barn, a hayloft taproom and a lawn full of picnic blankets.",
-		"bh": 15, "water": "city", "layout": "side",
+		"bh": 15, "water": "city", "salt_miss": 0.6, "layout": "side",
 		"brewery": [10, 10], "taproom": [10, 8],
 		"fv": [["fv", 15, 4]], "bbt": [15, 1],
 		"extras": {"barrels": 4},
@@ -378,7 +385,7 @@ static var BREWERIES: Array = [
 		"id": "odd_chirping", "name": "Odd Chirping Brewing", "council": true,
 		"brewer": "Brad", "borough": "Maple Meadows",
 		"blurb": "Brad's 5 BBL chaos: second-hand tanks in every colour, an old foeder, honey and fruit everywhere, and a yard full of chickens.",
-		"bh": 5, "water": "city", "layout": "side",
+		"bh": 5, "water": "city", "salt_miss": 0.35, "layout": "side",
 		"brewery": [6, 6], "taproom": [6, 6],
 		"fv": [["fv", 5, 3], ["fvs", 5, 1]], "bbt": [5, 1],
 		"extras": {"barrels": 6, "foeders": 1, "mismatched": true},
@@ -395,7 +402,7 @@ static var BREWERIES: Array = [
 		"pack": ["can"],
 		"brewer": "Jace Kim", "brewer_role": "Founder", "borough": "The Heights",
 		"blurb": "A nano IPA chaser: 5 BBL tanks wherever they fit, gypsum salts in everything, stickers on everything else.",
-		"bh": 5, "water": "gypsum", "layout": "side",
+		"bh": 5, "water": "gypsum", "salt_miss": 0.7, "layout": "side",
 		"brewery": [5, 6], "taproom": [5, 6],
 		"fv": [["fv", 5, 2], ["fv", 15, 1]], "bbt": [5, 1],
 		"extras": {},
@@ -496,26 +503,63 @@ static func look_for(b: Dictionary) -> CharacterAppearance:
 static func water_name(b: Dictionary) -> String:
 	return Waters.water_name(str(b.get("water", "city")))
 
-## This brewery's beer for a fest: the best of the fest's styles once craft,
-## style-family affinity, the fest signature and WATER are counted.
-## Returns { score, style, water_adj }.
-static func fest_rating(b: Dictionary, fest_name: String, styles: Array) -> Dictionary:
-	var craft := float(b.get("craft", 75.0))
+## The salts this brewery puts in a style: { salt: ppm added }. {} = plain water, or a spring
+## that already holds enough.
+static func salts_for(b: Dictionary, style: String) -> Dictionary:
+	var r := BrewSalts.range_for(style)
+	if not b.has("salt_miss") or r.is_empty():
+		return {}
+	var perfect := BrewSalts.perfect_ppm(style, _srm(style))
+	var off := float(b["salt_miss"]) * (float(r["hi"]) - float(r["lo"])) * 0.5
+	if perfect + off > float(r["hi"]):
+		off = -off
+	var add := perfect + off - BrewSalts.water_ppm(r["salt"], str(b.get("water", "city")))
+	return {r["salt"]: add} if add > 0.0 else {}
+
+static func _srm(style: String) -> float:
+	var st = BeerStyleDatabase.get_style(style)
+	return (float(st.srm_min) + float(st.srm_max)) / 2.0 if st else 0.0
+
+## The malt and hops (MaltQuality 0-100) this brewery puts in its beer for a fest.
+static func house_quality(b: Dictionary, fest_name: String) -> float:
+	return minf(HOUSE_QUALITY + SIG_QUALITY * float((b.get("sig", {}) as Dictionary).get(fest_name, 0.0)), 92.0)
+
+## This brewery's beer in one style, scored like the player's: { score, water_adj, salts, salt_adj }.
+static func beer_rating(b: Dictionary, fest_name: String, style: String) -> Dictionary:
 	var aff: Dictionary = b.get("aff", {})
+	var knack := float(aff.get(StyleSimilarity.family_of(style), aff.get("other", 0.0)))
 	var sig := float((b.get("sig", {}) as Dictionary).get(fest_name, 0.0))
-	var water := str(b.get("water", "city"))
-	var best := -999.0
-	var best_style := ""
-	var best_w := 0.0
+	var st = BeerStyleDatabase.get_style(style)
+	var salts := salts_for(b, style)
+	var q := house_quality(b, fest_name)
+	var d := {"target_style": style, "malt_quality": q, "hop_quality": q, "water": str(b.get("water", "city")), "salts": salts,
+		"brand_brews": clampi(roundi(3.0 + 2.0 * (knack + sig)), 1, BrandKnowledge.MASTER_BREWS)}
+	if st:
+		d.merge({"actual_abv": (st.abv_min + st.abv_max) / 2.0, "actual_ibu": (st.ibu_min + st.ibu_max) / 2.0, "actual_srm": _srm(style),
+			"mash_temp_f": MashCalculator.ideal_mash_temp_for_style(st.sweetness_min, st.sweetness_max), "mash_time_min": 60,
+			"body_score": (st.sweetness_min + st.sweetness_max) / 2.0})
+	if SourBeer.is_sour_style(style):
+		d["beer_ph"] = SourBeer.SOUR_HIGH
+	var BQC = load("res://scripts/beer/beer_quality_calculator.gd")      # loaded here: tests compile this file before the autoloads
+	var batch = BQC.batch_from_data(d)
+	batch.days_since_packaged = int(PeakFreshness.window(style)[0])      # brewed for the day
+	var res = BQC.score(batch)
+	# A newly opened brewery is still finding its feet ("rookie", set by BreweryOpenings).
+	var slip := remap(clampf(float(b.get("craft", 75.0)), 72.0, 81.0), 72.0, 81.0, SLIP_ROUGH, SLIP_CLEAN) \
+		+ SLIP_OFF_FAMILY * maxf(-knack, 0.0) + float(b.get("rookie", 0.0))
+	return {"score": res.total_score - slip, "water_adj": res.water_adj, "salts": salts, "salt_adj": res.salt_adj}
+
+## This brewery's beer for a fest: the one it brews best, or its house beer when that's about as good.
+## Returns { score, style, water_adj, salts, salt_adj }.
+static func fest_rating(b: Dictionary, fest_name: String, styles: Array) -> Dictionary:
+	var best := {"score": -999.0, "style": "", "water_adj": 0.0, "salts": {}, "salt_adj": 0.0}
+	var house := {}
 	for s in styles:
-		var style := str(s)
-		var fam := StyleSimilarity.family_of(style)
-		var m := Waters.match_for(water, style)
-		var w := WATER_RIGHT if m > 0 else (WATER_WRONG if m < 0 else 0.0)
-		# A newly opened brewery is still finding its feet ("rookie", set by BreweryOpenings).
-		var sc := craft + float(aff.get(fam, aff.get("other", 0.0))) + sig + w - float(b.get("rookie", 0.0))
-		if sc > best:
-			best = sc
-			best_style = style
-			best_w = w
-	return {"score": best, "style": best_style, "water_adj": best_w}
+		var r := beer_rating(b, fest_name, str(s)).merged({"style": str(s)})
+		if float(r["score"]) > float(best["score"]):
+			best = r
+		if str(s) == str(b.get("house_beer", "")):
+			house = r
+	if not house.is_empty() and float(best["score"]) - float(house["score"]) <= HOUSE_BEER_EDGE:
+		return house
+	return best
