@@ -42,6 +42,8 @@ func _run() -> void:
 				_check(false, "%s says nothing about itself" % s["name"])
 			if s["kind"] == "brewery":
 				listed[s["name"]] = b["name"]
+		for kind in ["shortcut", "jump", "fun"]:
+			_check(town_map.places(b).any(func(s): return s["kind"] == kind), "%s has a %s to find" % [b["name"], kind])
 		for type in accounts.NAMED[id]:
 			for nm in accounts.NAMED[id][type]:
 				_check(nm in names, "%s is on the %s map" % [nm, b["name"]])
@@ -57,6 +59,10 @@ func _run() -> void:
 	screen._on_map_input(click)
 	_check(screen._picked.get("name") == "The Vault", "clicking a landmark picks it")
 	_check("gold" in screen._about.text, "it says which glass to look for")
+	var ramps: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/heights2/heights2.json"))["ramps"]
+	for j in screen.boroughs["the_heights"]["jumps"]:
+		var real := ramps.any(func(r): return r["pos"] == j["from"]) and ramps.any(func(r): return r["pos"] == j["to"])
+		_check(real == j.get("built", false), "%s: the map is right about its ramps" % j["name"])
 	screen._close()
 	await process_frame
 	_check(not paused, "closing it unpauses")

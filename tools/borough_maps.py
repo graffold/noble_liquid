@@ -70,12 +70,28 @@ ICONS = {
     "resort": SHADOW.format(34) + '<path d="M-30 0v-46h26V0zM-4 0v-34h34V0z" fill="#fffaf0"/><path d="M-32-46h30v-5h-30zM-4-34h36v-5H-4z" fill="#3a8b95"/><g fill="#a9d0e0"><path d="M-26-40h6v7h-6zM-15-40h6v7h-6zM-26-28h6v7h-6zM-15-28h6v7h-6zM-26-16h6v7h-6zM-15-16h6v7h-6zM2-28h7v7H2zM14-28h7v7h-7zM2-16h7v7H2zM14-16h7v7h-7z"/></g><path d="M34 0v-18" stroke="#6b4a32" stroke-width="3"/><path d="M34-18q-12-7-12 3 6-5 12-3 6-2 12 3 0-10-12-3z" fill="#5f9a55"/>',
     "marina": '<path d="M-38-3h76" stroke="#8b5a3c" stroke-width="7"/><path d="M-30-3v13M-10-3v13M10-3v13M30-3v13" stroke="#6b4a32" stroke-width="4"/><g transform="translate(-20 -7) scale(1.5)"><use href="#boat"/></g><g transform="translate(16 -7) scale(1.9)"><use href="#boat"/></g>',
     "garage": SHADOW.format(34) + '<path d="M-32 0v-26h64V0z" fill="#e6d9bf"/><path d="M-35-26h70v-7h-70z" fill="#22466a"/><path d="M-27 0v-18H-2V0zM3 0v-18h25V0z" fill="#46596a"/><path d="M-25-2v-7l4-6h13l4 6v7z" fill="#d8623a"/><path d="M5-2v-7l4-6h13l4 6v7z" fill="#f2cf7e"/><path d="M-20-9l2-4h7l2 4zM10-9l2-4h7l2 4z" fill="#a9d0e0"/>',
+    "maze": '<path d="M-30-40h60V0h-60z" fill="#cfa03c"/><path d="M-26-36h52v32h-22M-26-36v32h12M-18-28h36v16h-26v-8h16M-18-28v16" fill="none" stroke="#5f8a3c" stroke-width="5"/>',
+    "duck": SHADOW.format(26) + '<path d="M-26-14q4 14 22 14h8q16 0 16-15 0-7-8-8 6-12-5-16-14-3-14 10 0 9-7 11-6 1-12 4z" fill="#f2cf7e"/><path d="M16-33l14 5-13 4z" fill="#d8623a"/><circle cx="11" cy="-32" r="2.5" fill="#1b3342"/><path d="M-10-12q9 9 18 0" fill="none" stroke="#cfa03c" stroke-width="3"/>',
+    "oval": '<ellipse cy="-14" rx="40" ry="18" fill="#a9744a"/><ellipse cy="-14" rx="22" ry="8" fill="#8fae5a"/><ellipse cy="-14" rx="31" ry="13" fill="none" stroke="#fbf5f0" stroke-width="2" stroke-dasharray="6 6"/>',
+    "screen": SHADOW.format(32) + '<path d="M-22 0v-20M22 0v-20" stroke="#4a4038" stroke-width="4"/><path d="M-32-52h64v34h-64z" fill="#1b3342"/><path d="M-28-48h56v26h-56z" fill="#fbf5f0"/><path d="M-6-43l14 8-14 8z" fill="#a83c2c"/>',
+    "carwash": SHADOW.format(32) + '<path d="M-30 0v-34h60V0z" fill="#3a8b95"/><path d="M-18 0v-22h36V0z" fill="#1b3342"/><path d="M-12-22v18M-4-22v18M4-22v18M12-22v18" stroke="#f5b5a8" stroke-width="5"/><g fill="#fbf5f0"><circle cx="-18" cy="-42" r="6"/><circle cx="-6" cy="-47" r="8"/><circle cx="9" cy="-43" r="6"/><circle cx="20" cy="-49" r="4"/></g>',
+    "hill": SHADOW.format(40) + '<path d="M-42 0q16-8 24-30t18-18 18 22 24 26z" fill="#7a6a5c"/><path d="M0-48q10 2 18 22t24 26H12q4-24-12-48z" fill="#5f5147"/><path d="M-22-4q12-14 18-12t10-16" fill="none" stroke="#efe0b8" stroke-width="3" stroke-dasharray="5 4"/>',
+    "balloon": SHADOW.format(12) + '<path d="M-7-14L-16-34M7-14l9-20" stroke="#4a4038" stroke-width="2"/><path d="M-22-46a22 22 0 0 1 44 0q0 12-14 22H-8q-14-10-14-22z" fill="#a83c2c"/><path d="M-9-24q-6-24 1-43h16q7 19 1 43z" fill="#f2cf7e"/><path d="M-7-14H7v12H-7z" fill="#8b5a3c"/>',
+    "echo": SHADOW.format(26) + '<path d="M-30 0l8-34 10 4L-6-46 4-20 8 0z" fill="#8a9399"/><g fill="none" stroke="#d8623a" stroke-width="4" stroke-linecap="round"><path d="M12-30q6 7 0 14M20-37q12 14 0 28M28-44q18 21 0 42"/></g>',
+    "soapbox": '<path d="M-34 4L34-14V4z" fill="#8fae5a"/><g transform="rotate(-15) translate(0 -10)"><path d="M-22 0v-10h30l12 6V0z" fill="#a83c2c"/><path d="M-10-10v-8h4v8z" fill="#4a4038"/><circle cx="-14" cy="2" r="6" fill="#1b3342"/><circle cx="12" cy="2" r="6" fill="#1b3342"/><circle cx="-1" cy="-16" r="6" fill="#d2b48c"/></g>',
+    "flag": SHADOW.format(22) + '<path d="M-20 0v-52M20 0v-52" stroke="#4a4038" stroke-width="4"/><path d="M-22-54h44v18h-44z" fill="#fbf5f0"/><path d="M-22-54h9v9h-9zM-4-54h9v9h-9zM14-54h8v9h-8zM-13-45h9v9h-9zM5-45h9v9H5z" fill="#1b3342"/>',
+    "beach": '<ellipse cy="-2" rx="32" ry="9" fill="#efe0b8"/><path d="M2-2l-6-42" stroke="#6b4a32" stroke-width="3"/><path d="M-32-30q8-24 28-20 22-2 28 14z" fill="#d8623a"/><path d="M-14-33q0-14 10-17 10 2 10 14z" fill="#fbf5f0"/>',
+    "seaplane": '<path d="M-26 0h22M4 0h22" stroke="#6b4a32" stroke-width="5" stroke-linecap="round"/><path d="M-14 0v-12M14 0v-12" stroke="#4a4038" stroke-width="3"/><path d="M-34-26l8 4h42q12 1 12 7t-12 5h-34q-10-2-16-16z" fill="#fbf5f0"/><path d="M-12-26h30v-5h-30z" fill="#a83c2c"/><path d="M8-22h10l4 5H8z" fill="#a9d0e0"/><path d="M30-26v22" stroke="#4a4038" stroke-width="3"/>',
+    "deck": SHADOW.format(30) + '<path d="M-28 0v-48h56V0z" fill="#c9ced0"/><path d="M-28-6h56M-28-20h56M-28-34h56" stroke="#46596a" stroke-width="7"/><path d="M-8-62H8v14H-8z" fill="#1f4fa0"/><path d="M-2-50v-9h3q4 1 0 5h-3" fill="none" stroke="#fbf5f0" stroke-width="2"/>',
+    "bowl": '<ellipse cy="-12" rx="36" ry="17" fill="#c9ced0"/><ellipse cy="-10" rx="28" ry="11" fill="#667178"/><g transform="translate(4 -20) rotate(-20)"><path d="M-15 0h30" stroke="#d8623a" stroke-width="5" stroke-linecap="round"/><circle cx="-9" cy="5" r="3" fill="#1b3342"/><circle cx="9" cy="5" r="3" fill="#1b3342"/></g>',
+    "piano": SHADOW.format(26) + '<path d="M-24 0v-40h48V0z" fill="#7a5ac0"/><path d="M-28-22h56v9h-56z" fill="#fbf5f0"/><path d="M-20-22v5M-12-22v5M-4-22v5M4-22v5M12-22v5M20-22v5" stroke="#1b3342" stroke-width="4"/><circle cx="-8" cy="-31" r="4" fill="#f2cf7e"/><circle cx="8" cy="-31" r="4" fill="#f5b5a8"/>',
+    "jump": "",
     "golf": '<ellipse cy="-4" rx="36" ry="15" fill="#7fae67"/><ellipse cx="6" cy="-6" rx="19" ry="8" fill="#9ccb7d"/><ellipse cx="-22" cy="-2" rx="8" ry="4" fill="#efe0b8"/><path d="M8-6v-38" stroke="#fbf5f0" stroke-width="3"/><path d="M9-44l20 7-20 7z" fill="#a83c2c"/>',
     "lighthouse": SHADOW.format(18) + '<path d="M-11 0l4-42H7l4 42z" fill="#fffaf0"/><path d="M-10-10l1.3-11h17.4l1.3 11zM-8-31l1-9H7l1 9z" fill="#a83c2c"/><path d="M-6-42v-10H6v10z" fill="#f2cf7e"/><path d="M-9-51L0-61l9 10z" fill="#1b3342"/><path d="M8-48l24-7v14z" fill="#f2cf7e" opacity=".5"/>',
 }
 STOP_ICON = {"pub": ("bar", "pub"), "dive_bar": ("bar", "pub"), "craft_bar": ("bar", "pub"), "restaurant": ("shop", "shop"),
              "market": ("shop", "market"), "bottle_shop": ("shop", "shop")}
-KIND_COLOR = {"home": RED, "brewery": "#a9601f", "bar": "#6a4a8f", "shop": "#2f6b58", "landmark": NAVY}
+KIND_COLOR = {"home": RED, "brewery": "#a9601f", "bar": "#6a4a8f", "shop": "#2f6b58", "landmark": NAVY, "fun": "#b0346a", "jump": "#c2481a"}
 
 
 def boroughs():
@@ -123,6 +139,11 @@ def stops(b):
     return out + [{"name": s["name"], "at": s["pos"], "area": s["area"], "kind": "home", "icon": "brewhouse"} for s in h["taprooms"]]
 
 
+def line(r):
+    """A street the way it's drawn: the suburb's Elms are straight, everything else bends softly."""
+    return vm.smooth(r["pts"]) if len(r["pts"]) > 2 and ("Elm" not in r["name"] or "curve" in r) else r["pts"]
+
+
 def to_valley(b, p):
     vx, vy, k = b["valley"]
     return vx + p[0] * k, vy + p[1] * k
@@ -139,13 +160,12 @@ def build_svg(bid):
         return W / 2 + (p[0] - cx) * k, H / 2 + (p[1] - cz) * k
     o = []
     add = o.append
-    ways = [dict(r, pts=[at(p) for p in r["pts"]]) for r in streets(b)]
-    for r in ways:
-        if not city and len(r["pts"]) > 2 and "Elm" not in r["name"]:
-            r["pts"] = vm.smooth(r["pts"])
+    ways = [dict(r, pts=[at(p) for p in (r["pts"] if city and r["kind"] != "shortcut" else line(r))]) for r in streets(b)]
     lines = [r["pts"] for r in ways]
     rail = vm.smooth([at(p) for p in b["rail"]]) if "rail" in b else []
     spots = [dict(s, xy=at(s["at"])) for s in b["spots"] + stops(b)]
+    jumps = [(j, at(j["from"]), at(j["to"])) for j in b["jumps"]]
+    spots += [{"name": j["name"], "kind": "jump", "icon": "jump", "xy": ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + 6), "tall": abs(q[1] - p[1]) > 2 * abs(q[0] - p[0])} for j, p, q in jumps]
     small = .62 if city else 1.0
     busy = lines + ([rail] if rail else [])
     water, lake, mountain, forest = [], [], [], []
@@ -191,7 +211,7 @@ def build_svg(bid):
             wide = max(34 * small, len(s["name"]) * (4.2 if city else 5.6))
             if abs(p[0] - x) < wide + gap and y - 58 * small - gap < p[1] < y + 26 + gap:
                 return True
-        return p[0] < 440 and p[1] < 130 or p[0] > 1470 and p[1] > 860
+        return p[0] < 440 and p[1] < 130 or p[0] < 340 and p[1] > 940 or p[0] > 1470 and p[1] > 860
     if bid == "maple_meadows":                       # the crooked patchwork of fields
         crop = ["#e3b54a", "#cfa03c", "#8fae5a", "#a9bf69", "#d8c06a", "#b98f4b"]
 
@@ -250,8 +270,12 @@ def build_svg(bid):
     add('<g fill="none" stroke-linecap="round" stroke-linejoin="round">')
     for t in trails:
         add(f'<path d="{vm.d(t)}" stroke="{NAVY}" stroke-opacity=".7" stroke-width="12"/><path d="{vm.d(t)}" stroke="#fff4d2" stroke-width="7" stroke-dasharray="3 13"/>')
+    rough = [r["pts"] for r in ways if r["kind"] == "shortcut"]
+    ruts = 5 if city else 8
+    for t in rough:                                 # a shortcut is a dirt track
+        add(f'<path d="{vm.d(t)}" stroke="#6b4a32" stroke-width="{ruts + 4}"/><path d="{vm.d(t)}" stroke="#c08a55" stroke-width="{ruts}"/><path d="{vm.d(t)}" stroke="#6b4a32" stroke-width="1.6" stroke-dasharray="7 6"/>')
     for col, extra in (("#4a4038", 6), ("#f7ecd0", 0)):
-        for r in sorted(ways, key=lambda r: r["kind"] != "local"):
+        for r in sorted((r for r in ways if r["kind"] != "shortcut"), key=lambda r: r["kind"] != "local"):
             add(f'<path d="{vm.d(r["pts"])}" stroke="{col}" stroke-width="{wide[r["kind"]] + extra * (.7 if city else 1)}"/>')
     if rail:
         add(f'<path d="{vm.d(rail)}" stroke="#3a3a3a" stroke-width="4"/><path d="{vm.d(rail)}" stroke="#3a3a3a" stroke-width="17" stroke-dasharray="3 12" stroke-linecap="butt"/>')
@@ -274,7 +298,7 @@ def build_svg(bid):
     def along(kinds, off, step, scale, only=None):
         """Buildings facing the street, both sides."""
         for r in ways:
-            if only and r["name"] not in only:
+            if r["kind"] == "shortcut" or only and r["name"] not in only:
                 continue
             gone = 0.0
             for a, c in zip(r["pts"], r["pts"][1:]):
@@ -333,6 +357,22 @@ def build_svg(bid):
     for _y, el in sorted(drawn):
         add(el)
 
+    def hop(p, q, both):
+        """A jump: a dotted leap from ramp to ramp."""
+        up = 22 if city else 34
+        n = math.dist(p, q)
+        nx, ny = (q[1] - p[1]) / n, (p[0] - q[0]) / n          # square to the leap, up the page (or right, on a road that runs north)
+        side = -1 if ny > .35 or ny > -.35 and nx < 0 else 1
+        mid = ((p[0] + q[0]) / 2 + nx * up * side, (p[1] + q[1]) / 2 + ny * up * side)
+        arc = f'M{p[0]:.1f} {p[1]:.1f}Q{mid[0]:.1f} {mid[1]:.1f} {q[0]:.1f} {q[1]:.1f}'
+        big = .7 if city else 1
+        add(f'<path d="{arc}" fill="none" stroke="{NAVY}" stroke-width="{8 * big}" stroke-linecap="round"/><path d="{arc}" fill="none" stroke="#ff9a3c" stroke-width="{4.5 * big}" stroke-dasharray="7 4"/>')
+        for end in (q, p) if both else (q,):
+            turn = math.degrees(math.atan2(end[1] - mid[1], end[0] - mid[0]))
+            add(f'<path d="M9 0L-8-9v18z" transform="translate({end[0]:.1f} {end[1]:.1f}) rotate({turn:.0f}) scale({big})" fill="#ff9a3c" stroke="{NAVY}" stroke-width="2.5" stroke-linejoin="round"/>')
+    for j, p, q in jumps:
+        hop(p, q, j["both"])
+
     # words
     def text(x, y, s, size=20, cls="b", fill=NAVY, anchor="middle", halo=CREAM, hw=6):
         s = s.replace("&", "&amp;")
@@ -342,11 +382,11 @@ def build_svg(bid):
         if not r["name"] or r["name"] in named:
             continue
         named.add(r["name"])
-        size = 15 if city else 19
+        size = 15 if city else 16 if r["kind"] == "shortcut" else 19
         pts = r["pts"] if r["pts"][-1][0] >= r["pts"][0][0] else r["pts"][::-1]
         inside = [p for p in pts if 0 <= p[0] <= W and 0 <= p[1] <= H]
-        if len(pts) == 2:                           # cut long straight streets finer, to find a clear stretch
-            inside = pts = [(pts[0][0] + (pts[1][0] - pts[0][0]) * n / 40, pts[0][1] + (pts[1][1] - pts[0][1]) * n / 40) for n in range(41)]
+        if len(pts) < 6:                            # cut long straight streets finer, to find a clear stretch
+            inside = pts = [(a[0] + (c[0] - a[0]) * n / 40, a[1] + (c[1] - a[1]) * n / 40) for a, c in zip(pts, pts[1:]) for n in range(40)] + pts[-1:]
         run = [0.0]
         for a, c in zip(pts, pts[1:]):
             run.append(run[-1] + math.dist(a, c))
@@ -359,6 +399,9 @@ def build_svg(bid):
             gap = min((abs(p[0] - s["xy"][0]) / 1.8 + abs(p[1] - s["xy"][1] + 10) for p in here for s in spots), default=0)
             cross = min((vm.line_dist(p, w["pts"]) for p in here for w in ways if w is not r), default=99)
             edge = min((min(p[0], W - p[0], p[1], H - p[1]) for p in here), default=0)
+            bend = sum(math.dist(p, q) for p, q in zip(here, here[1:])) / max(1, math.dist(here[0], here[-1])) if here else 9
+            cross -= 200 * (bend - 1)
+            cross -= sum(200 for s in spots if s["kind"] == "jump" and any(math.dist(p, s["xy"]) < 40 * small for p in here))
             return min(gap, 90) + min(cross, 30) + min(edge, 40) * 2 - (999 if any(p[0] < 450 and p[1] < 140 or p[0] < 210 and 0 < p[1] - at(g["at"])[1] + 60 < 160 for p in here for g in b["gates"] if g["side"] == "W") else 0)
         m = max((q for q in run if half < q < run[-1] - half), key=clear, default=run[-1] / 2)
         i0, i1 = [min(range(len(run)), key=lambda n: abs(run[n] - q)) for q in (m - half, m + half)]
@@ -372,6 +415,8 @@ def build_svg(bid):
         nm = s["name"].replace(" Brewing Co", "").replace(" Beer Co", "").replace(" Brewing", "").replace(" Brewhouse", "").replace(" Brewery", "") if s["kind"] == "brewery" else s["name"]
         w2 = len(nm) * size * .27 + 4
         tries = [(x, y + size + 3), (x, y - 62 * small), (x + w2 + 32 * small, y - 12), (x - w2 - 32 * small, y - 12), (x, y + size * 2 + 6), (x, y - 62 * small - size)]
+        if s.get("tall"):                           # a jump on a road that runs north: words to one side
+            tries = [(x + w2 + 26 * small, y + 4), (x - w2 - 14 * small, y + 4)]
 
         def score(p):
             hit = sum(max(0, min(p[0] + w2, q[0] + q[2]) - max(p[0] - w2, q[0] - q[2])) for q in labels if abs(p[1] - q[1]) < size * 1.05)
@@ -382,12 +427,12 @@ def build_svg(bid):
         labels.append((p[0], p[1], w2))
         text(p[0], p[1], nm, size, "t" if s["kind"] in ("brewery", "home") else "b", KIND_COLOR[s["kind"]], hw=5)
     if bid == "clonewood":
-        text(1010, 52, "Mill Creek", 19, fill="#1f5f7d")
+        text(1450, 72, "Mill Creek", 19, fill="#1f5f7d")
     if bid == "crystal_oasis":
-        text(330, 965, "The Lake", 34, "t", CREAM, halo="#2f6f8f")
+        text(480, 965, "The Lake", 34, "t", CREAM, halo="#2f6f8f")
     if bid == "maple_meadows":
         text(760, 60, "Mill Creek", 19, fill="#1f5f7d")
-        text(1484, 716, "The Mountain", 24, "t", anchor="end")
+        text(1590, 322, "The Mountain", 22, "t", anchor="end")
 
     # the ways out
     for g in b["gates"]:
@@ -407,6 +452,13 @@ def build_svg(bid):
         turn = {"N": 0, "E": 90, "S": 180, "W": 270}[side]
         add(f'<path d="M0-7L7 6H-7z" transform="translate({ax:.0f} {py:.0f}) rotate({turn})" fill="{GOLD}"/>')
         text(px - 8 * (arrow[0] or 1), py + 6, s, 17, "b", CREAM, halo="none", hw=0)
+
+    # what the marks mean
+    add(f'<rect x="22" y="{H - 54}" width="310" height="38" rx="12" fill="{CREAM}" stroke="{NAVY}" stroke-width="2.5"/>')
+    add(f'<path d="M40 {H - 35}h44" stroke="#6b4a32" stroke-width="12" stroke-linecap="round"/><path d="M40 {H - 35}h44" stroke="#c08a55" stroke-width="8" stroke-linecap="round"/><path d="M40 {H - 35}h44" stroke="#6b4a32" stroke-width="1.6" stroke-dasharray="7 6"/>')
+    text(98, H - 29, "Shortcut", 18, anchor="start", halo="none", hw=0)
+    hop((206, H - 28), (248, H - 28), True)
+    text(266, H - 29, "Jump", 18, anchor="start", halo="none", hw=0)
 
     # title + compass
     add(f'<rect x="22" y="22" width="{max(330, len(b["tagline"]) * 10 + 48)}" height="100" rx="14" fill="{NAVY}" stroke="{GOLD}" stroke-width="4"/>')

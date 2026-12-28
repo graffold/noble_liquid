@@ -1,8 +1,8 @@
 # Stills of the Town Map screen (needs a window):  Godot --path . -s res://tools/_town_map_shot.gd -- <out dir>
 extends SceneTree
 
-const PICKS := {"valley": "", "maple_meadows": "Feed Co-op", "the_heights": "The Tap List", "clonewood": "The Beer Can Tower",
-	"vista_point": "The Co-op Gallery", "crystal_oasis": "The Marina"}
+const PICKS := {"valley": "", "maple_meadows": "Creek Jump", "the_heights": "The Tap List", "clonewood": "The Beer Can Tower",
+	"vista_point": "The Co-op Gallery", "crystal_oasis": "Club Tunnel"}
 
 func _initialize() -> void:
 	var out: String = (Array(OS.get_cmdline_user_args()) + ["user://town_map"])[0]

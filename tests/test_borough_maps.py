@@ -42,3 +42,21 @@ def test_every_street_joins_another():
             def ends_on(a, w):
                 return any(bm.vm.line_dist(p, w["pts"]) < 16 for p in (a["pts"][0], a["pts"][-1]))
             assert any(ends_on(r, w) or ends_on(w, r) for w in ways if w is not r), (bid, r["name"])
+
+
+def test_jumps_start_and_land_on_their_road():
+    for bid, b in ALL.items():
+        roads = {r["name"]: r for r in b["roads"]}
+        for j in b["jumps"]:
+            way = bm.line(roads[j["road"]])
+            assert max(bm.vm.line_dist(j[e], way) for e in ("from", "to")) < 8, (bid, j["name"])
+            assert 30 <= math.dist(j["from"], j["to"]) <= 52, (bid, j["name"])      # the two real jumps are 47 and 50 m
+
+
+def test_every_borough_has_its_fun():
+    for bid, b in ALL.items():
+        assert sum(r["kind"] == "shortcut" for r in b["roads"]) >= 3, bid
+        assert len(b["jumps"]) >= 3, bid
+        assert sum(s["kind"] == "fun" for s in b["spots"]) >= 3, bid
+        names = [x["name"] for x in b["spots"] + b["jumps"] + [r for r in b["roads"] if r["kind"] == "shortcut"]]
+        assert len(names) == len(set(names)), bid

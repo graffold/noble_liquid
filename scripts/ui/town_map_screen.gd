@@ -11,8 +11,9 @@ const MAP_DIR := "res://assets/maps/"
 const VALLEY := "valley"
 const PICTURE := Vector2(1600, 1000)             # the size the borough pictures are drawn at
 const REACH := 60.0                              # how close a click must be to a landmark, in picture pixels
-const KINDS := {"home": "Yours", "brewery": "Breweries", "bar": "Bars and pubs", "shop": "Shops and food", "landmark": "Landmarks"}
-const BUILT := {"drivable": "You can drive these streets today.",
+const KINDS := {"home": "Yours", "brewery": "Breweries", "bar": "Bars and pubs", "shop": "Shops and food", "landmark": "Landmarks",
+	"shortcut": "Shortcuts", "jump": "Jumps", "fun": "Fun stops"}
+const BUILT := {"drivable": "You can drive these streets today. Most shortcuts and jumps are still planned.",
 	"loop": "You can drive the main loop today. The side streets are planned.",
 	"planned": "This is the plan. The streets aren't built for driving yet."}
 
@@ -31,9 +32,14 @@ static func load_boroughs() -> Dictionary:
 	out.erase("_note")
 	return out
 
-## Every place in a borough: the ones listed for it, plus the stops on its 3D map.
+## Every place in a borough: the ones listed for it, its shortcuts and jumps, plus the stops on its 3D map.
 static func places(b: Dictionary) -> Array:
 	var out: Array = b["spots"].duplicate()
+	for r in b["roads"]:
+		if r["kind"] == "shortcut":
+			out.append(r.merged({"at": _halfway(r["pts"])}))
+	for j in b["jumps"]:
+		out.append(j.merged({"kind": "jump", "at": _halfway([j["from"], j["to"]])}))
 	if not b.has("streets_from"):
 		return out
 	var have := out.map(func(s): return s["name"])
@@ -44,6 +50,14 @@ static func places(b: Dictionary) -> Array:
 	for s in map["taprooms"]:
 		out.append({"name": s["name"], "kind": "home", "at": s["pos"], "note": "A run-down taproom in %s, for sale one day." % s["area"]})
 	return out
+
+## The point halfway along a line of [x, z] points.
+static func _halfway(pts: Array) -> Array:
+	var line := Curve2D.new()
+	for p in pts:
+		line.add_point(Vector2(p[0], p[1]))
+	var mid := line.sample_baked(line.get_baked_length() * 0.5)
+	return [mid.x, mid.y]
 
 static func _stop_kind(place: String) -> String:
 	for type in VenueAccounts.NAMED["the_heights"]:
@@ -206,6 +220,8 @@ static func describe(borough: String, s: Dictionary) -> String:
 			out.append("Not open yet.")
 	if s.has("note"):
 		out.append(str(s["note"]))
+	if s["kind"] in ["shortcut", "jump", "fun"]:
+		out.append("It's in the game now." if s.get("built", false) else "Planned. It isn't in the game yet.")
 	var va = Engine.get_main_loop().root.get_node_or_null("VenueAccounts")
 	if va != null:
 		for v in va.venues.values():
@@ -224,11 +240,15 @@ func _fit() -> Transform2D:
 	var k := minf(_map.size.x / full.x, _map.size.y / full.y)
 	return Transform2D(0.0, Vector2(k, k), 0.0, (_map.size - full * k) * 0.5)
 
+## Buildings stand up from their spot; shortcuts and jumps lie flat on it.
+func _lift(s: Dictionary, up: float) -> Vector2:
+	return Vector2.ZERO if s["kind"] in ["shortcut", "jump"] else Vector2(0, up)
+
 func _draw_mark() -> void:
 	if _picked.is_empty():
 		return
 	var fit := _fit()
-	var at := fit * (on_picture(boroughs[_here], _picked["at"]) - Vector2(0, 16 if _here == "the_heights" else 28))
+	var at := fit * (on_picture(boroughs[_here], _picked["at"]) - _lift(_picked, 16 if _here == "the_heights" else 28))
 	var r := (26.0 if _here == "the_heights" else 44.0) * fit.get_scale().x
 	_mark.draw_arc(at, r, 0.0, TAU, 48, NLStyle.INK, 8.0, true)
 	_mark.draw_arc(at, r, 0.0, TAU, 48, NLStyle.GOLD, 4.0, true)
@@ -252,7 +272,7 @@ func _on_map_input(e: InputEvent) -> void:
 	var best := {}
 	var reach := REACH
 	for s in places(boroughs[_here]):
-		var far := at.distance_to(on_picture(boroughs[_here], s["at"]) - Vector2(0, 20))
+		var far := at.distance_to(on_picture(boroughs[_here], s["at"]) - _lift(s, 20))
 		if far < reach:
 			reach = far
 			best = s
