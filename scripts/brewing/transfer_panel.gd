@@ -19,6 +19,7 @@ func _ready() -> void:
 	add_to_group("transfer_panels")
 
 	inlet_valve = TankValve.new()
+	inlet_valve.plain_box = true
 	inlet_valve.name = "InletValve"
 	inlet_valve.valve_id = "transfer_inlet"
 	inlet_valve.valve_size = 16.0

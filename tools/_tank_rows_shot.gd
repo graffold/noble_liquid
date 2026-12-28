@@ -1,5 +1,5 @@
 # Screenshots of the 30+ tank floors in scripts/tests/_tank_layouts.gd (needs a window):
-#   Godot --fixed-fps 60 --path . -s res://tools/_tank_rows_shot.gd -- <out_dir> [layout … | guides]
+#   Godot --fixed-fps 60 --path . -s res://tools/_tank_rows_shot.gd -- <out_dir> [view=0|1|2] [layout … | guides]
 extends SceneTree
 
 const SIZE := Vector2i(2560, 1440)
@@ -17,7 +17,14 @@ func _go() -> void:
 	var a := OS.get_cmdline_user_args()
 	_dir = a[0]
 	var L = load("res://scripts/tests/_tank_layouts.gd")
-	for which in a.slice(1) if a.size() > 1 else L.NAMES + ["guides"]:
+	var which_ones: Array = Array(a.slice(1))
+	if not which_ones.is_empty() and str(which_ones[0]).begins_with("view="):
+		load("res://scripts/brewing/tank_view.gd").set_choice(int(str(which_ones.pop_front()).trim_prefix("view=")), false)
+	else:
+		load("res://scripts/brewing/tank_view.gd").set_choice(0, false)
+	var view = load("res://scripts/brewing/tank_view.gd")
+	view.lean = view.LEANS[view.stage()]          # no waiting for the tilt
+	for which in which_ones if not which_ones.is_empty() else L.NAMES + ["guides"]:
 		await _one(L, which)
 	quit()
 

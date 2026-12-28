@@ -1,9 +1,9 @@
-# build_end_manway.py — the round manway on the END CAP of a horizontal lager tank.
+# build_end_manway.py — the oval manway on the END CAP of a horizontal lager tank.
 #
 #   blender --background --factory-startup --python tools/blender/build_end_manway.py
 #   (or, with `pip install bpy`:  python tools/blender/build_end_manway.py)
 #
-# Renders just the manway (neck, clamp ring, dished lid, hinge, hand wheel), with the
+# Renders just the manway (collar, dished lid, hinge, clamp), with the
 # tank's own end cap cut out of it, in the same view + scale as assets/fermentors/fvh_*:
 # 109.4 px per metre across and into the room, 70 px per metre up (meta "cip3d").
 # Passes match the tank paint shader: idle, lit (diffuse / soft / gloss), metal (G/B =
@@ -82,32 +82,27 @@ def bar(a, b, r):
 
 
 def build(c):
-    """Manway on the +x end. Returns the parts."""
+    """Manway on the +x end: an oval lying on its side, nearly flush with the end cap like
+    the ones on the uprights (user 12-28: they hardly stick out). Returns the parts."""
     zc, end = c["zc"], c["xe"] + c["hd"]
-    r = min(0.23, c["R"] * 0.52)
-    p = [cyl(end - c["hd"] * 0.6, end + 0.085, r * 0.90, zc),          # neck
-         cyl(end + 0.055, end + 0.085, r * 1.04, zc),                  # flange
-         cyl(end + 0.092, end + 0.122, r * 1.04, zc)]                  # lid rim
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=1, location=(end + 0.118, 0, zc))
+    r = min(0.17, c["R"] * 0.40)
+    p = [cyl(end - c["hd"] * 0.6, end + 0.020, r * 0.96, zc),          # collar
+         cyl(end + 0.018, end + 0.040, r * 1.04, zc)]                  # lid rim
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=1, location=(end + 0.036, 0, zc))
     d = bpy.context.object                                             # dished lid
-    d.scale = (0.045, r * 0.93, r * 0.93)
+    d.scale = (0.030, r * 0.93, r * 0.93)
     bpy.ops.object.shade_smooth()
     p.append(d)
-    p.append(cyl(end + 0.15, end + 0.215, 0.018, zc))                  # wheel stem
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.085, minor_radius=0.011, location=(end + 0.21, 0, zc),
-                                     rotation=(0, math.pi / 2, 0), major_segments=48)
-    bpy.ops.object.shade_smooth()
-    p.append(bpy.context.object)
-    for k in range(3):
-        a = k * math.pi / 3 + 0.3
-        dy, dz = 0.085 * math.cos(a), 0.085 * math.sin(a)
-        p.append(bar((end + 0.21, -dy, zc - dz), (end + 0.21, dy, zc + dz), 0.007))
-    p.append(bar((end + 0.03, r * 1.12, zc - 0.09), (end + 0.03, r * 1.12, zc + 0.09), 0.02))   # hinge
-    p.append(bar((end + 0.03, r * 1.12, zc), (end + 0.11, r * 0.95, zc), 0.014))
-    for sy in (-1, 1):                                                 # swing bolts
-        for a in (0.45, -0.45):
-            y, z = sy * r * 1.06 * math.cos(a), zc + r * 1.06 * math.sin(a)
-            p.append(bar((end + 0.045, y, z), (end + 0.15, y, z), 0.011))
+    p.append(bar((end + 0.03, r * 1.10, zc - r * 0.4), (end + 0.03, r * 1.10, zc + r * 0.4), 0.014))   # hinge
+    p.append(bar((end + 0.055, -r * 0.7, zc), (end + 0.055, r * 1.10, zc), 0.011))         # its strap
+    p.append(bar((end + 0.02, -r * 1.08, zc), (end + 0.075, -r * 1.08, zc), 0.013))        # clamp knob
+    bpy.context.view_layer.update()
+    for o in p:                                                        # round → oval
+        w = o.matrix_world.copy()
+        for v in o.data.vertices:
+            q = w @ v.co
+            q.z = zc + (q.z - zc) * 0.70
+            v.co = w.inverted() @ q
     return p
 
 

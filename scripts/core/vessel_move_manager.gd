@@ -699,6 +699,7 @@ func _is_placement_valid(world_pos: Vector2) -> bool:
 	# be dropped on top of them.
 	all_vessels.append_array(get_tree().get_nodes_in_group("packaging_lines"))
 	all_vessels.append_array(get_tree().get_nodes_in_group("movable_fixtures"))
+	all_vessels.append_array(get_tree().get_nodes_in_group(CellarGear.SOLID_GROUP))
 	# Filters (DE / cross-flow / centrifuge) — so a filter can't be dropped into
 	# another piece of equipment, and nothing can be dropped onto a filter.
 	all_vessels.append_array(get_tree().get_nodes_in_group("filters"))

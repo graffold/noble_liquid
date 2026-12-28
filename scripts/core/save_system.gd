@@ -169,6 +169,7 @@ func save_game() -> void:
 	var pl_save = get_node_or_null("/root/PlayerLook")
 	if pl_save and pl_save.has_method("to_dict"):
 		data["player_look"] = pl_save.to_dict()
+	data["tank_view"] = TankView.get_save_data()
 
 	# ── Autoload singletons with get_save_data() ────────────────────────────
 	# Each key maps to an autoload name. We call get_save_data() if available.
@@ -679,6 +680,7 @@ func load_game() -> bool:
 	var tm = get_node_or_null("/root/TimeManager")
 	var em = get_node_or_null("/root/EconomyManager")
 	var gm = get_node_or_null("/root/GameManager")
+	TankView.load_save_data(data.get("tank_view", {}))
 	if tm:
 		# Restore the CURRENT date directly. start_day/month/year are the
 		# campaign's start date (new-game setup + LessonRunner.game_day());

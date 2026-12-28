@@ -170,6 +170,7 @@ func _spawn_valves() -> void:
 
 	for i in pathway_count:
 		var v := TankValve.new()
+		v.plain_box      = true
 		v.name          = "Valve_%d" % (i + 1)
 		v.valve_id      = "pathway_%d" % (i + 1)
 		v.valve_size    = VALVE_SIZE
