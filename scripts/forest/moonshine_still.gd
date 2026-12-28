@@ -5,6 +5,7 @@
 #   • suspicion meter (0–100) + what moved it lately
 #   • the fermenter: empty → "Mash in…" (mash bill picker → mash minigame),
 #     fermenting → days left, ready → "Run the still" (cuts minigame, 1 charred wood)
+#   • a test run: a tenth of the bill in the little still, for the notebook (StillNotebook)
 #   • jars on hand by star
 extends Area2D
 
@@ -127,21 +128,36 @@ func interact_from_manager() -> void:
 	v.add_child(_lbl("The Still", 20, Color(0.9, 0.75, 0.45)))
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", 7)
-	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(_body)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var scroll := ScrollContainer.new()   # a long mash bill scrolls instead of pushing Close off the screen
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_body)
+	v.add_child(scroll)
 	_msg = _lbl("", 12, Color(1.0, 0.7, 0.45))
 	v.add_child(_msg)
 	var close := Button.new()
 	close.text = "Close"
 	close.custom_minimum_size = Vector2(100, 34)
 	close.pressed.connect(_close)
+	var notes := Button.new()
+	notes.text = "Recipe notes"
+	notes.custom_minimum_size = Vector2(130, 34)
+	notes.pressed.connect(_open_notes)
 	var cr := HBoxContainer.new()
 	cr.alignment = BoxContainer.ALIGNMENT_CENTER
+	cr.add_theme_constant_override("separation", 12)
+	cr.add_child(notes)
 	cr.add_child(close)
 	v.add_child(cr)
 	get_tree().current_scene.add_child(_menu)
 	process_mode = Node.PROCESS_MODE_ALWAYS   # so B / Esc closes it while the game is paused
 	_refresh()
+	for i in 2:                               # the wrapped text settles, then start from the top
+		await get_tree().process_frame
+	if is_instance_valid(scroll):
+		scroll.scroll_vertical = 0
 
 func _close() -> void:
 	if _menu == null or not is_instance_valid(_menu):
@@ -185,8 +201,7 @@ func _refresh() -> void:
 	if fo != null and _body != null and _body.is_ancestor_of(fo):
 		fk = str(fo.get_meta("fk", ""))
 	_rebuild()
-	if fk != "":
-		_restore_focus.call_deferred(fk)
+	_restore_focus.call_deferred(fk)
 
 func _restore_focus(fk: String) -> void:
 	if _body == null or not is_instance_valid(_body):
@@ -199,6 +214,14 @@ func _restore_focus(fk: String) -> void:
 		for c in hits:
 			if str(c.get_meta("fk", "")) == fk:
 				(c as Control).grab_focus()
+				return
+	# just opened, or that button's gone: the top one, so the menu isn't left scrolled down
+	for row in _body.get_children():
+		if row.is_queued_for_deletion():
+			continue
+		for b in ([row] if row is BaseButton else row.find_children("*", "BaseButton", true, false)):
+			if not b.disabled:
+				b.grab_focus()
 				return
 
 func _rebuild() -> void:
@@ -262,6 +285,7 @@ func _rebuild() -> void:
 		if not ms.is_night():
 			_body.add_child(_lbl("Smoke shows more by day (+%d suspicion) than at night (+%d)." % [int(ms.SUS_SMOKE_DAY), int(ms.SUS_SMOKE_NIGHT)],
 					11, Color(0.65, 0.62, 0.55)))
+	_build_test_row(ms)
 	_body.add_child(HSeparator.new())
 	var lots: PackedStringArray = []
 	for e in ms.jar_entries():
@@ -278,9 +302,6 @@ func _rebuild() -> void:
 	if not lots.is_empty():
 		_body.add_child(_lbl("To age it: fill a charred barrel on a rack in the cave or the OG's pantry — a 5-gal cask (20 qt), 15-gal (60 qt) or 53-gal (212 qt). Small ones age faster; the angels take more.", 11, Color(0.7, 0.72, 0.62)))
 	_build_track_row()
-	var ms2 = get_node_or_null("/root/MenuStack")
-	if ms2 and ms2.has_method("focus_first_control"):
-		ms2.focus_first_control(_body)
 
 ## Worn ground round the still (TrailState walk-worn tracks): a clue that adds
 ## suspicion every night. Vary your route, cover your tracks (T), or come and go
@@ -433,6 +454,66 @@ func _build_bill(ms) -> void:
 	_body.add_child(_btn("Mash in", _start_mash, why != ""))
 	if why != "" and total > 0.0:
 		_body.add_child(_lbl(why, 11, Color(0.85, 0.65, 0.45)))
+	if total > 0.0 and ms.test_wash.is_empty():
+		var no_test: String = ms.can_test(_bill, _recipe)
+		_body.add_child(_btn("Test run first  (a tenth of it, makes 1 jar)", _start_test, no_test != ""))
+		if no_test != "" and no_test != why:
+			_body.add_child(_lbl(no_test, 11, Color(0.85, 0.65, 0.45)))
+
+func _start_test() -> void:
+	var err: String = _ms().start_test(_bill, _recipe, _water_gal())
+	if _msg:
+		_msg.text = err if err != "" else "A tenth of it is in the test jug. Run it tomorrow to see how the recipe does."
+	_refresh()
+
+func _build_test_row(ms) -> void:
+	if ms.test_wash.is_empty():
+		return
+	_body.add_child(HSeparator.new())
+	var what := Moonshine.recipe_line(ms.test_wash.bill)
+	if not ms.test_ready():
+		_body.add_child(_lbl("Test jug: %s. Fermenting, ready tomorrow." % what, 12, Color(0.85, 0.8, 0.7)))
+		return
+	_body.add_child(_lbl("Test jug: %s. Ready." % what, 12, Color(0.6, 0.9, 0.6)))
+	_body.add_child(_btn("Run the test  (+%d suspicion, no charred wood)" % int(Moonshine.SUS_TEST_RUN), _run_test))
+
+func _run_test() -> void:
+	var ms = _ms()
+	var bill: Dictionary = ms.test_wash.bill
+	var gal: float = float(ms.test_wash.spirit_gal)
+	_close()
+	CutsMinigame.open(gal / Moonshine.QUART_GAL, Moonshine.TEST_MASH, _on_test_done, gal, ms.runs_done,
+			Moonshine.hearts_start_for(bill), float(ms.note_for(bill).get("hearts_start", -1.0)))
+
+func _on_test_done(res: Dictionary) -> void:
+	var gm = get_node_or_null("/root/GameManager")
+	if res.is_empty():
+		if gm:
+			gm.show_toast("You let the test go cold. It's still in the jug.", 2.5)
+		return
+	var out: Dictionary = _ms().run_test(res.start, res.end, res.hearts_start, res.hearts_end)
+	if gm:
+		gm.show_toast(str(out.error) if out.has("error") else "Test run: %d★ %s. %s The notebook has this recipe now, so its next run shows where to start and stop." % [
+				int(out.star), out.style_name, "One jar to keep." if int(out.jars) > 0 else "No empty jar, so you just tasted it."], 6.0)
+
+func _open_notes() -> void:
+	_close()
+	var nb := StillNotebook.new()
+	nb.on_use = _use_note
+	nb.on_close = interact_from_manager
+	get_tree().current_scene.add_child(nb)
+
+## Put a noted recipe in the pot: as much of it as there's grain for, never more than last time.
+func _use_note(note: Dictionary) -> void:
+	var ms = _ms()
+	_recipe = str(note.recipe)
+	var fit := 1.0
+	for k in note.bill:
+		fit = minf(fit, float(ms.available_for(_recipe, str(k))) / float(note.bill[k]))
+	_bill = {}
+	for k in note.bill:
+		_bill[k] = float(note.bill[k]) * fit
+	_water = float(note.water_gal) if fit >= 1.0 else -1.0
 
 func _start_mash() -> void:
 	var bill := _bill.duplicate()
@@ -459,7 +540,9 @@ func _run() -> void:
 	var spirit: float = ms.wash_spirit_gal()
 	var runs: int = ms.runs_done
 	_close()
-	CutsMinigame.open(potential, score, _on_cut_done.bind(_mode), spirit, runs)
+	var bill: Dictionary = ms.wash.get("bill", {})
+	CutsMinigame.open(potential, score, _on_cut_done.bind(_mode), spirit, runs,
+			Moonshine.hearts_start_for(bill), float(ms.note_for(bill).get("hearts_start", -1.0)))
 
 func _on_cut_done(res: Dictionary, mode: String) -> void:
 	var ms = _ms()
@@ -537,7 +620,8 @@ func _build_water_and_notebook(ms) -> void:
 	plus.focus_neighbor_left = plus.get_path_to(minus)
 	# the notebook: a decent mash assumed (the real one depends on your temperatures)
 	var n: Dictionary = Moonshine.wash_numbers(_bill, w, 0.8)
-	var g: Dictionary = Moonshine.cut_guess(float(n.spirit_gal), 0.8)
+	var note: Dictionary = ms.note_for(_bill)
+	var g: Dictionary = Moonshine.cut_guess(float(n.spirit_gal), 0.8, float(note.get("hearts_start", Moonshine.TYPICAL_HEADS)))
 	var pct := int(round(ms.notebook_spread() * 100.0))
 	var nb := VBoxContainer.new()
 	nb.add_theme_constant_override("separation", 2)
@@ -546,6 +630,10 @@ func _build_water_and_notebook(ms) -> void:
 	_body.add_child(pad)
 	var ink := Color(0.82, 0.86, 0.95)
 	nb.add_child(_lbl("Your notebook  (pencil math · ±%d%% — gets sharper every run)" % pct, 12, Color(0.95, 0.85, 0.55)))
+	if note.is_empty():
+		nb.add_child(_lbl("Never made this one. A test run would show where its hearts fall.", 11, Color(0.7, 0.72, 0.8)))
+	else:
+		nb.add_child(_lbl("You've made this: best %d★. Its hearts are marked for the next run." % int(note.star), 11, Color(0.6, 0.9, 0.6)))
 	nb.add_child(_lbl("Sugar ~%s lb in ~%s gal of wash  →  %s °Plato  →  %s%% ABV" % [
 			ms.nb_range(float(n.sugar_lbs)), ms.nb_range(float(n.wash_gal)), ms.nb_range(float(n.plato), "%.1f"),
 			ms.nb_range(float(n.abv) * 100.0, "%.1f")], 12, ink))
