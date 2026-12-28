@@ -42,6 +42,9 @@ func _run() -> void:
 				r = {"lo": SourBeer.SOUR_LOW, "hi": SourBeer.SOUR_HIGH}
 				perfect = SourFinish.perfect_ph(s, float(NpcBreweryCatalog.sour_facts(b, s).get("final_plato", -1.0)))
 				sours += 1
+			elif ST.talks_barrel(s):      # a barrel stout: about its days in the barrel
+				r = {"lo": float(SourFinish.MONTHS_BEST[0]), "hi": float(SourFinish.MONTHS_BEST[1])}
+				perfect = clampf(NpcBreweryCatalog.sour_facts(b, s)["oak_days"], r["lo"], r["hi"])      # any day in that range is right
 			var full: Dictionary = ST.numbers(b, s, BR.Tier.NEUTRAL)
 			var friend: Dictionary = ST.numbers(b, s, BR.Tier.FRIEND)
 			var close: Dictionary = ST.numbers(b, s, BR.Tier.CLOSE)

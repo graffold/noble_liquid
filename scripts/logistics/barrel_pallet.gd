@@ -883,7 +883,7 @@ func _show_sample(idx: int) -> void:
 		["Volume", "%.0f gal (angels took %.1f%%)" % [available_gal(idx), angels_share(idx) * 100.0]],
 		["Flavor", _flavor_summary(barrel_flavor(idx))],
 		["Taste", SourFinish.barrel_taste(SourFinish.check({"sour_age": age, "sour_o2": sour_o2(idx), "actual_srm": FermentorTank.recipe_srm(bd), "flavor_profile": barrel_flavor(idx)}))],
-		["ABV", "%.2f%%" % float(bd.get("current_abv", bd.get("target_abv", 0.0)))],
+		["ABV", "%.2f%%" % SourFinish.recipe_abv(bd)],
 	]
 	for r in rows:
 		var row := Label.new()
