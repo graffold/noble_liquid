@@ -32,7 +32,7 @@ func _run() -> void:
 			"mash_temp_f": MashCalculator.ideal_mash_temp_for_style(s.sweetness_min, s.sweetness_max), "mash_time_min": 60,
 			"body_score": (s.sweetness_min + s.sweetness_max) / 2.0, "water": "city", "brand_brews": 1}
 		var dose := func(off: float): return {"salts": {salt: need + off * 15.0}}
-		if SourBeer.is_sour_style(n):      # a sour's last points aren't salts: NPC facts, this far off
+		if SourFinish.applies(n):      # the last points of a sour or a barrel stout aren't salts: NPC facts, this far off
 			dose = func(off: float): return NpcBreweryCatalog.sour_facts({"salt_miss": off * 0.5}, n)
 		var known := clean.merged({"water": spring, "brand_brews": BrandKnowledge.KNOWN_BREWS}, true)
 		var score := func(d: Dictionary) -> float:

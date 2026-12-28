@@ -529,6 +529,10 @@ static func sour_facts(b: Dictionary, style: String) -> Dictionary:
 	if style == "Barrel-Aged Sour":
 		return {"sour_age": 604.0 - 300.0 * miss, "sour_wood": SourFinish.perfect_wood(style_srm(style)) + SourFinish.WOOD_MISS * miss,
 			"sour_o2": SourFinish.AIR_BEST + SourFinish.AIR_MISS * miss, "blend_bonus": SourFinish.BLEND_FULL * (1.0 - miss)}
+	if style == SourFinish.BARREL_STOUT:
+		var st = BeerStyleDatabase.get_style(style)
+		return {"oak_days": 180.0 - 130.0 * miss, "oak_air": -miss,
+			"oak": SourFinish.perfect_oak((st.abv_min + st.abv_max) / 2.0) - (SourFinish.OAK_PERFECT + SourFinish.OAK_MISS) * miss}
 	if not SourBeer.is_sour_style(style):
 		return {}
 	var d := {}

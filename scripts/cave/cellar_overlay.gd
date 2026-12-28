@@ -87,3 +87,11 @@ func _draw() -> void:
 		# no forklift down here: hand-stacked on oak gantry timbers, a cellar pyramid
 		if not BarrelArt.draw_cave_stack(self, r3.get_center() + Vector2(0, r3.size.y * 0.06), sizes, 67.0, musty):
 			BarrelArt.draw_rack(self, Vector2(r3.position.x + r3.size.x * 0.5, r3.position.y + r3.size.y - 2), sizes, 67.0, musty)
+	for k in cc.beer_racks:
+		var c3: Vector3i = CaveAging.unkey(str(k))
+		if CaveAging.is_pantry_cell(c3) or CaveAging.is_brewery_cell(c3) or not _visible(c3):
+			continue
+		var r4 := _cell_rect(c3)
+		var moldy: Array = (cc.beer_racks[k] as Array).map(func(b): return bool(BeerBarrels.now(cc, b, c3).musty))
+		if not BarrelArt.draw_cave_stack(self, r4.get_center() + Vector2(0, r4.size.y * 0.06), [BeerBarrels.SIZE], 67.0, moldy):
+			BarrelArt.draw_rack(self, Vector2(r4.position.x + r4.size.x * 0.5, r4.position.y + r4.size.y - 2), [BeerBarrels.SIZE], 67.0, moldy)
