@@ -297,7 +297,7 @@ static var BREWERIES: Array = [
 		"paint": {"body": ["#ffffff", F_STAINLESS], "trim": ["#ffffff", F_STAINLESS], "fit": ["#ffffff", F_STAINLESS]},
 		"craft": 81, "aff": {"crisp": 5, "hoppy": -1, "dark": -2, "strong": -3, "farmhouse": -2, "sour": -5, "other": -3},
 		"sig": {"Lager FEST": 4, "Kölsch FEST": 2},
-		"greeting": ["Town water, clean yeast, cold patience. A light lager has nowhere to hide.",
+		"greeting": ["Clean yeast, cold patience, and a pinch of salts in the town water. A light lager has nowhere to hide.",
 			"Name's on the sign because I couldn't think of a better one. Still can't."],
 	},
 	{
@@ -315,7 +315,7 @@ static var BREWERIES: Array = [
 		"wall": "#1d1416", "trim": "#d9a08a", "floor": "#3a2d33",
 		"paint": {"body": ["#3b1f3a", F_SOFT], "trim": ["#d9a08a", F_METALLIC], "fit": ["#ffffff", F_POLISHED]},
 		"craft": 74, "aff": {"dark": 5, "strong": 4, "sour": -2, "crisp": -4, "hoppy": -3, "farmhouse": -2, "other": 0},
-		"sig": {},
+		"house_beer": "Barrel-Aged Stout", "sig": {},
 		"look": {"body": "slim", "skin": "#8d5a3b", "hair": "bob", "hair_color": "#120c0a", "hat": "none",
 			"beard": "none", "beard_color": "match", "highlight": "sheen", "acc": "earring", "outfit": "blouse",
 			"shirt": "#3b1f3a", "apron": "#1d1416", "pants": "#141014", "shoes": "#0e0a0a", "accent": "#d9a08a"},
@@ -509,14 +509,14 @@ static func salts_for(b: Dictionary, style: String) -> Dictionary:
 	var r := BrewSalts.range_for(style)
 	if not b.has("salt_miss") or r.is_empty():
 		return {}
-	var perfect := BrewSalts.perfect_ppm(style, _srm(style))
+	var perfect := BrewSalts.perfect_ppm(style, style_srm(style))
 	var off := float(b["salt_miss"]) * (float(r["hi"]) - float(r["lo"])) * 0.5
 	if perfect + off > float(r["hi"]):
 		off = -off
 	var add := perfect + off - BrewSalts.water_ppm(r["salt"], str(b.get("water", "city")))
 	return {r["salt"]: add} if add > 0.0 else {}
 
-static func _srm(style: String) -> float:
+static func style_srm(style: String) -> float:
 	var st = BeerStyleDatabase.get_style(style)
 	return (float(st.srm_min) + float(st.srm_max)) / 2.0 if st else 0.0
 
@@ -535,7 +535,7 @@ static func beer_rating(b: Dictionary, fest_name: String, style: String) -> Dict
 	var d := {"target_style": style, "malt_quality": q, "hop_quality": q, "water": str(b.get("water", "city")), "salts": salts,
 		"brand_brews": clampi(roundi(3.0 + 2.0 * (knack + sig)), 1, BrandKnowledge.MASTER_BREWS)}
 	if st:
-		d.merge({"actual_abv": (st.abv_min + st.abv_max) / 2.0, "actual_ibu": (st.ibu_min + st.ibu_max) / 2.0, "actual_srm": _srm(style),
+		d.merge({"actual_abv": (st.abv_min + st.abv_max) / 2.0, "actual_ibu": (st.ibu_min + st.ibu_max) / 2.0, "actual_srm": style_srm(style),
 			"mash_temp_f": MashCalculator.ideal_mash_temp_for_style(st.sweetness_min, st.sweetness_max), "mash_time_min": 60,
 			"body_score": (st.sweetness_min + st.sweetness_max) / 2.0})
 	if SourBeer.is_sour_style(style):

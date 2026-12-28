@@ -452,6 +452,7 @@ func dismiss_tutorial(key: String) -> void:
 
 const SALT_NOTES := 12           # per style
 var salt_log: Dictionary = {}     # style → [{ ppm, srm, salt, say, pts }], oldest first
+var salt_tips: Dictionary = {}    # style → { brewer: { salt, lo, hi, srm } }, what they told you (SaltTalk)
 var _salt_page := ""              # the salts page without your doses
 
 ## What a dose did to a beer (`c` = BrewSalts.check). Brews without salt teach nothing, and
@@ -470,6 +471,15 @@ func note_salts(style: String, srm: float, c: Dictionary, water: String = "city"
 	unlock_entry("brewing_salts")
 	_write_salt_page()
 
+## A brewer told you their numbers. The tightest thing each one said is kept.
+func note_salt_tip(style: String, brewer: String, n: Dictionary) -> void:
+	var told: Dictionary = salt_tips.get_or_add(style, {})
+	var old: Dictionary = told.get(brewer, {})
+	if old.is_empty() or float(n["hi"]) - float(n["lo"]) <= float(old["hi"]) - float(old["lo"]):
+		told[brewer] = n
+	unlock_entry("brewing_salts")
+	_write_salt_page()
+
 func _write_salt_page() -> void:
 	var e: NotebookEntry = entries.get("brewing_salts")
 	if e == null:
@@ -484,6 +494,14 @@ func _write_salt_page() -> void:
 		for n in salt_log[style]:
 			var ppm := "%d to %d" % [int(n["lo"]), int(n["hi"])] if n.has("lo") else "%d" % int(n["ppm"])
 			t += "\n• SRM %.0f, %s %s ppm: %s" % [float(n["srm"]), BrewSalts.short_name(str(n["salt"])), ppm, BrewSalts.clue(n)]
+	if not salt_tips.is_empty():
+		t += "\n\nWHAT BREWERS TOLD YOU"
+	for style in salt_tips:
+		t += "\n\n%s" % style
+		for who in salt_tips[style]:
+			var n: Dictionary = salt_tips[style][who]
+			var said := "%d ppm at SRM %d" % [int(n["lo"]), roundi(n["srm"])] if n["lo"] == n["hi"] else "%d to %d ppm" % [int(n["lo"]), int(n["hi"])]
+			t += "\n• %s: %s, %s" % [who, BrewSalts.short_name(str(n["salt"])).to_lower(), said]
 	e.body = t
 
 ## Count unread unlocked entries (for badge/notification).
@@ -530,6 +548,7 @@ func get_save_data() -> Dictionary:
 		"provenance": provenance,
 		"dynamic": dynamic,
 		"salt_log": salt_log.duplicate(true),
+		"salt_tips": salt_tips.duplicate(true),
 	}
 
 func load_save_data(data: Dictionary) -> void:
@@ -537,6 +556,7 @@ func load_save_data(data: Dictionary) -> void:
 	var read_list: Array = data.get("read", [])
 	dismissed_tutorials = data.get("dismissed_tutorials", {})
 	salt_log = data.get("salt_log", {})
+	salt_tips = data.get("salt_tips", {})
 	_write_salt_page()
 
 	# Rebuild research-created entries before applying flags to them.

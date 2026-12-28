@@ -341,7 +341,8 @@ func tour_lines() -> Array:
 		"glass_box": "the brewery's a glass box in the middle of the room", "window": "it's mostly brewery — the bar's a window on it"}
 	return [
 		"\"Welcome to %s. %d BBL brewhouse — %s.\"" % [e["name"], int(e["bh"]), lay.get(str(e.get("layout", "side")), "")],
-		"\"Every beer here is %s. It's what the tap gives us, so we brew to it.\"" % NpcBreweryCatalog.water_name(e),
+		("\"Every beer here starts with %s. Then we add salts to suit the beer.\"" if SaltTalk.uses_salts(e)
+			else "\"Every beer here is %s, straight in. We don't add a thing.\"") % NpcBreweryCatalog.water_name(e),
 		"\"%s\"" % str(e.get("blurb", "")),
 	]
 
@@ -376,7 +377,7 @@ func ask(topic: String) -> Dictionary:
 			_add_prep(1.0)
 		"technical":
 			var tip: Array = StyleTips.for_style(tip_style())
-			text = StyleTips.line(tip_style())
+			text = StyleTips.line(tip_style()) + "\n" + SaltTalk.ask(e, tip_style())
 			_note("technical", "%s: %s" % [_host_first(), text])
 			_practice(str(tip[1]), 1.5)
 		"other":
@@ -489,6 +490,10 @@ func sample(brewery: String) -> Dictionary:
 	buzz += 1
 	var w := float(r.get("water_adj", 0.0))
 	var wtxt := " Their water suits it." if w > 0.0 else (" Their water fights it." if w < 0.0 else "")
+	if (r.get("salts", {}) as Dictionary).is_empty():
+		wtxt += " Plain water, no salts."
+	elif float(r.get("salt_adj", 0.0)) >= 4.0:
+		wtxt += " They've got the salts just right."
 	var text := "%s's %s — about %s.%s" % [brewery, r["style"], read, wtxt]
 	if fresh:
 		_note("taste", text)

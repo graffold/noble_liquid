@@ -302,6 +302,7 @@ func _build_partner() -> void:
 		_favor_row(favor)
 		_line("")
 
+	_build_salt_talk(NpcBreweryCatalog.by_name(npc.brewery))
 	_build_partner_fests(npc.brewery)
 	_build_sell_section(npc.brewery)
 
@@ -512,6 +513,24 @@ func _build_partner_fests(brewery: String) -> void:
 			_line("Your stock in their kettle: %+.1f to that beer." % b, 12, COL_GOOD if b > 0.0 else COL_BAD)
 	_line("")
 
+## Ask what they put in their water: a button per beer they're known for. The better they like
+## you, the more exact the answer (SaltTalk).
+func _build_salt_talk(e: Dictionary) -> void:
+	if e.is_empty():
+		return
+	_line("ASK ABOUT BREWING SALTS", 13, COL_HEADER)
+	var styles: Array = SaltTalk.styles_for(e)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	_body.add_child(row)
+	var answer := _line("", 12, COL_GOOD)
+	for s in (styles if not styles.is_empty() else [""]):
+		var b := Button.new()
+		b.text = str(s) if s != "" else "Do you use salts?"
+		b.pressed.connect(func(): answer.text = SaltTalk.ask(e, str(s)))
+		row.add_child(b)
+	_line("")
+
 ## Partner view: sell them your own malt (by star band) and home-grown hops.
 func _build_sell_section(brewery: String) -> void:
 	var fh = _fh()
@@ -637,7 +656,7 @@ func _build_brewery() -> void:
 	var brw: Array = e.get("brewery", [0, 0])
 	_line("%d BBL brewhouse · brewery %d×%d · taproom %d×%d · %d taps · %d seats" % [
 		int(e["bh"]), int(brw[0]), int(brw[1]), int(tap[0]), int(tap[1]), int(e.get("taps", 0)), int(e.get("seats", 0))], 12)
-	_line("Water: %s — every beer they brew uses it." % NpcBreweryCatalog.water_name(e), 12, COL_DIM)
+	_line("Water: %s, %s." % [NpcBreweryCatalog.water_name(e), "with salts added to suit each beer" if SaltTalk.uses_salts(e) else "and no salts"], 12, COL_DIM)
 	var fams: Array = []
 	var aff: Dictionary = e.get("aff", {})
 	for fam in aff:
@@ -646,6 +665,7 @@ func _build_brewery() -> void:
 	if not fams.is_empty():
 		_line("Known for: %s" % ", ".join(fams), 12, COL_GOOD)
 	_line("")
+	_build_salt_talk(e)
 	_build_partner_fests(_brewery)
 	_build_sell_section(_brewery)
 	if not _brewery_only:
