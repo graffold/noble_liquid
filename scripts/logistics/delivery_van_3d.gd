@@ -95,6 +95,17 @@ const DIRT_TOP        : float = 0.82    # slower flat-out on the loose stuff
 const DIRT_ACCEL_AWD  : float = 0.85    # AWD hooks up on dirt (rally!) — barely bogs
 const DIRT_ACCEL_2WD  : float = 0.62    # RWD/FWD bog & spin on the loose stuff
 const DIRT_ROLL       : float = 2.0     # rolling resistance — dirt drags you down (m/s^2)
+## RALLY (opt-in per map, see `rally`): what each loose surface does. top = share of top speed, grip = share of road
+## grip, roll = drag (m/s^2), pull = share of the engine that reaches the ground (AWD, then two-wheel drive).
+const LOOSE := {
+	"dirt":   {"top": 0.90, "grip": 0.50, "roll": 1.0, "pull": [0.95, 0.75], "dust": Color(0.74, 0.58, 0.40, 0.75)},
+	"gravel": {"top": 0.84, "grip": 0.38, "roll": 2.2, "pull": [0.88, 0.62], "dust": Color(0.78, 0.76, 0.72, 0.75)},
+	"mud":    {"top": 0.66, "grip": 0.30, "roll": 4.0, "pull": [0.80, 0.50], "dust": Color(0.34, 0.24, 0.16, 0.85)},
+	"water":  {"top": 0.60, "grip": 0.55, "roll": 9.0, "pull": [0.85, 0.70], "dust": Color(0.82, 0.92, 0.97, 0.75)},
+}
+const RALLY_FLICK_SPEED : float = 9.0     # m/s: from this speed, lifting off (or braking) and steering starts a slide
+const RALLY_FLICK_STEER : float = 0.45    # how far the stick has to be over
+const RALLY_YAW         : float = 3.5     # how much faster than the grip allows the car can turn while it slides
 const GRASS_TOP       : float = 0.55    # off-track grass: caps top speed (slows you road->grass)
 const GRASS_GRIP      : float = 0.80    # grass is a little slick/loose
 const GRASS_ACCEL     : float = 0.90    # drives nearly normally — just can't reach full speed
@@ -305,6 +316,10 @@ var near_missing : bool  = false
 var wrong_side_active : bool = false   # set by the environment (needs road data)
 var on_dirt      : bool  = false   # last floor was a "dirt" body (looser feel)
 var on_grass     : bool  = false   # off the asphalt (set by the environment) — slow
+## RALLY (opt-in per map): on loose ground the car slides when you lift off and turn, holds the slide on the gas, and
+## drives out of it when you straighten up. No drift button needed. `loose` = which LOOSE surface is under it.
+var rally        : bool  = false
+var loose        : String = "dirt"
 ## ROAD-HUGGING (opt-in per map — the campus zone turns it on): cresting a hill or dropping down a slope no
 ## longer turns into a floaty stunt jump. While airborne and NOT launched by a ramp, if solid ground is within
 ## STICK_REACH below, a strong downforce pulls the car back onto it so the wheels follow the ground.
@@ -419,8 +434,9 @@ func _physics_process(delta: float) -> void:
 	var grounded : bool = _ground_ok and _jump_lock <= 0.0
 	# boost (from stylish driving) supercharges top speed + accel
 	var top   : float = _h["top_speed"]   * (1.0 + boost * BOOST_TOPSPEED_BONUS)
+	var slippy : Dictionary = LOOSE[loose] if rally and on_dirt else {}
 	if on_dirt:
-		top *= DIRT_TOP
+		top *= slippy.get("top", DIRT_TOP)
 	if on_grass:
 		top *= GRASS_TOP
 
@@ -445,6 +461,10 @@ func _physics_process(delta: float) -> void:
 			# catching it on the gas: the rear hooks up sooner so the power goes into driving forward
 			var _bite : float = 1.0 + CATCH_BITE * _catch_amt * clampf(throttle, 0.0, 1.0)
 			_drift_hold = maxf(_drift_hold - delta * _bite, 0.0)
+		# rally: off the gas + steering = the weight goes forward and the light tail comes round
+		var flick : bool = not slippy.is_empty() and speed > RALLY_FLICK_SPEED and throttle < 0.1 and absf(steer) > RALLY_FLICK_STEER
+		if flick:
+			_drift_hold = DRIFT_CARRY_TIME
 
 		# ── DRIFT MODE starts with the drift button. Let go and the slide CARRIES (2026-10-31): the rear bites back
 		#    over DRIFT_CARRY_TIME and the car stays in drift mode until you drive it straight (slide under
@@ -453,7 +473,10 @@ func _physics_process(delta: float) -> void:
 		if speed > 1.0:
 			_slip_now = forward.angle_to(hvel / speed)
 		if _drift_active:
-			if not handbrake and (DRIFT_ENDS_ON_RELEASE or _slip_now < DRIFT_EXIT_ANGLE or speed < 2.4):
+			if not slippy.is_empty() and speed > 2.4:
+				if not handbrake and _drift_hold <= 0.0 and _slip_now < DRIFT_EXIT_ANGLE:
+					_drift_active = false          # rally: the slide is over when the car runs straight again
+			elif not handbrake and (DRIFT_ENDS_ON_RELEASE or _slip_now < DRIFT_EXIT_ANGLE or speed < 2.4):
 				_drift_active = false
 				_drift_hold = 0.0
 				# let go mid-slide: the tyres HOOK — the nose stays put, the spin stops, and the car takes off
@@ -462,7 +485,7 @@ func _physics_process(delta: float) -> void:
 				if _releasing:
 					_yaw_rate = 0.0
 					_hook_delay = RELEASE_DELAY_MAX * clampf((speed - RELEASE_DELAY_FROM) / (RELEASE_DELAY_FULL - RELEASE_DELAY_FROM), 0.0, 1.0)
-		elif handbrake:
+		elif handbrake or flick:
 			_drift_active = true
 		if handbrake or speed < 2.4:
 			_releasing = false
@@ -487,7 +510,8 @@ func _physics_process(delta: float) -> void:
 			accel *= 0.72
 		# dirt bogs the power down — AWD hooks up, 2WD spins (the rally payoff)
 		if on_dirt:
-			accel *= (DIRT_ACCEL_AWD if dtrain == "AWD" else DIRT_ACCEL_2WD)
+			var pull : Array = slippy.get("pull", [DIRT_ACCEL_AWD, DIRT_ACCEL_2WD])
+			accel *= pull[0] if dtrain == "AWD" else pull[1]
 		if on_grass:
 			accel *= GRASS_ACCEL
 		# POWER goes through the DRIVEN wheels only: FWD = fronts, RWD = rears, AWD = all four. A driven tyre off the
@@ -535,6 +559,8 @@ func _physics_process(delta: float) -> void:
 				_catch_amt = maxf(absf(steer) if _catching else 0.0, clampf(1.0 - absf(steer) / CATCH_CENTRE_BAND, 0.0, 1.0))
 			if not handbrake and not _catching and speed > 6.0:
 				var yaw_lim : float = _lat_cap / speed * (1.0 + STEER_OVER_LIMIT.get(dtrain, 0.3))
+				if _drift_active and not slippy.is_empty():
+					yaw_lim *= RALLY_YAW
 				target_rate = clampf(target_rate, -yaw_lim, yaw_lim)
 			# yaw inertia: ease toward the target turn rate, heavier the faster we go;
 			# reversing against the current spin (the flick) costs the most.
@@ -632,7 +658,7 @@ func _physics_process(delta: float) -> void:
 		# never cancels acceleration from a stop — you can always pull away off-road.
 		var _roll_fade : float = clampf(hvel.length() / 3.0, 0.0, 1.0)
 		if on_dirt:
-			hvel = hvel.move_toward(Vector3.ZERO, DIRT_ROLL * _roll_fade * delta)
+			hvel = hvel.move_toward(Vector3.ZERO, slippy.get("roll", DIRT_ROLL) * _roll_fade * delta)
 		if on_grass:
 			hvel = hvel.move_toward(Vector3.ZERO, GRASS_ROLL * _roll_fade * delta)
 
@@ -675,7 +701,7 @@ func _physics_process(delta: float) -> void:
 		if tip_risk > TIP_LIGHT_AT:
 			grip_eff *= (1.0 - 0.45 * clampf((tip_risk - TIP_LIGHT_AT) / (1.0 - TIP_LIGHT_AT), 0.0, 1.0))
 		if on_dirt:
-			grip_eff *= DIRT_GRIP
+			grip_eff *= slippy.get("grip", DIRT_GRIP)
 		if on_grass:
 			grip_eff *= GRASS_GRIP
 		# what the tyres can actually hold sideways (sliding rubber still grips): the handbrake, drift grace and
@@ -986,7 +1012,11 @@ func _physics_process(delta: float) -> void:
 	var _braking : bool = Input.get_axis("brake", "gas") < -0.05
 	var _hb : bool = Input.is_action_pressed("handbrake")
 	var _spd : float = Vector3(velocity.x, 0.0, velocity.z).length()
-	_update_fx(_braking or _hb, _drift_active and _spd > 3.0)
+	var _dusty : bool = rally and on_dirt and _ground_ok and _spd > 5.0
+	if _dusty:
+		for p in _smoke:
+			p.material_override.albedo_color = LOOSE[loose]["dust"]
+	_update_fx(_braking or _hb, _dusty or (_drift_active and _spd > 3.0))
 	_update_cargo_rattle(delta)
 	_update_camera(delta)
 
