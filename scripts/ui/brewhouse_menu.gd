@@ -292,7 +292,7 @@ func _build_recipe_picker(recipes: Array) -> Control:
 			r.get("style", "?"),
 			float(fit0["needed"]),
 			"  ⚠ too big" if not fit0["fits"] else "",
-		]
+		] if not Seltzer.is_seltzer(r) else "%s — no malt in a seltzer" % r.get("name", "Unnamed")
 		list.add_item(line)
 	split.add_child(list)
 
@@ -365,7 +365,7 @@ func _build_recipe_picker(recipes: Array) -> Control:
 
 	weigh_btn.pressed.connect(func():
 		var sel = list.get_selected_items()
-		if sel.is_empty(): return
+		if sel.is_empty() or Seltzer.is_seltzer(recipes[sel[0]]): return
 		var design_recipe: Dictionary = recipes[sel[0]]
 		# Pick which brewhouse to weigh this beer for (only rigs in the building).
 		_pick_brewhouse_then(func(bbl: int, mill: String):
@@ -576,6 +576,8 @@ static func scale_recipe_data(r: Dictionary, target_bbl: int, target_mill: Strin
 		out["est_volume"] = "%.1f BBL" % (str(out["est_volume"]).to_float() * vol_ratio)
 	if out.has("bbl"):
 		out["bbl"] = float(out["bbl"]) * vol_ratio
+	if out.has("sugar_lbs"):      # hard seltzer
+		out["sugar_lbs"] = float(out["sugar_lbs"]) * vol_ratio
 	# Hops scale with volume only (keeps IBU roughly constant across sizes).
 	if not is_equal_approx(vol_ratio, 1.0):
 		for add in out.get("hop_additions", []):
@@ -715,7 +717,10 @@ func _build_brew_picker(recipes: Array) -> Control:
 			var style: String = r.get("style", "?")
 			var malt_count: int = _malt_count(rname)
 			var line: String
-			if malt_count > 0:
+			if Seltzer.is_seltzer(r):
+				malt_count = _seltzer_ready(r)
+				line = "%s%s — %s" % ["[READY] " if malt_count > 0 else "", rname, style]
+			elif malt_count > 0:
 				line = "[READY] %s — %s  (%d batch%s)" % [
 					rname, style, malt_count, "" if malt_count == 1 else "es"]
 			else:
@@ -764,6 +769,10 @@ func _build_brew_picker(recipes: Array) -> Control:
 		var rname: String = r.get("name", "Unnamed")
 		var style: String = r.get("style", "?")
 		var grain_lbs: float = float(r.get("grain_total_lbs", 0.0))
+		detail.add_theme_color_override("font_color", Color(0.9, 0.88, 0.8))
+		if Seltzer.is_seltzer(r):
+			detail.text = _seltzer_detail(r)
+			return
 
 		# Look up mash profile for the style
 		var profile = BeerStyleDatabase.get_mash_profile(style)
@@ -806,7 +815,6 @@ func _build_brew_picker(recipes: Array) -> Control:
 			lines.append("Malt: (status unavailable)")
 
 		detail.text = "\n".join(lines)
-		detail.add_theme_color_override("font_color", Color(0.9, 0.88, 0.8))
 	)
 
 	# Pre-highlight a recipe so the player can just hit Start Brew: open the
@@ -877,8 +885,13 @@ func _build_brew_picker(recipes: Array) -> Control:
 		if sel.is_empty() or sel[0] >= shown.size(): return
 		var design_recipe: Dictionary = recipes[shown[sel[0]]]
 		var rname_check: String = design_recipe.get("name", "Unnamed")
+		if Seltzer.is_seltzer(design_recipe):
+			var short := Seltzer.missing(scale_recipe_data(design_recipe, brewhouse_size_bbl, mill_type), get_node_or_null("/root/IngredientInventory"))
+			if short != "":
+				_show_toast("Not enough sugar. See the list on the right.")
+				return
 		# Check that malt has been weighed out for this recipe
-		if wb:
+		elif wb:
 			var malt_entry = wb.malt_batches.get(rname_check, {})
 			var malt_count = malt_entry.get("count", 0) if malt_entry is Dictionary else 0
 			if malt_count <= 0:
@@ -915,6 +928,20 @@ func _malt_count(rname: String) -> int:
 	var e = wb.malt_batches.get(rname, {})
 	return int(e.get("count", 0)) if e is Dictionary else 0
 
+## Is there sugar in stock to brew this seltzer here? 1 or 0.
+func _seltzer_ready(r: Dictionary) -> int:
+	return 1 if Seltzer.missing(scale_recipe_data(r, brewhouse_size_bbl, mill_type), get_node_or_null("/root/IngredientInventory")) == "" else 0
+
+## What the picker says about a seltzer: no malt, no mash, no hops.
+func _seltzer_detail(r: Dictionary) -> String:
+	var short := Seltzer.missing(r, get_node_or_null("/root/IngredientInventory"))
+	var og := Seltzer.og_for(str(r.get("est_abv", "5")).to_float())
+	return "\n".join(["Recipe: %s" % r.get("name", "Unnamed"), "Style: %s" % Seltzer.STYLE, "Brewing at %d BBL" % brewhouse_size_bbl, "",
+		"Dextrose: %.0f lb" % float(r.get("sugar_lbs", 0.0)), "Yeast: Turbo (any other needs %.0f oz of yeast nutrient)" % (Seltzer.NUTRIENT_OZ_PER_BBL * brewhouse_size_bbl),
+		"ABV: %s" % r.get("est_abv", "?"), "Calories: %d per 12 oz, before any fruit" % Seltzer.calories(og, og * (1.0 - Seltzer.ATTENUATION)), "",
+		"No malt to weigh, no mash and no hops. The sugar goes straight in the boil kettle for %d minutes. Flavor goes in cold, once the yeast is done." % int(Seltzer.BOIL_MIN),
+		"", "Everything's in stock." if short == "" else short])
+
 ## Brand names that are flagships: FlagshipTracker's earned ones, else the
 ## beer in SKU slot 1 (the flagship / main beer slot).
 func _flagship_names() -> Dictionary:
@@ -950,7 +977,7 @@ func _brew_cat_members(recipes: Array, cat: String) -> Array:
 			continue
 		match cat:
 			"ready":
-				if _malt_count(rname) > 0: out.append(i)
+				if (_seltzer_ready(r) if Seltzer.is_seltzer(r) else _malt_count(rname)) > 0: out.append(i)
 			"flagship":
 				if flag.has(rname): out.append(i)
 			"skus":
@@ -1039,6 +1066,9 @@ func _begin_brew_from_recipe(design_recipe: Dictionary, picker_overlay: Control)
 	var bbl: float = float(recipe_data.get("water_bbl", recipe_data.get("target_bbl", brewhouse_size_bbl)))
 	# Then brewing salts (if you have any), the yeast selection popup, then mash-in
 	WaterCheckPopup.check_then(self, style, bbl, func():
+		if Seltzer.is_seltzer(recipe_data):      # no malt or hops for salts to work on
+			_launch_yeast_selection(recipe_data)
+			return
 		BrewSaltsPopup.ask_then(self, recipe_data, func(): _launch_yeast_selection(recipe_data)))
 
 ## ── Yeast Selection ─────────────────────────────────────────────────────────
@@ -1305,6 +1335,11 @@ func _launch_yeast_selection(recipe_data: Dictionary) -> void:
 		if selected_idx < 0 or selected_idx >= sources.size():
 			return
 		var chosen = sources[selected_idx]
+		if Seltzer.is_seltzer(recipe_data):
+			var short := Seltzer.missing(recipe_data.merged({"yeast_name": chosen["yeast_name"]}, true), inv)
+			if short != "":
+				hint_label.text = "%s can't live on sugar alone. %s Or pick Turbo." % [chosen["yeast_name"], short]
+				return
 
 		# Store yeast info in recipe_data so it flows through the brew
 		recipe_data["yeast_name"] = chosen["yeast_name"]
@@ -1533,6 +1568,19 @@ func _status_for(live: float, need: float) -> String:
 
 func _launch_mash_in(recipe_data: Dictionary) -> void:
 	var rname: String = recipe_data.get("name", "Unnamed")
+	if Seltzer.is_seltzer(recipe_data):
+		var mgr := _manager()
+		var say := "The brew couldn't start. It needs an empty fermenter."
+		if mgr and mgr.start_seltzer(recipe_data):
+			Seltzer.use_up(recipe_data, get_node_or_null("/root/IngredientInventory"))
+			say = "%.0f lb of sugar is in the boil kettle. Heat it to a boil." % float(recipe_data.get("sugar_lbs", 0.0))
+		var gm = get_node_or_null("/root/GameManager")
+		if gm and gm.has_method("show_toast"):      # this menu is about to close
+			gm.show_toast(say, 4.0)
+		started_brew.emit(rname)
+		_pop_menu_stack()
+		queue_free()
+		return
 	var style: String = recipe_data.get("style", "American IPA")
 	var grain_lbs: float = float(recipe_data.get("grain_total_lbs", 0.0))
 
@@ -1653,7 +1701,7 @@ func _build_hop_recipe_picker(recipes: Array) -> Control:
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list.custom_minimum_size = Vector2(260, 0)
 	for r in recipes:
-		list.add_item("%s — %s" % [r.get("name", "Unnamed"), r.get("style", "?")])
+		list.add_item("%s — %s" % [r.get("name", "Unnamed"), r.get("style", "?") if not Seltzer.is_seltzer(r) else "no hops in a seltzer"])
 	split.add_child(list)
 
 	var detail := Label.new()
@@ -1698,7 +1746,7 @@ func _build_hop_recipe_picker(recipes: Array) -> Control:
 	cancel_btn.pressed.connect(func(): overlay.queue_free())
 	go_btn.pressed.connect(func():
 		var sel = list.get_selected_items()
-		if sel.is_empty(): return
+		if sel.is_empty() or Seltzer.is_seltzer(recipes[sel[0]]): return
 		var design_recipe: Dictionary = recipes[sel[0]]
 		# Pick which brewhouse to weigh hops for — scales hops to that rig's volume.
 		_pick_brewhouse_then(func(bbl: int, mill: String):

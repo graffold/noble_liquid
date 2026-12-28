@@ -114,6 +114,8 @@ const DRAIN_TAU: float = 14.0
 const POP_COARSE_TAU: float = 9.0
 const POP_FINE_TAU: float = 140.0
 const COARSEN_TAU: float = 240.0
+const FIZZ_TAU: float = 0.5             # hard seltzer: no malt protein to hold a bubble, so its foam falls like soda's
+const FIZZ_RESTART_OZ: float = 0.3
 
 ## WHERE the stream lands also spins up the churn: an upright plunge drives ONE
 ## vertical loop (down under the stream, up the far side) that builds the longer
@@ -258,6 +260,7 @@ var _gas_c_rate: float = 0.0            # this frame's gas rates (oz/s) → draw
 var _gas_f_rate: float = 0.0
 var _peak_vf: float = 0.0               # highest the head reached (lacing is left below it)
 var _foam_stab: float = 1.0             # the beer's head stability (set_beer_style)
+var _no_head: bool = false              # hard seltzer: the fizz falls right away, and nobody expects a head
 var _rocky: float = 0.0                 # wheat / Belgian "rocky" head
 var _flowing_now: bool = false           # beer actually left the tap this frame (drawn stream)
 var _anim_time: float = 0.0             # drives the stream / swirl / bubble drawing
@@ -2851,7 +2854,9 @@ func _refresh_instr() -> void:
 			if _glass_options.size() > 1:
 				glass_line += "  ([G] change)"
 			var carb_line: String = ""
-			if _carb_foam_mult >= 1.15:
+			if _no_head:
+				carb_line = "  |  🫧 Seltzer — no head to build: let the fizz drop, then fill it up"
+			elif _carb_foam_mult >= 1.15:
 				carb_line = "  |  🫧 Fizzy beer — foams up fast, tilt more"
 			elif _carb_foam_mult <= 0.88:
 				carb_line = "  |  Flat-ish beer — pours clean, little head"
@@ -3234,6 +3239,8 @@ func _process(delta: float) -> void:
 			var burst: float = RESTART_FOAM_BURST_OZ \
 				* lerpf(RESTART_FILL_MIN, RESTART_FILL_MAX, fill_frac) \
 				* (1.0 + RESTART_ESCALATE * float(_restarts - 1)) * _carb_foam_mult
+			if _no_head:      # topping up a seltzer only stirs up a little fizz
+				burst = minf(burst, FIZZ_RESTART_OZ)
 			_add_head(burst * 0.3, burst * 0.7)   # the spurt is mostly dense, fine foam
 			_froth_timer = RESTART_FROTH_SEC
 			_froth_strength = lerpf(0.5, 1.5, fill_frac)
@@ -3395,11 +3402,16 @@ func _serve() -> void:
 			_result_label.visible = true
 		return
 	_ensure_valid_glass()
-	_flush_cloud()   # bubbles still rising join the head as it's set down
+	var tag: String = ""
+	if _no_head:
+		tag = _grade()
+		_drop_fizz()
+	else:
+		_flush_cloud()   # bubbles still rising join the head as it's set down
+		tag = _grade()
 	var glass_var: String = _selected_glass_var()
 	var total: float = _liquid_oz + _foam_oz
 	var foam_pct: float = (_foam_oz / total) if total > 0.0 else 0.0
-	var tag: String = _grade()
 	pour_complete.emit({
 		"completed":   true,
 		"oz":          total,
@@ -3447,8 +3459,8 @@ func _flash_grade(tag: String) -> void:
 	var col: Color = Color(0.45, 0.9, 0.5)
 	var msg: String = ""
 	match tag:
-		"perfect":   msg = "Perfect pour! Clean head, full glass."; col = Color(0.45, 0.95, 0.5)
-		"underpour": msg = "Short pour — that glass looked half-empty."; col = Color(1.0, 0.7, 0.3)
+		"perfect":   msg = "Perfect pour! Clear, bubbly, full glass." if _no_head else "Perfect pour! Clean head, full glass."; col = Color(0.45, 0.95, 0.5)
+		"underpour": msg = "Short pour — the fizz dropped. Let it settle, then top it up." if _no_head else "Short pour — that glass looked half-empty."; col = Color(1.0, 0.7, 0.3)
 		"overpour":  msg = "Overpoured — spillage wasted."; col = Color(1.0, 0.45, 0.3)
 		"foamy":     msg = "Too much head — looked like less beer."; col = Color(1.0, 0.7, 0.3)
 		"lively":    msg = "Generous head — a touch over, still a great pour."; col = Color(0.75, 0.92, 0.45)
@@ -3482,8 +3494,12 @@ func _grade() -> String:
 	var foam: float = _foam_oz + (_cloud_c + _cloud_f) / (1.0 - FOAM_PHI0)
 	if total >= _over or _spilled_oz >= SPILL_OVERPOUR_OZ:
 		return "overpour"
+	if _no_head:
+		total = _liquid_oz + _f_liq      # the fizz is about to be gone: only what's left fills the glass
 	if total < _under:
 		return "underpour"
+	if _no_head:      # nothing to build on top: a full glass is a perfect one
+		return "perfect" if total >= _tt_lo or _roll_quality() else "underpour"
 	if foam >= _foamy:
 		return "foamy"
 	if foam < _flat:
@@ -3535,10 +3551,12 @@ func _close() -> void:
 ## The beer's real look: colour from its SRM (replaces the brand colour when
 ## known) and its haze / turbidity (0 brilliant-clear … 1 murky), which changes
 ## how the beer is drawn — filtered beer glows, hazy beer goes milky + opaque.
-func set_beer_look(srm: float, haze: float) -> void:
+func set_beer_look(srm: float, haze: float, color = null) -> void:
 	if _draw == null:
 		return
-	if srm > 0.5:
+	if color != null:
+		_draw.beer_color = color
+	elif srm > 0.5:
 		_draw.beer_color = BarPintRail._srm_to_color(srm)
 	_draw.haze = clampf(haze, 0.0, 1.0)
 	_draw.queue_redraw()
@@ -3737,10 +3755,14 @@ func _foam_age(dt: float) -> void:
 		return
 	var liq_min: float = gas * FOAM_PHI_DRY / (1.0 - FOAM_PHI_DRY)
 	if _f_liq > liq_min:
-		var dr: float = (_f_liq - liq_min) * (1.0 - exp(-dt / DRAIN_TAU))
+		var dr: float = (_f_liq - liq_min) * (1.0 - exp(-dt / (FIZZ_TAU if _no_head else DRAIN_TAU)))
 		_f_liq -= dr
 		_liquid_oz += dr
 	var st: float = maxf(_foam_stab, 0.2)
+	if _no_head:
+		var left: float = exp(-dt / FIZZ_TAU)
+		_fg_f *= left
+		_fg_c *= left
 	var co: float = _fg_f * (1.0 - exp(-dt / (COARSEN_TAU * st)))
 	_fg_f -= co + (_fg_f - co) * (1.0 - exp(-dt / (POP_FINE_TAU * st)))
 	_fg_c += co
@@ -3751,6 +3773,17 @@ func _foam_age(dt: float) -> void:
 		_fg_f = 0.0
 		_f_liq = 0.0
 	_foam_total()
+
+## A seltzer's fizz falls before it reaches the bar: what beer was in it runs back into the glass.
+func _drop_fizz() -> void:
+	_liquid_oz += _f_liq
+	_f_liq = 0.0
+	_fg_c = 0.0
+	_fg_f = 0.0
+	_cloud_c = 0.0
+	_cloud_f = 0.0
+	_foam_total()
+	_sync_draw()
 
 ## Bubbles still rising join the head now (serving / setting the glass down).
 func _flush_cloud() -> void:
@@ -3768,9 +3801,11 @@ static func carb_foam_mult(vols: float) -> float:
 
 ## The beer style sets how long its head lasts and how it looks: wheat proteins
 ## and Belgian yeast give tall rocky heads; hop acids and roast stabilise; high
-## alcohol, acidity and lactic bugs knock the head down.
+## alcohol, acidity and lactic bugs knock the head down. A hard seltzer keeps none at all.
 func set_beer_style(style: String) -> void:
 	var s: String = style.to_lower()
+	_no_head = s.contains("seltzer")
+	_refresh_instr()
 	_foam_stab = 1.0
 	_rocky = 0.0
 	if s.contains("wheat") or s.contains("weiz") or s.contains("weiss") or s.contains("hefe") or s.contains("wit"):
@@ -3815,7 +3850,7 @@ func _sync_draw() -> void:
 	_draw.foam_coarse = clampf(coarse_ratio * 0.85 + clampf((_foam_oz - 1.0) / 4.0, 0.0, 1.0) * 0.2, 0.0, 1.0)
 	_draw.foam_wet = clampf(_f_liq / maxf(_foam_oz, 0.0001), 0.0, 0.5) if _foam_oz > 0.0001 else 0.25
 	_draw.rocky = _rocky
-	_draw.foam_peak_vf = _peak_vf
+	_draw.foam_peak_vf = 0.0 if _no_head else _peak_vf      # no head, no lacing
 	_draw.cloud_oz = _cloud_c + _cloud_f
 	var region_oz: float = maxf(0.3, _cap_oz * clampf(_cloud_depth / maxf(_draw.glass_h_cm, 1.0), 0.05, 1.0))
 	_draw.cloud_fine = clampf(_cloud_f / region_oz * 12.0, 0.0, 1.0)
@@ -3827,7 +3862,7 @@ func _sync_draw() -> void:
 	_draw.capacity_oz = _cap_oz
 	_draw.target_total_lo = _tt_lo
 	_draw.target_total_hi = _tt_hi
-	_draw.target_head_lo = _th_lo
-	_draw.target_head_hi = _th_hi
+	_draw.target_head_lo = 0.0 if _no_head else _th_lo
+	_draw.target_head_hi = _flat if _no_head else _th_hi
 	_draw.overflow_above = _over
 	_draw.queue_redraw()

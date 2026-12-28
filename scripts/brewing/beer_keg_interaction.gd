@@ -223,7 +223,12 @@ func _open_keg_menu() -> void:
 			_add_info_row(vbox, "Filled", _keg.fill_date)
 		_add_info_row(vbox, "ABV", "%.1f%%" % bd.get("actual_abv", 0.0))
 		_add_info_row(vbox, "IBU", "%.0f" % bd.get("actual_ibu", 0.0))
-		_add_info_row(vbox, "SRM", "%.1f" % bd.get("actual_srm", 0.0))
+		if Seltzer.is_seltzer(bd):
+			_add_info_row(vbox, "Color", Seltzer.color_text(bd))
+			_add_info_row(vbox, "Flavor", "%s (%s)" % [Seltzer.flavor_names(bd), Seltzer.dose_text(bd)])
+			_add_info_row(vbox, "Calories", "%d per 12 oz" % Seltzer.calories_of(bd))
+		else:
+			_add_info_row(vbox, "SRM", "%.1f" % bd.get("actual_srm", 0.0))
 		if bd.has("finish_max"):
 			_add_info_row(vbox, "Freshness", PeakFreshness.status(str(bd.get("target_style", "")), float(bd.get("cellar_days", 0)) + _keg.days_in_keg))
 		_add_info_row(vbox, "Volume", "%.0f pints" % _keg.pints_in_keg)

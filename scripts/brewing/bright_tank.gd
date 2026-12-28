@@ -249,7 +249,7 @@ func _process(delta: float) -> void:
 			floor_see = FILL_SEE                              # filter / keg flow: show the level
 		_rig.min_see = floor_see
 		_rig.tick(delta, _cached_player, z_index == 1, 0.0 if cip_on else beer_fill_fraction(),
-			KoPathwayOverlay._srm_color(beer_srm()), 0.0, _hole_mat)
+			KoPathwayOverlay.liquid_color(batch_data, beer_srm()), 0.0, _hole_mat)
 	if cip_on:
 		resolve_cip_timer()
 	_update_cip_fx()
@@ -749,10 +749,13 @@ func _note_salts() -> void:
 	var c := BrewSalts.check(batch_data.get("salts", {}), style, str(batch_data.get("water", "city")), srm, float(batch_data.get("water_ppm", -1.0)))
 	if SourFinish.applies(style):      # salts do nothing for a sour or a barrel stout
 		c = {"say": "", "clue": SourFinish.clue(SourFinish.check(batch_data))}
+	elif Seltzer.is_seltzer(batch_data):
+		c = Seltzer.check(batch_data)
 	var nb = get_node_or_null("/root/BrewersNotebook")
 	if nb:
 		nb.unlock_entry("peak_freshness")
-		nb.note_salts(style, srm, c, str(batch_data.get("water", "city")), bool(batch_data.get("water_read", false)))
+		if not Seltzer.is_flavor_check(c):
+			nb.note_salts(style, srm, c, str(batch_data.get("water", "city")), bool(batch_data.get("water_read", false)))
 	var bl = get_node_or_null("/root/BrewLog")
 	if bl:
 		bl.note_first_taste(int(batch_data.get("brew_id", -1)), quality_result.total_score, srm, c)

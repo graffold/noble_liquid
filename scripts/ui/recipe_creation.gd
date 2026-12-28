@@ -26,7 +26,7 @@ var brewhouse_size_bbl: int = 5
 var mill_type: String = "2-roller"
 
 # ─── Mode ───────────────────────────────────────────────────────────────────
-enum Mode { NONE, EASY, ADVANCED }
+enum Mode { NONE, EASY, ADVANCED, SELTZER }
 var current_mode: int = Mode.NONE
 
 # ─── Currently selected style spec ──────────────────────────────────────────
@@ -205,7 +205,10 @@ func load_recipe(recipe: Dictionary) -> void:
 ## Internal: builds the correct mode UI and populates it from saved data.
 func _open_from_saved_recipe(r: Dictionary) -> void:
 	var mode_str = str(r.get("mode", "easy"))
-	if mode_str == "advanced":
+	if mode_str == "seltzer":
+		current_mode = Mode.SELTZER
+		_build_seltzer_ui(r)
+	elif mode_str == "advanced":
 		current_mode = Mode.ADVANCED
 		_build_advanced_ui()
 		_load_advanced_recipe(r)
@@ -435,8 +438,8 @@ func _build_mode_picker() -> void:
 	var frame := PanelContainer.new()
 	frame.anchor_left = 0.5; frame.anchor_top = 0.5
 	frame.anchor_right = 0.5; frame.anchor_bottom = 0.5
-	frame.offset_left = -260; frame.offset_top = -200
-	frame.offset_right = 260;  frame.offset_bottom = 200
+	frame.offset_left = -260; frame.offset_top = -250
+	frame.offset_right = 260;  frame.offset_bottom = 250
 	mode_picker_panel.add_child(frame)
 
 	var vbox := VBoxContainer.new()
@@ -483,6 +486,24 @@ func _build_mode_picker() -> void:
 	adv_desc.add_theme_font_size_override("font_size", 12)
 	adv_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(adv_desc)
+
+	# ── Hard Seltzer button ──
+	var seltzer_btn := Button.new()
+	seltzer_btn.text = "Hard Seltzer"
+	seltzer_btn.custom_minimum_size = Vector2(400, 50)
+	seltzer_btn.pressed.connect(func():
+		current_mode = Mode.SELTZER
+		mode_picker_panel.queue_free()
+		_build_seltzer_ui()
+	)
+	vbox.add_child(seltzer_btn)
+
+	var seltzer_desc := Label.new()
+	seltzer_desc.text = "Sugar, water and yeast: no malt, no hops, a short brew day.\nFlavor it cold with real fruit, flavorings, or your own creation."
+	seltzer_desc.add_theme_color_override("font_color", Color(0.65, 0.6, 0.5))
+	seltzer_desc.add_theme_font_size_override("font_size", 12)
+	seltzer_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(seltzer_desc)
 
 	# ── Cancel button ──
 	var cancel_btn := Button.new()
@@ -1675,6 +1696,98 @@ func _easy_recipe() -> Dictionary:
 		recipe["abv_pct"] = easy_abv_pct
 	_keep_history(recipe)
 	return recipe
+
+
+# =============================================================================
+#  HARD SELTZER  (Seltzer): a name, a color and a strength. The flavor goes in cold, later.
+# =============================================================================
+func _build_seltzer_ui(saved: Dictionary = {}) -> void:
+	var nb = get_node_or_null("/root/BrewersNotebook")
+	if nb:
+		nb.unlock_entry("hard_seltzer")
+	var hud_present := get_tree().current_scene.find_child("HudBG", true, false) != null
+	scroll = ScrollContainer.new()
+	scroll.anchor_right = 1.0; scroll.anchor_bottom = 1.0
+	scroll.offset_left = 40; scroll.offset_top = 80 if hud_present else 30
+	scroll.offset_right = -40; scroll.offset_bottom = -30
+	add_child(scroll)
+	root_vbox = VBoxContainer.new()
+	root_vbox.custom_minimum_size = Vector2(900, 0)
+	root_vbox.add_theme_constant_override("separation", 12)
+	scroll.add_child(root_vbox)
+
+	var title_row := HBoxContainer.new()
+	root_vbox.add_child(title_row)
+	var title := Label.new()
+	title.text = "RECIPE CREATION — Hard Seltzer"
+	title.add_theme_font_size_override("font_size", 24)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(title)
+	close_button = Button.new()
+	close_button.text = "X  Close"
+	close_button.pressed.connect(_on_close_pressed)
+	title_row.add_child(close_button)
+
+	var name_row := HBoxContainer.new()
+	root_vbox.add_child(name_row)
+	name_row.add_child(_label("Recipe Name:", 140))
+	name_edit = LineEdit.new()
+	name_edit.text = str(saved.get("name", "My New Seltzer"))
+	name_edit.custom_minimum_size = Vector2(300, 0)
+	name_row.add_child(name_edit)
+	_build_label_color_row(root_vbox)
+	if saved.has("label_color"):
+		label_color_picker.color = Color(str(saved["label_color"]))
+
+	root_vbox.add_child(_section_header("How strong?"))
+	var abv_row := HBoxContainer.new()
+	root_vbox.add_child(abv_row)
+	abv_row.add_child(_label("ABV:", 140))
+	var abv := HSlider.new()
+	abv.min_value = Seltzer.ABV_MIN
+	abv.max_value = Seltzer.ABV_MAX
+	abv.step = 0.1
+	abv.custom_minimum_size = Vector2(320, 24)
+	abv_row.add_child(abv)
+	est_abv_label = _label("", 90)
+	abv_row.add_child(est_abv_label)
+
+	root_vbox.add_child(_section_header("What goes in the kettle"))
+	var info := Label.new()
+	info.add_theme_font_size_override("font_size", 15)
+	root_vbox.add_child(info)
+	root_vbox.add_child(_section_header("What happens next"))
+	var next := Label.new()
+	next.text = "Brew day is short: boil the sugar water %d minutes, cool it and pitch the Turbo yeast at knockout.\nWhen the yeast is done, click the tank and give it a flavor:\n   •  Real fruit adds color and calories.\n   •  Flavorings stay clear with no calories. Buy them at the computer (Order tab).\n   •  Mix your own blends, or steep your own flavor from fruit, in the Flavors tab." % int(Seltzer.BOIL_MIN)
+	next.add_theme_color_override("font_color", Color(0.75, 0.7, 0.55))
+	root_vbox.add_child(next)
+
+	var show_it := func(v: float) -> void:
+		var r := Seltzer.recipe("", v, brewhouse_size_bbl, "")
+		var og := Seltzer.og_for(v)
+		est_abv_label.text = "%.1f %%" % v
+		info.text = "Batch: %d BBL\nDextrose (corn sugar): %.0f lb\nYeast: %s, one packet. It lives on sugar alone.\nCalories: about %d per 12 oz, before any fruit\n%s" % [
+			brewhouse_size_bbl, r["sugar_lbs"], Seltzer.YEAST, Seltzer.calories(og, og * (1.0 - Seltzer.ATTENUATION)), Waters.hint_for(Seltzer.STYLE)]
+	abv.value_changed.connect(show_it)
+	abv.value = str(saved.get("est_abv", "5.0")).to_float()
+	show_it.call(abv.value)
+
+	save_button = Button.new()
+	save_button.text = "Save Recipe"
+	save_button.custom_minimum_size = Vector2(240, 44)
+	save_button.pressed.connect(func():
+		if _has_saved:
+			return
+		_has_saved = true
+		var recipe := Seltzer.recipe(name_edit.text, abv.value, brewhouse_size_bbl, label_color_picker.color.to_html())
+		_keep_history(recipe)
+		recipe_saved.emit(recipe)
+		var lib = get_node_or_null("/root/RecipeLibrary")
+		if lib: lib.add_recipe(recipe)
+		_open_label_editor(recipe)
+		_on_close_pressed()
+	)
+	root_vbox.add_child(save_button)
 
 
 # =============================================================================

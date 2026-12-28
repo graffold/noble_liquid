@@ -346,7 +346,7 @@ func pick_volunteer_fruit() -> float:
 	var took := left
 	var c = _carry()
 	if c:
-		took = c.add(yield_var, left, false)
+		took = c.add(yield_var, left, false, true)
 		if took < 0.5:
 			_toast("Your %s is full — unload at the brewery or the OG's pantry." % c.tier_name().to_lower(), 2.5)
 			return 0.0
@@ -370,7 +370,7 @@ func _pick(green: bool) -> float:
 	var took := amt
 	if _is_carried() and _carry() != null:
 		var c = _carry()
-		took = c.add(yield_var, amt, green)
+		took = c.add(yield_var, amt, green, true)
 		if took < 0.5:
 			_toast("Your %s is full — unload at the brewery or the OG's pantry." % c.tier_name().to_lower(), 2.5)
 			return 0.0
@@ -412,7 +412,7 @@ func _pick_patch(green: bool) -> float:
 	var took := amt
 	var c = _carry()
 	if c != null:
-		took = c.add(yield_var, amt, green)
+		took = c.add(yield_var, amt, green, true)
 		if took < 0.5:
 			_toast("Your %s is full — unload at the brewery or the OG's pantry." % c.tier_name().to_lower(), 2.5)
 			return 0.0

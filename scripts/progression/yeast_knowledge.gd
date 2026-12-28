@@ -195,6 +195,10 @@ func get_flavor_note(yeast_name: String, yeast_family: int) -> String:
 			if level >= 75.0:
 				return "Complex spicy phenolics, peppery notes, stone fruit esters."
 			return "Spicy, complex character. Distinct Belgian funk."
+		7:  # TURBO — sugar washes and strong beers
+			if level >= 75.0:
+				return "Bone dry and perfectly clean: no esters, however strong or warm. It brings its own nutrient, so it can live on plain sugar."
+			return "Very clean and very dry. Adds alcohol, not flavor."
 	return ""
 
 

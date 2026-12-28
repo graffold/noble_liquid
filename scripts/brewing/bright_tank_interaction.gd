@@ -136,7 +136,7 @@ func _update_fill_bar(fill_fraction: float) -> void:
 	if srm <= 0.0:
 		srm = 6.0
 	BeerFillCylinder.on(_tank).set_fill(Rect2(visual.position, visual.size), fill_fraction,
-			KoPathwayOverlay._srm_color(srm))
+			KoPathwayOverlay.liquid_color(bd, srm))
 	if pct_lbl == null:
 		pct_lbl = Label.new()
 		pct_lbl.name = "FillPctLabel"
@@ -572,6 +572,17 @@ func _get_available_actions() -> Array:
 				_open_enzyme_panel()
 		})
 
+		if tank_state == 1 and not _tank.carb_active and not _tank.is_carbonated and Seltzer.is_seltzer(_tank.batch_data):
+			var _fs = get_node_or_null("/root/FlavorSupplyState")
+			var _none: bool = _fs == null or _fs.lots().is_empty()
+			actions.append({
+				"label": "Add Flavoring",
+				"enabled": not _none,
+				"tooltip": "No flavoring on the shelf. Buy some at the computer (Order tab), or make your own (Flavors)." if _none
+					else "Last chance before the bubbles go in. Stir it in a little at a time.",
+				"callback": func():
+					FlavorDose.open(self, "BT #%d" % _tank.tank_id, _tank.batch_data, _tank.pints_remaining / BrightTank.PINTS_PER_BBL, func(): pass)
+			})
 		if tank_state == 1 and not _tank.carb_active and not _tank.is_carbonated:
 			actions.append({
 				"label": "Force Carbonate",
@@ -1345,7 +1356,12 @@ func _open_tank_reads_popup() -> void:
 	# Core stats
 	_add_reads_row(vbox, "ABV", "%.1f%%" % bd.get("actual_abv", 0.0))
 	_add_reads_row(vbox, "IBU", "%.0f" % bd.get("actual_ibu", 0.0))
-	_add_reads_row(vbox, "SRM", "%.1f" % bd.get("actual_srm", 0.0))
+	if Seltzer.is_seltzer(bd):
+		_add_reads_row_colored(vbox, "Color", Seltzer.color_text(bd), Seltzer.color_of(bd))
+		_add_reads_row(vbox, "Flavor added", "%s (%s)" % [Seltzer.flavor_names(bd), Seltzer.dose_text(bd)])
+		_add_reads_row(vbox, "Calories", "%d per 12 oz" % Seltzer.calories_of(bd))
+	else:
+		_add_reads_row(vbox, "SRM", "%.1f" % bd.get("actual_srm", 0.0))
 
 	# Gravity
 	_add_reads_row(vbox, "OG", "%.1f°P" % bd.get("og_plato", 0.0))
@@ -1422,6 +1438,11 @@ func _open_tank_reads_popup() -> void:
 		for adj in [["Sour beer", _tank.quality_result.acid_adj], ["Fruit match", _tank.quality_result.fruit_adj]]:
 			if absf(adj[1]) >= 0.05:
 				_add_reads_row_colored(vbox, adj[0], "%+.1f" % adj[1], Color(0.4, 0.85, 0.4) if adj[1] > 0.0 else Color(0.85, 0.45, 0.35))
+		if Seltzer.is_seltzer(bd):
+			var fc := Seltzer.check(bd)
+			_add_reads_row_colored(vbox, "Flavor dose", "%s  (%+.1f)" % [Seltzer.dose_text(bd), float(fc["pts"])],
+				Color(0.4, 0.85, 0.4) if fc["pts"] > 0.0 else Color(0.85, 0.45, 0.35))
+			_add_reads_row(vbox, "Taste", Seltzer.clue(fc))
 	# Brewing water: right / wrong for the style (WaterState → beer score)
 	var wstyle: String = str(bd.get("target_style", bd.get("style_name", "")))
 	if wstyle != "":

@@ -267,6 +267,14 @@ func _pass() -> void:
 		var menu = load("res://scripts/ui/settings_menu.gd").new()
 		current_scene.add_child(menu)
 		return menu)
+	await _run("flavor blending table", "res://scripts/ui/flavor_blend_menu.gd", func():
+		var fs = root.get_node("/root/FlavorSupplyState")
+		for k in fs.READY:       # every flavor there is, more than fit without scrolling
+			fs.add_stock(k, 3.0, 32.0)
+		var m = load("res://scripts/ui/flavor_blend_menu.gd").new()
+		m.start = { "pineapple": 2, "lime": 1, "cherry": 1, "vanilla": 1 }
+		current_scene.add_child(m)
+		return m)
 	await _run("blending vat", "res://scripts/cave/vat_menu.gd", func():
 		var cc = root.get_node("/root/CaveCellarState")
 		var cell: Vector3i = root.get_node("/root/CaveState").cellar_room_center()
