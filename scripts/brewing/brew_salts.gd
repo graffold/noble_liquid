@@ -86,10 +86,10 @@ const TASTE := {
 	"baking_soda": ["the malt tastes a bit sharp", "it's a bit chalky"],
 }
 
-## { salt, lo, hi } for a style, {} for a sour (SourFinish) or one we don't know.
+## { salt, lo, hi } for a style, {} for a sour or a barrel stout (SourFinish) or one we don't know.
 static func range_for(style: String) -> Dictionary:
 	var st = BeerStyleDatabase.get_style(style)
-	if st == null or SourBeer.is_sour_style(style):
+	if st == null or SourFinish.applies(style) or style == Seltzer.STYLE:      # a seltzer has no malt or hops to balance
 		return {}
 	if Waters.match_for("gypsum", style) > 0:
 		return {"salt": "gypsum", "lo": 150.0, "hi": 300.0} if StyleSimilarity.family_of(style) == "hoppy" else {"salt": "gypsum", "lo": 100.0, "hi": 200.0}
@@ -166,6 +166,8 @@ static func quality_adj(salts, style: String, water: String, srm: float, own: fl
 
 ## What the taste says about the dose, in plain words ("" when there's nothing to say).
 static func clue(c: Dictionary) -> String:
+	if Seltzer.is_flavor_check(c):
+		return Seltzer.clue(c)
 	if c.has("clue"):
 		return str(c["clue"])      # a sour: SourFinish
 	match str(c["say"]):
@@ -250,6 +252,8 @@ static func log_ppm(b: Dictionary) -> String:
 static func log_amount(b: Dictionary) -> String:
 	if SourBeer.is_sour_style(str(b.get("style", ""))):
 		return "pH %.2f" % float(b["beer_ph"]) if b.has("beer_ph") else "barrel aged"
+	if SourFinish.applies(str(b.get("style", ""))):
+		return "barrel aged"
 	var ppm := log_ppm(b)
 	return "%s ppm" % (ppm if ppm != "" else "?")
 

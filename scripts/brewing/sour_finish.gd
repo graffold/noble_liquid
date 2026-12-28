@@ -12,6 +12,11 @@
 #     Spot         how much air got in: a rack that's a little high and dry, not a hot corner
 #     Blend        young with old, and more flavors than any one barrel has
 #
+#   BARREL STOUTS (a Barrel-Aged Stout, BeerBarrels: in the cave or on a brewery rack)
+#     Time         best at 4 to 8 months in the barrel
+#     Wood         the stronger the beer, the more wood it can take
+#     Spot         neither damp nor in a dry draft
+#
 # check() scores a beer and says what's off; a brewery that doesn't care about the last points
 # can ignore all of it and still sell a good sour.
 class_name SourFinish
@@ -42,6 +47,18 @@ const AIR_MISS := 0.12
 const BLEND_FULL := 0.11              # SourBlendTank's bonus that counts as a perfect blend
 const BLEND_LIFT := 50.0              # …and what blending adds below 94 (points per 1.0 of bonus)
 
+# ── Barrel stouts ────────────────────────────────────────────────────────────
+const BARREL_STOUT := "Barrel-Aged Stout"
+const STOUT_PTS := {"months": 1.5, "oak": 2.0, "cellar": 1.5}
+const MONTHS_BEST := [120, 240]       # days in the barrel
+const MONTHS_MISS := 90.0
+const OAK_MILD := 0.5                 # share of the oak it takes at 10% alcohol…
+const OAK_BIG := 0.7                  # …and at 15%
+const OAK_PERFECT := 0.04
+const OAK_MISS := 0.25
+const CELLAR_PERFECT := 0.1           # share of its time somewhere damp or dry
+const CELLAR_MISS := 0.9
+
 ## What a drinker notices: [too little, too much].
 const TASTE := {
 	"sour": ["it could be more sour", "it's a bit too sour"],
@@ -50,12 +67,15 @@ const TASTE := {
 	"wood": ["it could take more wood", "there's too much wood"],
 	"spot": ["it wants a higher, drier spot", "its spot was too hot and dry"],
 	"blend": ["a mix of different barrels, young and old, would give it more depth", ""],
+	"months": ["it's still young", "it was in the barrel too long"],
+	"oak": ["it could take more wood", "there's too much wood"],
+	"cellar": ["it tastes of the damp cave", "the barrel dried out and let in too much air"],
 }
-const NAMES := {"sour": "Sourness", "fruit": "Fruit and sweetness", "age": "Age", "wood": "Wood", "spot": "Barrel spot", "blend": "Blend"}
+const NAMES := {"sour": "Sourness", "fruit": "Fruit and sweetness", "age": "Age", "wood": "Wood", "spot": "Barrel spot", "blend": "Blend", "months": "Time in the barrel", "oak": "Wood", "cellar": "Barrel spot"}
 
 ## Does this beer get its last points here (and not from salts)?
 static func applies(style: String, sour_age: float = -1.0) -> bool:
-	return sour_age >= 0.0 or SourBeer.is_sour_style(style)
+	return sour_age >= 0.0 or style == BARREL_STOUT or SourBeer.is_sour_style(style)
 
 static func perfect_ph(style: String, fg: float) -> float:
 	var sweet := maxf(fg - PH_DRY_FG, 0.0) * PH_PER_PLATO
@@ -63,6 +83,10 @@ static func perfect_ph(style: String, fg: float) -> float:
 
 static func perfect_wood(srm: float) -> float:
 	return lerpf(WOOD_PALE, WOOD_DARK, clampf((srm - 3.0) / 17.0, 0.0, 1.0))
+
+## The share of a barrel's oak a stout this strong wants.
+static func perfect_oak(abv: float) -> float:
+	return lerpf(OAK_MILD, OAK_BIG, clampf((abv - 10.0) / 5.0, 0.0, 1.0))
 
 ## How the beer did: { pts, parts: [{ key, got (0-1), max, say }] }, say = "low" / "high" / "right".
 ## `d` = its batch_data. Beers of other styles get { pts: 0, parts: [] }.
@@ -79,6 +103,14 @@ static func check(d: Dictionary) -> Dictionary:
 			_part("spot", float(d.get("sour_o2", 0.0)) - AIR_BEST, AIR_PERFECT, AIR_MISS, PTS["spot"]),
 			_part("blend", minf(float(d.get("blend_bonus", 0.0)) - BLEND_FULL, 0.0), 0.0, BLEND_FULL, PTS["blend"]),
 		]
+	elif style == BARREL_STOUT:
+		if d.has("oak_days"):      # or it never saw a barrel
+			var mid: float = (MONTHS_BEST[0] + MONTHS_BEST[1]) / 2.0
+			parts = [
+				_part("months", float(d["oak_days"]) - mid, MONTHS_BEST[1] - mid, MONTHS_MISS, STOUT_PTS["months"]),
+				_part("oak", float(d.get("oak", 0.0)) - perfect_oak(float(d.get("actual_abv", 0.0))), OAK_PERFECT, OAK_MISS, STOUT_PTS["oak"]),
+				_part("cellar", float(d.get("oak_air", 0.0)), CELLAR_PERFECT, CELLAR_MISS, STOUT_PTS["cellar"]),
+			]
 	elif style == "Barrel-Aged Sour":
 		pass      # never saw a barrel
 	elif SourBeer.is_sour_style(style):
@@ -139,10 +171,16 @@ static func lines(c: Dictionary) -> Array:
 static func hint_for(style: String) -> String:
 	if style == "Barrel-Aged Sour":
 		return "Last points: the right age, wood, barrel spot and blend. Salts don't help a sour"
+	if style == BARREL_STOUT:
+		return "Last points: months in a barrel (cave or brewery rack), enough wood, and a spot that's neither damp nor drafty. Salts don't help it"
 	if not SourBeer.is_sour_style(style):
 		return ""
 	return "Last points: the right sourness, pH %.1f to %.1f (the sweeter the beer, the more sour it can be)%s. Salts don't help a sour" % [
 		SourBeer.SOUR_LOW, SourBeer.SOUR_HIGH, ", and a beer as sweet as its fruit" if style == "Fruited Sour" else ""]
+
+## How strong a sour is: its recipe's ABV, since no fermenter worked one out.
+static func recipe_abv(d: Dictionary) -> float:
+	return float(d["abv"]) if d.has("abv") else str(d.get("est_abv", "0")).replace("%", "").strip_edges().to_float()
 
 ## Beer from the Sour Warehouse never sat in a fermenter, which is where other beers get the
 ## facts their score needs. Fills in the ones that are missing from its recipe.
@@ -150,7 +188,7 @@ static func fill_facts(d: Dictionary) -> void:
 	if not d.has("sour_age") or d.has("target_style"):
 		return
 	d["target_style"] = str(d.get("style", ""))
-	d["actual_abv"] = float(d["abv"]) if d.has("abv") else str(d.get("est_abv", "0")).replace("%", "").strip_edges().to_float()
+	d["actual_abv"] = recipe_abv(d)
 	d["actual_ibu"] = float(d.get("ibu", d.get("target_ibu", 0.0)))
 	if not d.has("actual_srm"):
 		d["actual_srm"] = load("res://scripts/brewing/fermentor_tank.gd").recipe_srm(d)      # loaded here: tests compile this file before the autoloads

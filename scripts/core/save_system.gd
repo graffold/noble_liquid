@@ -224,6 +224,7 @@ func save_game() -> void:
 		"sales_demand":           "/root/SalesDemand",
 		"malt_supply":            "/root/MaltSupplyState",
 		"hop_supply":             "/root/HopSupplyState",
+		"flavor_supply":          "/root/FlavorSupplyState",
 		"venue_accounts":         "/root/VenueAccounts",
 		"delivery_routes":        "/root/DeliveryRoutes",
 		"sku_lineup":             "/root/SkuLineup",
@@ -788,6 +789,7 @@ func load_game() -> bool:
 		"sales_demand":           "/root/SalesDemand",
 		"malt_supply":            "/root/MaltSupplyState",
 		"hop_supply":             "/root/HopSupplyState",
+		"flavor_supply":          "/root/FlavorSupplyState",
 		"venue_accounts":         "/root/VenueAccounts",
 		"delivery_routes":        "/root/DeliveryRoutes",
 		"sku_lineup":             "/root/SkuLineup",
@@ -1048,6 +1050,8 @@ func load_scene_data() -> void:
 		else:
 			get_tree().current_scene.add_child(new_co2_tank)
 		print("[SaveSystem]   Spawned CO2 Tank at %s" % co2_supply.tank_position)
+
+	BeerRack.restore(get_tree(), get_tree().current_scene.get_node_or_null("World/Brewery") if get_tree().current_scene.has_node("World/Brewery") else get_tree().current_scene)
 
 	# ── Vessels ──────────────────────────────────────────────────────────────
 	if data.has("vessels"):

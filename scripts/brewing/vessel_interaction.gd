@@ -739,6 +739,13 @@ func _boil_kettle_actions(bm: BrewhouseManager) -> Array:
 				"tooltip": "The wort is at a rolling boil — this takes real time.",
 				"callback": func(): pass
 			})
+		elif Seltzer.is_seltzer(bm.active_recipe):
+			actions.append({
+				"label": "Boil %d min (Seltzer)" % int(Seltzer.BOIL_MIN),
+				"enabled": true,
+				"tooltip": "Just long enough to sanitize the sugar water. No hops, no long boil: that would only darken it.",
+				"callback": func(): _do_start_boil(bm, Seltzer.BOIL_MIN)
+			})
 		else:
 			var prereq = bm.check_prereq(BrewhouseManager.BrewStep.BOIL)
 			actions.append({
@@ -882,7 +889,7 @@ Honey note +%.2f" % [
 
 # ── Lactic acid + lactose in the boil kettle (SourBeer) ──────────────────────
 func _sour_kettle_actions(bm: BrewhouseManager) -> Array:
-	if _vessel.is_empty() or not (bm.current_step in [BrewhouseManager.BrewStep.HEAT_TO_BOIL,
+	if _vessel.is_empty() or Seltzer.is_seltzer(bm.active_recipe) or not (bm.current_step in [BrewhouseManager.BrewStep.HEAT_TO_BOIL,
 			BrewhouseManager.BrewStep.BOIL, BrewhouseManager.BrewStep.WHIRLPOOL]):
 		return []
 	var ii = _vessel.get_node_or_null("/root/IngredientInventory")

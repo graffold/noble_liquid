@@ -107,6 +107,13 @@ func _run() -> void:
 	var sent: Dictionary = st.pending_batches[-1] if not st.pending_batches.is_empty() else {}
 	_check(st.pending_batches.size() == 2 and int(sent.get("brand_brews", 0)) == 2 and int(sent.get("brew_id", -1)) == int(bl.all_brews[1]["brew_id"]), "each one counts as a brew of that beer")
 	_check(bl.all_brews[0]["status"] == "Souring", "the log says where it is")
+	_check(is_equal_approx(float(bl.all_brews[0]["current_abv"]), 7.0), "and how strong it is")
+	var rack = load("res://scripts/logistics/barrel_pallet.gd").new()
+	scene.add_child(rack)
+	rack.barrels[0] = {"batch_data": sent.duplicate(true), "souring_start_day": 1, "fill_gal": 53.0}
+	rack._show_sample(0)
+	var says: Array = scene.find_child("BarrelSample", true, false).find_children("*", "Label", true, false).map(func(l): return l.text)
+	_check("ABV:  7.00%" in says, "a sample from the barrel says it too")
 	sent["sour_age"] = 600.0
 	SourFinish.fill_facts(sent)
 	_check(is_equal_approx(sent["actual_abv"], 7.0) and is_equal_approx(sent["actual_srm"], 9.0) and is_equal_approx(sent["actual_ibu"], 10.0), "and the recipe's numbers come along")

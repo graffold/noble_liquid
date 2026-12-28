@@ -148,7 +148,12 @@ func _register_entries() -> void:
 		"• Quick sours: the right pH. Each style has its own, and a sweeter beer can be " +
 		"more sour. With fruit in it, make the beer as sweet as the fruit.\n" +
 		"• Barrel-aged sours: the right age, enough wood but not too much, a barrel spot " +
-		"that isn't too hot and dry, and blending young beer with old.")
+		"that isn't too hot and dry, and blending young beer with old.\n\n" +
+		"BARREL-AGED STOUTS don't need salts either. Once one is done fermenting, " +
+		"fill 53-gal barrels straight from the fermenter. Rack them in your cave or on a brewery " +
+		"barrel rack, and leave them for months. Then pour them into a bright tank. In the cave, a lively spot near an opening gives wood fast, deep rock is slow, " +
+		"and damp spots taste of the cave. In the brewery, a wall gives more wood than the " +
+		"middle of the floor, and the door and the sunny south and west walls are too dry.")
 	_add_entry("peak_freshness", "Peak Freshness", "Packaging",
 		"Every beer has a best time to drink it, counted from the day it goes " +
 		"into the bright tank. Only a beer at its peak gets all the points over 94.\n\n" +
@@ -159,6 +164,26 @@ func _register_entries() -> void:
 		"• Quick sours: the first 84 days. Barrel-aged sours: the first year\n\n" +
 		"Cases in a cold box age at half speed. Count back from the FEST to pick " +
 		"your brew day.")
+
+	_add_entry("hard_seltzer", "Hard Seltzer", "Recipes",
+		"Sugar water with yeast in it, made to taste of whatever you add. No malt, " +
+		"no hops, no mash: boil it 10 minutes and knock it out.\n\n" +
+		"SUGAR alone starves most yeast. TURBO yeast brings its own nutrient, so pitch that " +
+		"at knockout. With any other yeast, buy yeast nutrient too. A soft, crisp water keeps it clean.\n\n" +
+		"FLAVOR goes in cold, once the yeast is done, and it's most of the score:\n" +
+		"• Real fruit adds color and calories.\n" +
+		"• Flavoring adds neither. Better ones score higher, and take less.\n" +
+		"• Bought flavoring makes a good seltzer. For a great one, make your own, get the amount " +
+		"just right, and brew it until you know it by heart. Even then a seltzer is a simple drink: " +
+		"a little over 90 is as good as they get.\n" +
+		"• Every seltzer has a sweet spot. Bold flavors like mint and citrus need less, " +
+		"soft ones like melon need more, and so does a stronger seltzer.\n\n" +
+		"• The blending table (Computer, Flavors) mixes two to four into one you name. Its spider " +
+		"chart shows the taste move as you change the percents.\n" +
+		"• Your own, steeped from fruit, can be the best there is: four weeks in the jar, " +
+		"fresh fruit picked ripe, and wild fruit in its own season. Greenhouse fruit is " +
+		"never in season.\n\n" +
+		"Add a little, brew it again, and read the first taste in the brew log.")
 
 	# ── Recipes ──
 	_add_entry("recipe_basics", "Building a Recipe", "Recipes",
@@ -508,6 +533,9 @@ func _write_salt_page() -> void:
 		for who in salt_tips[style]:
 			var n: Dictionary = salt_tips[style][who]
 			var said := "%d ppm at SRM %d" % [int(n["lo"]), roundi(n["srm"])] if n["lo"] == n["hi"] else "%d to %d ppm" % [int(n["lo"]), int(n["hi"])]
+			if str(n["salt"]) == SaltTalk.DAYS:
+				t += "\n• %s: %s days in the barrel" % [who, "%d" % int(n["lo"]) if n["lo"] == n["hi"] else "%d to %d" % [int(n["lo"]), int(n["hi"])]]
+				continue
 			if str(n["salt"]) == SaltTalk.PH:
 				t += "\n• %s: pH %s" % [who, "%.2f" % float(n["lo"]) if n["lo"] == n["hi"] else "%.2f to %.2f" % [float(n["lo"]), float(n["hi"])]]
 				continue

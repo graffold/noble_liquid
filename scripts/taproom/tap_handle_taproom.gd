@@ -313,7 +313,7 @@ func _open_pour_minigame() -> void:
 	_minigame.start(tap_slot.get_beer_name(), _current_beer_color(), keg_oz, slots, glass_options,
 		_current_carb_level())
 	var look: Dictionary = _current_beer_look()
-	_minigame.set_beer_look(float(look["srm"]), float(look["haze"]))
+	_minigame.set_beer_look(float(look["srm"]), float(look["haze"]), look.get("color"))
 	_minigame.set_beer_style(_current_beer_style())   # head stability + rocky look
 
 ## How the beer in the glass should LOOK: its real colour (SRM) and how clear it
@@ -323,6 +323,7 @@ func _open_pour_minigame() -> void:
 func _current_beer_look() -> Dictionary:
 	var srm := 0.0
 	var haze := -1.0
+	var color = null      # a hard seltzer's own: SRM only covers malt
 	if tap_slot and tap_slot.connected_keg != null:
 		var keg = tap_slot.connected_keg
 		if keg.get("actual_srm") != null:
@@ -333,6 +334,8 @@ func _current_beer_look() -> Dictionary:
 				srm = float(bd.get("actual_srm", bd.get("srm", 0.0)))
 			if srm <= 0.0:
 				srm = str(bd.get("est_srm", "0")).to_float()
+			if Seltzer.is_seltzer(bd):
+				color = Seltzer.color_of(bd)
 			if float(bd.get("post_filter_turbidity", -1.0)) >= 0.0:
 				haze = float(bd["post_filter_turbidity"])
 			elif float(bd.get("incoming_turbidity", -1.0)) >= 0.0:
@@ -340,7 +343,7 @@ func _current_beer_look() -> Dictionary:
 	if haze < 0.0:
 		var st = BeerStyleDatabase.get_style(_current_beer_style())
 		haze = (float(st.turbidity_min) + float(st.turbidity_max)) * 0.5 if st != null else 0.1
-	return {"srm": srm, "haze": clampf(haze, 0.0, 1.0)}
+	return {"srm": srm, "haze": clampf(haze, 0.0, 1.0), "color": color}
 
 ## Actual carbonation (volumes of CO2) of the beer connected to this tap right
 ## now — drives how foamy the pour minigame runs. Falls back to a neutral
@@ -601,6 +604,7 @@ func _describe_pint(oz: float, foam: float, pour_tag: String, glass_id: String, 
 			if bd.has("carb_level") and bd.has("carb_range_min"):
 				undercarb = float(bd.get("carb_level", 0.0)) < float(bd.get("carb_range_min", 0.0))
 
+	var seltzer := beer_style == Seltzer.STYLE      # its fizz never lasts as far as the bar
 	var pour_quality: String = pour_tag if pour_tag != "" else _score_pour(oz, foam, false)
 
 	var keg_days: float = 0.0
@@ -624,7 +628,8 @@ func _describe_pint(oz: float, foam: float, pour_tag: String, glass_id: String, 
 		"ibu":          ibu,
 		"true_to_brand": true_to_brand,
 		"srm":          srm,             # beer colour for the on-bar pint
-		"foam_pct":     foam,            # head size at pour → foam cap height
+		"liquid_color": _bb_liquid_color().to_html() if seltzer else "",      # SRM only covers malt
+		"foam_pct":     0.0 if seltzer else foam,            # head size at pour → foam cap height
 		"label_color":  label_color.to_html(),
 		"delivered_oz": oz,              # actual beer served (volume economics)
 		"nominal_oz":   nominal_oz,      # the glass type's expected volume
@@ -820,7 +825,10 @@ func _bb_initials() -> String:
 ## Uses the batch's measured/estimated SRM; a keg with none (old saves, taproom
 ## test kegs) falls back to its style's typical SRM so a stout never shows gold.
 func _bb_liquid_color() -> Color:
-	var srm: float = float(_current_beer_look().get("srm", 0.0))
+	var look := _current_beer_look()
+	if look["color"] != null:
+		return look["color"]
+	var srm: float = float(look.get("srm", 0.0))
 	if srm <= 0.0:
 		var st = BeerStyleDatabase.get_style(_current_beer_style())
 		if st != null and st.srm_max > 0:

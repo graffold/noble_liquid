@@ -77,7 +77,7 @@ func _next_step_prefixes() -> Array:
 			if _tank.cold_crash_days >= 2:   # harvest reads "Optimal" (or later)
 				return ["Harvest Yeast ("]
 		FermentorTank.FermentorState.READY:
-			return ["Transfer to", "Filter / Clarify"]
+			return ["Fill Barrels", "Transfer to", "Filter / Clarify"]
 	return []
 
 ## Index of the enabled action that matches the next step, or -1.
@@ -164,7 +164,7 @@ func _update_fill_bar(fill_fraction: float) -> void:
 	var vis_h: float = visual.size.y
 	var vis_w: float = visual.size.x
 	BeerFillCylinder.on(_tank).set_fill(Rect2(visual.position, visual.size), fill_fraction,
-			KoPathwayOverlay._srm_color(_tank.beer_srm()))
+			KoPathwayOverlay.liquid_color(_tank.batch_data, _tank.beer_srm()))
 	# % label inside the fill
 	if pct_lbl == null:
 		pct_lbl = Label.new()
@@ -532,11 +532,15 @@ func _get_status_text() -> String:
 			return "%s — Fermenting (Day %d/%d)" % [_tank.recipe_name, _tank.days_fermenting, _tank.ferment_days_total]
 		2:  # D_REST
 			return "%s — Diacetyl Rest" % _tank.recipe_name
-		3:  # CONDITIONING
+		3:  # COLD_CRASH
+			return "%s — Cooling for Harvest" % _tank.recipe_name
+		4:  # CONDITIONING
 			return "%s — Conditioning" % _tank.recipe_name
-		4:  # READY
+		5:  # READY
 			return "%s — Ready to Transfer" % _tank.recipe_name
-		5:  # CLEANING
+		7:  # FILTERING
+			return "%s — Filtering" % _tank.recipe_name
+		6:  # CLEANING
 			return "Cleaning..."
 	return "Unknown"
 
@@ -814,9 +818,23 @@ func _get_available_actions() -> Array:
 				"enabled": true,
 				"tooltip": ("The yeast is still working: it'll eat the fruit's sugar, so the beer ends drier and stronger."
 					if _tank.yeast_working() else "The yeast is done: the fruit's sugar and aroma stay in the beer.")
-					+ "\nBest beer: a final gravity that matches the fruit's sugar (half of it for very sweet fruit).",
+					+ ("\nIn a seltzer it adds color and calories too." if Seltzer.is_seltzer(_tank.batch_data)
+						else "\nBest beer: a final gravity that matches the fruit's sugar (half of it for very sweet fruit)."),
 				"callback": func():
 					_open_fruit_popup()
+			})
+		# ── Flavoring for a hard seltzer (Seltzer) ──
+		if Seltzer.is_seltzer(_tank.batch_data) and _tank.fruit_block_reason() == "":
+			var _fs = _tank.get_node_or_null("/root/FlavorSupplyState")
+			var _why := "Wait for the yeast to finish: it would scrub the flavor out." if _tank.yeast_working() else ""
+			if _why == "" and (_fs == null or _fs.lots().is_empty()):
+				_why = "No flavoring on the shelf. Buy some at the computer (Order tab), or make your own (Flavors)."
+			actions.append({
+				"label": "Add Flavoring",
+				"enabled": _why == "",
+				"tooltip": _why if _why != "" else "Stir in a flavoring, a little at a time. It adds no color and no calories.",
+				"callback": func():
+					FlavorDose.open(self, "FMT #%d" % _tank.tank_id, _tank.batch_data, _tank.current_bbl, func(): pass)
 			})
 		# Lager option — only if the beer is a lager
 		if _tank.is_lager:
@@ -826,6 +844,19 @@ func _get_available_actions() -> Array:
 				"tooltip": "Drop temperature for cold lagering phase",
 				"callback": func():
 					_start_lager()
+			})
+
+		# ── Barrels: a stout is racked straight off the fermenter once it's done (BeerBarrels) ──
+		var cellar = get_node_or_null("/root/CaveCellarState")
+		if cellar and BeerBarrels.can_age(_tank.target_style):
+			var barrel_why := BeerBarrels.fill_block_reason(cellar, _tank)
+			actions.append({
+				"label": "Fill Barrels for Aging (%d)" % BeerBarrels.fill_count(cellar, _tank) if barrel_why == "" else "Fill Barrels",
+				"enabled": barrel_why == "",
+				"tooltip": barrel_why if barrel_why != "" else "Run a hose to your empty 53-gal barrels and fill them with a Bulldog, then put them in the cave (T) or on a barrel rack in here. What doesn't fit stays in the tank."
+					+ ("" if tank_state != FermentorTank.FermentorState.COLD_CRASH or _yeast_taken() else "\nHarvest the yeast first if you want to keep it."),
+				"callback": func():
+					_fill_barrels(cellar)
 			})
 
 		# ── Hose / Transfer / Filter actions ──
@@ -1218,7 +1249,12 @@ func _show_tank_reads() -> void:
 		vbox.add_child(HSeparator.new())
 
 		# SRM + IBUs + Volume + Hop Load
-		_add_tank_read_row(vbox, "SRM", "%.1f" % bd.get("srm", _tank.actual_srm))
+		if Seltzer.is_seltzer(bd):
+			_add_tank_read_row_colored(vbox, "Color", Seltzer.color_text(bd), Seltzer.color_of(bd))
+			_add_tank_read_row(vbox, "Flavor added", "%s (%s)" % [Seltzer.flavor_names(bd), Seltzer.dose_text(bd)])
+			_add_tank_read_row(vbox, "Calories", "%d per 12 oz when it's done" % Seltzer.calories_of(bd, og_p, fg_p))
+		else:
+			_add_tank_read_row(vbox, "SRM", "%.1f" % bd.get("srm", _tank.actual_srm))
 		_add_tank_read_row(vbox, "IBUs", "%.0f" % bd.get("ibus", _tank.actual_ibu))
 		_add_tank_read_row(vbox, "Volume", "%.2f BBL" % _tank.current_bbl)
 		var hop_load_val := HopYield.calculate_hop_load_lb_per_bbl(_tank.total_hop_oz, _tank.current_bbl)
@@ -3416,7 +3452,8 @@ func _open_fruit_popup() -> void:
 	var lbs_of := func(i: int, n: int) -> int: return mini(n * 5, int(have[i].lbs))
 	BrewAddPopup.open(self, "Add Fruit — FMT #%d" % t.tank_id,
 		("The yeast will eat this fruit's sugar. Add it after the yeast is cooled to keep it." if t.yeast_working()
-			else "Hit the fruit's perfect final gravity and the beer tastes like the fruit itself.")
+			else ("Real fruit colors a seltzer and adds calories." if Seltzer.is_seltzer(t.batch_data)
+				else "Hit the fruit's perfect final gravity and the beer tastes like the fruit itself."))
 			+ "\nFull flavor: %.0f lb in this tank." % (SourBeer.FRUIT_FULL_RATE * t.current_bbl)
 			+ ("\n%s" % FruitDB.def(have[0].key).label if have.size() == 1 else ""),
 		choices,
@@ -3424,9 +3461,11 @@ func _open_fruit_popup() -> void:
 		func(i: int, n: int) -> String:
 			var lbs: float = float(lbs_of.call(i, n))
 			var p: Dictionary = t.fruit_preview(have[i].key, lbs)
-			var aim: float = SourBeer.fruit_aim(t.fruit_totals(have[i].key, lbs))
+			var aim: float = SourBeer.fruit_aim(t.batch_data.merged(t.fruit_totals(have[i].key, lbs), true))
 			return "Final gravity %.1f → %.1f °P   ·   ABV %.1f%% → %.1f%%\n%s" % [t.fg_plato, float(p.fg), t.actual_abv, float(p.abv),
-				"" if aim < 0.0 else "Aim for %.1f °P. %s" % [aim, SourBeer.match_text(float(p.fg), aim)]],
+				("Calories %d → %d per 12 oz" % [Seltzer.calories_of(t.batch_data, t.og_plato, t.fg_plato),
+					Seltzer.calories_of(t.batch_data, float(p.og), float(p.fg), t.fruit_totals(have[i].key, lbs))] if Seltzer.is_seltzer(t.batch_data) else "")
+					if aim < 0.0 else "Aim for %.1f °P. %s" % [aim, SourBeer.match_text(float(p.fg), aim)]],
 		func(i: int, n: int) -> void:
 			var lbs: int = lbs_of.call(i, n)
 			var ci = t.get_node_or_null("/root/CraftingInventory")
@@ -4006,6 +4045,19 @@ func _transfer_to_bright_tank(bbt) -> void:
 		return
 	print("[FermentorInteraction] Transferring beer from FMT #%d to BT #%d" % [_tank.tank_id, bbt.tank_id])
 	_tank.transfer_to_bright_tank(bbt)
+
+## Fill barrels by hand (BarrelFillMinigame); nothing leaves the tank until the player is done.
+func _fill_barrels(cellar) -> void:
+	var mg := BarrelFillMinigame.new()
+	mg.name = "BarrelFillMinigame"
+	get_tree().current_scene.add_child(mg)
+	var art := "res://assets/fermentors/%s_idle.png" % _tank.art_key()
+	mg.finished.connect(func(gals: Array, lost: float):
+		var n := BeerBarrels.fill_from(cellar, _tank, gals, lost)
+		if n > 0:
+			GameManager.show_toast("%d barrel%s filled. Put them on a barrel rack in here, or in the cave (stand where you want one and press T)." % [n, "" if n == 1 else "s"], 6.0))
+	mg.start({"recipe_name": _tank.recipe_name, "srm": _tank.beer_srm(), "tank_gal": _tank.rackable_gal(),
+		"barrels": BeerBarrels.fill_count(cellar, _tank), "tank_art": load(art) if ResourceLoader.exists(art) else null})
 
 ## Check if a viewport click position lands on any ConnectablePart's click area.
 ## Used during hose drag to decide if the click should pass through to a part.
