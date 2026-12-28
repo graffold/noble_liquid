@@ -245,6 +245,20 @@ func _pass() -> void:
 		var menu = load("res://scripts/ui/settings_menu.gd").new()
 		current_scene.add_child(menu)
 		return menu)
+	await _run("blending vat", "res://scripts/cave/vat_menu.gd", func():
+		var cc = root.get_node("/root/CaveCellarState")
+		var cell: Vector3i = root.get_node("/root/CaveState").cellar_room_center()
+		var today: int = root.get_node("/root/TimeManager").total_day_count()
+		cc.racks[cc.key(cell)] = []
+		for i in 6:              # more barrels than fit without scrolling
+			cc.racks[cc.key(cell)].append({ "style": ["bourbon", "rye_whiskey"][i % 2], "star": 3 + i % 2, "jars": 60, "size_gal": 15, "start_day": today - 30 * i, "proof": 120.0 })
+		cc.vat = { "parts": [] }
+		cc.pour_in_vat({ cc.key(cell) + ":0": 20 })
+		var m = load("res://scripts/cave/vat_menu.gd").new()
+		current_scene.add_child(m)
+		for i in 5:
+			m._set_pct(cc.key(cell) + ":%d" % (i + 1), 20.0)
+		return m)
 	# the taproom sign listens for E itself (no interact method), so the station sweep misses it
 	await _run("taproom sign: Open the Taproom?", "res://scripts/taproom/taproom_sign.gd", func():
 		for n in current_scene.find_children("*", "Area2D", true, false):

@@ -68,7 +68,8 @@ func _refresh() -> void:
 		var in_q: int = int((rack[i] as Dictionary).jars)
 		var part := "" if float(st.fill) >= 0.99 else " · part-full"
 		_body.add_child(_lbl("%d. %s · %s %d★ · %d of %d qt (%.1f gal)%s · %d days · oak %d%%%s%s" % [i + 1, CaveAging.size_name(size),
-				Moonshine.style_name(str(st.style)), int(st.star), in_q, cap, float(in_q) * Moonshine.QUART_GAL, part,
+				Moonshine.style_name(str(st.style)), int(st.star), in_q, cap, float(in_q) * Moonshine.QUART_GAL,
+				part + (" · %d qt drawn off" % int(rack[i].drawn) if rack[i].has("drawn") else ""),
 				int(st.days), int(round(float(st.extraction) * 100.0)), " · HARSH" if bool(st.harsh) else "", " · musty" if bool(st.musty) else ""],
 				13, Color(0.9, 0.8, 0.6)))
 		_body.add_child(_lbl("    Angels' share so far: %d%% (%d qt, %.1f gal) · now ~%.1f%% a month here  →  %d qt left to bottle" % [
@@ -88,6 +89,7 @@ func _refresh() -> void:
 		_body.add_child(row)
 	if not rack.is_empty():
 		_body.add_child(_btn("Wipe the barrel heads (mold) · 10 min", func(): _do(cc.wipe(cell), "Wiped clean.")))
+	_body.add_child(_btn("Blending Vat: blend barrels and jars" if cc.has_vat() else "Blending Vat: build one to blend barrels and jars", _open_vat))
 	# rack a new barrel — per spirit + barrel size you've got; stars blend (user 11-27/30)
 	if cc.slots_free(cell) > 0:
 		var ms = get_node_or_null("/root/MoonshineState")
@@ -240,6 +242,14 @@ func _yeast_section() -> void:
 func _set_plate(cid: int, kind: String, mins: float) -> void:
 	var sea = get_node_or_null("/root/CaveSeasons")
 	_do(sea.set_plate(cid, kind, mins), "Plate set out for %d min and sealed — it'll be ready to read in %d days." % [int(mins), int(sea.PLATE_KINDS[kind].develop)])
+
+func _open_vat() -> void:
+	var m := VatMenu.new()
+	m.name = "VatMenu"
+	m.tree_exited.connect(func():
+		if is_inside_tree():
+			_refresh())
+	get_tree().current_scene.add_child(m)
 
 func _open_log() -> void:
 	var m := CaveLogMenu.new()

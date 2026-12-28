@@ -88,7 +88,10 @@ func _draw() -> void:
 		if bool(L.get("fill", false)):
 			var fc := col
 			fc.a = 0.22
-			draw_colored_polygon(poly, fc)
+			for i in n:      # a slice at a time: a shape with many zeros in it can't be filled in one go
+				var slice := PackedVector2Array([c, poly[i], poly[(i + 1) % n]])
+				if absf((slice[1] - c).cross(slice[2] - c)) > 1.0:
+					draw_colored_polygon(slice, fc)
 		var w: float = float(L.get("width", 2.0))
 		for i in n:
 			var a := poly[i]
