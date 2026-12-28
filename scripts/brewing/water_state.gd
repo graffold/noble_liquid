@@ -19,8 +19,10 @@
 #     the season's ground-water temperature from WeatherManager).
 #   • a tank holds one water; topping it up with a different water makes "mixed"
 #     water, which brews like town tap (drain it to get a clean switch).
+#   • a spring's ppm drifts with the season and the week (source_ppm). A tank keeps
+#     the ppm it was filled with, and measure() tells the player what that is.
 #   • a brew takes its water from the HLT and stamps the batch with it
-#     (recipe["water"] → batch_data["water"]). Knockout pulls cooling water from
+#     (recipe["water", "water_ppm", "water_read"] → batch_data). Knockout pulls cooling water from
 #     the CLT. An HLT too low to cover the brew falls back to town tap.
 #
 # QUALITY (BeerQualityCalculator.water_adj): right water +MATCH_BONUS, wrong
@@ -42,6 +44,11 @@ const KO_GAL_PER_BBL := 1.2 * GAL_PER_BBL
 ## Each tank holds this many brews' worth for the current brewhouse.
 const TANK_BREWS := 1.5
 const FILL_MINUTES := 15.0
+const MEASURE_MINUTES := 10.0
+## Where a spring's ppm sits between its lowest (-1) and highest (+1): spring rain and snowmelt
+## thin it out, a dry fall makes it stronger, and every week is a little different.
+const SEASON_DRIFT := [0.0, -0.6, 0.1, 0.6]      # TimeManager.Season: winter, spring, summer, fall
+const WEEK_DRIFT := 0.4
 
 ## family / style rules. "good" and "bad" are StyleSimilarity families; the
 ## *_styles lists are exact style names that override the family (hazy vs West
@@ -76,9 +83,12 @@ const TYPE_ORDER: Array = ["city", "soft", "gypsum", "limestone", "round"]
 var connected: Dictionary = {"city": true}
 ## The inlet the manifold is feeding the tanks from.
 var selected: String = "city"
-## Tanks: { gal, water }  (water = a TYPES key or "mixed")
-var hlt: Dictionary = {"gal": 0.0, "water": "city"}
-var clt: Dictionary = {"gal": 0.0, "water": "city"}
+## Tanks: { gal, water, ppm, read }  (water = a TYPES key or "mixed"; ppm = BrewSalts.IN_WATER's salt;
+## read = the player has measured it)
+var hlt: Dictionary = {"gal": 0.0, "water": "city", "ppm": 0.0, "read": false}
+var clt: Dictionary = {"gal": 0.0, "water": "city", "ppm": 0.0, "read": false}
+## Every save has its own weeks.
+var ppm_seed: int = randi()
 
 static func water_name(w: String) -> String:
 	if w == "mixed":
@@ -171,6 +181,43 @@ func select_inlet(w: String) -> String:
 	changed.emit()
 	return ""
 
+# ── What's in the water ──────────────────────────────────────────────────────
+
+## The ppm coming out of a source today, always inside BrewSalts.water_range(). Town water: 0.
+func source_ppm(w: String) -> float:
+	if not BrewSalts.IN_WATER.has(w):
+		return 0.0
+	var tm = get_node_or_null("/root/TimeManager")
+	var week: int = (int(tm.total_day_count()) - 1) / 7 if tm else 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%d|%s|%d" % [ppm_seed, w, week])
+	var at: float = float(SEASON_DRIFT[int(tm.current_season)] if tm else 0.0) + rng.randf_range(-WEEK_DRIFT, WEEK_DRIFT)
+	return roundf(float(BrewSalts.IN_WATER[w][1]) + at * float(BrewSalts.IN_WATER[w][2]))
+
+## Is there anything in the hot liquor tank to measure? (Town and mixed water brew as 0 ppm.)
+func can_measure() -> bool:
+	return float(hlt.gal) > 0.5 and BrewSalts.IN_WATER.has(str(hlt.water)) and not bool(hlt.read)
+
+func measure() -> void:
+	if not can_measure():
+		return
+	hlt["read"] = true
+	var tm = get_node_or_null("/root/TimeManager")
+	if tm and tm.has_method("spend_minutes"):
+		tm.spend_minutes(MEASURE_MINUTES)
+	changed.emit()
+
+## "87 ppm of gypsum" once measured, "Not measured. Usually 60 to 100 ppm of gypsum" before, "" for town water.
+func reading_text() -> String:
+	var w := str(hlt.water)
+	if float(hlt.gal) <= 0.5 or not BrewSalts.IN_WATER.has(w):
+		return ""
+	var salt: String = BrewSalts.IN_WATER[w][0]
+	var nm := BrewSalts.short_name(salt).to_lower()
+	if bool(hlt.read):
+		return "Measured: %d ppm of %s" % [int(hlt.ppm), nm]
+	return "Not measured. Usually %d to %d ppm of %s" % (BrewSalts.water_range(salt, w) + [nm])
+
 # ── Tanks ────────────────────────────────────────────────────────────────────
 
 func _bm():
@@ -215,10 +262,16 @@ func fill(which: String) -> String:
 		var cloudy: String = fst.spring_cloudy_reason(w)
 		if cloudy != "":
 			return cloudy
+	var ppm := source_ppm(w)
 	if float(t.gal) > 0.5 and str(t.water) != w:
 		t["water"] = "mixed"
+		ppm = 0.0
 	else:
+		if float(t.gal) > 0.5:      # last week's water is still in there
+			ppm = roundf((float(t.ppm) * float(t.gal) + ppm * room) / cap)
 		t["water"] = w
+	t["ppm"] = ppm
+	t["read"] = false
 	t["gal"] = cap
 	if trs and trs.has_method("on_tank_fill"):
 		trs.on_tank_fill(w)
@@ -232,6 +285,8 @@ func drain(which: String) -> void:
 	var t := tank(which)
 	t["gal"] = 0.0
 	t["water"] = selected
+	t["ppm"] = 0.0
+	t["read"] = false
 	changed.emit()
 
 ## Brewing water for a batch of `bbl`: drawn from the HLT. Returns the water the
@@ -256,6 +311,12 @@ func brew_water_now(bbl: float) -> String:
 	if float(hlt.gal) + 0.5 < need or str(hlt.water) == "mixed":
 		return "city"
 	return str(hlt.water)
+
+## What a brew's log says about that water: { water_ppm, water_read }.
+func brew_water_info(bbl: float) -> Dictionary:
+	if brew_water_now(bbl) == "city":
+		return {"water_ppm": 0.0, "water_read": false}
+	return {"water_ppm": float(hlt.ppm), "water_read": bool(hlt.read)}
 
 ## Before a brew: is the HLT's water wrong for this style? → what can the player switch to.
 ## { wrong: bool, water, best, best_ready: bool, best_why }
@@ -301,7 +362,7 @@ func draw_for_knockout(bbl: float) -> float:
 
 func get_save_data() -> Dictionary:
 	return {"connected": connected.duplicate(), "selected": selected,
-			"hlt": hlt.duplicate(), "clt": clt.duplicate()}
+			"hlt": hlt.duplicate(), "clt": clt.duplicate(), "ppm_seed": ppm_seed}
 
 func load_save_data(d: Dictionary) -> void:
 	connected = {"city": true}
@@ -318,11 +379,15 @@ func load_save_data(d: Dictionary) -> void:
 		if src is Dictionary:
 			(pair[1] as Dictionary)["gal"] = float(src.get("gal", 0.0))
 			(pair[1] as Dictionary)["water"] = str(src.get("water", "city"))
+			(pair[1] as Dictionary)["ppm"] = float(src.get("ppm", BrewSalts.IN_WATER.get(str(src.get("water", "city")), ["", 0.0])[1]))
+			(pair[1] as Dictionary)["read"] = bool(src.get("read", false))
+	ppm_seed = int(d.get("ppm_seed", randi()))
 	changed.emit()
 
 func reset() -> void:
 	connected = {"city": true}
 	selected = "city"
-	hlt = {"gal": 0.0, "water": "city"}
-	clt = {"gal": 0.0, "water": "city"}
+	hlt = {"gal": 0.0, "water": "city", "ppm": 0.0, "read": false}
+	clt = {"gal": 0.0, "water": "city", "ppm": 0.0, "read": false}
+	ppm_seed = randi()
 	changed.emit()

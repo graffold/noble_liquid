@@ -102,6 +102,18 @@ func _run() -> void:
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(fd.get_save_data()))
 	fd.load_save_data(saved)
 	_check(is_equal_approx(fd.host_bonus(), 0.25), "the bonus survives a save")
+	# loading clears the day, but the crowd is still there until the scene changes
+	var said: Array = []
+	var guest: FestGuest = g.guests[0]
+	g._send_to_tent(guest, "You")
+	g.tents["You"]["line"] = [guest]
+	guest.state = "line"
+	g.tents["You"]["serve"] = 1.8
+	g._serve(0.2)
+	said.append(g._fd.my_entry().is_empty())
+	g.tents["You"]["serve"] = 0.1
+	g._serve(0.2)
+	_check(said == [true] and guest.cup_from == "You" and guest.tried.has("You"), "a guest in your line still gets your beer")
 	var base: float = ft.hosting_income()
 	var notes: Array = []
 	var paid: float = ft._check_fests_today(notes)

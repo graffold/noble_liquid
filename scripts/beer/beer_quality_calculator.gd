@@ -72,6 +72,7 @@ class FinishedBatch:
 	# ── Flavor (note_key → intensity, as stamped on batch_data["flavor_profile"]) ──
 	var flavor_profile: Dictionary = {}          # empty = unknown flavor, no adjustment
 	var water_type: String = "city"              # WaterState water it was brewed with
+	var water_ppm: float = -1.0                  # what that water held (-1 = the usual)
 	var salts = {}                               # BrewSalts added to that water: salt → ppm
 	var brand_brews: int = 1                     # which brew of this brand it is (BrandKnowledge)
 	var mastery_bridges: Dictionary = {}         # FlavorKnowledge.bridge_set()
@@ -181,6 +182,7 @@ static func batch_from_data(d: Dictionary) -> FinishedBatch:
 		batch.carb_range_max = float(d.get("carb_range_max", 0.0))
 	batch.flavor_profile = d.get("flavor_profile", {})
 	batch.water_type = str(d.get("water", "city"))
+	batch.water_ppm = float(d.get("water_ppm", -1.0))
 	batch.salts = d.get("salts", {})
 	batch.brand_brews = int(d.get("brand_brews", 1))
 	batch.beer_ph = float(d.get("beer_ph", -1.0))
@@ -207,7 +209,7 @@ static func score(batch: FinishedBatch) -> BeerQualityResult:
 	result.know_adj          = BrandKnowledge.points(batch.brand_brews)
 	result.acid_adj          = SourBeer.acid_adj(batch.beer_ph, batch.kettle_share, batch.target_style)
 	result.fruit_adj         = SourBeer.fruit_adj(batch.final_plato, batch.fruit_aim, batch.fruit_rate)
-	result.salt_adj          = BrewSalts.quality_adj(batch.salts, batch.target_style, batch.water_type, batch.actual_srm)
+	result.salt_adj          = BrewSalts.quality_adj(batch.salts, batch.target_style, batch.water_type, batch.actual_srm, batch.water_ppm)
 	result.peak              = PeakFreshness.at(batch.target_style, batch.days_since_packaged)
 	var raw: float = (result.style_match_score + result.process_score + result.freshness_score \
 		+ result.ingredient_score) * BASE_SHARE + result.malt_adj + result.hop_adj + result.water_adj \

@@ -853,7 +853,7 @@ func beer_info(entry: Dictionary) -> Dictionary:
 		return {}
 	var e := {"brand": str(entry["brand"]), "style": str(entry["style"]), "quality": float(entry.get("crowd", entry["quality"])),
 		"ibu": 0.0, "srm": 0.0, "abv": 0.0, "body": -1.0, "profile": {},
-		"water": str(entry.get("water", "")), "salts": entry.get("salts", {}), "flaws": entry.get("flaws", {}), "age": str(entry.get("age", ""))}
+		"water": str(entry.get("water", "")), "water_ppm": float(entry.get("water_ppm", -1.0)), "salts": entry.get("salts", {}), "flaws": entry.get("flaws", {}), "age": str(entry.get("age", ""))}
 	var bl = get_node_or_null("/root/BrewLog")
 	for b in (bl.all_brews if bl else []):
 		if str(b.get("beer_name", "")) == e["brand"]:      # the latest batch

@@ -145,7 +145,7 @@ static func _craft(beer: Dictionary, official: float) -> Dictionary:
 		return _say("I'm tasting %s. That's %s." % [str(Taster.FAULTS[worst]["plain"]).to_lower(), Taster.FAULTS[worst]["cause"]], "flaw:" + worst, -3.0)
 	var style := str(beer.get("style", ""))
 	var water := str(beer.get("water", ""))
-	var c := BrewSalts.check(beer.get("salts", {}), style, water, float(beer.get("srm", 0.0)))
+	var c := BrewSalts.check(beer.get("salts", {}), style, water, float(beer.get("srm", 0.0)), float(beer.get("water_ppm", -1.0)))
 	if c["say"] == "wrong":
 		return _say("There's a salt in here that doesn't suit %s." % style, "salt:" + str(c["salt"]), -2.0)
 	if beer.get("age", "") == "old":

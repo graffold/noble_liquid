@@ -411,6 +411,7 @@ func _build_my_tent() -> void:
 		tents.erase("You")
 		_label("(you didn't bring a beer)", Vector2(0, -76), 12, Color(0.9, 0.86, 0.76), t)
 		return
+	tents["You"]["entry"] = mine      # ours to keep: loading a save clears FestDay while the crowd is still here
 	tents["You"]["color"] = load("res://scripts/taproom/bar_pint_rail.gd")._srm_to_color(float(mine["srm"])) if float(mine["srm"]) > 0.0 else tents["You"]["color"]
 	var helper := _person(_random_look(RandomNumberGenerator.new(), "bibapron"))
 	helper.position = _lay["mine"] + (Vector2(-38, -85) if venue == "hall" and home else Vector2(-38, -46))
@@ -688,7 +689,7 @@ func _on_arrived(g: FestGuest) -> void:
 func _hand_beer(g: FestGuest, b: String, count := true) -> void:
 	var t: Dictionary = tents[b]
 	g.take_beer(b, str(t["style"]), t["color"])
-	var score := FestTalk.rate(g.info, _fd.my_entry() if b == "You" else {"brand": b, "quality": t["quality"]})
+	var score := FestTalk.rate(g.info, t["entry"] if b == "You" else {"brand": b, "quality": t["quality"]})
 	g.tried[b] = score
 	if b == "You":
 		_fd.note_pour(int(g.info["id"]), score)
@@ -834,7 +835,7 @@ func _serve(delta: float) -> void:
 		var before: float = t["serve"]
 		t["serve"] = before - delta
 		if before > 1.7 and t["serve"] <= 1.7:      # orders, then the beer comes
-			g.say(FestTalk.pick(FestTalk.ORDER) % (str(_fd.my_entry()["brand"]) if b == "You" else str(t["style"])), 1.8)
+			g.say(FestTalk.pick(FestTalk.ORDER) % (str(t["entry"]["brand"]) if b == "You" else str(t["style"])), 1.8)
 		if t["serve"] <= 0.0:
 			t["serve"] = randf_range(4.0, 7.5)
 			_hand_beer(g, b)
@@ -876,7 +877,7 @@ func _chatter(g: FestGuest) -> String:
 	if best == "" or randf() < 0.5:
 		return FestTalk.pick(FestTalk.BANTER_COLD if _cold() and randf() < 0.3 else FestTalk.BANTER)
 	if best == "You":
-		return FestTalk.pick(FestTalk.ABOUT_YOU) % str(_fd.my_entry()["brand"])
+		return FestTalk.pick(FestTalk.ABOUT_YOU) % str(tents["You"]["entry"]["brand"])
 	return FestTalk.pick(FestTalk.ABOUT_OTHERS) % best
 
 # ── What the player can use ───────────────────────────────────────────────────

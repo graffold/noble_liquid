@@ -189,6 +189,24 @@ func mark_quality_score(brew_id: int, quality_result) -> void:
 	print("[BrewLog] Brew #%d quality scored: %.1f (%s)" % [brew_id, total, batch.get("grade", "?")])
 
 
+## The first taste out of the bright tank: { score, srm } + what the salts did (BrewSalts.check).
+## A brew split over two tanks keeps the first.
+func note_first_taste(brew_id: int, score: float, srm: float, salts: Dictionary) -> void:
+	var batch = get_batch(brew_id)
+	if batch.is_empty() or batch.has("first_taste"):
+		return
+	batch["first_taste"] = salts.merged({"score": score, "srm": srm})
+	brew_updated.emit(batch)
+
+
+## Every brew of the same beer that has been tasted, newest first.
+func tasted_brews(beer_name: String) -> Array:
+	var out: Array = all_brews.filter(func(b): return b.has("first_taste") \
+			and BrandKnowledge.base_name(str(b.get("beer_name", ""))) == BrandKnowledge.base_name(beer_name))
+	out.reverse()
+	return out
+
+
 ## Returns quality scores (0–100 floats) for every completed batch brewed
 ## within the last `months` game-months (1 month = 30 game days).
 ## Used by CustomerSpawner to calculate brewery reputation.

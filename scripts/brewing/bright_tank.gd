@@ -687,11 +687,14 @@ func _note_salts() -> void:
 	batch_data["salts_noted"] = true
 	var style := str(batch_data.get("target_style", ""))
 	var srm := float(batch_data.get("actual_srm", 0.0))
-	var c := BrewSalts.check(batch_data.get("salts", {}), style, str(batch_data.get("water", "city")), srm)
+	var c := BrewSalts.check(batch_data.get("salts", {}), style, str(batch_data.get("water", "city")), srm, float(batch_data.get("water_ppm", -1.0)))
 	var nb = get_node_or_null("/root/BrewersNotebook")
 	if nb:
 		nb.unlock_entry("peak_freshness")
-		nb.note_salts(style, srm, c)
+		nb.note_salts(style, srm, c, str(batch_data.get("water", "city")), bool(batch_data.get("water_read", false)))
+	var bl = get_node_or_null("/root/BrewLog")
+	if bl:
+		bl.note_first_taste(int(batch_data.get("brew_id", -1)), quality_result.total_score, srm, c)
 	var gm = get_node_or_null("/root/GameManager")
 	if gm and gm.has_method("show_toast") and str(c["say"]) != "":
 		gm.show_toast("First taste of %s: %s" % [str(batch_data.get("recipe_name", style)), BrewSalts.clue(c)], 5.0)
