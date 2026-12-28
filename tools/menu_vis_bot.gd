@@ -165,6 +165,15 @@ func _pass() -> void:
 		return current_scene.get_node("BeerRackMenu"))
 	rack.queue_free()
 	cellar.reset()
+	await _run("barrel_fill", "res://scripts/brewing/barrel_fill_minigame.gd", func():
+		var m = load("res://scripts/brewing/barrel_fill_minigame.gd").new()
+		current_scene.add_child(m)
+		m.start({"recipe_name": "Grandma's Barrel-Aged Stout No. 1", "tank_gal": 400.0, "barrels": 8})
+		m.filled = [53.0]      # the most buttons it shows: a short barrel in the middle of the row
+		m.phase = m.Phase.CLOSED
+		m.gal = 40.0
+		m._refresh()
+		return m)
 	await _run("room_finish_menu", "res://scripts/ui/room_finish_menu.gd", func():
 		var sg = root.get_node("/root/SiteGrid")
 		for c in [Vector2i(6, 4), Vector2i(7, 4)]:

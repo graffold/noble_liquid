@@ -839,11 +839,10 @@ func _get_available_actions() -> Array:
 			actions.append({
 				"label": "Fill Barrels for Aging (%d)" % BeerBarrels.fill_count(cellar, _tank) if barrel_why == "" else "Fill Barrels",
 				"enabled": barrel_why == "",
-				"tooltip": barrel_why if barrel_why != "" else "Rack it off into 53-gal barrels, then put them in the cave (T) or on a barrel rack in here. What doesn't fit stays in the tank."
+				"tooltip": barrel_why if barrel_why != "" else "Run a hose to your empty 53-gal barrels and fill them with a Bulldog, then put them in the cave (T) or on a barrel rack in here. What doesn't fit stays in the tank."
 					+ ("" if tank_state != FermentorTank.FermentorState.COLD_CRASH or _yeast_taken() else "\nHarvest the yeast first if you want to keep it."),
 				"callback": func():
-					var n := BeerBarrels.fill_from(cellar, _tank)
-					GameManager.show_toast("%d barrels filled. Put them on a barrel rack in here, or in the cave (stand where you want one and press T)." % n, 6.0)
+					_fill_barrels(cellar)
 			})
 
 		# ── Hose / Transfer / Filter actions ──
@@ -4024,6 +4023,19 @@ func _transfer_to_bright_tank(bbt) -> void:
 		return
 	print("[FermentorInteraction] Transferring beer from FMT #%d to BT #%d" % [_tank.tank_id, bbt.tank_id])
 	_tank.transfer_to_bright_tank(bbt)
+
+## Fill barrels by hand (BarrelFillMinigame); nothing leaves the tank until the player is done.
+func _fill_barrels(cellar) -> void:
+	var mg := BarrelFillMinigame.new()
+	mg.name = "BarrelFillMinigame"
+	get_tree().current_scene.add_child(mg)
+	var art := "res://assets/fermentors/%s_idle.png" % _tank.art_key()
+	mg.finished.connect(func(gals: Array, lost: float):
+		var n := BeerBarrels.fill_from(cellar, _tank, gals, lost)
+		if n > 0:
+			GameManager.show_toast("%d barrel%s filled. Put them on a barrel rack in here, or in the cave (stand where you want one and press T)." % [n, "" if n == 1 else "s"], 6.0))
+	mg.start({"recipe_name": _tank.recipe_name, "srm": _tank.beer_srm(), "tank_gal": _tank.rackable_gal(),
+		"barrels": BeerBarrels.fill_count(cellar, _tank), "tank_art": load(art) if ResourceLoader.exists(art) else null})
 
 ## Check if a viewport click position lands on any ConnectablePart's click area.
 ## Used during hose drag to decide if the click should pass through to a part.

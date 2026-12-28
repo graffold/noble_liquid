@@ -18,6 +18,7 @@ class_name BeerBarrels
 
 const SIZE := 53
 const PINTS_PER_GAL := 8.0
+const FILL_MIN := 10.0            # game minutes to fill one
 const MIN_GAL := 13.0             # a quarter full, like the spirits
 const OAK_SCALE_F := 140.0        # °F of felt swing that pulls 63% of the oak (beer gives up sooner than spirit)
 const NOTES := {"wood": 0.45, "vanilla": 0.3, "coconut": 0.15, "caramel": 0.15}      # at full oak
@@ -45,19 +46,20 @@ static func fill_count(cc, tank) -> int:
 		n += 1
 	return mini(n, cc.barrels_on_hand(SIZE))
 
-## Fill as many barrels as there are; what doesn't fit stays in the tank. Returns how many.
-static func fill_from(cc, tank) -> int:
-	if fill_block_reason(cc, tank) != "":
+## Put the beer in the barrels the player filled (BarrelFillMinigame): `gals` in each, `lost_gal`
+## foamed away on the floor. The rest stays in the tank. Returns how many.
+static func fill_from(cc, tank, gals: Array, lost_gal: float = 0.0) -> int:
+	if gals.is_empty() and lost_gal <= 0.0 or fill_block_reason(cc, tank) != "":
 		return 0
-	var n := fill_count(cc, tank)
-	var gal := minf(tank.rackable_gal(), float(n * SIZE))
-	var beer: Dictionary = tank.rack_off(gal)
-	for i in n:
+	var total: float = gals.reduce(func(a, b): return a + b, 0.0)
+	var beer: Dictionary = tank.rack_off(minf(total + lost_gal, tank.rackable_gal()))
+	for g in gals:
 		cc._take_barrel(SIZE)
-		cc.beer_waiting.append({"batch": beer.duplicate(true), "gal": minf(gal - i * SIZE, float(SIZE)),
+		cc.beer_waiting.append({"batch": beer.duplicate(true), "gal": float(g),
 				"days": 0, "felt": 0.0, "damp": 0.0, "dry": 0.0, "musty": false})
+	cc._spend(FILL_MIN * gals.size())
 	cc.changed.emit()
-	return n
+	return gals.size()
 
 # ── On the rack ──────────────────────────────────────────────────────────────
 

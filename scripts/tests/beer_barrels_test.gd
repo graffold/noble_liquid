@@ -51,7 +51,7 @@ func _run() -> void:
 	await process_frame
 	fv.start_fermentation({"name": "Old Bear", "style": "Barrel-Aged Stout", "abv": 12.5, "ibu": 50.0, "srm": 35.0, "bbl": 5.0, "water": "limestone"})
 	ci.add("wooden_barrel", 2)
-	_check(BeerBarrels.fill_from(cc, fv) == 0 and BeerBarrels.fill_block_reason(cc, fv).contains("still fermenting"), "not while it's fermenting")
+	_check(BeerBarrels.fill_from(cc, fv, [53.0]) == 0 and BeerBarrels.fill_block_reason(cc, fv).contains("still fermenting"), "not while it's fermenting")
 	for i in 6:
 		fv.tick_day()
 	fv.complete_d_rest()
@@ -61,9 +61,63 @@ func _run() -> void:
 	_check(BeerBarrels.fill_block_reason(cc, fv).contains("empty 53-gal barrel"), "it takes empty barrels")
 	ci.add("wooden_barrel", 2)
 	var had: float = fv.rackable_gal()
-	_check(BeerBarrels.fill_from(cc, fv) == 2 and absf(fv.rackable_gal() - (had - 106.0)) < 0.1 and fv.done_fermenting(), "two barrels straight from the fermenter, %.0f gal stay in it" % fv.rackable_gal())
+	var got := [[], 0.0]
+	var fill := func():
+		var m = load("res://scripts/brewing/barrel_fill_minigame.gd").new()
+		root.add_child(m)
+		m.finished.connect(func(g, l): got[0] = g; got[1] = l)
+		m.start({"recipe_name": "Old Bear", "tank_gal": fv.rackable_gal(), "barrels": BeerBarrels.fill_count(cc, fv)})
+		return m
+	var mg = fill.call()
+	_check(mg.phase == mg.Phase.HOOK and paused, "the hose comes first")
+	for i in 2:      # the A button does it all
+		for down in [true, false]:
+			var a := InputEventJoypadButton.new()
+			a.button_index = JOY_BUTTON_A
+			a.pressed = down
+			Input.parse_input_event(a)
+			await process_frame
+			await process_frame
+	mg.step(5.0)
+	_check(mg.phase == mg.Phase.CLOSED and mg.gal == 0.0, "nothing runs until the valve is open")
+	mg._on_main()
+	mg.step(3.0)
+	_check(not mg.full() and mg.foam_sec == 0.0, "no foam before it's full")
+	for i in 50:
+		mg.step(0.1)
+	_check(mg.full() and mg.foam_sec > 0.0 and mg.lost_gal == 0.0, "full: it foams over")
+	mg._on_main()
+	mg._on_main()
+	mg.step(1.0)
+	_check(mg.filled == [53.0] and mg.phase == mg.Phase.CLOSED, "bunged, and the Bulldog is in the next barrel")
+	mg._on_main()
+	for i in 107:
+		mg.step(0.1)
+	_check(mg.lost_gal > 1.0 and mg.lost_gal < 3.0, "left open too long, %.1f gal foam away" % mg.lost_gal)
+	mg._on_main()
+	mg._on_main()
+	_check(mg.phase == mg.Phase.DONE, "both barrels are full")
+	mg._on_main()
+	_check(not paused and got[0].size() == 2, "done, and the game goes on")
+	_check(BeerBarrels.fill_from(cc, fv, got[0], got[1]) == 2 and absf(fv.rackable_gal() - (had - 106.0 - got[1])) < 0.1 and fv.done_fermenting(), "two barrels straight from the fermenter, %.0f gal stay in it" % fv.rackable_gal())
 	ci.add("wooden_barrel", 3)
-	_check(BeerBarrels.fill_from(cc, fv) == 1 and fv.state == fv.FermentorState.CLEANING and ci.get_count("wooden_barrel") == 2, "a third takes the rest, and the tank needs a clean")
+	mg = fill.call()
+	for i in 3:
+		mg._on_main()
+	mg.step(1.0)
+	mg._on_main()
+	mg._bung()
+	_check(mg.phase == mg.Phase.DONE and mg.filled.is_empty(), "too little for a barrel goes back in the fermenter")
+	mg._finish()
+	_check(BeerBarrels.fill_from(cc, fv, got[0], got[1]) == 0 and ci.get_count("wooden_barrel") == 3, "and uses no barrel")
+	mg = fill.call()
+	for i in 3:
+		mg._on_main()
+	for i in 100:
+		mg.step(0.1)
+	mg._on_main()
+	mg._on_main()
+	_check(BeerBarrels.fill_from(cc, fv, got[0], got[1]) == 1 and fv.state == fv.FermentorState.CLEANING and ci.get_count("wooden_barrel") == 2, "a third takes the rest, and the tank needs a clean")
 	_check(bl.all_brews[0]["status"] == "In Barrels", "the log says where it is")
 	_check(is_equal_approx(float(cc.beer_waiting[0].batch["actual_abv"]), fv.actual_abv) and str(cc.beer_waiting[0].batch["water"]) == "limestone", "the beer's numbers go with it")
 	for b in cc.beer_waiting:
