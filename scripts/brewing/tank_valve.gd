@@ -22,6 +22,8 @@ var color_connected: Color = Color(0.25, 0.65, 0.30, 1.0)   # green when a hose 
 
 ## false = keep the click target but draw nothing (beer kegs: the keg art is the target)
 var draw_marker: bool = true
+## Tanks standing in rows set 0, so a valve doesn't show through the tank in front.
+var base_z: int = 1
 var is_hovered: bool = false
 var port_connected: bool = false
 ## Whether this valve is open (allows flow). Default true for vessels.
@@ -33,7 +35,7 @@ func _ready() -> void:
 	# Position at the offset
 	position = valve_offset
 	# Draw on top of tank visual
-	z_index = 1
+	z_index = base_z
 
 	# Create collision shape for clicking
 	var col_shape = CollisionShape2D.new()
