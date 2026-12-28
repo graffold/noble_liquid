@@ -89,6 +89,7 @@ const JAR_BASE_PRICE := 22.0             # 3★ jar; ±20% per star
 var wash: Dictionary = {}
 ## Jars on hand by star: { "1".."5": count }
 var jars: Dictionary = {}   # "style|star" → count, e.g. "bourbon|4": 6
+var jar_flavors: Dictionary = {}   # the same keys → flavor, only for lots that differ from their style
 var suspicion: float = 0.0
 var last_run_day: int = -99
 var sold_day: int = -1
@@ -449,6 +450,10 @@ const BASE_STYLES: Dictionary = {
 	"malt_whiskey":  {"name": "Malt whiskey",  "mult": 1.3},
 	"vodka":         {"name": "Vodka",         "mult": 1.1},
 	"gin":           {"name": "Gin",           "mult": 1.25},
+	# from the Blending Vat (SpiritBlend), when more than one kind goes in
+	"blended_whiskey": {"name": "Blended whiskey",      "mult": 1.25},
+	"blended_fruit":   {"name": "Blended fruit spirit", "mult": 1.2},
+	"house_blend":     {"name": "House blend",          "mult": 1.0},
 }
 ## + one fruit spirit per FruitDB fruit (applejack, kirsch, rum, agave spirit…).
 static var STYLES: Dictionary = _build_styles()
@@ -1059,12 +1064,22 @@ func jar_count() -> int:
 static func jar_key(style: String, star: int) -> String:
 	return "%s|%d" % [style, star]
 
-func add_jars(style: String, star: int, n: int) -> void:
+## `flavor` = what these taste of when it isn't just the style's own (barrels, blends).
+func add_jars(style: String, star: int, n: int, flavor: Dictionary = {}) -> void:
 	if n <= 0:
 		return
 	var k := jar_key(style, star)
+	var had := int(jars.get(k, 0))
+	if had <= 0:
+		jar_flavors.erase(k)
+	if not flavor.is_empty() or jar_flavors.has(k):
+		jar_flavors[k] = SpiritFlavor.mix([{"flavor": jar_flavor(style, star), "quarts": had},
+				{"flavor": flavor if not flavor.is_empty() else SpiritFlavor.of(style, star), "quarts": n}])
 	jars[k] = int(jars.get(k, 0)) + n
 	changed.emit()
+
+func jar_flavor(style: String, star: int) -> Dictionary:
+	return jar_flavors.get(jar_key(style, star), SpiritFlavor.of(style, star))
 
 func jars_of(style: String, star: int) -> int:
 	return int(jars.get(jar_key(style, star), 0))
@@ -1236,7 +1251,7 @@ func clear_patch(i: int) -> void:
 # ── Save ─────────────────────────────────────────────────────────────────────
 
 func get_save_data() -> Dictionary:
-	return {"jars_needed": true, "wash": wash.duplicate(true), "jars": jars.duplicate(), "suspicion": suspicion,
+	return {"jars_needed": true, "wash": wash.duplicate(true), "jars": jars.duplicate(), "jar_flavors": jar_flavors.duplicate(true), "suspicion": suspicion,
 			"last_run_day": last_run_day, "sold_day": sold_day, "sold_today": sold_today,
 			"total_jars_made": total_jars_made, "runs_done": runs_done, "fill_jugs": fill_jugs, "suspicion_log": suspicion_log.duplicate(true),
 			"off_books": off_books.duplicate(), "underreported_lbs": underreported_lbs, "shrink_lbs": shrink_lbs,
@@ -1255,6 +1270,7 @@ func load_save_data(d: Dictionary) -> void:
 	underreported_lbs = float(d.get("underreported_lbs", 0.0))
 	shrink_lbs = float(d.get("shrink_lbs", 0.0))
 	wash = (d.get("wash", {}) as Dictionary).duplicate(true) if d.get("wash", {}) is Dictionary else {}
+	jar_flavors = (d.get("jar_flavors", {}) as Dictionary).duplicate(true)
 	jars = {}
 	var j = d.get("jars", {})
 	if j is Dictionary:
@@ -1309,6 +1325,7 @@ func reset() -> void:
 	underreported_lbs = 0.0
 	shrink_lbs = 0.0
 	jars = {}
+	jar_flavors = {}
 	suspicion = 0.0
 	cave_water_piped = false
 	still_found = false

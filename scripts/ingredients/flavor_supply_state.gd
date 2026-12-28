@@ -220,20 +220,6 @@ func _take_best(key: String, oz: float) -> float:
 
 # ── Mixing ───────────────────────────────────────────────────────────────────
 
-## Give one flavor `pct` of the blend. The others make room, keeping their balance with each other, so
-## `shares` ({ item: percent }) always make 100.
-static func set_share(shares: Dictionary, key: String, pct: float) -> Dictionary:
-	var rest := total_parts(shares) - float(shares.get(key, 0.0))
-	if rest <= 0.001:
-		return {key: 100.0} if pct > 0.0 else {}
-	var out := {}
-	for k in shares:
-		if k != key and pct < 100.0:
-			out[k] = float(shares[k]) * (100.0 - pct) / rest
-	if pct > 0.0:
-		out[key] = pct
-	return out
-
 static func total_parts(parts: Dictionary) -> float:
 	var out := 0.0
 	for k in parts:

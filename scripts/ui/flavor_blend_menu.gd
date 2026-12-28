@@ -3,7 +3,7 @@
 #
 # Laid out like the Sour Blending Tank's bench trial and the cellar's Blending Vat: every flavor has a
 # card with its own spider chart (FlavorWheel) and a percent slider, and the big chart shows the blend
-# moving as the percentages change. They always make 100 (FlavorSupplyState.set_share). The table says
+# moving as the percentages change. They always make 100 (SpiritBlend.set_share). The table says
 # how much each taste changed and which flavor did it. Nothing is used up until "Mix it".
 class_name FlavorBlendMenu
 extends CanvasLayer
@@ -181,7 +181,7 @@ func _set_pct(key: String, pct: float) -> void:
 		_redraw()
 		_say("Four flavors is plenty. Slide one down to 0 first.", BAD)
 		return
-	_shares = FlavorSupplyState.set_share(_shares, key, pct)
+	_shares = SpiritBlend.set_share(_shares, key, pct)
 	_redraw()
 
 func _redraw() -> void:
