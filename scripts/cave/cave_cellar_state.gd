@@ -74,7 +74,7 @@ const SURFACE_PER_DEPTH := -110.0                  # deeper into the hill = furt
 var racks: Dictionary = {}       # "c,r,d" → [barrel, …]
 var chimneys: Dictionary = {}    # "c,r,d" → true
 var doors: Dictionary = {}       # opening id ("entrance" | "back_exit") → {"closed": bool}
-var vat: Dictionary = {}         # the Marrying Vat: {} = not built, else {"parts": [SpiritBlend part, …], "start_day": int}
+var vat: Dictionary = {}         # the Blending Vat: {} = not built, else {"parts": [SpiritBlend part, …]}
 
 var _dist_cache: Dictionary = {} # opening id → {Vector3i: steps}
 var _cache_dirty := true
@@ -402,13 +402,14 @@ func fill_barrel(c: Vector3i, style: String, star: int = -1, want: int = -1, siz
 	_take_barrel(size)
 	get_node_or_null("/root/CraftingInventory").remove("charred_wood", int(SIZES[size].char))
 	var ms = get_node("/root/MoonshineState")
+	var flavor := SpiritFlavor.mix((plan.take as Array).map(func(t): return {"flavor": ms.jar_flavor(style, int(t[0])), "quarts": t[1]}))
 	for t in plan.take:
 		ms.jars[Moonshine.jar_key(style, int(t[0]))] = ms.jars_of(style, int(t[0])) - int(t[1])
 		if ms.jars_of(style, int(t[0])) <= 0:
 			ms.jars.erase(Moonshine.jar_key(style, int(t[0])))
 	ms.changed.emit()
 	var r: Array = rack(c)
-	r.append({"style": style, "star": int(plan.star), "jars": int(plan.n), "size_gal": size, "start_day": _today(), "proof": 120.0,
+	r.append({"style": style, "star": int(plan.star), "jars": int(plan.n), "flavor": flavor, "size_gal": size, "start_day": _today(), "proof": 120.0,
 			"last_wiped": _today(), "samples": 0})
 	racks[key(c)] = r
 	_spend(20.0)
@@ -468,7 +469,7 @@ func barrel_state(c: Vector3i, i: int) -> Dictionary:
 	return {"style": b.style, "star": int(b.star), "days": days, "extraction": extraction, "harsh": harsh,
 			"proof": float(b.proof) + drift, "angels": lost, "jars_left": maxi(kept - int(b.get("drawn", 0)), 0),
 			"musty": musty, "humidity": hum, "fill": fill, "size_gal": size, "angels_per_30": angels_per_30(hum, exposure, fill, size), "angel_jars": int(b.jars) - kept,
-			"notes": {"wood": 0.6 * extraction, "caramel": 0.3 * extraction, "vanilla": 0.25 * extraction}}
+			"flavor": SpiritFlavor.aged(b.get("flavor", SpiritFlavor.of(str(b.style), int(b.star))), extraction, harsh, musty)}
 
 ## Pull the nail: a sample (5 min). Returns the barrel's state.
 func sample(c: Vector3i, i: int) -> Dictionary:
@@ -508,7 +509,7 @@ func empty_barrel(c: Vector3i, i: int) -> Dictionary:
 	var out_style := "aged_" + str(st.style)
 	var star := aged_star(st)
 	var ms = get_node("/root/MoonshineState")
-	ms.add_jars(out_style, star, int(st.jars_left))
+	ms.add_jars(out_style, star, int(st.jars_left), st.flavor)
 	_take_off_rack(c, i)
 	_spend(20.0)
 	changed.emit()
@@ -526,9 +527,9 @@ func _take_off_rack(c: Vector3i, i: int) -> void:
 	if fi and fi.has_method("add_to_storage"):
 		fi.add_to_storage(str((SIZES.get(size, SIZES[5]) as Dictionary).item), 1)   # the empty barrel comes back (a used barrel)
 
-# ── The Marrying Vat (user 12-28) ────────────────────────────────────────────
+# ── The Blending Vat (user 12-28) ────────────────────────────────────────────
 # One oak vat for the whole cellar. Pour in any amount from any barrel or jar (SpiritBlend says how
-# it will come out), let it marry, bottle it. Pouring in more starts the rest over.
+# it will come out) and bottle it whenever you like: like a real distillery, there's no wait.
 const VAT_QUARTS := 120
 const VAT_COST := {"beam": 4, "plank": 8, "iron_hoop": 6}
 const JAR_PROOF := 120.0
@@ -552,7 +553,7 @@ func build_vat() -> String:
 		return why
 	for item in VAT_COST:
 		get_node("/root/CraftingInventory").remove(item, int(VAT_COST[item]))
-	vat = {"parts": [], "start_day": _today()}
+	vat = {"parts": []}
 	_spend(60.0)
 	changed.emit()
 	return ""
@@ -562,9 +563,6 @@ func vat_quarts() -> int:
 	for p in vat.get("parts", []):
 		n += int(p.quarts)
 	return n
-
-func vat_days_left() -> int:
-	return maxi(SpiritBlend.MARRY_DAYS - (_today() - int(vat.get("start_day", 0))), 0) if vat_quarts() > 0 else 0
 
 ## Everything that could be poured in: a SpiritBlend part each, where "quarts" is all there is, plus
 ## "id" and where it sits ("cell" + "i" for a barrel).
@@ -577,13 +575,13 @@ func vat_sources() -> Array:
 			if int(st.jars_left) > 0:
 				out.append({"id": "%s:%d" % [k, i], "cell": c, "i": i, "style": "aged_" + str(st.style), "star": aged_star(st),
 						"quarts": int(st.jars_left), "proof": float(st.proof), "oak": float(st.extraction), "aged": true,
-						"days": int(st.days), "size_gal": int(st.size_gal), "musty": bool(st.musty), "harsh": bool(st.harsh)})
+						"days": int(st.days), "size_gal": int(st.size_gal), "musty": bool(st.musty), "harsh": bool(st.harsh), "flavor": st.flavor})
 	var ms = get_node_or_null("/root/MoonshineState")
 	for e in (ms.jar_entries() if ms else []):
 		if SpiritBlend.allowed(str(e.style)):
 			var aged: bool = str(e.style).begins_with("aged_")
 			out.append({"id": Moonshine.jar_key(e.style, e.star), "style": e.style, "star": e.star, "quarts": e.n, "proof": JAR_PROOF,
-					"oak": AGED_JAR_OAK if aged else 0.0, "aged": aged, "days": -1, "size_gal": 0})
+					"oak": AGED_JAR_OAK if aged else 0.0, "aged": aged, "days": -1, "size_gal": 0, "flavor": ms.jar_flavor(str(e.style), int(e.star))})
 	return out
 
 ## The parts `picks` ({ source id: quarts }) would add, never more than there is.
@@ -597,7 +595,7 @@ func vat_parts_for(picks: Dictionary) -> Array:
 			out.append(p)
 	return out
 
-## How the vat would taste, married, with `picks` poured on top of what's in it. Pours nothing.
+## How the vat would taste with `picks` poured on top of what's in it. Pours nothing.
 func vat_preview(picks: Dictionary = {}) -> Dictionary:
 	return SpiritBlend.taste((vat.get("parts", []) as Array) + vat_parts_for(picks))
 
@@ -633,24 +631,21 @@ func pour_in_vat(picks: Dictionary) -> String:
 		for k in ["id", "cell", "i"]:
 			p.erase(k)
 		vat.parts.append(p)
-	vat["start_day"] = _today()
 	ms.changed.emit()
 	_spend(20.0)
 	changed.emit()
 	return ""
 
-## Bottle everything in the vat. Returns { style, star, jars, rough }, {} if it's empty.
+## Bottle everything in the vat. Returns { style, star, jars }, {} if it's empty.
 func bottle_vat() -> Dictionary:
 	var t := vat_preview()
 	if t.is_empty():
 		return {}
-	var rough := vat_days_left() > 0
-	var star := maxi(int(t.star) - (SpiritBlend.ROUGH_STARS if rough else 0), 1)
 	vat["parts"] = []
-	get_node("/root/MoonshineState").add_jars(str(t.style), star, int(t.quarts))
+	get_node("/root/MoonshineState").add_jars(str(t.style), int(t.star), int(t.quarts), t.flavor)
 	_spend(20.0)
 	changed.emit()
-	return {"style": t.style, "star": star, "jars": int(t.quarts), "rough": rough}
+	return {"style": t.style, "star": int(t.star), "jars": int(t.quarts)}
 
 # ── Chimneys + doors ─────────────────────────────────────────────────────────
 

@@ -89,7 +89,7 @@ func _refresh() -> void:
 		_body.add_child(row)
 	if not rack.is_empty():
 		_body.add_child(_btn("Wipe the barrel heads (mold) · 10 min", func(): _do(cc.wipe(cell), "Wiped clean.")))
-	_body.add_child(_btn("Marrying Vat: blend barrels and jars" if cc.has_vat() else "Marrying Vat: build one to blend barrels and jars", _open_vat))
+	_body.add_child(_btn("Blending Vat: blend barrels and jars" if cc.has_vat() else "Blending Vat: build one to blend barrels and jars", _open_vat))
 	# rack a new barrel — per spirit + barrel size you've got; stars blend (user 11-27/30)
 	if cc.slots_free(cell) > 0:
 		var ms = get_node_or_null("/root/MoonshineState")
