@@ -20,9 +20,8 @@ are schematic (not to scale).
 | Maple Meadows | west, Farm trail | farms, fairgrounds, saisons | flat, open land; home |
 | Vista Point | north, Ridge trail | quiet, artisans, strong and wild beer | the National ridge; Wren's coolship needs ridge air |
 | The Heights | east, Bluff singletrack | college, bars, brewery row, hoppy beer | beside the forest's "Bluff and crag" corner |
-| Clonewood | east, Old rail trail | same-again houses, factories, lager | past the city, on the freight line |
+| Clonewood | east, Old rail trail | same-again houses, factories (the old macro brewery too), lager | past the city, on the freight line |
 | Crystal Oasis | south, Lakeshore promenade | money, sours, fine dining | the lake: harbour south, country club on the high north side |
-| Riverfront Commons | none | the old macro brewery | on the river between the city and the lake; not a sixth borough |
 
 ## Driving from the brewery
 

@@ -39,7 +39,6 @@ BOROUGHS = {
     "Crystal Oasis": [(1150, 1010), (1230, 928), (1380, 928), (1440, 1000), (1455, 1130), (1440, 1245), (1300, 1262),
                       (1160, 1255), (1130, 1130)],
 }
-RIVERFRONT = [(1590, 830), (1760, 800), (1835, 870), (1835, 980), (1780, 1090), (1660, 1150), (1560, 1060), (1540, 930)]
 MOUNTAIN = [(952, 895), (1000, 895), (1060, 960), (1115, 1050), (1120, 1160), (1080, 1245), (1020, 1250),
             (992, 1150), (980, 1050), (976, 960)]
 LAKE = [(1040, 1350), (1150, 1268), (1300, 1266), (1440, 1252), (1560, 1235), (1700, 1270), (1770, 1380), (1650, 1500),
@@ -75,7 +74,7 @@ BREWERIES = [
     ("Shift Change Brewing", "Clonewood", (2015, 845)), ("Some Last Name Brewing", "Clonewood", (2230, 760)),
     ("Science Beyond Its Limit Brewery", "Crystal Oasis", (1405, 1050)), ("Dock & Dunkel", "Crystal Oasis", (1400, 1215)),
     ("Moon Lit Path Brewery", "Crystal Oasis", (1290, 1228)), ("Velvet Rope Brewing", "Crystal Oasis", (1200, 1075)),
-    ("Mostly Water Brewing Co", "Riverfront Commons", (1730, 960)),
+    ("Mostly Water Brewing Co", "Clonewood", (1960, 1000)),
 ]
 CITY_C, CITY_K = (1760, 590), 0.234     # The Heights' real street grid: metres -> map
 OASIS_C, OASIS_K = (1300, 1130), 0.47   # Crystal Oasis' real circuit
@@ -205,7 +204,7 @@ def build_svg():
     o = []
     add = o.append
     poly = {k: smooth(v, True) for k, v in BOROUGHS.items()}
-    river_poly, mtn, lake = smooth(RIVERFRONT, True), smooth(MOUNTAIN, True), smooth(LAKE, True)
+    mtn, lake = smooth(MOUNTAIN, True), smooth(LAKE, True)
     fx, fy = FOREST_AT
     fw, fh = FOREST_SIZE[0] * S, FOREST_SIZE[1] * S
     forest = [(fx, fy), (fx + fw, fy), (fx + fw, fy + fh), (fx, fy + fh)]
@@ -244,7 +243,6 @@ def build_svg():
     for k, p in poly.items():
         add(f'<path d="{d(p, True)}" fill="{fills[k]}" stroke="#fbf5f0" stroke-width="6"/>')
         add(f'<path d="{d(p, True)}" fill="none" stroke="#1b3342" stroke-width="2.5" stroke-dasharray="3 7" stroke-linecap="round"/>')
-    add(f'<path d="{d(river_poly, True)}" fill="#cbbf9f" stroke="#fbf5f0" stroke-width="4" stroke-dasharray="12 8"/>')
 
     # farm fields: rows inside Maple Meadows, clear of the yard and the roads
     crop = ["#e3b54a", "#cfa03c", "#8fae5a", "#a9bf69", "#d8c06a", "#b98f4b"]
@@ -301,7 +299,7 @@ def build_svg():
     # pictures, back to front
     spots = []
     busy = list(ways.values()) + list(lines.values()) + water + [loop, smooth(FREIGHT)]
-    labels = [(905, 622, 1150, 700), (1440, 742, 1552, 772), (300, 575, 660, 670), (1040, 215, 1370, 290), (2010, 440, 2270, 540), (1590, 985, 1690, 1050)]
+    labels = [(905, 622, 1150, 700), (1440, 742, 1552, 772), (300, 575, 660, 670), (1040, 215, 1370, 290), (2010, 440, 2270, 540)]
 
     def free(p, gap, others=()):
         return (all(line_dist(p, b) > gap for b in busy) and not any(a - 8 < p[0] < c + 8 and b < p[1] < e + 14 for a, b, c, e in labels)
@@ -338,7 +336,7 @@ def build_svg():
     scatter(["maple", "oak"], poly["Maple Meadows"], 50, 22, 60)
     scatter(["villa"], poly["Crystal Oasis"], 300, 17, 40, .95, .05)
     scatter(["oak"], poly["Crystal Oasis"], 90, 15, 30, .7)
-    for x, y, s in [(2040, 790, 1.0), (2060, 850, .95), (1985, 900, 1.05), (2075, 905, .9), (1760, 930, 1.2)]:
+    for x, y, s in [(2040, 790, 1.0), (2060, 850, .95), (1985, 900, 1.05), (2075, 905, .9), (1920, 985, 1.2)]:
         spots.append((y, x, "factory", s))
         keep.append((x, y - 8, 36))
     for gy in range(470, 1110, 34):             # Clonewood: the same house, over and over
@@ -346,13 +344,12 @@ def build_svg():
             p = (gx, gy + 4)
             if inside(p, poly["Clonewood"]) and poly_dist(p, poly["The Heights"]) > 22 and free(p, 17, keep) and line_dist(p, poly["Clonewood"]) > 13:
                 spots.append((p[1], p[0], "tract", 1.0))
-    scatter(["tract", "oak"], river_poly, 90, 20, 40)
     for x, y, k, s in [(560, 830, "barn", 1.1), (330, 930, "barn", 1.0), (420, 1010, "barn", .9), (580, 1230, "barn", 1.0), (590, 520, "barn", .9),
                        (470, 1140, "ferris", 1.5), (1180, 1400, "boat", 1.1), (1530, 1330, "boat", 1.3), (1590, 1430, "boat", 1.0), (1390, 1470, "boat", 1.2)]:
         spots.append((y, x, k, s))
     for _ in range(90):                         # outside the boroughs: hills with a few trees
         p = (rng.uniform(20, W - 20), rng.uniform(30, H - 20))
-        if not any(inside(p, q) for q in list(poly.values()) + [river_poly, mtn, lake, forest]) and p[1] < 1480 and free(p, 20) and not (p[0] > 1790 and p[1] > 1130) and not (p[0] < 700 and p[1] > 1330) and not (p[0] < 720 and p[1] < 250):
+        if not any(inside(p, q) for q in list(poly.values()) + [mtn, lake, forest]) and p[1] < 1480 and free(p, 20) and not (p[0] > 1790 and p[1] > 1130) and not (p[0] < 700 and p[1] > 1330) and not (p[0] < 720 and p[1] < 250):
             spots.append((p[1], p[0], rng.choice(["pine", "oak", "oak"]), 1.0))
     for y, x, k, s in sorted(spots):
         add(f'<use href="#{k}" transform="translate({x:.1f} {y:.1f}) scale({s:.2f})"/>')
@@ -395,8 +392,6 @@ def build_svg():
     place(2140, 487, "Clonewood", "suburbs and factories")
     place(1335, 1330, "Crystal Oasis", "lakefront money, country club up top")
     place(1028, 662, "The Forest", "a trail to each borough")
-    text(1640, 1010, "Riverfront", 26, "t", hw=6)
-    text(1640, 1036, "Commons", 26, "t", hw=6)
     text(1055, 1152, "The Mountain", 27, "t", hw=6)
     text(1024, 1024, "cave", 19, anchor="start")
     text(790, 1078, "YOUR BREWERY", 27, "t", "#a83c2c", hw=8)

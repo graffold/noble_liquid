@@ -49,7 +49,7 @@ static var BREWERIES: Array = [
 		"id": "mostly_water", "name": "Mostly Water Brewing Co", "council": false,
 		"tank_gap": 90.0, "aisle": 150.0,
 		"pack": ["can", "bottle"],
-		"brewer": "Dale Pruitt", "brewer_role": "Plant Manager", "borough": "Riverfront Commons",
+		"brewer": "Dale Pruitt", "brewer_role": "Plant Manager", "borough": "Clonewood",
 		"blurb": "The old regional macro. 250 BBL, an outdoor tank farm and a beer hall that feels like a gift shop.",
 		"bh": 250, "water": "city", "layout": "side",
 		"brewery": [34, 26], "taproom": [14, 10],
