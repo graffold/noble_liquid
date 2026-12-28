@@ -4,7 +4,7 @@
 class_name FlavorLabPage
 extends ScrollContainer
 
-const MIX_SIZES := [16.0, 32.0, 64.0, 128.0]
+const MIX_SIZES := [8.0, 16.0, 32.0, 64.0]
 const FRUIT_STEP := 5
 const GOLD := Color(0.95, 0.9, 0.8)
 const DIM := Color(0.65, 0.63, 0.55)
@@ -116,16 +116,16 @@ func _mix_column(col: VBoxContainer, fs) -> void:
 
 func _steep_column(col: VBoxContainer, fs) -> void:
 	_lbl(col, "Make your own from fruit", 16, GOLD)
-	_lbl(col, "Real extract is fruit steeped in strong alcohol, strained and cooked down. 14 days makes 3★, 21 days 4★, 28 days 5★, better than anyone sells.", 12, DIM)
+	_lbl(col, "Real extract is fruit steeped in strong alcohol, strained and cooked down. Stars come from time (14 to 28 days), fresh ripe fruit, and wild fruit in its own season. Get all three right for 5★, better than anyone sells. Greenhouse fruit never counts as in season.", 12, DIM)
 	for i in fs.jars.size():
 		var j: Dictionary = fs.jars[i]
 		var days: int = fs.jar_days(j)
-		var star: int = FlavorSupplyState.steep_star(days)
+		var star: float = fs.jar_star(j)
 		var row := _row(col)
-		var l := _lbl(row, "%s: day %d, %s" % [j["name"], days, "%d★ if you strain it now" % star if star > 0 else "ready on day 14"], 13, GOOD if star > 0 else GOLD)
+		var l := _lbl(row, "%s: day %d, %s" % [j["name"], days, ("%.1f★ if you strain it now" % star).replace(".0★", "★") if star > 0.0 else "ready on day 14"], 13, GOOD if star > 0.0 else GOLD)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_button(row, "Strain", "strain_%d" % i, star > 0, func():
-			var made: String = "%.0f oz of %d★ %s" % [FlavorSupplyState.extract_from(j["fruits"]), star, j["name"]]
+		_button(row, "Strain", "strain_%d" % i, star > 0.0, func():
+			var made: String = "%.0f oz of %s %s" % [FlavorSupplyState.extract_from(j["fruits"]), ("%.1f★" % star).replace(".0", ""), j["name"]]
 			_said = "Strained %s. You can make it again below, or hand it to a company." % made
 			fs.strain(i)
 			_rebuild())
@@ -138,10 +138,13 @@ func _steep_column(col: VBoxContainer, fs) -> void:
 		return
 	for k in have:
 		var n: int = _fruits.get(k, 0)
-		_stepper(col, "%s (%d lb)" % [FruitDB.def(k).label, have[k]], "%d lb" % n, "fruit_" + str(k), n > 0,
+		_stepper(col, "%s (%d lb, %s%s)" % [FruitDB.def(k).label, have[k], _fresh_text(fs, k, maxi(n, 1)), ", in season" if _seasonal(fs, k, maxi(n, 1)) else ""], "%d lb" % n, "fruit_" + str(k), n > 0,
 			n < have[k] and (n > 0 or _fruits.size() < FlavorSupplyState.MAX_FRUITS),
 			func(d: int): _bump(_fruits, k, mini(ceili(n / float(FRUIT_STEP)) * FRUIT_STEP + FRUIT_STEP, have[k]) if d > 0 else (ceili(n / float(FRUIT_STEP)) - 1) * FRUIT_STEP))
 	if not _fruits.is_empty():
+		var g: Dictionary = fs.jar_grade(_fruits)
+		var at := func(days: int) -> String: return ("%.1f★" % FlavorSupplyState.steep_star(days, g["fresh"], g["season"])).replace(".0", "")
+		_lbl(col, "This fruit: %s after 14 days, %s after 21, %s after 28." % [at.call(14), at.call(21), at.call(28)], 13, GOOD)
 		_lbl(col, "Tastes like: %s\nTakes %.0f oz of food-grade alcohol. Makes %.0f oz of flavoring." % [notes_text(FlavorSupplyState.fruit_notes(_fruits)),
 			FlavorSupplyState.alcohol_for(_fruits), FlavorSupplyState.extract_from(_fruits)], 13, GOLD)
 	var idea: String = FlavorSupplyState.suggest_name(_fruits.keys().map(func(k): return str(k).replace("_", " ").capitalize()))
@@ -157,6 +160,12 @@ func _steep_column(col: VBoxContainer, fs) -> void:
 		_rebuild())
 	if why != "" and not _fruits.is_empty():
 		_lbl(col, why, 12, WARN)
+
+func _fresh_text(fs, k: String, lbs: int) -> String:
+	return FlavorSupplyState.fresh_word(float(fs.fruit_grade(str(FruitDB.def(k).item), lbs)["fresh"]))
+
+func _seasonal(fs, k: String, lbs: int) -> bool:
+	return fs.in_season(k) and float(fs.fruit_grade(str(FruitDB.def(k).item), lbs)["wild"]) > 0.5
 
 func _fruit_on_hand() -> Dictionary:
 	var ci = get_node_or_null("/root/CraftingInventory")
@@ -182,13 +191,13 @@ func _mine(fs) -> void:
 		_lbl(_body, "%s  (%s)  ·  %.0f oz on hand  ·  tastes like %s" % [f["name"], what, fs.total_oz(id), notes_text(fs.item_notes(id))], 13, GOLD)
 		var row := _row(_body)
 		var why: String = fs.steep_block(f["parts"]) if own else fs.mix_block(f["parts"], MIX_SIZES[1])
-		_button(row, "Steep it again" if own else "Mix 32 oz more", "again_" + str(id), why == "", func():
+		_button(row, "Steep it again" if own else "Mix %.0f oz more" % MIX_SIZES[1], "again_" + str(id), why == "", func():
 			if own:
 				fs.start_jar(f["name"], f["parts"], true)
 				_said = "%s is steeping again." % f["name"]
 			else:
 				fs.mix_again(id, MIX_SIZES[1])
-				_said = "Mixed 32 oz more %s." % f["name"]
+				_said = "Mixed %.0f oz more %s." % [MIX_SIZES[1], f["name"]]
 			_rebuild(), why)
 		for sid in FlavorSupplyState.SUPPLIER_ORDER:
 			var short: String = "%s %d★" % [fs.supplier_name(sid), int(FlavorSupplyState.SUPPLIERS[sid]["star"])]

@@ -2,7 +2,8 @@
 # is done, or bright tank before the bubbles go in). Same picker as fruit and lactic acid.
 class_name FlavorDose
 
-const STEP_OZ_BBL := 0.25
+const STEP_OZ_BBL := 0.1
+const START_OZ_BBL := 0.5
 
 ## `bd` is the tank's batch_data; `done` runs after it's in.
 static func open(host: Node, tank_name: String, bd: Dictionary, bbl: float, done: Callable) -> void:
@@ -18,8 +19,8 @@ static func open(host: Node, tank_name: String, bd: Dictionary, bbl: float, done
 	var choices: Array = lots.map(func(l):
 		var most := ceili(float(l["oz"]) / step - 0.001)
 		return {"label": "%s %s\n%.0f oz on hand" % [l["name"], FlavorSupplyState.stars_text(float(l["star"])), float(l["oz"])],
-			"max": most, "start": mini(most, roundi(2.0 / STEP_OZ_BBL))})
-	var blurb := "Start low, taste, then add more. You can't take it back out.\nMost seltzers land between 4 and 12 oz a barrel. In there now: %s." % Seltzer.dose_text(bd)
+			"max": most, "start": mini(most, roundi(START_OZ_BBL / STEP_OZ_BBL))})
+	var blurb := "Start low, taste, then add more. You can't take it back out.\nMost seltzers land between 1 and 2.5 oz a barrel. In there now: %s." % Seltzer.dose_text(bd)
 	if bl:
 		var past: Array = bl.tasted_brews(str(bd.get("recipe_name", bd.get("beer_name", "")))).filter(func(b): return Seltzer.is_flavor_check(b["first_taste"]))
 		if not past.is_empty():

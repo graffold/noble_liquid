@@ -159,6 +159,7 @@ var fogbreak_packets: int       = 5   # Fogbreak (NEIPA / hazy)
 var old_country_packets: int    = 5   # Old Country Lager
 var bavarian_wheat_packets: int = 5   # Bavarian Wheat (hefe)
 var abbey_gold_packets: int     = 5   # Abbey Gold (Belgian)
+var turbo_packets: int          = 5   # Turbo (clean, high gravity, ferments plain sugar)
 
 # Adjuncts
 var lactose_lbs: float    = 10.0
@@ -712,7 +713,7 @@ const _SAVE_VARS: Array[String] = [
 	"warrior_oz","willamette_oz",
 	# Yeast
 	"pacific_hop_packets","copper_ridge_packets","pub_classic_packets",
-	"fogbreak_packets","old_country_packets","bavarian_wheat_packets","abbey_gold_packets",
+	"fogbreak_packets","old_country_packets","bavarian_wheat_packets","abbey_gold_packets","turbo_packets",
 	# Adjuncts
 	"lactose_lbs","honey_lbs","coriander_oz","orange_peel_oz","vanilla_oz","lactic_acid_oz",
 	"dextrose_lbs","yeast_nutrient_oz","extract_alcohol_oz",

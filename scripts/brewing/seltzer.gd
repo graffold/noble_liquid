@@ -1,7 +1,8 @@
 # seltzer.gd — hard seltzer: bubbly sugar wine, given a flavor cold side.
 #
 # BREW DAY   no malt, no mash, no hops. Water + dextrose (corn sugar) go straight in the boil
-#            kettle for a 10 minute boil, with yeast nutrient: sugar alone starves the yeast.
+#            kettle for a 10 minute boil. Turbo yeast goes in at knockout: it brings its own
+#            nutrient, so it can live on sugar alone. Any other yeast starves without some added.
 # FLAVOR     goes in after the yeast is done, three ways:
 #              real fruit       color, calories and flavor (FermentorTank.add_fruit)
 #              bought flavoring clear, no calories (FlavorSupplyState's three companies)
@@ -17,14 +18,14 @@ class_name Seltzer
 const STYLE := "Hard Seltzer"
 const ABV_MIN := 4.0
 const ABV_MAX := 8.0
-const YEAST := "Pacific Hoppy"        # clean: it lets the flavor speak
+const YEAST := "Turbo"                # clean, and the only one that lives on sugar alone
 const ATTENUATION := 0.98             # yeast eats nearly all of a sugar wash
 const BOIL_MIN := 10.0                # only to sanitize it
 const PH := 3.3                       # with no malt to steady it, the pH falls a long way
 const SUGAR_VAR := "dextrose_lbs"     # IngredientInventory
 const NUTRIENT_VAR := "yeast_nutrient_oz"
 const ALCOHOL_VAR := "extract_alcohol_oz"
-const NUTRIENT_OZ_PER_BBL := 1.0      # ~250 ppm
+const NUTRIENT_OZ_PER_BBL := 1.0      # ~250 ppm, for any yeast but Turbo
 const DEXTROSE_EXTRACT := 0.92        # the rest of the bag's weight is water
 
 ## Works on a recipe, a brew-log batch, or the beer in a tank or keg.
@@ -46,7 +47,7 @@ static func recipe(beer_name: String, abv: float, bbl: int, label_color: String)
 	var st = BeerStyleDatabase.get_style(STYLE)
 	return {
 		"mode": "seltzer", "name": beer_name, "style": STYLE, "brewhouse_size": bbl, "water_bbl": float(bbl),
-		"sugar_lbs": sugar_lbs(abv, bbl), "nutrient_oz": NUTRIENT_OZ_PER_BBL * bbl,
+		"sugar_lbs": sugar_lbs(abv, bbl),
 		"grain_total_lbs": 0.0, "specialty_malts": [], "hop_additions": [], "dry_hops": [], "target_ibu": 0,
 		"yeast": YEAST, "attenuation": ATTENUATION, "body_score": 0.05,
 		# nothing is mashed: these are the numbers that cost a brew no points
@@ -56,13 +57,20 @@ static func recipe(beer_name: String, abv: float, bbl: int, label_color: String)
 		"label_color": label_color,
 	}
 
+## Yeast nutrient this brew needs, by the yeast picked for it (else the recipe's).
+static func nutrient_oz(r: Dictionary) -> float:
+	var yeast := str(r.get("yeast_name", ""))
+	if yeast == "":
+		yeast = str(r.get("yeast", YEAST))
+	return 0.0 if yeast == YEAST else NUTRIENT_OZ_PER_BBL * float(r.get("water_bbl", 0.0))
+
 ## "" if the sugar and nutrient for this brew are in stock, else what's missing.
 static func missing(r: Dictionary, inv: Node) -> String:
 	if inv == null:
 		return ""
 	var out: Array = []
-	for need in [[SUGAR_VAR, "sugar_lbs", "lb of dextrose"], [NUTRIENT_VAR, "nutrient_oz", "oz of yeast nutrient"]]:
-		var want: float = float(r.get(need[1], 0.0))
+	for need in [[SUGAR_VAR, float(r.get("sugar_lbs", 0.0)), "lb of dextrose"], [NUTRIENT_VAR, nutrient_oz(r), "oz of yeast nutrient"]]:
+		var want: float = need[1]
 		var have: float = float(inv.get(need[0]))
 		if have + 0.001 < want:
 			out.append("%.0f %s (you have %.0f)" % [want, need[2], floorf(have)])
@@ -71,7 +79,7 @@ static func missing(r: Dictionary, inv: Node) -> String:
 static func use_up(r: Dictionary, inv: Node) -> void:
 	if inv:
 		inv.consume(SUGAR_VAR, float(r.get("sugar_lbs", 0.0)))
-		inv.consume(NUTRIENT_VAR, float(r.get("nutrient_oz", 0.0)))
+		inv.consume(NUTRIENT_VAR, nutrient_oz(r))
 
 # ── Calories ─────────────────────────────────────────────────────────────────
 
@@ -126,7 +134,9 @@ static func color_text(d: Dictionary) -> String:
 	return "Clear" if names.is_empty() else "From real %s" % " + ".join(names)
 
 # ── Flavor ───────────────────────────────────────────────────────────────────
-const FULL_OZ := 8.0                  # fl oz of 3★ flavoring per bbl for full flavor (0.2%)
+# Real rates run from ½-1 fl oz a barrel (concentrated beverage extracts, 0.01-0.02%) to about 8
+# (blends at 0.2%). These are concentrates, so they sit near the low end.
+const FULL_OZ := 1.5                  # fl oz of 3★ flavoring per bbl for full flavor
 const STRENGTH := {1: 0.6, 2: 0.75, 3: 1.0, 4: 1.15, 5: 1.25}      # cheap flavoring is weaker
 const REAL_FRUIT_QUALITY := 77.0      # MaltQuality scale: as good as 4★ flavoring
 const BASE_ABV := 5.0
@@ -229,14 +239,14 @@ static func taste_word(d: Dictionary) -> String:
 		return "Light"
 	return "Good and flavorful" if at <= 1.35 else "Way too strong"
 
-## "4.0 oz + 6 lb of fruit a barrel"
+## "1.40 oz + 6.0 lb of fruit a barrel"
 static func dose_text(d: Dictionary) -> String:
 	var oz := 0.0
 	for f in d.get(DOSES, []):
 		oz += float(f["oz_bbl"])
 	var parts: Array = []
 	if oz > 0.0:
-		parts.append("%.1f oz" % oz)
+		parts.append("%.2f oz" % oz)
 	if float(d.get("fruit_rate", 0.0)) > 0.0:
 		parts.append("%.1f lb of fruit" % float(d["fruit_rate"]))
 	return "no flavor" if parts.is_empty() else " + ".join(parts) + " a barrel"
@@ -273,8 +283,10 @@ static func log_lines(batch: Dictionary) -> Array:
 const SUPPLIES := [
 	{"var": SUGAR_VAR, "unit": "lb", "amount": 50.0, "price": 45.0, "label": "Dextrose (corn sugar) — 50 lb bag",
 		"blurb": "What hard seltzer is made from. The yeast eats nearly all of it. About 29 lb a barrel makes 5% ABV."},
+	{"var": "turbo_packets", "unit": "packets", "amount": 1, "price": 18.0, "label": "Turbo Yeast — 1 packet",
+		"blurb": "Lives on plain sugar, no nutrient needed. No esters at all, so it's clean in strong beers too. Pitch it at knockout."},
 	{"var": NUTRIENT_VAR, "unit": "oz", "amount": 16.0, "price": 14.0, "label": "Yeast Nutrient — 1 lb jar (16 oz)",
-		"blurb": "Sugar water has nothing in it for yeast to live on. A seltzer needs 1 oz a barrel."},
+		"blurb": "Sugar water has nothing in it for most yeast to live on. A seltzer needs 1 oz a barrel, unless you pitch Turbo."},
 	{"var": ALCOHOL_VAR, "unit": "oz", "amount": 128.0, "price": 48.0, "label": "Food-Grade Alcohol — 1 gal jug (128 oz)",
 		"blurb": "For steeping your own flavor extracts from real fruit (the Flavors tab)."},
 ]

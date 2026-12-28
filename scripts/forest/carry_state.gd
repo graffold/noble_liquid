@@ -61,7 +61,7 @@ const ETHYLENE_MULT := 2.0        # bananas nearby: ripe life burns 2×…
 const ETHYLENE_RIPEN_MULT := 3.0  # …and green fruit ripens 3× faster
 
 var tier: String = "basket"
-var lots: Array = []              # [{item, lbs, green, ripen, life}]
+var lots: Array = []              # [{item, lbs, green, ripen, life, early, wild}]
 
 func _ci():
 	return get_node_or_null("/root/CraftingInventory")
@@ -73,7 +73,13 @@ func _toast(t: String, sec: float = 2.5) -> void:
 
 # ── Lots (shared with PantryState) ──────────────────────────────────────────
 
-static func new_lot(item: String, lbs: float, green: bool) -> Dictionary:
+static func new_lot(item: String, lbs: float, green: bool, wild: bool = false) -> Dictionary:
+	var life := full_life(item)
+	return {"item": item, "lbs": lbs, "green": green and can_green(item),
+			"ripen": GREEN_RIPEN if green else 0.0, "life": life, "early": green and can_green(item), "wild": wild}
+
+## Cave-days a just-ripe lot keeps.
+static func full_life(item: String) -> float:
 	var life := FRESH_LIFE
 	if item == "potatoes":
 		life = POTATO_LIFE
@@ -81,8 +87,13 @@ static func new_lot(item: String, lbs: float, green: bool) -> Dictionary:
 		life = BANANA_LIFE
 	else:
 		life = float(FruitDB.by_item(item).get("life", FRESH_LIFE))   # berries go fast, apples keep
-	return {"item": item, "lbs": lbs, "green": green and can_green(item),
-			"ripen": GREEN_RIPEN if green else 0.0, "life": life}
+	return life
+
+## 0 (gone soft) … 1 (picked ripe today). Fruit picked green never gets past half: it ripens,
+## but it never gets the flavor of the plant.
+static func freshness(lot: Dictionary) -> float:
+	var f := 1.0 if bool(lot.green) else clampf(float(lot.life) / full_life(str(lot.item)), 0.0, 1.0)
+	return f * (0.5 if bool(lot.get("early", false)) else 1.0)
 
 static func is_ripe(lot: Dictionary) -> bool:
 	return not bool(lot.get("green", false))
@@ -202,16 +213,17 @@ func buy_backpack() -> String:
 static func carries(item: String) -> bool:
 	return item in CARRY_ITEMS
 
-## Put up to `lbs` in the carrier. Returns the lbs that fit.
-func add(item: String, lbs: float, green: bool = false) -> float:
+## Put up to `lbs` in the carrier. Returns the lbs that fit. `wild` = picked in the forest.
+func add(item: String, lbs: float, green: bool = false, wild: bool = false) -> float:
 	var take := minf(lbs, space_left())
 	if take <= 0.0:
 		return 0.0
 	# merge into a same-kind lot picked today (same freshness)
-	var fresh := new_lot(item, take, green)
+	var fresh := new_lot(item, take, green, wild)
 	for l in lots:
 		if str(l.item) == item and bool(l.green) == bool(fresh.green) and is_equal_approx(float(l.life), float(fresh.life)) \
-				and is_equal_approx(float(l.ripen), float(fresh.ripen)):
+				and is_equal_approx(float(l.ripen), float(fresh.ripen)) and bool(l.get("wild", false)) == wild \
+				and bool(l.get("early", false)) == bool(fresh.early):
 			l.lbs = float(l.lbs) + take
 			changed.emit()
 			return take
@@ -232,11 +244,14 @@ func unload_to_brewery() -> float:
 	if lots.is_empty():
 		return 0.0
 	var c = _ci()
+	var fs = get_node_or_null("/root/FlavorSupplyState")      # remembers how good the fruit was
 	var total := 0.0
 	for l in lots:
 		var n := int(round(float(l.lbs)))
 		if n > 0 and c:
 			c.add(str(l.item), n)
+			if fs:
+				fs.note_fruit(str(l.item), n, freshness(l), bool(l.get("wild", false)))
 		total += float(l.lbs)
 	lots.clear()
 	changed.emit()

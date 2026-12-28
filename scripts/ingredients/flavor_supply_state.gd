@@ -10,7 +10,8 @@
 #   MIX      Stir flavors you have into a new one and name it ("Beach Punch"). It's then a
 #            flavoring like any other, and you can mix it again any time.
 #   YOUR OWN Real flavor extract is fruit steeped in strong food-grade alcohol, strained, and
-#            cooked down. Two weeks makes a decent one, four weeks the best there is.
+#            cooked down. Its stars come from time (two weeks to four), how fresh the
+#            fruit was, and whether it's wild fruit in its own season. All three make 5★.
 #   HAND OFF Once you've made a flavor, a company will make it for you: a setup fee, then a
 #            bit over their usual price, at THEIR quality.
 #
@@ -64,13 +65,17 @@ const NAME_MAX := 28
 const MAX_JARS := 4
 const MAX_FRUITS := 3                 # kinds of fruit in one jar
 const ALCOHOL_OZ_PER_LB := 16.0       # about as much alcohol as crushed fruit
-const EXTRACT_OZ_PER_LB := 4.0        # what's left once it's strained and cooked down
-const STEEP_DAYS := {14: 3, 21: 4, 28: 5}      # days in the jar → stars
+const EXTRACT_OZ_PER_LB := 1.0        # what's left once it's strained and cooked down to a concentrate
+const STEEP_DAYS := {14: 2.0, 21: 2.5, 28: 3.0}      # days in the jar → stars…
+const FRESH_STARS := 1.0              # …plus up to this for fresh, ripe-picked fruit…
+const SEASON_STARS := 1.0             # …and this for wild fruit in season (greenhouse fruit never is)
+const PLAIN_FRESH := 0.5              # fruit nobody kept track of (bought, or from an older save)
 
 var stock: Dictionary = {}
 ## Your flavors: id → { name, kind: "blend" / "own", parts: {item: n} or {fruit: lb}, makers: [supplier] }
 var formulas: Dictionary = {}
-var jars: Array = []                  # steeping: [{ name, fruits: {fruit: lb}, start_day, told }]
+var jars: Array = []                  # steeping: [{ name, fruits: {fruit: lb}, start_day, told, fresh, season }]
+var fruit_lots: Dictionary = {}       # cold storage fruit: item → [{ lbs, fresh 0-1, wild }], oldest first
 var pending_orders: Array = []        # [{ supplier, key, bottles, cost, arrival_day }]
 var _next_id := 1
 
@@ -82,10 +87,10 @@ func _ready() -> void:
 func _on_hour_changed(_hour: int) -> void:
 	_check_deliveries()
 	for j in jars:
-		var star := steep_star(jar_days(j))
-		if star > int(j.get("told", 0)) and (star == 3 or star == 5):
-			j["told"] = star
-			_toast("%s is ready to strain. Leave it %d more days and it gets even better." % [j["name"], 28 - jar_days(j)] if star == 3
+		var ready := 2 if jar_days(j) >= 28 else (1 if jar_days(j) >= 14 else 0)
+		if ready > int(j.get("told", 0)):
+			j["told"] = ready
+			_toast("%s is ready to strain. Leave it %d more days and it gets even better." % [j["name"], 28 - jar_days(j)] if ready == 1
 				else "%s has steeped four weeks: it's as good as it gets. Strain it at the computer." % j["name"])
 
 func _today() -> int:
@@ -266,13 +271,91 @@ func _add_formula(nm: String, kind: String, parts: Dictionary) -> String:
 func jar_days(j: Dictionary) -> int:
 	return _today() - int(j["start_day"])
 
-## Stars the extract has earned after this many days, 0 = not ready.
-static func steep_star(days: int) -> int:
-	var out := 0
+## Stars an extract has earned after this many days, 0 = not ready. `fresh` and `season` are 0-1.
+static func steep_star(days: int, fresh: float, season: float) -> float:
+	var out := 0.0
 	for d in STEEP_DAYS:
 		if days >= int(d):
-			out = int(STEEP_DAYS[d])
+			out = float(STEEP_DAYS[d])
+	return snappedf(out + FRESH_STARS * fresh + SEASON_STARS * season, 0.5) if out > 0.0 else 0.0
+
+func jar_star(j: Dictionary, days: int = -1) -> float:
+	return steep_star(jar_days(j) if days < 0 else days, float(j.get("fresh", PLAIN_FRESH)), float(j.get("season", 0.0)))
+
+# How good the fruit in cold storage is (CarryState tells us as it's put away).
+
+func note_fruit(item: String, lbs: int, fresh: float, wild: bool) -> void:
+	if FruitDB.key_of(item) == "":
+		return
+	_square_up(item, -lbs)
+	fruit_lots.get_or_add(item, []).append({"lbs": lbs, "fresh": fresh, "wild": wild})
+	changed.emit()
+
+## The still, the tanks and the kitchen use fruit too, oldest first: forget what's gone.
+## `coming` < 0: that much is in the count already, but not in the lots yet.
+func _square_up(item: String, coming: int = 0) -> void:
+	var ci = get_node_or_null("/root/CraftingInventory")
+	var have: int = (ci.get_count(item) if ci else 0) + coming
+	var list: Array = fruit_lots.get(item, [])
+	var known := 0
+	for l in list:
+		known += int(l["lbs"])
+	while known > maxi(have, 0) and not list.is_empty():
+		var gone := mini(known - maxi(have, 0), int(list[0]["lbs"]))
+		list[0]["lbs"] = int(list[0]["lbs"]) - gone
+		known -= gone
+		if int(list[0]["lbs"]) <= 0:
+			list.pop_front()
+
+## The best `lbs` of a fruit in cold storage: { fresh 0-1, wild 0-1 }. Doesn't use it up.
+func fruit_grade(item: String, lbs: int) -> Dictionary:
+	_square_up(item)
+	var list: Array = fruit_lots.get(item, []).duplicate()
+	list.sort_custom(_better)
+	var left := lbs
+	var fresh := 0.0
+	var wild := 0.0
+	for l in list:
+		var n := mini(left, int(l["lbs"]))
+		fresh += n * float(l["fresh"])
+		wild += n * (1.0 if l["wild"] else 0.0)
+		left -= n
+	fresh += left * PLAIN_FRESH
+	return {"fresh": fresh / maxf(lbs, 1.0), "wild": wild / maxf(lbs, 1.0)}
+
+static func _better(a: Dictionary, b: Dictionary) -> bool:
+	return float(a["fresh"]) + (1.0 if a["wild"] else 0.0) > float(b["fresh"]) + (1.0 if b["wild"] else 0.0)
+
+## Take the best `lbs` off the books (the caller takes it out of CraftingInventory). Returns its grade.
+func take_fruit(item: String, lbs: int) -> Dictionary:
+	var out := fruit_grade(item, lbs)
+	var list: Array = fruit_lots.get(item, [])
+	var by_best := list.duplicate()
+	by_best.sort_custom(_better)
+	var left := lbs
+	for l in by_best:
+		var n := mini(left, int(l["lbs"]))
+		l["lbs"] = int(l["lbs"]) - n
+		left -= n
+	fruit_lots[item] = list.filter(func(l): return int(l["lbs"]) > 0)
 	return out
+
+func in_season(fruit: String) -> bool:
+	return FruitDB.in_season_outside(fruit, FruitDB.now_season(get_tree()))
+
+## What a jar of these would start with: { fresh, season }, each 0-1, averaged by weight.
+func jar_grade(fruits: Dictionary) -> Dictionary:
+	var fresh := 0.0
+	var season := 0.0
+	for k in fruits:
+		var g := fruit_grade(str(FruitDB.def(str(k)).item), int(fruits[k]))
+		fresh += float(g["fresh"]) * float(fruits[k])
+		season += float(g["wild"]) * float(fruits[k]) if in_season(str(k)) else 0.0
+	var total := maxf(_lbs(fruits), 1.0)
+	return {"fresh": fresh / total, "season": season / total}
+
+static func fresh_word(fresh: float) -> String:
+	return "picked fresh" if fresh >= 0.8 else ("fairly fresh" if fresh >= 0.45 else "past its best")
 
 static func _lbs(fruits: Dictionary) -> float:
 	var out := 0.0
@@ -310,10 +393,13 @@ func start_jar(wanted_name: String, fruits: Dictionary, again: bool = false) -> 
 	if why != "":
 		return why
 	var ci = get_node("/root/CraftingInventory")
+	var grade := jar_grade(fruits)
 	for k in fruits:
+		take_fruit(str(FruitDB.def(str(k)).item), int(fruits[k]))
 		ci.remove(str(FruitDB.def(str(k)).item), int(fruits[k]))
 	get_node("/root/IngredientInventory").consume(Seltzer.ALCOHOL_VAR, alcohol_for(fruits))
-	jars.append({"name": wanted_name if again else free_name(wanted_name), "fruits": fruits.duplicate(), "start_day": _today(), "told": 0})
+	jars.append({"name": wanted_name if again else free_name(wanted_name), "fruits": fruits.duplicate(), "start_day": _today(), "told": 0,
+		"fresh": grade["fresh"], "season": grade["season"]})
 	changed.emit()
 	return ""
 
@@ -322,8 +408,8 @@ func strain(index: int) -> String:
 	if index < 0 or index >= jars.size():
 		return "No such jar."
 	var j: Dictionary = jars[index]
-	var star := steep_star(jar_days(j))
-	if star <= 0:
+	var star := jar_star(j)
+	if star <= 0.0:
 		return "Not ready. It needs at least 14 days."
 	jars.remove_at(index)
 	var id := ""
@@ -332,7 +418,7 @@ func strain(index: int) -> String:
 			id = k
 	if id == "":
 		id = _add_formula(str(j["name"]), "own", j["fruits"])
-	add_stock(id, float(star), extract_from(j["fruits"]))
+	add_stock(id, star, extract_from(j["fruits"]))
 	return ""
 
 # ── The companies ────────────────────────────────────────────────────────────
@@ -424,12 +510,13 @@ func _purchasing_sped_up_days(days: int) -> int:
 
 func get_save_data() -> Dictionary:
 	return {"stock": stock.duplicate(true), "formulas": formulas.duplicate(true), "jars": jars.duplicate(true),
-		"pending_orders": pending_orders.duplicate(true), "next_id": _next_id}
+		"pending_orders": pending_orders.duplicate(true), "fruit_lots": fruit_lots.duplicate(true), "next_id": _next_id}
 
 func load_save_data(data: Dictionary) -> void:
 	stock = data.get("stock", {}).duplicate(true)
 	formulas = data.get("formulas", {}).duplicate(true)
 	jars = data.get("jars", []).duplicate(true)
 	pending_orders = data.get("pending_orders", []).duplicate(true)
+	fruit_lots = data.get("fruit_lots", {}).duplicate(true)
 	_next_id = int(data.get("next_id", 1))
 	changed.emit()

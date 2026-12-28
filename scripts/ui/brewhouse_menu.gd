@@ -576,9 +576,8 @@ static func scale_recipe_data(r: Dictionary, target_bbl: int, target_mill: Strin
 		out["est_volume"] = "%.1f BBL" % (str(out["est_volume"]).to_float() * vol_ratio)
 	if out.has("bbl"):
 		out["bbl"] = float(out["bbl"]) * vol_ratio
-	for k in ["sugar_lbs", "nutrient_oz"]:      # hard seltzer
-		if out.has(k):
-			out[k] = float(out[k]) * vol_ratio
+	if out.has("sugar_lbs"):      # hard seltzer
+		out["sugar_lbs"] = float(out["sugar_lbs"]) * vol_ratio
 	# Hops scale with volume only (keeps IBU roughly constant across sizes).
 	if not is_equal_approx(vol_ratio, 1.0):
 		for add in out.get("hop_additions", []):
@@ -889,7 +888,7 @@ func _build_brew_picker(recipes: Array) -> Control:
 		if Seltzer.is_seltzer(design_recipe):
 			var short := Seltzer.missing(scale_recipe_data(design_recipe, brewhouse_size_bbl, mill_type), get_node_or_null("/root/IngredientInventory"))
 			if short != "":
-				_show_toast("Not enough sugar or yeast nutrient. See the list on the right.")
+				_show_toast("Not enough sugar. See the list on the right.")
 				return
 		# Check that malt has been weighed out for this recipe
 		elif wb:
@@ -929,7 +928,7 @@ func _malt_count(rname: String) -> int:
 	var e = wb.malt_batches.get(rname, {})
 	return int(e.get("count", 0)) if e is Dictionary else 0
 
-## Is there sugar and yeast nutrient in stock to brew this seltzer here? 1 or 0.
+## Is there sugar in stock to brew this seltzer here? 1 or 0.
 func _seltzer_ready(r: Dictionary) -> int:
 	return 1 if Seltzer.missing(scale_recipe_data(r, brewhouse_size_bbl, mill_type), get_node_or_null("/root/IngredientInventory")) == "" else 0
 
@@ -938,7 +937,7 @@ func _seltzer_detail(r: Dictionary) -> String:
 	var short := Seltzer.missing(r, get_node_or_null("/root/IngredientInventory"))
 	var og := Seltzer.og_for(str(r.get("est_abv", "5")).to_float())
 	return "\n".join(["Recipe: %s" % r.get("name", "Unnamed"), "Style: %s" % Seltzer.STYLE, "Brewing at %d BBL" % brewhouse_size_bbl, "",
-		"Dextrose: %.0f lb" % float(r.get("sugar_lbs", 0.0)), "Yeast nutrient: %.0f oz" % float(r.get("nutrient_oz", 0.0)),
+		"Dextrose: %.0f lb" % float(r.get("sugar_lbs", 0.0)), "Yeast: Turbo (any other needs %.0f oz of yeast nutrient)" % (Seltzer.NUTRIENT_OZ_PER_BBL * brewhouse_size_bbl),
 		"ABV: %s" % r.get("est_abv", "?"), "Calories: %d per 12 oz, before any fruit" % Seltzer.calories(og, og * (1.0 - Seltzer.ATTENUATION)), "",
 		"No malt to weigh, no mash and no hops. The sugar goes straight in the boil kettle for %d minutes. Flavor goes in cold, once the yeast is done." % int(Seltzer.BOIL_MIN),
 		"", "Everything's in stock." if short == "" else short])
@@ -1336,12 +1335,19 @@ func _launch_yeast_selection(recipe_data: Dictionary) -> void:
 		if selected_idx < 0 or selected_idx >= sources.size():
 			return
 		var chosen = sources[selected_idx]
+		if Seltzer.is_seltzer(recipe_data):
+			var short := Seltzer.missing(recipe_data.merged({"yeast_name": chosen["yeast_name"]}, true), inv)
+			if short != "":
+				hint_label.text = "%s can't live on sugar alone. %s Or pick Turbo." % [chosen["yeast_name"], short]
+				return
 
 		# Store yeast info in recipe_data so it flows through the brew
 		recipe_data["yeast_name"] = chosen["yeast_name"]
 		recipe_data["yeast_family"] = chosen["yeast_family"]
 		recipe_data["yeast_source_type"] = chosen["source_type"]
 		recipe_data["yeast_penalty"] = chosen["penalty"]
+		if Seltzer.is_seltzer(recipe_data):
+			recipe_data["yeast_substitution_penalty"] = chosen["penalty"]
 		recipe_data["yeast_generation"] = chosen["generation"]
 		recipe_data["yeast_viability"] = chosen["viability"]
 

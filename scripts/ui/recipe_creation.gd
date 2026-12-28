@@ -1758,7 +1758,7 @@ func _build_seltzer_ui(saved: Dictionary = {}) -> void:
 	root_vbox.add_child(info)
 	root_vbox.add_child(_section_header("What happens next"))
 	var next := Label.new()
-	next.text = "Brew day is short: boil the sugar water %d minutes, cool it and pitch the yeast.\nWhen the yeast is done, click the tank and give it a flavor:\n   •  Real fruit adds color and calories.\n   •  Flavorings stay clear with no calories. Buy them at the computer (Order tab).\n   •  Mix your own blends, or steep your own flavor from fruit, in the Flavors tab." % int(Seltzer.BOIL_MIN)
+	next.text = "Brew day is short: boil the sugar water %d minutes, cool it and pitch the Turbo yeast at knockout.\nWhen the yeast is done, click the tank and give it a flavor:\n   •  Real fruit adds color and calories.\n   •  Flavorings stay clear with no calories. Buy them at the computer (Order tab).\n   •  Mix your own blends, or steep your own flavor from fruit, in the Flavors tab." % int(Seltzer.BOIL_MIN)
 	next.add_theme_color_override("font_color", Color(0.75, 0.7, 0.55))
 	root_vbox.add_child(next)
 
@@ -1766,8 +1766,8 @@ func _build_seltzer_ui(saved: Dictionary = {}) -> void:
 		var r := Seltzer.recipe("", v, brewhouse_size_bbl, "")
 		var og := Seltzer.og_for(v)
 		est_abv_label.text = "%.1f %%" % v
-		info.text = "Batch: %d BBL\nDextrose (corn sugar): %.0f lb\nYeast nutrient: %.0f oz\nYeast: %s\nCalories: about %d per 12 oz, before any fruit\n%s" % [
-			brewhouse_size_bbl, r["sugar_lbs"], r["nutrient_oz"], Seltzer.YEAST, Seltzer.calories(og, og * (1.0 - Seltzer.ATTENUATION)), Waters.hint_for(Seltzer.STYLE)]
+		info.text = "Batch: %d BBL\nDextrose (corn sugar): %.0f lb\nYeast: %s, one packet. It lives on sugar alone.\nCalories: about %d per 12 oz, before any fruit\n%s" % [
+			brewhouse_size_bbl, r["sugar_lbs"], Seltzer.YEAST, Seltzer.calories(og, og * (1.0 - Seltzer.ATTENUATION)), Waters.hint_for(Seltzer.STYLE)]
 	abv.value_changed.connect(show_it)
 	abv.value = str(saved.get("est_abv", "5.0")).to_float()
 	show_it.call(abv.value)

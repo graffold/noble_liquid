@@ -604,6 +604,7 @@ func _describe_pint(oz: float, foam: float, pour_tag: String, glass_id: String, 
 			if bd.has("carb_level") and bd.has("carb_range_min"):
 				undercarb = float(bd.get("carb_level", 0.0)) < float(bd.get("carb_range_min", 0.0))
 
+	var seltzer := beer_style == Seltzer.STYLE      # its fizz never lasts as far as the bar
 	var pour_quality: String = pour_tag if pour_tag != "" else _score_pour(oz, foam, false)
 
 	var keg_days: float = 0.0
@@ -627,7 +628,8 @@ func _describe_pint(oz: float, foam: float, pour_tag: String, glass_id: String, 
 		"ibu":          ibu,
 		"true_to_brand": true_to_brand,
 		"srm":          srm,             # beer colour for the on-bar pint
-		"foam_pct":     foam,            # head size at pour → foam cap height
+		"liquid_color": _bb_liquid_color().to_html() if seltzer else "",      # SRM only covers malt
+		"foam_pct":     0.0 if seltzer else foam,            # head size at pour → foam cap height
 		"label_color":  label_color.to_html(),
 		"delivered_oz": oz,              # actual beer served (volume economics)
 		"nominal_oz":   nominal_oz,      # the glass type's expected volume

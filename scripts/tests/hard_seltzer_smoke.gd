@@ -45,6 +45,8 @@ func _run() -> void:
 	_check(BSD.get_style("Hard Seltzer") != null and not BSD.all_styles().any(func(s): return s.style_name == "Hard Seltzer"),
 		"it's a style, but not one of the beers")
 
+	_check(32.0 / S.FULL_OZ >= 20.0, "a bottle flavors four 5 bbl batches or more")
+
 	# ── the three companies ──────────────────────────────────────────────────
 	var prices: Array = fs.SUPPLIER_ORDER.map(func(s): return fs.price_per_bottle(s, "lime"))
 	var stars: Array = fs.SUPPLIER_ORDER.map(func(s): return fs.SUPPLIERS[s]["star"])
@@ -70,21 +72,41 @@ func _run() -> void:
 
 	# ── steep your own, then hand it off ─────────────────────────────────────
 	inv.extract_alcohol_oz = 0.0
-	ci.add("wild_strawberries", 40 - ci.get_count("wild_strawberries"))
+	ci.add("wild_strawberries", -ci.get_count("wild_strawberries"))
+	var carry = root.get_node("CarryState")
+	carry.lots = []
+	carry.add("wild_strawberries", 20.0)                       # grown in the greenhouse
+	carry.add("wild_strawberries", 20.0, false, true)          # picked in the woods
+	_check(carry.lots.size() == 2, "wild and greenhouse fruit don't mix in the basket")
+	carry.unload_to_brewery()
+	tm.current_season = FruitDB.SPRING
+	_check(fs.jar_grade({"strawberry": 20}) == {"fresh": 1.0, "season": 1.0}, "a jar takes the best first: wild strawberries, in spring")
+	_check(absf(fs.jar_grade({"strawberry": 40})["season"] - 0.5) < 0.01, "greenhouse ones get no credit for the season")
+	tm.current_season = FruitDB.FALL
+	_check(fs.jar_grade({"strawberry": 20})["season"] == 0.0, "nobody's strawberries are in season in the fall")
+	tm.current_season = FruitDB.SPRING
+	var old_lot: Dictionary = carry.new_lot("wild_strawberries", 5.0, false, true)
+	carry.age_lot(old_lot, carry.RATE_PANTRY * 5.0, false)
+	_check(absf(carry.freshness(old_lot) - 0.5) < 0.01 and carry.freshness(carry.new_lot("wild_strawberries", 5.0, true, true)) == 0.5, "old fruit and fruit picked green are worth less")
 	_check("alcohol" in fs.steep_block({"strawberry": 10}), "it takes food-grade alcohol")
 	inv.extract_alcohol_oz = 500.0
 	_check(fs.start_jar("Grandma's Patch", {"strawberry": 10}) == "" and ci.get_count("wild_strawberries") == 30 and inv.extract_alcohol_oz == 340.0, "10 lb of strawberries and 160 oz of alcohol in a jar")
 	_check(fs.strain(0) != "" and fs.jars.size() == 1, "not ready on day 0")
-	_check([13, 14, 21, 28, 90].map(func(d): return fs.steep_star(d)) == [0, 3, 4, 5, 5], "two weeks 3★, three 4★, four 5★")
+	_check([13, 14, 21, 28, 90].map(func(d): return fs.steep_star(d, 1.0, 1.0)) == [0.0, 4.0, 4.5, 5.0, 5.0], "the best fruit: 4★ in two weeks, 5★ in four")
+	_check(fs.steep_star(28, 1.0, 0.0) == 4.0 and fs.steep_star(28, 0.5, 0.0) == 3.5 and fs.steep_star(14, 0.0, 0.0) == 2.0, "time alone isn't enough: fresh fruit and the season count too")
 	fs.jars[0]["start_day"] = tm.total_day_count() - 28
 	fs._on_hour_changed(0)
 	_check(fs.strain(0) == "" and fs.jars.is_empty(), "strained after four weeks")
 	var own: String = fs.formulas.keys().filter(func(k): return fs.formulas[k]["kind"] == "own")[0]
-	_check(fs.stock[own] == {"5.0": 40.0} and fs.item_notes(own) == {"strawberry": 1.0}, "40 oz of 5★ Grandma's Patch")
+	_check(fs.stock[own] == {"5.0": 10.0} and fs.item_notes(own) == {"strawberry": 1.0}, "10 oz of 5★ Grandma's Patch")
 	_check(fs.start_jar(fs.item_name(own), fs.formulas[own]["parts"], true) == "", "steep it again")
 	fs.jars[0]["start_day"] = tm.total_day_count() - 14
+	_check(ci.get_count("wild_strawberries") == 20 and fs.fruit_grade("wild_strawberries", 20)["wild"] == 0.0, "the wild ones went into the jars")
+	ci.remove("wild_strawberries", 15)
+	_check(fs.fruit_grade("wild_strawberries", 5)["fresh"] == 1.0, "fruit used elsewhere comes off the books")
+	ci.add("wild_strawberries", 15)
 	fs.strain(0)
-	_check(fs.stock[own] == {"5.0": 40.0, "3.0": 40.0} and fs.formulas.size() == 3, "same recipe, a younger batch")
+	_check(fs.stock[own] == {"5.0": 10.0, "4.0": 10.0} and fs.formulas.size() == 3, "same recipe, a younger batch")
 	_check(fs.place_order("zip", own, 1) != "", "a company can't make it until you hand it over")
 	var cash: float = em.money
 	_check(fs.hand_off("zip", own) == "" and em.money < cash and fs.hand_off("zip", own) != "", "Zip takes it on, for a fee, once")
@@ -123,12 +145,14 @@ func _run() -> void:
 	_check(absf(big["sugar_lbs"] - r["sugar_lbs"] * 3.0) < 0.1 and big["est_volume"] == "15.0 BBL", "it scales to a bigger brewhouse")
 	inv.dextrose_lbs = 0.0
 	inv.yeast_nutrient_oz = 0.0
-	_check("dextrose" in S.missing(r, inv) and "nutrient" in S.missing(r, inv), "it says what you're short of")
+	_check("dextrose" in S.missing(r, inv) and not "nutrient" in S.missing(r, inv), "it says what you're short of. Turbo needs no nutrient")
+	var other: Dictionary = r.merged({"yeast_name": "Pacific Hoppy"})
+	_check("nutrient" in S.missing(other, inv), "any other yeast does")
 	inv.dextrose_lbs = 200.0
 	inv.yeast_nutrient_oz = 16.0
 	_check(S.missing(r, inv) == "", "and when you're not")
 	_check(bm.start_seltzer(r), "the brew starts")
-	S.use_up(r, inv)
+	S.use_up(other, inv)
 	_check(inv.dextrose_lbs < 60.0 and inv.yeast_nutrient_oz == 11.0, "sugar and nutrient used")
 	_check(bm.current_step == bm.BrewStep.HEAT_TO_BOIL and bm.is_vessel_empty("mash_tun") and not bm.is_vessel_empty("boil_kettle"), "no mash: straight to the boil kettle")
 	bm.complete_step()
@@ -144,6 +168,17 @@ func _run() -> void:
 	_check(not bm.grain_out_pending and bm.is_vessel_empty("mash_tun"), "no spent grain")
 	_check(tank.recipe_name == "Porch Light" and tank.current_bbl > 4.5 and absf(tank.actual_abv - 5.0) < 0.05 and tank.actual_ibu == 0.0, "%.1f bbl at %.1f%%" % [tank.current_bbl, tank.actual_abv])
 	_check(tank.batch_data["true_to_brand"] > 95.0, "true to brand %.0f" % tank.batch_data["true_to_brand"])
+
+	# ── Turbo yeast ──────────────────────────────────────────────────────────
+	var YD = load("res://scripts/data/yeast_database.gd")
+	var turbo = YD.get_yeast_by_display("Turbo")
+	_check(turbo != null and turbo.flavor_notes.is_empty() and load("res://scripts/data/flavor_assignments.gd").yeast_notes("Turbo", 95.0).is_empty(), "Turbo makes no esters, even hot")
+	_check(YD.all_yeasts().all(func(y): return y.attenuation <= turbo.attenuation), "and ferments driest of all, so strong beers get stronger")
+	var fam: int = BSD.YeastFamily.TURBO
+	_check(BSD.get_yeast_penalty("Hard Seltzer", fam) == 0.0 and BSD.get_yeast_penalty("Hard Seltzer", BSD.YeastFamily.PACIFIC_HOP) > 0.0, "it's the seltzer yeast")
+	_check(BSD.get_yeast_penalty("American Barleywine", fam) == 0.0 and BSD.get_yeast_penalty("American Lager", fam) <= 0.05 and BSD.get_yeast_penalty("Hefeweizen", fam) >= 0.2,
+		"right for strong beers, fine in clean ones, wrong where the yeast is the flavor")
+	_check(BSD.all_styles().all(func(s): return BSD.get_yeast_penalty(s.style_name, fam) >= 0.0), "and it can go in any beer")
 
 	# ── cold side: color, calories, dose ─────────────────────────────────────
 	tank.state = tank.FermentorState.READY
@@ -175,7 +210,7 @@ func _run() -> void:
 	pop._do_add()
 	await process_frame
 	var dose: Dictionary = tank.batch_data["flavor_doses"][0]
-	_check(dose["name"] == "Lime" and absf(dose["oz_bbl"] - 2.0) < 0.05 and fs.total_oz("lime") < had_oz, "2 oz a barrel of lime from the shelf")
+	_check(dose["name"] == "Lime" and absf(dose["oz_bbl"] - 0.5) < 0.05 and fs.total_oz("lime") < had_oz, "half an ounce a barrel of lime from the shelf")
 	_check(tank.batch_data["flavor_profile"].get("lime", 0.0) > 0.2 and tank.batch_data["flavor_profile"].get("strawberry", 0.0) > 0.2, "strawberry and lime on the tongue")
 	_check(S.color_of(tank.batch_data) == pink and S.calories_of(tank.batch_data, tank.og_plato, tank.fg_plato) == fruity, "the flavoring adds no color")
 

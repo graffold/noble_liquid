@@ -56,6 +56,12 @@ func _fill(body: VBoxContainer) -> void:
 			body.add_child(_btn("Load %d lb of %s from cold storage  (%d there)" % [n2, Carry.item_name(it), have], func():
 				var fit: float = c.add(item, float(n2), false)
 				if fit >= 1.0:
+					var fs = get_node_or_null("/root/FlavorSupplyState")
+					if fs and FruitDB.key_of(item) != "":      # it's as fresh as it was in there
+						var was: Dictionary = fs.take_fruit(item, int(round(fit)))
+						var lot: Dictionary = c.lots.filter(func(l): return str(l.item) == item)[-1]
+						lot.life = minf(float(lot.life), Carry.full_life(item) * float(was["fresh"]))
+						lot.wild = float(was["wild"]) > 0.99
 					ci.remove(item, int(round(fit)))
 				_do("" if fit >= 1.0 else "No room in your %s." % c.tier_name().to_lower(),
 						"Loaded %.0f lb of %s." % [fit, Carry.item_name(item)]), c.space_left() < 1.0))

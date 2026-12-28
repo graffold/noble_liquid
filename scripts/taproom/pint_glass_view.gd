@@ -78,7 +78,7 @@ func _track_lace() -> void:
 		_last_level = lvl
 		return
 	var q: float = clampf(float(pint.get("beer_quality", 60.0)) / 100.0, 0.0, 1.0)
-	var chance: float = clampf(lerpf(-0.25, 1.05, q), 0.0, 1.0)   # q 0.2 → ~0, q 0.6 → 0.5, q 0.95 → 1
+	var chance: float = 0.0 if str(pint.get("liquid_color", "")) != "" else clampf(lerpf(-0.25, 1.05, q), 0.0, 1.0)   # q 0.2 → ~0, q 0.6 → 0.5, q 0.95 → 1
 	while _last_level - lvl >= SIP_STEP:
 		_last_level -= SIP_STEP
 		if _last_level < 0.06:
@@ -246,7 +246,7 @@ func _draw() -> void:
 	var srm := float(pint.get("srm", 0.0))
 	var lc = pint.get("label_color", "")
 	var brand: Color = Color(str(lc)) if typeof(lc) == TYPE_STRING and str(lc) != "" else Color(0.83, 0.66, 0.20)
-	var beer: Color = BarPintRail._srm_to_color(srm) if srm > 0.5 else brand
+	var beer: Color = Color(str(pint["liquid_color"])) if str(pint.get("liquid_color", "")) != "" else (BarPintRail._srm_to_color(srm) if srm > 0.5 else brand)
 	var hb := 6.5
 	var ht := 8.5
 	var h := 21.0
@@ -266,7 +266,7 @@ func _draw() -> void:
 # ── save-safe copies of a pint (the look holds Colors + a logo texture) ──────────
 static func to_save(p: Dictionary) -> Dictionary:
 	var out := {}
-	for k in ["glass_id", "srm", "label_color", "beer_name", "style", "beer_quality", "lace"]:
+	for k in ["glass_id", "srm", "liquid_color", "label_color", "beer_name", "style", "beer_quality", "lace"]:
 		if p.has(k):
 			out[k] = p[k]
 	var look: Dictionary = p.get("look", {}) if p.get("look") is Dictionary else {}
