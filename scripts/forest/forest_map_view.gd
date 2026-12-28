@@ -565,7 +565,7 @@ func _draw_fog(c: Control, st, cs: float) -> void:
 				c.draw_line(o + Vector2(-cs, cs) * 0.25, o + Vector2(cs, -cs) * 0.25, Color(PAPER_DARK, 0.7), 1.0)
 
 func _draw_markers(c: Control, gz: float) -> void:
-	var label_kinds := ["spring", "pond", "shallows", "creek", "dam", "hop", "bees", "taproom"]
+	var label_kinds := ["spring", "pond", "shallows", "creek", "dam", "hop", "bees", "taproom", "place"]
 	for m in markers:
 		var p := _w2m(m.pos)
 		if p.x < -10 or p.y < -10 or p.x > MAP_SIZE.x + 10 or p.y > MAP_SIZE.y + 10:
@@ -615,6 +615,9 @@ func _draw_markers(c: Control, gz: float) -> void:
 				c.draw_rect(mug, _faded(Color(0.93, 0.66, 0.18) if bool(m.open) else PAPER, m))
 				c.draw_rect(Rect2(p + Vector2(-5, -6), Vector2(9, 3)), _faded(Color(1.0, 0.98, 0.9), m))
 				c.draw_rect(mug, _faded(INK, m), false, 1.2)
+			"place":   # a landmark: a little pennant
+				c.draw_line(p + Vector2(0, 5) * gz, p + Vector2(0, -7) * gz, _faded(INK, m), 1.4)
+				c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -7) * gz, p + Vector2(8, -4.5) * gz, p + Vector2(0, -2) * gz]), _faded(Color(0.75, 0.28, 0.2), m))
 			"shallows":
 				for k in 3:
 					c.draw_line(p + Vector2(-4 + k * 4, -3), p + Vector2(-2 + k * 4, 3), _faded(WATER, m), 1.0)

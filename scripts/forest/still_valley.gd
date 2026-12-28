@@ -22,9 +22,10 @@ const TRAIL_KEEP := 110.0          # the mountain stops this far short of the fa
 const MAP_BOTTOM := 5900.0         # …and of the forest's south edge
 const CONTOUR_STEPS := 96
 
-var _rocks: Array = []        # [{pos (local), r, shade}] for drawing (cliff-edge boulders)
+var _rocks: Array = []        # [{pos (local), r}] for drawing (cliff-edge boulders)
 var _brush_body: StaticBody2D = null
 var _brush_col: CollisionShape2D = null
+var _path: Line2D = null
 var _outline: PackedVector2Array = PackedVector2Array()   # the mountain (local coords), a C round the hollow
 
 func _ms():
@@ -120,8 +121,7 @@ func _ready() -> void:
 	rocks.add_child(poly)
 	var i := 0
 	for p in rock_positions():
-		_rocks.append({"pos": p - Moonshine.STILL_POS, "r": Moonshine.VALLEY_ROCK_R * (1.0 + 0.35 * _h(i, 1)),
-				"shade": 0.34 + 0.12 * _h(i, 2), "tilt": _h(i, 3)})
+		_rocks.append({"pos": p - Moonshine.STILL_POS, "r": Moonshine.VALLEY_ROCK_R * (1.0 + 0.35 * _h(i, 1))})
 		i += 1
 	# the rockfall + brambles plugging the ravine's inner mouth
 	_brush_body = StaticBody2D.new()
@@ -142,6 +142,11 @@ func _ready() -> void:
 	var ms = _ms()
 	if ms:
 		ms.changed.connect(_sync)
+	# the way in once it's cleared: a beaten path down the ravine
+	var out_dir := Vector2(cos(Moonshine.VALLEY_GAP_ANGLE), sin(Moonshine.VALLEY_GAP_ANGLE))
+	_path = TrailArt.strip_line("singletrack", PackedVector2Array([out_dir * (Moonshine.VALLEY_RADIUS - 150.0), out_dir * (PASS_LENGTH + 20.0)]))
+	if _path:
+		add_child(_path)
 	_sync()
 
 func is_open() -> bool:
@@ -151,86 +156,45 @@ func is_open() -> bool:
 func _sync() -> void:
 	if _brush_col:
 		_brush_col.set_deferred("disabled", is_open())
+	if _path:
+		_path.visible = is_open()
 	queue_redraw()
 
-## A copy of the outline pulled toward the ridge line (0 = foot, 1 = ridge).
-func _band(k: float) -> PackedVector2Array:
-	var n: int = CONTOUR_STEPS + 1
-	var out := PackedVector2Array()
-	for i in n:
-		var o: Vector2 = _outline[i]
-		var inner: Vector2 = _outline[2 * n - 1 - i]
-		var ridge: Vector2 = inner.lerp(o, 0.45)
-		out.append(o.lerp(ridge, k))
-	for i in n:
-		var inner2: Vector2 = _outline[n + i]
-		var o2: Vector2 = _outline[n - 1 - i]
-		var ridge2: Vector2 = inner2.lerp(o2, 0.45)
-		out.append(inner2.lerp(ridge2, k))
-	return out
+const TUFT := Color(0.5, 0.62, 0.38)   # the baked grass is near-white
 
+## The rock itself is in the range's picture (forest_mountains.gd); this adds the
+## boulders round the hollow's edge and whatever is in the ravine's mouth.
 func _draw() -> void:
+	ForestGround.art_load()
 	var gp: Vector2 = Moonshine.valley_gap_pos() - Moonshine.STILL_POS
 	var out_dir := Vector2(cos(Moonshine.VALLEY_GAP_ANGLE), sin(Moonshine.VALLEY_GAP_ANGLE))
 	var tang := Vector2(-out_dir.y, out_dir.x)
-	# the ravine floor: loose gravel between the walls, out to the forest
-	var r_out: float = PASS_LENGTH
-	draw_colored_polygon(PackedVector2Array([gp + tang * PASS_HALF, gp + out_dir * (r_out - Moonshine.VALLEY_RADIUS) + tang * PASS_HALF,
-			gp + out_dir * (r_out - Moonshine.VALLEY_RADIUS) - tang * PASS_HALF, gp - tang * PASS_HALF]), Color(0.36, 0.33, 0.28))
-	for k in 14:
-		draw_circle(gp + out_dir * (20.0 + 22.0 * k) + tang * (lerpf(-50.0, 50.0, _h(k, 21))), 5.0 + 3.0 * _h(k, 22), Color(0.46, 0.44, 0.4))
-	# the mountain: dark foot, lighter slopes, a pale ridge — then the cliff edge
-	if _outline.size() > 3:
-		draw_colored_polygon(_outline, Color(0.27, 0.26, 0.23))
-		draw_colored_polygon(_band(0.35), Color(0.34, 0.33, 0.29))
-		draw_colored_polygon(_band(0.7), Color(0.42, 0.41, 0.37))
-		draw_colored_polygon(_band(0.92), Color(0.52, 0.51, 0.47))
-		# pines clinging to the lower slopes
-		var n: int = CONTOUR_STEPS + 1
-		for i in range(0, n, 3):
-			var o: Vector2 = _outline[i]
-			var inner: Vector2 = _outline[2 * n - 1 - i]
-			var p: Vector2 = o.lerp(inner, 0.12 + 0.18 * _h(i, 31))
-			if _h(i, 32) < 0.6:
-				var s: float = 14.0 + 10.0 * _h(i, 33)
-				draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s * 1.6), p + Vector2(s * 0.7, s * 0.4), p + Vector2(-s * 0.7, s * 0.4)]), Color(0.13, 0.25, 0.14))
-		# the hollow's cliff edge: a hard shadow line all round the inside
-		var rim := PackedVector2Array()
-		for i in n:
-			rim.append(_outline[n + i])
-		draw_polyline(rim, Color(0.12, 0.11, 0.1), 10.0)
-		draw_polyline(rim, Color(0.6, 0.58, 0.52, 0.5), 2.0)
-	# cliff-edge boulders
-	for r in _rocks:
-		var bp: Vector2 = r.pos
-		var rad: float = r.r * 0.7
-		var sh: float = r.shade
-		draw_circle(bp + Vector2(5, 8), rad, Color(0.1, 0.1, 0.08, 0.45))
-		draw_circle(bp, rad, Color(sh * 0.85, sh * 0.85, sh * 0.8))
-		draw_circle(bp + Vector2(-rad * 0.3, -rad * 0.35), rad * 0.3, Color(sh + 0.15, sh + 0.15, sh + 0.13))
-		if float(r.tilt) > 0.6:
-			draw_circle(bp + Vector2(rad * 0.3, -rad * 0.45), rad * 0.3, Color(0.28, 0.42, 0.2))
-	# the ravine's inner mouth
+	var items: Array = []   # [pos, sprite, scale, tint?]
+	for i in _rocks.size():
+		var r: Dictionary = _rocks[i]
+		items.append([r.pos, "rock_b_%d" % (i % 4), float(r.r) / 50.0])
+	for side in [-1.0, 1.0]:   # loose rock at the ravine's far mouth
+		for k in 5:
+			items.append([out_dir * (PASS_LENGTH - 40.0 + 24.0 * k) + tang * side * (PASS_HALF - 14.0 * _h(k, 51)), "rock_s_%d" % (k % 6), 1.0 + 0.6 * _h(k, 52)])
+	for k in 34:   # grass and a few ferns, thicker round the edge
+		var at := Vector2.from_angle(k * 2.39996) * lerpf(150.0, Moonshine.VALLEY_RADIUS - 62.0, sqrt(_h(k, 61)))
+		if absf(at.y) < PASS_HALF and at.x < 0.0:
+			continue
+		var tuft: bool = k % 5 != 0
+		if tuft or ForestGround._season() != 0:
+			items.append([at, ("grass_s_%d" if tuft else "fern_%d") % (k % 3), 0.9 + 0.3 * _h(k, 62), TUFT if tuft else Color.WHITE])
 	if is_open():
-		draw_line(gp - out_dir * 140.0, gp + out_dir * (r_out - Moonshine.VALLEY_RADIUS), Color(0.42, 0.33, 0.2), 60.0)
-		draw_line(gp - out_dir * 140.0, gp + out_dir * (r_out - Moonshine.VALLEY_RADIUS), Color(0.5, 0.4, 0.25), 36.0)
-		for k in 6:   # the rockfall, rolled to the sides
+		for k in 8:   # the rockfall, rolled to the sides
 			var s2: float = -1.0 if k % 2 == 0 else 1.0
-			draw_circle(gp + tang * s2 * (PASS_HALF - 12.0) + out_dir * (k * 30.0 - 40.0), 12.0, Color(0.45, 0.44, 0.4))
+			items.append([gp + tang * s2 * (PASS_HALF - 6.0) + out_dir * (k * 26.0 - 50.0), "rock_s_%d" % (k % 6), 1.1 + 0.5 * _h(k, 43)])
 	else:
 		# an old rockfall, grown over with brambles (cleared only from the still side)
 		for k in 9:
-			var t: float = lerpf(-PASS_HALF, PASS_HALF, _h(k, 41))
-			var c: Vector2 = gp + tang * t + out_dir * lerpf(-20.0, 25.0, _h(k, 42))
-			var rr: float = 22.0 + 10.0 * _h(k, 43)
-			draw_circle(c + Vector2(4, 6), rr, Color(0.08, 0.08, 0.06, 0.5))
-			draw_circle(c, rr, Color(0.44, 0.43, 0.39))
-			draw_circle(c + Vector2(-rr * 0.3, -rr * 0.3), rr * 0.4, Color(0.56, 0.55, 0.5))
-		for k in 16:
-			var t2: float = lerpf(-PASS_HALF - 10.0, PASS_HALF + 10.0, _h(k, 11))
-			var c2: Vector2 = gp + tang * t2 + out_dir * lerpf(-35.0, 35.0, _h(k, 12))
-			var rb: float = 14.0 + 8.0 * _h(k, 14)
-			draw_circle(c2, rb, Color(0.17, 0.27, 0.09, 0.9))
-			draw_circle(c2 + Vector2(-rb * 0.25, -rb * 0.3), rb * 0.55, Color(0.27, 0.4, 0.14))
-			if k % 3 == 0:
-				draw_circle(c2 + Vector2(rb * 0.3, -rb * 0.1), 3.0, Color(0.55, 0.12, 0.15))
+			items.append([gp + tang * lerpf(-PASS_HALF, PASS_HALF, (k + 0.5) / 9.0) + out_dir * lerpf(-20.0, 25.0, _h(k, 42)),
+					"rock_b_%d" % (k % 4), 0.8 + 0.4 * _h(k, 43)])
+		for k in 9:
+			items.append([gp + tang * lerpf(-PASS_HALF, PASS_HALF, _h(k, 11)) + out_dir * lerpf(-35.0, 35.0, _h(k, 12)),
+					"bramble_%d" % (k % 3), 0.55 + 0.25 * _h(k, 14)])
+	items.sort_custom(func(a, b): return a[0].y < b[0].y)
+	for it in items:
+		ForestGround._sprite(self, it[1], it[0], it[3] if it.size() > 3 else Color.WHITE, it[2])

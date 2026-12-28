@@ -49,6 +49,8 @@ func _ready() -> void:
 	_build_environment()
 	_build_models()
 	_build_placed_models()
+	if not "plain" in OS.get_cmdline_user_args():      # tools/_heights_glass_shot.gd's before picture
+		LandmarkGlass.dress(self, data["stops"] + data["taprooms"])
 	_build_ramps()
 	_set_taprooms(false)
 	_build_stop_labels()

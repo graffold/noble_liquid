@@ -23,6 +23,7 @@ import random
 
 import bpy
 import bmesh
+import numpy as np
 from mathutils import Matrix, Vector
 
 GAME_PXM = 54.7
@@ -606,6 +607,43 @@ def render(path: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.context.scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
+
+
+def load_px(path):
+    im = bpy.data.images.load(path)
+    im.colorspace_settings.name = "Non-Color"
+    w, h = im.size
+    a = np.empty(w * h * 4, dtype=np.float32)
+    im.pixels.foreach_get(a)
+    bpy.data.images.remove(im)
+    return a.reshape(h, w, 4)
+
+
+def save_px(a, path):
+    h, w, _ = a.shape
+    im = bpy.data.images.new("out", w, h, alpha=True)
+    im.colorspace_settings.name = "Non-Color"
+    im.pixels.foreach_set(a.astype(np.float32).ravel())
+    im.file_format = "PNG"
+    im.filepath_raw = path
+    im.save()
+    bpy.data.images.remove(im)
+
+
+def soften_shadow(path, strength=0.62):
+    """Thin the ground shadow (black, no colour) and let it die out before the canvas edge,
+    so it reads as soft forest light you can still see the ground through."""
+    a = load_px(path)
+    lum = a[..., :3].max(axis=2)
+    shade = np.clip(1.0 - lum * 9.0, 0.0, 1.0)
+    h, w = lum.shape
+    x = np.minimum(np.arange(w), np.arange(w)[::-1])[None, :]
+    y = np.minimum(np.arange(h), np.arange(h)[::-1])[:, None]
+    edge = np.clip(np.minimum(x, y) / 10.0, 0.0, 1.0)
+    al = a[..., 3]
+    a[..., 3] = al * (1.0 - shade) + np.clip((al - 0.07) / 0.93, 0.0, 1.0) * shade * strength * edge
+    a[..., :3][a[..., 3] <= 0.002] = 0.0
+    save_px(a, path)
 
 
 class Meta:

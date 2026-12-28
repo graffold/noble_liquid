@@ -58,10 +58,13 @@ func _fill(body: VBoxContainer) -> void:
 func _draw() -> void:
 	var ts = _ts()
 	var s: Dictionary = ts.stop(spot) if ts else {}
-	draw_circle(Vector2.ZERO, 58.0, Color(0.30, 0.26, 0.17, 0.45))        # worn clearing
+	draw_texture_rect(HiddenTaproomSpot._earth(), Rect2(-80, -62, 160, 130), false)   # worn clearing
 	if s.is_empty():
-		for v in [Vector2(-20, 8), Vector2(18, -6), Vector2(4, 22)]:
-			draw_circle(v, 9.0, Color(0.42, 0.4, 0.36))                 # a few rocks
+		ForestGround.art_load()
+		var k := 0
+		for v in [Vector2(-20, 8), Vector2(18, -6), Vector2(4, 22)]:     # a few rocks
+			ForestGround._sprite(self, "rock_s_%d" % k, v)
+			k += 1
 		return
 	# fridge
 	var warm: bool = bool(s.get("warm", false))

@@ -36,6 +36,9 @@ The map says where things go, not the exact streets. Those change as each boroug
 - The Heights' streets come from `assets/heights2/heights2.json`, and Crystal Oasis' from
   `WAYPOINTS` in `scripts/logistics/crystal_oasis.gd`. The other three have no streets in
   the game yet: hook theirs up in `tools/valley_map.py` when they do.
+- Every borough's planned streets, shortcuts, jumps and landmarks are in `data/boroughs.json`, in metres. Build from those.
+  A jump's `from` and `to` are ramp spots, the same as `ramps` in `heights2.json`, so `_build_ramps()` in `heights2.gd` can build them.
+  `python tools/borough_maps.py` draws them for the game's Town Map; run it after any change there.
 - The connecting roads are placed by hand (`ROADS` in the same file). If a borough's
   entrance moves, move its road too.
 - Redraw the map in the same pull request (see "Changing it"). The Python tests fail

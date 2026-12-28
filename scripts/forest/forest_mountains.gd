@@ -131,54 +131,71 @@ func _process(_delta: float) -> void:
 		_cam_zoom_before = Vector2.ZERO
 	_at_lookout = here
 
-func _draw() -> void:
+# ── art ──────────────────────────────────────────────────────────────────────
+# The range, its trails and the still's hollow are one Blender picture
+# (tools/blender/forest_mountain/build.py), made from the shapes above. If you move the
+# outline or a trail, run tools/forest_rock_map.gd and render it again.
+const PICTURE := "res://assets/forest/mountain/range.webp"
+var _picture: Texture2D = null
+const PICTURE_AT := Rect2(640, 4260, 1760, 1880)
+const PINE_STEP := 74.0
+const PINE_TALL := 125.0          # px a pine stands up the screen from its foot
+
+## Room for a pine: rock underfoot, and its top doesn't hide a trail or the hollow.
+static func _pine_fits(p: Vector2) -> bool:
+	if not (in_rock(p) or _valley().in_mountain(p)):
+		return false
+	for up in 5:
+		var q := p - Vector2(0, PINE_TALL * up / 4.0)
+		if q.distance_to(Moonshine.STILL_POS) < Moonshine.VALLEY_RADIUS + 55.0:
+			return false
+		for k in TRAILS:
+			if _dist_to_path(q, TRAILS[k]["path"]) < TRAIL_HALF + 18.0:
+				return false
+		for k in LOOKOUTS:
+			if q.distance_to(LOOKOUTS[k]["pos"]) < LOOKOUT_R + 14.0:
+				return false
+		for side in [-34.0, 0.0, 34.0]:
+			if _valley().in_pass(q + Vector2(0, side)):
+				return false
+	return true
+
+## Pines on the slopes, back to front: [{pos, i, s}]. Thick at the foot, few up high.
+static func pines() -> Array:
+	var out: Array = []
 	var poly := polygon()
-	# elevation bands: the foot, then contours stepping in toward the ridge
-	var cols := [Color(0.27, 0.26, 0.23), Color(0.33, 0.32, 0.28), Color(0.4, 0.39, 0.35), Color(0.48, 0.47, 0.43), Color(0.56, 0.55, 0.5)]
-	var layers: Array = [poly]
-	for i in range(1, cols.size()):
-		var inset: Array = Geometry2D.offset_polygon(poly, -55.0 * i, Geometry2D.JOIN_ROUND)
-		if inset.is_empty():
-			break
-		layers.append(inset[0])
-	for i in layers.size():
-		draw_colored_polygon(layers[i], cols[i])
-	# snow-dusted ridge line down the middle
-	var ridge := PackedVector2Array([Vector2(1080, 4420), Vector2(1060, 4800), Vector2(1030, 5200), Vector2(1060, 5600), Vector2(1080, 5860)])
-	draw_polyline(ridge, Color(0.78, 0.78, 0.76, 0.55), 6.0)
-	# pines on the lower slopes
-	for i in 70:
-		var h: float = float(abs(hash([i, 991])) % 10000) / 10000.0
-		var h2: float = float(abs(hash([i, 992])) % 10000) / 10000.0
-		var p := Vector2(lerpf(760.0, 1425.0, h), lerpf(4380.0, 5900.0, h2))
-		if not Geometry2D.is_point_in_polygon(p, poly) or on_trail(p) or _valley().in_pass(p):
-			continue
-		if layers.size() > 2 and Geometry2D.is_point_in_polygon(p, layers[2]):
-			continue   # only on the lower slopes
-		var s: float = 13.0 + 9.0 * h
-		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s * 1.6), p + Vector2(s * 0.7, s * 0.4), p + Vector2(-s * 0.7, s * 0.4)]), Color(0.13, 0.25, 0.14))
-	# the trails: packed dirt switchbacks with stone steps
-	for k in TRAILS:
-		var path := PackedVector2Array(TRAILS[k]["path"])
-		draw_polyline(path, Color(0.22, 0.18, 0.12), TRAIL_HALF * 2.0 - 6.0)
-		draw_polyline(path, Color(0.47, 0.38, 0.25), TRAIL_HALF * 2.0 - 22.0)
-		for i in path.size() - 1:
-			var a: Vector2 = path[i]
-			var b: Vector2 = path[i + 1]
-			var dir: Vector2 = (b - a).normalized()
-			var n := Vector2(-dir.y, dir.x)
-			var steps: int = int(a.distance_to(b) / 34.0)
-			for s2 in steps:
-				var c: Vector2 = a.lerp(b, (float(s2) + 0.5) / float(maxi(steps, 1)))
-				draw_line(c - n * 22.0, c + n * 22.0, Color(0.36, 0.3, 0.2), 3.0)
-	# the lookouts: a flat rock top with a cairn
+	for iy in int(PICTURE_AT.size.y / PINE_STEP):
+		for ix in int(PICTURE_AT.size.x / PINE_STEP):
+			var h: int = absi(hash([ix, iy, 991]))
+			var p: Vector2 = PICTURE_AT.position + Vector2(ix + 0.15 + 0.7 * (h % 97) / 97.0, iy + 0.15 + 0.7 * (h % 89) / 89.0) * PINE_STEP
+			if p.y > 5900.0:
+				continue
+			var foot := INF
+			for i in poly.size():
+				foot = minf(foot, p.distance_to(Geometry2D.get_closest_point_to_segment(p, poly[i], poly[(i + 1) % poly.size()])))
+			var share: float = lerpf(0.75, 0.12, clampf(foot / 190.0, 0.0, 1.0)) if on_range(p) else 0.45
+			if (h % 1009) / 1009.0 < share and _pine_fits(p):
+				out.append({"pos": p, "i": h % 3, "s": 0.62 + 0.3 * (h % 83) / 83.0})
+	out.sort_custom(func(a, b): return a.pos.y < b.pos.y)
+	return out
+
+func _draw() -> void:
+	if _picture == null and ResourceLoader.exists(PICTURE):
+		_picture = load(PICTURE)
+	if _picture:
+		draw_texture_rect(_picture, PICTURE_AT, false)
+	else:
+		draw_colored_polygon(polygon(), Color(0.36, 0.35, 0.31))
+	for t in pines():
+		var art: Array = TreeArt.art_for("Pine", t.i, 2)
+		if not art.is_empty():
+			TreeArt.draw_key(self, art[1], t.pos, t.s)
+			TreeArt.draw_key(self, art[2], t.pos, t.s)
+	ForestGround.art_load()
 	var font := ThemeDB.fallback_font
 	for k in LOOKOUTS:
 		var lp: Vector2 = LOOKOUTS[k]["pos"]
-		draw_circle(lp, LOOKOUT_R - 8.0, Color(0.6, 0.59, 0.54))
-		draw_circle(lp, LOOKOUT_R - 22.0, Color(0.66, 0.65, 0.6))
-		for c in 4:
-			draw_circle(lp + Vector2(0, -6.0 * c), 11.0 - 2.0 * c, Color(0.5, 0.49, 0.45))
+		ForestGround._sprite(self, "cairn", lp + Vector2(38, -20))
 		draw_string(font, lp + Vector2(-48, -LOOKOUT_R + 4), String(LOOKOUTS[k]["name"]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.95, 0.92, 0.8))
 	var pass_sign: Vector2 = TRAILS["pass"]["path"][0]
 	draw_string(font, pass_sign + Vector2(-60, -40), "PASS OVER THE RANGE →", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.95, 0.9, 0.7))

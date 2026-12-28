@@ -274,7 +274,23 @@ static func place_patches(sd: int) -> Array:
 				continue
 			taken.append(best)
 			out.append({"id": "%s_%d" % [pid, k], "pid": pid, "pos": best})
+	for o in out:   # last, so no other patch moves in anybody's save
+		o.pos = _off_the_places(o.pos)
 	return out
+
+## A patch that came up under one of ForestLife.PLACES moves to the near side of it.
+static func _off_the_places(p: Vector2) -> Vector2:
+	for id in _FL.PLACES:
+		var c: Vector2 = _FL.PLACES[id].pos
+		var r: float = _FL.PLACES[id].r
+		if p.distance_to(c) >= r:
+			continue
+		var a: float = (p - c).angle()
+		for k in 24:   # straight out, else a little further round each way
+			var q := c + Vector2.from_angle(a + 0.26 * ceilf(k / 2.0) * (1.0 if k % 2 else -1.0)) * (r + 20.0)
+			if not ForestGround.water_near(q, 50.0) and not ForestGround.is_special(q) and ForestGround.ground_at(q, false) != ForestGround.G.THICKET:
+				return q
+	return p
 
 ## "" = you can dig it now.
 func dig_block_reason(id: String) -> String:
