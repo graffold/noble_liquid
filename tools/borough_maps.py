@@ -168,12 +168,13 @@ def build_svg(bid):
     spots += [{"name": j["name"], "kind": "jump", "icon": "jump", "xy": ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + 6), "tall": abs(q[1] - p[1]) > 2 * abs(q[0] - p[0])} for j, p, q in jumps]
     small = .62 if city else 1.0
     busy = lines + ([rail] if rail else [])
-    water, lake, mountain, forest = [], [], [], []
+    water, lake, mountain, forest, yard = [], [], [], [], []
     if bid == "maple_meadows":
         water = [vm.smooth([(-20, 90), (180, 72), (420, 48), (608, 30), (900, 34), (1160, 52), (1500, 20), (1620, 10)]),
                  vm.smooth([(1500, 20), (1490, 260), (1510, 560), (1480, 800), (1500, 1020)])]
         mountain = vm.smooth([(1530, 330), (1620, 260), (1700, 600), (1620, 960), (1540, 880), (1520, 600)], True)
-        forest = [(1230, 90), (1640, 60), (1640, 300), (1500, 270), (1330, 215)]
+        forest = [(1230, 90), (1640, 60), (1640, 400), (1500, 425), (1400, 400), (1385, 300), (1330, 215)]
+        yard = [(1345, 440), (1486, 440), (1486, 612), (1350, 612)]       # the brewery's own ground: no road runs through it
     elif bid == "vista_point":
         forest = [(-40, 1040), (-40, 900), (240, 870), (500, 850), (800, 880), (1100, 850), (1400, 800), (1640, 700), (1640, 1040)]
     elif bid == "clonewood":
@@ -226,7 +227,7 @@ def build_svg(bid):
                 def quarter(q, c, deep):
                     q2 = [(v[0] + (c[0] - v[0]) * .08, v[1] + (c[1] - v[1]) * .08) for v in q]
                     tests = q2 + [vm.centroid([q2[n], q2[n - 1]]) for n in range(4)] + [c]
-                    if any(near(v, 17) or taken(v, 4) or vm.inside(v, mountain) or vm.inside(v, forest) for v in tests):
+                    if any(near(v, 17) or taken(v, 4) or vm.inside(v, mountain) or vm.inside(v, forest) or vm.inside(v, yard) for v in tests):
                         if deep < 2:
                             m = [vm.centroid([q[n], q[(n + 1) % 4]]) for n in range(4)]
                             for n in range(4):
@@ -254,6 +255,8 @@ def build_svg(bid):
         add(f'<ellipse cx="{px:.0f}" cy="{py:.0f}" rx="34" ry="22" fill="#4d93b3" stroke="#efe0b8" stroke-width="3"/>')
     if forest:
         add(f'<path d="{vm.d(forest, True)}" fill="#6f955c" stroke="#6f955c" stroke-width="24" stroke-opacity=".5"/>')
+    if yard:                                         # the brewery yard, and the footbridge over to the cave
+        add(f'<path d="{vm.d(yard, True)}" fill="#9cbf6b" stroke="#9cbf6b" stroke-width="16" stroke-linejoin="round"/>')
     if mountain:
         add(f'<path d="{vm.d(mountain, True)}" fill="#8f938c"/>')
     if lake:
@@ -264,6 +267,8 @@ def build_svg(bid):
                 add(f'<path d="M{x:.0f} {y:.0f}q12-7 23 0t23 0" fill="none" stroke="#a9d0e0" stroke-width="3"/>')
     for w in water:
         add(f'<path d="{vm.d(w)}" fill="none" stroke="#4d93b3" stroke-width="{22 if bid == "clonewood" else 13}" stroke-linecap="round" stroke-linejoin="round"/>')
+    if yard:                                         # the footpath from the brewery, over the little bridge, to the cave
+        add('<g fill="none" stroke-linecap="round"><path d="M1446 562L1534 546" stroke="#6b4a32" stroke-width="13"/><path d="M1446 562L1534 546" stroke="#d9a566" stroke-width="8"/></g>')
 
     # roads
     wide = {"main": 15, "local": 9} if city else {"main": 24, "local": 15}

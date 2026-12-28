@@ -518,7 +518,7 @@ def build_svg():
     add(f'<path d="M{CAVE[0]-2} {CAVE[1]+10}v-14q10-14 20 0v14z" fill="#1b2a33" stroke="#fbf5f0" stroke-width="2.5"/>')
     door = ymap((3300, -760))
     add(f'<path d="M{door[0]:.0f} {door[1]:.0f}Q{door[0]-6:.0f} 770 960 795" fill="none" stroke="#7a4f24" stroke-width="5" stroke-dasharray="7 5"/>')
-    add('<use href="#barn" transform="translate(892 822) scale(2.1)"/><use href="#barn" transform="translate(990 818) scale(.95)"/>')
+    add('<use href="#barn" transform="translate(1000 822) scale(2.1)"/><use href="#barn" transform="translate(925 818) scale(.95)"/>')
 
     # words
     def text(x, y, s, size=20, cls="b", fill="#1b3342", anchor="middle", halo="#fbf5f0", hw=5):

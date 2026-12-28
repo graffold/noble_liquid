@@ -11,6 +11,7 @@ const NH_SCENE := "res://scenes/heights2.tscn"             # The Heights 2.0: th
 const HEIGHTS_SCENE := "res://scenes/heights_campus.tscn"  # the older Heights deliveries
 const DESTINATIONS := [
 	["Test Track", "res://scenes/delivery_test_track_3d.tscn"],
+	["Dirt Driving Lesson  ·  Maple Meadows", "res://scenes/dirt_lesson.tscn"],
 	["Heights Campus  ·  Bluffside College", HEIGHTS_SCENE],
 	["🚚 New Heights  ·  daily deliveries (older layout)", "res://scenes/new_heights.tscn"],
 	["🚚 The Heights 2.0  ·  daily deliveries", NH_SCENE],

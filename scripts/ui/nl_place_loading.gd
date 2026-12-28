@@ -48,6 +48,7 @@ const PLACES := {
 	"res://scenes/main_district.tscn": "drive",
 	"res://scenes/mill_district.tscn": "drive",
 	"res://scenes/delivery_test_track_3d.tscn": "drive",
+	"res://scenes/dirt_lesson.tscn": "drive",
 }
 
 const DRIVE_NAMES := {
@@ -58,6 +59,7 @@ const DRIVE_NAMES := {
 	"res://scenes/main_district.tscn": "Main District",
 	"res://scenes/mill_district.tscn": "Mill District",
 	"res://scenes/delivery_test_track_3d.tscn": "The Test Track",
+	"res://scenes/dirt_lesson.tscn": "The Dirt Driving Lesson",
 }
 
 ## [lead-in, name, board colour (or null for the day board), meter label]
