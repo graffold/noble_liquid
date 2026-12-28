@@ -165,6 +165,9 @@ func _run() -> void:
 			has_dam = true
 	_check(fl.dam_built() and has_dam, "a week later the dam's done — a new way over the brook")
 	_check(ForestGround.passable(site.pos), "you can walk across on the dam")
+	FL._dam_site = {}   # a save opened with the dam already up: nobody's looked for its spot yet
+	ForestGround.refresh_crossings()
+	_check(ForestGround.crossings().any(func(c): return str(c.kind) == "dam") and FL.dam_site().pos == site.pos, "loading a save with a dam finds it again")
 	fl.dam_start = today - (FL.DAM_BUILD_DAYS + FL.GNAW_EVERY) + 1
 	fl.gnaws_pending = 0
 	fl._on_day_changed()   # dam_days() is still today-based: force the day's tick by hand

@@ -270,6 +270,7 @@ func _add_pond(host: Node2D, c: Vector2, tan: Vector2, rx: float, ry: float) -> 
 		var m: ShaderMaterial = _ground._water_mat(ForestGround.DEEP, rx * 2.0, true,
 				ForestGround.visit_frozen and not bool(ForestGround.nearest_creek(c).spring))
 		m.set_shader_parameter("pond_size", Vector2(rx * 2.0, ry * 2.0))
+		m.set_shader_parameter("clear", 0.85)   # no stream bed drawn under this one
 		pw.material = m
 	else:
 		pw.color = Color(0.12, 0.3, 0.4)

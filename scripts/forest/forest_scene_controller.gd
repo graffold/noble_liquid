@@ -107,6 +107,8 @@ func _build_edge() -> void:
 		lanes.append(Edge.past_the_edge(Trails.TRAILS[t].path))
 	for f in Trails.FUTURE_TRAILS:
 		lanes.append(Edge.past_the_edge(Trails.FUTURE_TRAILS[f].path))
+	for l in ForestGround.lines():
+		lanes.append(Array(ForestGround.drawn_line(l)))
 	var home := TrailArt.new()   # the way back to the brewery
 	home.name = "WayHome"
 	home.z_index = GROUND_Z

@@ -495,10 +495,14 @@ func take_storm_news() -> String:
 # ── the beaver ───────────────────────────────────────────────────────────────
 ## Where he builds: a brook, away from crossings and trails. {pos, tan, hw, creek, up} or {}.
 static var _dam_site: Dictionary = {}
+static var _siting := false      # looking for the spot asks for the crossings, which ask for the dam
 
 static func dam_site() -> Dictionary:
 	if not _dam_site.is_empty():
 		return _dam_site
+	if _siting:
+		return {}
+	_siting = true
 	ForestGround.ensure_built()
 	var routes: Array = []
 	for t in Trails.TRAILS:
@@ -534,6 +538,7 @@ static func dam_site() -> Dictionary:
 				best = {"pos": p, "tan": (pts[j + 1] - pts[j - 1]).normalized(), "hw": float(l.hw),
 						"creek": str(l.name), "up": (pts[j - 3] - p).normalized()}
 	_dam_site = best
+	_siting = false
 	return best
 
 func dam_days() -> int:
