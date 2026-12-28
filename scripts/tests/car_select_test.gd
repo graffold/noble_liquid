@@ -244,6 +244,47 @@ func _run() -> void:
 	await _press("ui_cancel")
 	_check(cs._paint_card == null and root.gui_get_focus_owner() == cs._lights_btn, "B goes back to the stats, on Lights")
 
+	print("— windows —")
+	for i in cs._cars:
+		var glass = cs._cars[i]._windows
+		_check(not glass._panes.is_empty() and glass._panes.all(func(p): return p["factory"].transparency == BaseMaterial3D.TRANSPARENCY_ALPHA),
+			"%s: has see-through glass to tint (%d panes)" % [vdb.at(i).display_name, glass._panes.size()])
+	var pane: Dictionary = bubble._windows._panes[0]
+	var worn := func(): return pane["mesh"].get_surface_override_material(pane["surface"])
+	cs._windows_btn.grab_focus()
+	await _press("ui_accept")
+	_check(cs._paint_card != null and root.gui_get_focus_owner().text == "Stock", "Windows opens the tint card")
+	var see: Array = []
+	for id in ["", "light", "medium", "dark", "limo"]:
+		cs._remember("window_shade", id)
+		see.append(worn.call().albedo_color.a)
+	_check(see[0] < see[1] and see[1] < see[2] and see[2] < see[3] and see[3] < see[4], "each shade is darker than the last (%s)" % str(see))
+	cs._remember("window_shade", "")
+	_check(dr.car_paint.is_empty() and worn.call() == pane["factory"], "stock is the factory glass")
+	var chips: Array = cs._paint_card.find_children("*", "Button", true, false)
+	chips.filter(func(b): return b.tooltip_text == "Blue")[0].pressed.emit()
+	_check(dr.car_paint["Velvet Bubble"] == { "window_tint": "#2050ff", "window_shade": "medium" }, "a colour on stock glass gets a medium shade")
+	_check(worn.call().albedo_color.b > worn.call().albedo_color.r * 2.0, "…and the glass turns blue")
+	chips.filter(func(b): return b.text == "Mirror")[0].pressed.emit()
+	_check(worn.call().next_pass is ShaderMaterial, "mirror glass reflects")
+	bubble.apply_paint({ "window_shine": "mirror", "headlight": "#ff2020" })
+	_check(worn.call().next_pass.next_pass == bubble._lights._own_mat, "…and still picks up the headlights")
+	var tinted = display.make(root, "Velvet Bubble")
+	_check(tinted._windows._panes[0]["mesh"].get_surface_override_material(tinted._windows._panes[0]["surface"]).next_pass is ShaderMaterial,
+		"the car you drive wears the same windows")
+	tinted.queue_free()
+	for key in ["window_tint", "window_shade", "window_shine"]:
+		cs._remember(key, "")
+	var mixer = cs._paint_card.find_children("*", "ColorSwatchButton", true, false)[0]
+	mixer.grab_focus()
+	await _press("ui_accept")
+	mixer._dialog.changed.emit(Color("#123456"))
+	_check(dr.car_paint["Velvet Bubble"]["window_shade"] == "medium", "mixing a colour tints the glass while you choose")
+	await _press("ui_cancel")
+	_check(dr.car_paint.is_empty() and worn.call() == pane["factory"], "cancel the mix: stock glass again")
+	await _press("ui_cancel")
+	_check(cs._paint_card == null and root.gui_get_focus_owner() == cs._windows_btn, "B goes back to the stats, on Windows")
+
 	print("— upgrades —")
 	var em: Node = root.get_node("EconomyManager")
 	var stock: Dictionary = cs._fleet[0].duplicate()

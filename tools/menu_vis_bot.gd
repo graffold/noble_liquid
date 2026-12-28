@@ -192,6 +192,12 @@ func _pass() -> void:
 		c.open(0)
 		c._open_lights()
 		return c)
+	await _run("car_select_screen (windows)", "res://scripts/ui/car_select_screen.gd", func():
+		var c = load("res://scripts/ui/car_select_screen.gd").new()
+		current_scene.add_child(c)
+		c.open(7)            # the longest car name
+		c._open_windows()
+		return c)
 	await _run("car_select_screen (upgrades)", "res://scripts/ui/car_select_screen.gd", func():
 		var c = load("res://scripts/ui/car_select_screen.gd").new()
 		current_scene.add_child(c)

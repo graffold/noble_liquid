@@ -307,13 +307,14 @@ static func _build_vector_aero() -> void:
 	v.length_m = 4.731; v.width_m = 1.89; v.height_m = 1.21; v.wheelbase_m = 2.53; v.ride_height_m = 0.12
 	v.engine_bias = 0.35; v.mount_offset = 0.85; v.roll_stiffness = 1.15   # mid-engine weight just ahead of the rear axle
 	v.traction_bias = 0.8; v.sway = 0.0                                        # load over the driven rear wheels helps grip
-	v.mesh_path = "res://assets/vehicles/vector_aero.glb"   # art work/cars 3d/nsx.blend, scene "NSX" (export_nsx.py)
+	v.mesh_path = "res://assets/vehicles/vector_aero.glb"   # art work/cars 3d/nsx.blend, scene "NSX" (export_nsx.py); cabin: tools/blender/build_vector_cabin.py
 	v.paint_slots = [["body", "Body", "nsx_paint_white"], ["body2", "Roof", "nsx_roof_black"], ["wheel", "Wheels", "nsx_wheel_silver"]]
 	v.mesh_yaw_deg = 90.0    # Blender nose = +X → forward (-Z)
 	v.bed_height_m = 1.00    # pallet floor = flat top of the spoiler + buttresses (Blender z 1.00)
 	v.pallet_view_z = 1.50   # pallet centre sits 1.50 m behind the model origin (Blender x -1.50)
 	v.body_color = Color(0.98, 0.98, 0.98)   # bright white — fallback only (GLB carries its own)
 	v.toon_shading = true
+	v.paint_finish = "glass"   # toon paint, real see-through windows
 
 
 static func _build_tsunami_turbo() -> void:

@@ -13,6 +13,7 @@ extends CharacterBody3D
 class_name DeliveryVan3D
 
 const CarLights := preload("res://scripts/logistics/car_lights.gd")
+const CarWindows := preload("res://scripts/logistics/car_windows.gd")
 
 # ── Scale: body_size px -> 3D metres (handling numbers are already real m/s) ──
 const MESH_SCALE  : float = 0.022    # body_size px -> m (90px -> ~2 m wide)
@@ -240,6 +241,7 @@ var _air_spin_sum  : float = 0.0     # total yaw turned this jump (for trick cou
 var last_air_result : String = ""    # "CLEAN" / "SKETCHY" / "CRASH" (read by the HUD)
 var last_air_tricks : Array = []     # e.g. ["BACKFLIP", "360 SPIN"]
 var _lights : CarLights = null                 # custom headlights + underglow (null = no imported model)
+var _windows: CarWindows = null              # the glass, and its tint
 var _paint_parts : Dictionary = {}            # paint slot -> [{mesh, surface, factory material}] (see apply_paint)
 var _brake_mats : Array = []                 # brake-light materials (model lens or fallback boxes) to glow
 var _smoke      : Array = []                 # CPUParticles3D at the rear wheels (handbrake)
@@ -1490,6 +1492,8 @@ func _mount_glb(v, inst: Node3D, w: float, l: float, ht: float, rh: float, wb: f
 	_apply_glb_look(inst, v)
 	_paint_parts = {}
 	_collect_paint(inst, v.paint_slots, false)
+	_windows = CarWindows.new()
+	_windows.setup(inst)
 	_lights = CarLights.new()
 	add_child(_lights)
 	_lights.setup(inst, _body, _mesh_aabb)
@@ -1781,7 +1785,7 @@ static func finish_key(slot: String) -> String:
 	return "wheel_finish" if slot.begins_with("wheel") else "finish"
 
 ## Paint the car: { slot: "#rrggbb", "finish": id, "wheel_finish": id }, and its lights:
-## { "headlight": "#rrggbb", "underglow": "#rrggbb" }. Anything that isn't in there keeps its factory look.
+## { "headlight": "#rrggbb", "underglow": "#rrggbb" }, and its windows (see car_windows.gd). Anything that isn't in there keeps its factory look.
 func apply_paint(colors: Dictionary) -> void:
 	if _lights != null:
 		_lights.dull()
@@ -1803,6 +1807,8 @@ func apply_paint(colors: Dictionary) -> void:
 					painted[mat] = m
 				mat = painted[mat]
 			part["mesh"].set_surface_override_material(part["surface"], mat)
+	if _windows != null:
+		_windows.apply(colors)
 	if _lights != null:
 		_lights.apply(colors)                # after the paint: shiny parts reflect the headlights
 
