@@ -132,9 +132,7 @@ static func fruit_notes(fruits: Dictionary) -> Dictionary:
 	return _mix_notes(fruits, lists)
 
 static func _mix_notes(parts: Dictionary, lists: Dictionary) -> Dictionary:
-	var total := 0.0
-	for k in parts:
-		total += float(parts[k])
+	var total := total_parts(parts)
 	var out := {}
 	for k in parts:
 		for n in lists[k]:
@@ -222,15 +220,33 @@ func _take_best(key: String, oz: float) -> float:
 
 # ── Mixing ───────────────────────────────────────────────────────────────────
 
+## Give one flavor `pct` of the blend. The others make room, keeping their balance with each other, so
+## `shares` ({ item: percent }) always make 100.
+static func set_share(shares: Dictionary, key: String, pct: float) -> Dictionary:
+	var rest := total_parts(shares) - float(shares.get(key, 0.0))
+	if rest <= 0.001:
+		return {key: 100.0} if pct > 0.0 else {}
+	var out := {}
+	for k in shares:
+		if k != key and pct < 100.0:
+			out[k] = float(shares[k]) * (100.0 - pct) / rest
+	if pct > 0.0:
+		out[key] = pct
+	return out
+
+static func total_parts(parts: Dictionary) -> float:
+	var out := 0.0
+	for k in parts:
+		out += float(parts[k])
+	return out
+
 ## "" if `oz` of this blend can be mixed right now, else what's short.
 func mix_block(parts: Dictionary, oz: float) -> String:
 	if parts.size() < 2:
 		return "Pick at least two flavors."
 	if parts.size() > MAX_PARTS:
 		return "Four flavors is plenty."
-	var total := 0.0
-	for k in parts:
-		total += float(parts[k])
+	var total := total_parts(parts)
 	for k in parts:
 		var need := oz * float(parts[k]) / total
 		if total_oz(str(k)) + 0.01 < need:
@@ -250,9 +266,7 @@ func mix_again(id: String, oz: float) -> String:
 	var why := mix_block(parts, oz)
 	if why != "":
 		return why
-	var total := 0.0
-	for k in parts:
-		total += float(parts[k])
+	var total := total_parts(parts)
 	var star := 0.0
 	for k in parts:
 		var share := float(parts[k]) / total

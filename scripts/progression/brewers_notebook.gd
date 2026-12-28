@@ -166,6 +166,8 @@ func _register_entries() -> void:
 		"a little over 90 is as good as they get.\n" +
 		"• Every seltzer has a sweet spot. Bold flavors like mint and citrus need less, " +
 		"soft ones like melon need more, and so does a stronger seltzer.\n\n" +
+		"• The blending table (Computer, Flavors) mixes two to four into one you name. Its spider " +
+		"chart shows the taste move as you change the percents.\n" +
 		"• Your own, steeped from fruit, can be the best there is: four weeks in the jar, " +
 		"fresh fruit picked ripe, and wild fruit in its own season. Greenhouse fruit is " +
 		"never in season.\n\n" +

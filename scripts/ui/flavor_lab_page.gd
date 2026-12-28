@@ -4,7 +4,7 @@
 class_name FlavorLabPage
 extends ScrollContainer
 
-const MIX_SIZES := [8.0, 16.0, 32.0, 64.0]
+const MIX_AGAIN_OZ := 16.0
 const FRUIT_STEP := 5
 const GOLD := Color(0.95, 0.9, 0.8)
 const DIM := Color(0.65, 0.63, 0.55)
@@ -12,10 +12,7 @@ const GOOD := Color(0.6, 0.85, 0.6)
 const WARN := Color(1.0, 0.75, 0.45)
 
 var _body: VBoxContainer
-var _parts: Dictionary = {}           # the blend being mixed: item → parts
-var _size := 1                        # index into MIX_SIZES
 var _fruits: Dictionary = {}          # the jar being filled: fruit → lb
-var _mix_name := ""
 var _jar_name := ""
 var _said := ""
 
@@ -79,38 +76,17 @@ func _shelf(fs) -> void:
 
 func _mix_column(col: VBoxContainer, fs) -> void:
 	_lbl(col, "Mix a new flavor", 16, GOLD)
-	_lbl(col, "Pick two to four flavors and how many parts of each. Pineapple 2 and lime 1 makes a sweet one with a sharp edge.", 12, DIM)
-	var keys: Array = fs.stock.keys()
-	keys.sort_custom(func(a, b): return fs.item_name(a) < fs.item_name(b))
-	for k in _parts.keys():
-		if not k in keys:
-			_parts.erase(k)
-	if keys.size() < 2:
+	_lbl(col, "Blend two to four flavors by percent and watch the spider chart move. Then name it, and it's yours. Pineapple with a little lime is sweet with a sharp edge.", 12, DIM)
+	_button(col, "Open the blending table", "mix_open", fs.stock.size() > 1, _open_blend)
+	if fs.stock.size() < 2:
 		_lbl(col, "You need at least two flavors on the shelf. Buy some in the Order tab.", 13, WARN)
-		return
-	for k in keys:
-		var n: int = _parts.get(k, 0)
-		_stepper(col, "%s (%.0f oz)" % [fs.item_name(k), fs.total_oz(k)], "%d part%s" % [n, "" if n == 1 else "s"], "mix_" + str(k),
-			n > 0, n < 9 and (n > 0 or _parts.size() < FlavorSupplyState.MAX_PARTS),
-			func(d: int): _bump(_parts, k, n + d))
-	var oz: float = MIX_SIZES[_size]
-	_stepper(col, "How much to mix", "%.0f oz" % oz, "mix_size", _size > 0, _size < MIX_SIZES.size() - 1, func(d: int):
-		_size += d
-		_rebuild())
-	if not _parts.is_empty():
-		_lbl(col, "Tastes like: " + notes_text(fs.blend_notes(_parts)), 13, GOLD)
-	var idea: String = FlavorSupplyState.suggest_name(_parts.keys().map(func(k): return fs.item_name(k)))
-	var edit := _name_row(col, _mix_name, idea, func(t: String): _mix_name = t)
-	var why: String = fs.mix_block(_parts, oz)
-	_button(col, "Mix it", "mix_go", why == "", func():
-		var id: String = fs.create_blend(edit.text if edit.text.strip_edges() != "" else idea, _parts.duplicate(), oz)
-		if id != "":
-			_said = "Mixed %.0f oz of %s. The recipe is saved below." % [oz, fs.item_name(id)]
-			_parts = {}
-			_mix_name = ""
-		_rebuild())
-	if why != "" and not _parts.is_empty():
-		_lbl(col, why, 12, WARN)
+
+## `parts` = a recipe to begin from.
+func _open_blend(parts: Dictionary = {}) -> void:
+	var menu := FlavorBlendMenu.new()
+	menu.start = parts
+	menu.tree_exited.connect(_rebuild)      # and the controller is back on the button it left
+	get_tree().root.add_child(menu)
 
 # ── Steep ────────────────────────────────────────────────────────────────────
 
@@ -187,18 +163,21 @@ func _mine(fs) -> void:
 		var f: Dictionary = fs.formulas[id]
 		var own: bool = f["kind"] == "own"
 		var what: String = ", ".join((f["parts"] as Dictionary).keys().map(func(k):
-			return "%d lb %s" % [int(f["parts"][k]), str(k).replace("_", " ")] if own else "%d %s" % [int(f["parts"][k]), fs.item_name(k)]))
+			return "%d lb %s" % [int(f["parts"][k]), str(k).replace("_", " ")] if own else "%d%% %s" % [roundi(float(f["parts"][k]) * 100.0 / FlavorSupplyState.total_parts(f["parts"])), fs.item_name(k)]))
 		_lbl(_body, "%s  (%s)  ·  %.0f oz on hand  ·  tastes like %s" % [f["name"], what, fs.total_oz(id), notes_text(fs.item_notes(id))], 13, GOLD)
 		var row := _row(_body)
-		var why: String = fs.steep_block(f["parts"]) if own else fs.mix_block(f["parts"], MIX_SIZES[1])
-		_button(row, "Steep it again" if own else "Mix %.0f oz more" % MIX_SIZES[1], "again_" + str(id), why == "", func():
+		var why: String = fs.steep_block(f["parts"]) if own else fs.mix_block(f["parts"], MIX_AGAIN_OZ)
+		_button(row, "Steep it again" if own else "Mix %.0f oz more" % MIX_AGAIN_OZ, "again_" + str(id), why == "", func():
 			if own:
 				fs.start_jar(f["name"], f["parts"], true)
 				_said = "%s is steeping again." % f["name"]
 			else:
-				fs.mix_again(id, MIX_SIZES[1])
-				_said = "Mixed %.0f oz more %s." % [MIX_SIZES[1], f["name"]]
+				fs.mix_again(id, MIX_AGAIN_OZ)
+				_said = "Mixed %.0f oz more %s." % [MIX_AGAIN_OZ, f["name"]]
 			_rebuild(), why)
+		if not own:
+			var short_of: bool = (f["parts"] as Dictionary).keys().any(func(k): return not fs.stock.has(k))
+			_button(row, "Adjust it", "adjust_" + str(id), not short_of, func(): _open_blend(f["parts"]), "Start a new blend from this one.")
 		for sid in FlavorSupplyState.SUPPLIER_ORDER:
 			var short: String = "%s %d★" % [fs.supplier_name(sid), int(FlavorSupplyState.SUPPLIERS[sid]["star"])]
 			if fs.makes(sid, id):

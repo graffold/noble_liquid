@@ -258,16 +258,62 @@ func _run() -> void:
 	_check(S.aim({"actual_abv": 8.0}) > S.aim({"actual_abv": 4.0}) and S.aim({"flavor_profile": {"mint": 1.0}}) < S.aim({"flavor_profile": {"melon": 1.0}}), "strong seltzers and soft flavors need more")
 
 	# ── the menus ────────────────────────────────────────────────────────────
+	var Blend = load("res://scripts/ui/flavor_blend_menu.gd")
+	var Wheel = load("res://scripts/brewing/flavor_wheel.gd")
+	var Sour = load("res://scripts/brewing/sour_beer.gd")
 	var lab = load("res://scripts/ui/flavor_lab_page.gd").new()
 	scene.add_child(lab)
 	await process_frame
-	_find_button(lab, "+").pressed.emit()
-	_check(lab._parts.size() == 1, "+ puts a flavor in the mix")
-	lab._parts = {"lime": 1, "pineapple": 1}
-	lab._rebuild()
+	fs.add_stock("mint", 2.0, 32.0)
+	fs.add_stock("mango", 4.0, 32.0)
+	fs.add_stock("cherry", 3.0, 32.0)
+	fs.add_stock("lime", 3.0, 32.0)
+	fs.add_stock("pineapple", 3.0, 32.0)
+	_find_button(lab, "Open the blending table").pressed.emit()
+	await process_frame
+	var table = root.get_children().filter(func(c): return c.get_script() == Blend)[-1]
+	_check(root.get_node("MenuStack").is_open() and root.gui_get_focus_owner() is HSlider, "the blending table opens with a controller on the first slider")
+	_check(_find_button(table, "Mix it").disabled, "nothing to mix yet")
+	table._cards["pineapple"].slider.value = 60.0
+	_check(is_equal_approx(table._shares["pineapple"], 100.0), "the first flavor is all of it")
+	var alone: Dictionary = table._chart.score_values.duplicate()
+	table._cards["lime"].slider.value = 25.0
+	_check(is_equal_approx(table._shares["pineapple"], 75.0) and table._chart.score_values["citrus"] > alone["citrus"] and table._chart.score_values["tropical"] < alone["tropical"],
+		"a second one makes the first give way, and the spider chart moves")
+	_check("drinkers give it" in table._taste.text, "and it says what drinkers think: %s" % table._taste.get_parsed_text().replace("\n", " "))
+	table._cards["mango"].slider.value = 10.0
+	table._cards["cherry"].slider.value = 10.0
+	table._cards["mint"].slider.value = 10.0
+	_check(table._shares.size() == 4 and not table._shares.has("mint") and table._cards["mint"].slider.value == 0.0 and absf(fs.total_parts(table._shares) - 100.0) < 0.01, "four at most, always 100%")
+	table._cards["mango"].slider.value = 0.0
+	table._cards["cherry"].slider.value = 0.0
+	table._cards["lime"].slider.value = 25.0
+	fs.stock["lime"] = {"3.0": 20.0}
+	table._amount.value = 128.0
+	_check(_find_button(table, "Mix it").disabled and "Needs" in table._msg.text, "it says what's short: %s" % table._msg.text)
+	table._amount.value = 16.0
 	var n: int = fs.formulas.size()
-	_find_button(lab, "Mix it").pressed.emit()
-	_check(fs.formulas.size() == n + 1 and fs.formulas.values()[-1]["name"] == "Pineapple-Lime" or fs.formulas.values()[-1]["name"] == "Lime-Pineapple", "Mix it makes one, named for you if you don't")
+	var had: float = fs.total_oz("lime")
+	_find_button(table, "Mix it").pressed.emit()
+	await process_frame
+	var made: String = fs.formulas.keys()[-1]
+	_check(fs.formulas.size() == n + 1 and fs.item_name(made) == "Pineapple-Lime" and is_equal_approx(fs.total_oz(made), 16.0) and is_equal_approx(had - fs.total_oz("lime"), 4.0), "Mix it makes one, named for you if you don't")
+	_check(not root.get_children().any(func(c): return c.get_script() == Blend), "and closes the table")
+	_find_button(lab, "Adjust it").pressed.emit()
+	await process_frame
+	table = root.get_children().filter(func(c): return c.get_script() == Blend)[-1]
+	_check(absf(fs.total_parts(table._shares) - 100.0) < 0.01 and table._shares.size() >= 2, "an old recipe can be adjusted into a new one")
+	var esc := InputEventAction.new()
+	esc.action = "ui_cancel"
+	esc.pressed = true
+	Input.parse_input_event(esc)
+	await process_frame
+	await process_frame
+	_check(not root.get_children().any(func(c): return c.get_script() == Blend), "B closes the table")
+	for k in fs.READY.keys() + Sour.fruit_keys():
+		for note in (fs.READY[k]["notes"] if fs.READY.has(k) else {Sour.FRUIT_NOTE.get(k, "fruit"): 1.0}):
+			if not Wheel.TASTES.has(note):
+				_check(false, "%s has a place on the taste chart" % note)
 	lab._fruits = {"strawberry": 5}
 	lab._rebuild()
 	_find_button(lab, "Start steeping").pressed.emit()
