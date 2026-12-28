@@ -1051,6 +1051,8 @@ func load_scene_data() -> void:
 			get_tree().current_scene.add_child(new_co2_tank)
 		print("[SaveSystem]   Spawned CO2 Tank at %s" % co2_supply.tank_position)
 
+	BeerRack.restore(get_tree(), get_tree().current_scene.get_node_or_null("World/Brewery") if get_tree().current_scene.has_node("World/Brewery") else get_tree().current_scene)
+
 	# ── Vessels ──────────────────────────────────────────────────────────────
 	if data.has("vessels"):
 		var vessel_list: Array = data["vessels"]

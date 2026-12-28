@@ -517,6 +517,18 @@ func _get_available_actions() -> Array:
 			"callback": func():
 				_open_cip_popup()
 		})
+		var cellar = get_node_or_null("/root/CaveCellarState")
+		if tank_state == 0 and cellar:
+			for g in BeerBarrels.aged_groups(cellar):
+				actions.append({
+					"label": "Pour in barrels of %s (%d, %.1f BBL)" % [g.name, g.picks.size(), g.gal / 31.0],
+					"enabled": _tank.can_take_filter_run({}),
+					"tooltip": "Barrel-aged beer. As many whole barrels as fit go in together",
+					"callback": func():
+						var n := BeerBarrels.pour_into(cellar, _tank, g.picks)
+						GameManager.show_toast("%d of %d barrels poured in. Carbonate it when you're ready." % [n, g.picks.size()] if n > 0 \
+							else "This tank is too small for a barrel.", 4.0)
+				})
 		var _vmm = get_node_or_null("/root/VesselMoveManager")
 		var _cip_busy: bool = str(_tank.get("cip_phase")) not in ["idle", ""]
 		var _can_move = tank_state in [0, 3] and _vmm != null and not _cip_busy  # EMPTY or KICKED, not hooked up
@@ -1442,7 +1454,7 @@ func _open_tank_reads_popup() -> void:
 		for s_line in SourFinish.lines(SourFinish.check(bd)):
 			_add_reads_row(vbox, str(s_line).get_slice(": ", 0), str(s_line).get_slice(": ", 1))
 		var salts := BrewSalts.doses(bd.get("salts", {}))
-		if not salts.is_empty() and not SourBeer.is_sour_style(wstyle):
+		if not salts.is_empty() and not SourFinish.applies(wstyle):
 			var sw: String = str(bd.get("water", "city"))
 			var own := float(bd.get("water_ppm", -1.0))
 			var sa: float = BrewSalts.quality_adj(salts, wstyle, sw, float(bd.get("actual_srm", 0.0)), own)

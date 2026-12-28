@@ -73,6 +73,9 @@ const SURFACE_PER_DEPTH := -110.0                  # deeper into the hill = furt
 
 var racks: Dictionary = {}       # "c,r,d" → [barrel, …]
 var chimneys: Dictionary = {}    # "c,r,d" → true
+var beer_racks: Dictionary = {}  # "c,r,d" → [beer barrel] (BeerBarrels)
+var beer_waiting: Array = []     # beer barrels by the cellar door, not on a rack
+var brew_racks: Dictionary = {}  # barrel racks on the brewery floor (BeerRack): id → {x, y, exposure, humidity}
 var doors: Dictionary = {}       # opening id ("entrance" | "back_exit") → {"closed": bool}
 var vat: Dictionary = {}         # the Blending Vat: {} = not built, else {"parts": [SpiritBlend part, …]}
 
@@ -111,7 +114,19 @@ const PANTRY_X0 := -100
 const PANTRY_HATCH_EXPOSURE := 0.2
 
 static func is_pantry_cell(c: Vector3i) -> bool:
-	return c.x <= PANTRY_X0
+	return c.x <= PANTRY_X0 and c.x > BREWERY_X0
+
+## The racks on the brewery floor (BeerRack) are virtual cells too: one per barrel.
+const BREWERY_X0 := -1000
+
+static func is_brewery_cell(c: Vector3i) -> bool:
+	return c.x <= BREWERY_X0
+
+static func brewery_cell(rack_id: int, slot: int) -> Vector3i:
+	return Vector3i(BREWERY_X0 - rack_id, 0, slot)
+
+func _brew_rack(c: Vector3i) -> Dictionary:
+	return brew_racks.get(str(BREWERY_X0 - c.x), {})
 
 static func pantry_cell_for(t: Vector2i) -> Vector3i:
 	return Vector3i(PANTRY_X0 - t.x, 3, t.y)
@@ -215,10 +230,16 @@ func barrels_near(c: Vector3i) -> int:
 		var rc := unkey(str(k))
 		if absi(rc.x - c.x) <= POCKET_RADIUS and absi(rc.y - c.y) <= POCKET_RADIUS and absi(rc.z - c.z) <= POCKET_RADIUS:
 			n += (racks[k] as Array).size()
+	for k in beer_racks:
+		var bc := unkey(str(k))
+		if absi(bc.x - c.x) <= POCKET_RADIUS and absi(bc.y - c.y) <= POCKET_RADIUS and absi(bc.z - c.z) <= POCKET_RADIUS:
+			n += (beer_racks[k] as Array).size()
 	return n
 
 ## Share of the outdoor temperature swing a barrel at `c` feels.
 func swing_exposure(c: Vector3i) -> float:
+	if is_brewery_cell(c):
+		return float(_brew_rack(c).get("exposure", 0.0))
 	if is_pantry_cell(c):
 		var t := Vector2i(PANTRY_X0 - c.x, c.z)
 		var hd: float = float(absi(t.x - Pantry.HATCH_TILE.x) + absi(t.y - Pantry.HATCH_TILE.y))
@@ -242,6 +263,8 @@ func swing_exposure(c: Vector3i) -> float:
 
 ## "damp" | "normal" | "dry"
 func humidity(c: Vector3i) -> String:
+	if is_brewery_cell(c):
+		return str(_brew_rack(c).get("humidity", "normal"))
 	var sp: Vector3i = CaveState.SPRING_CELL
 	var near_spring := absi(c.x - sp.x) + absi(c.y - sp.y) + absi(c.z - sp.z) <= SPRING_DAMP_CELLS
 	var in_cellar_room: bool = c.y == CaveState.ENTRY_ROW and CaveState.CELLAR_ROOM.has_point(Vector2i(c.x, c.z))
@@ -299,7 +322,7 @@ static func barrel_size(b: Dictionary) -> int:
 	return int(b.get("size_gal", LEGACY_SIZE))
 
 func slots_used(c: Vector3i) -> int:
-	var n := 0
+	var n: int = (beer_racks.get(key(c), []) as Array).size() * int(SIZES[BeerBarrels.SIZE].slots)
 	for b in rack(c):
 		n += int((SIZES.get(barrel_size(b), SIZES[5]) as Dictionary).slots)
 	return n
@@ -480,9 +503,10 @@ func sample(c: Vector3i, i: int) -> Dictionary:
 	return barrel_state(c, i)
 
 func wipe(c: Vector3i) -> String:
-	if rack(c).is_empty():
+	var here: Array = rack(c) + beer_racks.get(key(c), [])
+	if here.is_empty():
 		return "No barrels here."
-	for b in rack(c):
+	for b in here:
 		b["last_wiped"] = _today()
 	_spend(10.0)
 	changed.emit()
@@ -742,10 +766,13 @@ func _on_day_changed(_d: int = 0, _m: int = 0, _y: int = 0) -> void:
 # ── Save ─────────────────────────────────────────────────────────────────────
 
 func get_save_data() -> Dictionary:
-	return {"racks": racks.duplicate(true), "chimneys": chimneys.duplicate(), "doors": doors.duplicate(true), "vat": vat.duplicate(true), "layout": CaveState.LAYOUT_VERSION}
+	return {"racks": racks.duplicate(true), "beer_racks": beer_racks.duplicate(true), "beer_waiting": beer_waiting.duplicate(true), "brew_racks": brew_racks.duplicate(true), "chimneys": chimneys.duplicate(), "doors": doors.duplicate(true), "vat": vat.duplicate(true), "layout": CaveState.LAYOUT_VERSION}
 
 func load_save_data(d: Dictionary) -> void:
 	racks = (d.get("racks", {}) as Dictionary).duplicate(true)
+	beer_racks = (d.get("beer_racks", {}) as Dictionary).duplicate(true)
+	beer_waiting = (d.get("beer_waiting", []) as Array).duplicate(true)
+	brew_racks = (d.get("brew_racks", {}) as Dictionary).duplicate(true)
 	chimneys = (d.get("chimneys", {}) as Dictionary).duplicate()
 	doors = (d.get("doors", {}) as Dictionary).duplicate(true)
 	vat = (d.get("vat", {}) as Dictionary).duplicate(true)
@@ -756,6 +783,9 @@ func load_save_data(d: Dictionary) -> void:
 
 func reset() -> void:
 	racks = {}
+	beer_racks = {}
+	beer_waiting = []
+	brew_racks = {}
 	chimneys = {}
 	doors = {}
 	vat = {}

@@ -524,6 +524,17 @@ func receive_batch(data: Dictionary, filter_type: int = 0, run_data: Dictionary 
 
 	_calculate_quality()
 
+# ── Barrels (BeerBarrels) ────────────────────────────────────────────────────
+
+## Beer back from the barrel: flat, and as clear as its months in there left it.
+func receive_barrels(data: Dictionary, pints: float) -> void:
+	data["salts_noted"] = true
+	receive_batch(data)
+	pints_total = pints
+	pints_remaining = pints
+	batch_data["salts_noted"] = false      # wait for the real volume before tasting it
+	_calculate_quality()
+
 ## Start force-carbonating this tank's beer. Returns "" on success or a reason
 ## string on failure (surfaced to the player via a toast).
 func start_carbonation() -> String:
@@ -736,7 +747,7 @@ func _note_salts() -> void:
 	var style := str(batch_data.get("target_style", ""))
 	var srm := float(batch_data.get("actual_srm", 0.0))
 	var c := BrewSalts.check(batch_data.get("salts", {}), style, str(batch_data.get("water", "city")), srm, float(batch_data.get("water_ppm", -1.0)))
-	if SourBeer.is_sour_style(style):      # salts do nothing for a sour
+	if SourFinish.applies(style):      # salts do nothing for a sour or a barrel stout
 		c = {"say": "", "clue": SourFinish.clue(SourFinish.check(batch_data))}
 	elif Seltzer.is_seltzer(batch_data):
 		c = Seltzer.check(batch_data)

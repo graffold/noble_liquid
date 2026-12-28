@@ -4415,6 +4415,15 @@ func _refresh_equipment_catalog() -> void:
 		item["owned"] = co2_supply != null and co2_supply.tank_placed
 		_add_equipment_row(item, em)
 
+	# Section: Barrel racks (stout)
+	var rack_header := Label.new()
+	rack_header.text = "── Barrel Aging ──"
+	rack_header.add_theme_font_size_override("font_size", 16)
+	rack_header.add_theme_color_override("font_color", Color(0.8, 0.75, 0.65))
+	equipment_list_container.add_child(rack_header)
+	for item in BeerRack.catalog():
+		_add_equipment_row(item, em)
+
 	# Section: Swing Panels
 	var sp_header := Label.new()
 	sp_header.text = "── Swing Panels ──"
@@ -4691,6 +4700,17 @@ func _buy_equipment(item: Dictionary) -> void:
 				if is_instance_valid(new_tank):
 					vmm2.start_move(new_tank))
 		_equip_toast("CO2 Tank placed — pick a spot for it outside.")
+		return
+
+	if item.get("type") == "beer_rack":
+		em.spend_money(item["price"])
+		var floor_node = get_tree().current_scene.get_node_or_null("World/Brewery")
+		var rack := BeerRack.buy(floor_node if floor_node else get_tree().current_scene, Vector2(500.0, 650.0))
+		_on_close_pressed()
+		get_tree().create_timer(0.1).timeout.connect(func() -> void:
+			if is_instance_valid(rack):
+				get_node("/root/VesselMoveManager").start_move(rack))
+		_equip_toast("Pick a spot for your barrel rack.")
 		return
 
 	# Deduct cost
@@ -5663,7 +5683,7 @@ func _refresh_brew_log() -> void:
 				status_color = Color(0.95, 0.7, 0.2)
 			"D-Rest":
 				status_color = Color(0.95, 0.7, 0.2)
-			"Conditioning":
+			"Conditioning", "In Barrels":
 				status_color = Color(0.4, 0.7, 1.0)
 			"Ready":
 				status_color = Color(0.4, 0.85, 0.4)
@@ -5701,7 +5721,7 @@ func _refresh_brew_log() -> void:
 		_add_brew_log_cell(row, reads_text, 60, Color(0.5, 0.7, 0.85))
 
 		# What was in the water, and how the beer turned out
-		_add_brew_log_cell(row, BrewSalts.log_ppm(batch) if not SourBeer.is_sour_style(str(batch.get("style", ""))) else BrewSalts.log_amount(batch), 70, Color(0.75, 0.88, 1.0))
+		_add_brew_log_cell(row, BrewSalts.log_ppm(batch) if not SourFinish.applies(str(batch.get("style", ""))) else BrewSalts.log_amount(batch), 70, Color(0.75, 0.88, 1.0))
 		var taste: Dictionary = batch.get("first_taste", {})
 		_add_brew_log_cell(row, "%.1f" % _to_num(taste["score"]) if taste.has("score") else "--", 50, Color(0.9, 0.85, 0.7))
 

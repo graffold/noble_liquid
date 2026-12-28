@@ -77,7 +77,7 @@ func _next_step_prefixes() -> Array:
 			if _tank.cold_crash_days >= 2:   # harvest reads "Optimal" (or later)
 				return ["Harvest Yeast ("]
 		FermentorTank.FermentorState.READY:
-			return ["Transfer to", "Filter / Clarify"]
+			return ["Fill Barrels", "Transfer to", "Filter / Clarify"]
 	return []
 
 ## Index of the enabled action that matches the next step, or -1.
@@ -532,11 +532,15 @@ func _get_status_text() -> String:
 			return "%s — Fermenting (Day %d/%d)" % [_tank.recipe_name, _tank.days_fermenting, _tank.ferment_days_total]
 		2:  # D_REST
 			return "%s — Diacetyl Rest" % _tank.recipe_name
-		3:  # CONDITIONING
+		3:  # COLD_CRASH
+			return "%s — Cooling for Harvest" % _tank.recipe_name
+		4:  # CONDITIONING
 			return "%s — Conditioning" % _tank.recipe_name
-		4:  # READY
+		5:  # READY
 			return "%s — Ready to Transfer" % _tank.recipe_name
-		5:  # CLEANING
+		7:  # FILTERING
+			return "%s — Filtering" % _tank.recipe_name
+		6:  # CLEANING
 			return "Cleaning..."
 	return "Unknown"
 
@@ -840,6 +844,19 @@ func _get_available_actions() -> Array:
 				"tooltip": "Drop temperature for cold lagering phase",
 				"callback": func():
 					_start_lager()
+			})
+
+		# ── Barrels: a stout is racked straight off the fermenter once it's done (BeerBarrels) ──
+		var cellar = get_node_or_null("/root/CaveCellarState")
+		if cellar and BeerBarrels.can_age(_tank.target_style):
+			var barrel_why := BeerBarrels.fill_block_reason(cellar, _tank)
+			actions.append({
+				"label": "Fill Barrels for Aging (%d)" % BeerBarrels.fill_count(cellar, _tank) if barrel_why == "" else "Fill Barrels",
+				"enabled": barrel_why == "",
+				"tooltip": barrel_why if barrel_why != "" else "Run a hose to your empty 53-gal barrels and fill them with a Bulldog, then put them in the cave (T) or on a barrel rack in here. What doesn't fit stays in the tank."
+					+ ("" if tank_state != FermentorTank.FermentorState.COLD_CRASH or _yeast_taken() else "\nHarvest the yeast first if you want to keep it."),
+				"callback": func():
+					_fill_barrels(cellar)
 			})
 
 		# ── Hose / Transfer / Filter actions ──
@@ -4028,6 +4045,19 @@ func _transfer_to_bright_tank(bbt) -> void:
 		return
 	print("[FermentorInteraction] Transferring beer from FMT #%d to BT #%d" % [_tank.tank_id, bbt.tank_id])
 	_tank.transfer_to_bright_tank(bbt)
+
+## Fill barrels by hand (BarrelFillMinigame); nothing leaves the tank until the player is done.
+func _fill_barrels(cellar) -> void:
+	var mg := BarrelFillMinigame.new()
+	mg.name = "BarrelFillMinigame"
+	get_tree().current_scene.add_child(mg)
+	var art := "res://assets/fermentors/%s_idle.png" % _tank.art_key()
+	mg.finished.connect(func(gals: Array, lost: float):
+		var n := BeerBarrels.fill_from(cellar, _tank, gals, lost)
+		if n > 0:
+			GameManager.show_toast("%d barrel%s filled. Put them on a barrel rack in here, or in the cave (stand where you want one and press T)." % [n, "" if n == 1 else "s"], 6.0))
+	mg.start({"recipe_name": _tank.recipe_name, "srm": _tank.beer_srm(), "tank_gal": _tank.rackable_gal(),
+		"barrels": BeerBarrels.fill_count(cellar, _tank), "tank_art": load(art) if ResourceLoader.exists(art) else null})
 
 ## Check if a viewport click position lands on any ConnectablePart's click area.
 ## Used during hose drag to decide if the click should pass through to a part.
