@@ -263,10 +263,12 @@ func plant(part: String, spots: PackedVector2Array, rng: RandomNumberGenerator, 
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = parts[part]
 		mm.instance_count = here.size()
+		var placed : Array[Transform3D] = []
 		for i in here.size():
 			var h := rng.randf_range(tall[0], tall[1])
 			var b := Basis(Vector3.UP, yaw + rng.randf_range(-turn, turn)).scaled(Vector3(1.0, h, 1.0) if flat else Vector3.ONE * h)
-			mm.set_instance_transform(i, Transform3D(b, Vector3(here[i].x - middle.x, 0, here[i].y - middle.y)))
+			placed.append(Transform3D(b, Vector3(here[i].x - middle.x, 0, here[i].y - middle.y)))
+			mm.set_instance_transform(i, placed[i])
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
 		node.position = Vector3(middle.x, 0, middle.y)        # the distance to it is measured from here
@@ -277,7 +279,8 @@ func plant(part: String, spots: PackedVector2Array, rng: RandomNumberGenerator, 
 			far.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 			far.multimesh.mesh = parts[part + "Far"]
 			far.multimesh.instance_count = mm.instance_count
-			far.multimesh.buffer = mm.buffer
+			for i in here.size():
+				far.multimesh.set_instance_transform(i, placed[i])
 			far.visibility_range_begin = PLAIN
 			far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.visibility_range_end = PLAIN
