@@ -641,15 +641,16 @@ static func _build_kettle(host: Node2D, cfg: Dictionary) -> Dictionary:
 
 ## Per-frame depth ordering + window. Pass/return the cached player so the vessel keeps
 ## the reference. Player behind → vessel draws over her (z=1) with a soft window cut at
-## her position; otherwise z=0 and the window closes.
-static func update_occlusion(host: Node2D, cached_player: Node2D, feet_local_y: float, hole_mat: ShaderMaterial) -> Node2D:
+## her position; otherwise z=0 and the window closes. floor_y: world y of the feet when
+## they aren't the host's own (a tank up in a stack stands where its bottom tank does).
+static func update_occlusion(host: Node2D, cached_player: Node2D, feet_local_y: float, hole_mat: ShaderMaterial, floor_y: float = INF) -> Node2D:
 	if cached_player == null or not is_instance_valid(cached_player):
 		var scene := host.get_tree().current_scene
 		cached_player = (scene.find_child("Player", true, false) as Node2D) if scene else null
 		if cached_player == null:
 			return null
 	var player_feet: float = cached_player.global_position.y + 28.0
-	var my_base: float = host.global_position.y + feet_local_y
+	var my_base: float = floor_y if floor_y != INF else host.global_position.y + feet_local_y
 	var behind: bool = player_feet < my_base
 	host.z_index = 1 if behind else 0
 	if hole_mat:

@@ -189,6 +189,7 @@ func _spawn_front_valve() -> void:
 	_valve.name = "FrontValve"
 	_valve.valve_id = "bottom_cone"
 	_valve.valve_size = 14.0
+	_valve.base_z = 0          # a tank standing in front covers it
 	# FV Visual goes from (-25,-40) to (25,40). Valve sits at bottom edge.
 	_valve.valve_offset = Vector2(0, 40)
 	if _tank.has_method("_uses_art") and _tank._uses_art():
@@ -217,6 +218,7 @@ func _create_proximity_area() -> void:
 	col.shape = shape
 	_area.add_child(col)
 	_tank.add_child.call_deferred(_area)
+	TankFloor.fit_reach.call_deferred(_tank, _area)      # once the tank has its real footprint
 	_area.body_entered.connect(_on_body_entered)
 	_area.body_exited.connect(_on_body_exited)
 	_area.input_event.connect(_on_area_input_event)
@@ -291,6 +293,8 @@ func _on_area_input_event(_viewport, event: InputEvent, _shape_idx) -> void:
 		# directly (handled by _input) or use the valve square to connect.
 		if _find_active_hose_drag() != null:
 			return
+		if TankFloor.nearest_on_floor(get_tree(), _tank.get_global_mouse_position()) != _tank:
+			return      # aisle floor between two tanks: the nearer one answers
 		print("[FermentorInteraction] Area click on FMT #%d" % _tank.tank_id)
 		_open_tank_or_stack_picker()
 
@@ -346,7 +350,8 @@ func _is_click_on_tank(viewport_pos: Vector2) -> bool:
 		_tank.global_position + visual.position,
 		visual.size
 	)
-	return rect.has_point(world_pos)
+	# Tanks in rows overlap on screen: the click belongs to the one in front.
+	return rect.has_point(world_pos) and TankFloor.front_most_at(get_tree(), world_pos) == _tank
 
 ## Check if the player is close enough for E-key interaction.
 func _is_player_near() -> bool:

@@ -42,7 +42,7 @@ var _t: float = 0.0
 var _dt: float = 1.0 / 60.0
 
 func _ready() -> void:
-	z_index = 1          # above the tank's art (TankArt / silhouette pieces)
+	z_index = 0          # added after the tank's art, so above it; a tank in front covers it
 	z_as_relative = true
 
 func _process(delta: float) -> void:

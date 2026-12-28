@@ -82,9 +82,12 @@ var _front_ghost: ColorRect = null
 ## Canvas layer for the ghost hint text.
 var _hint_layer: CanvasLayer = null
 var _hint_label: Label = null
+var _guides: PlacementGuides = null    # line-up lines + gap sizes (tanks only)
 
 ## Collision check margin (extra pixels around the vessel rect for spacing).
 const PLACEMENT_MARGIN: float = 10.0
+## Tanks may stand nearly shell to shell.
+const TANK_MARGIN: float = 4.0
 
 ## Ceiling height (ft) — the master constraint on how tall a horizontal-tank stack
 ## can grow (diameter+leg per tank). Standard brewery ceiling per the sizing spec.
@@ -359,6 +362,8 @@ func _input(event: InputEvent) -> void:
 			_refresh_ghost_size()
 			_rebuild_ghost_visuals()
 			_reposition_front_ghost()
+			if _guides != null and is_instance_valid(_guides) and _ghost_root != null:
+				_update_guides(_ghost_root.global_position, _snap_target != null)
 			get_viewport().set_input_as_handled()
 
 	# Right click or Escape — cancel
@@ -372,6 +377,8 @@ func _input(event: InputEvent) -> void:
 ## Place at `world_pos` if it's free; otherwise SAY why (the old silent red ghost
 ## read as "it won't put it down").
 func _try_place(world_pos: Vector2) -> void:
+	if _stack_target(world_pos) == null:
+		world_pos = _settled(world_pos)
 	if _is_placement_valid(world_pos):
 		confirm_move(world_pos)
 		return
@@ -407,6 +414,46 @@ func _nice_name(n: String) -> String:
 			out += " "
 		out += ch
 	return out.to_lower()
+
+# ─── Lining tanks up (user 12-28) ───────────────────────────────────────
+
+func _is_tank(v) -> bool:
+	return v is FermentorTank or v is BrightTank
+
+## Floor rects of every other tank standing in the room.
+func _other_tank_feet() -> Array:
+	var out: Array = []
+	for g in ["fermentor_tanks", "bright_tanks"]:
+		for t in get_tree().get_nodes_in_group(g):
+			if t == _moving_vessel or not is_instance_valid(t) or not (t as Node2D).is_visible_in_tree():
+				continue
+			if t is FermentorTank and ((t as FermentorTank).stack_below() != null \
+					or (_moving_vessel is FermentorTank and t in (_moving_vessel as FermentorTank).stack_members())):
+				continue                   # up in a rack, or coming along with us
+			var r := _object_floor_rect(t)
+			if r.size != Vector2.ZERO:
+				out.append(r)
+	return out
+
+func _facing_of(v: Node) -> String:
+	var f = v.get("facing")
+	return str(f) if f != null else ""
+
+## Lined up to within a hair of a glowing guide → sit exactly on it. Everywhere else
+## the tank goes precisely where the player points.
+func _settled(world_pos: Vector2) -> Vector2:
+	if not _is_tank(_moving_vessel):
+		return world_pos
+	return world_pos + PlacementGuides.settle(_moving_feet_rect(world_pos), _other_tank_feet(), _facing_of(_moving_vessel))
+
+func _update_guides(at: Vector2, snapped: bool) -> void:
+	if not _is_tank(_moving_vessel) or _ghost_root == null or not is_instance_valid(_ghost_root):
+		return
+	if _guides == null or not is_instance_valid(_guides):
+		_guides = PlacementGuides.new()
+		_ghost_root.get_parent().add_child(_guides)
+	_guides.visible = not snapped
+	_guides.show_for(_moving_feet_rect(at), _facing_of(_moving_vessel), _other_tank_feet())
 
 # ─── Ghost Preview ──────────────────────────────────────────────────────
 
@@ -514,6 +561,8 @@ func _update_ghost_position(world_pos: Vector2) -> void:
 	# Horizontal tank near a matching stack top: the ghost CLICKS onto that tank's
 	# saddle spots (like a pallet snapping into place) instead of trailing the mouse.
 	var snap_onto := _stack_target(world_pos)
+	if snap_onto == null:
+		world_pos = _settled(world_pos)
 	var place_pos := world_pos if snap_onto == null else _stack_snap_pos(snap_onto)
 	if _ghost_root != null and is_instance_valid(_ghost_root):
 		_ghost_root.global_position = place_pos
@@ -522,6 +571,7 @@ func _update_ghost_position(world_pos: Vector2) -> void:
 			if snap_onto != null:
 				_play_snap_click()
 
+	_update_guides(place_pos, snap_onto != null)
 	# Update color based on validity — tint the full mesh, not a footprint box.
 	var valid := _is_placement_valid(world_pos)
 	if _ghost_root != null and is_instance_valid(_ghost_root):
@@ -535,13 +585,16 @@ func _update_ghost_position(world_pos: Vector2) -> void:
 		if _hint_label:
 			_hint_label.text = "Click / E / A to place  •  Right-click / Esc / B to cancel"
 			if _moving_vessel != null and _moving_vessel.has_method("rotate_front_cw"):
-				_hint_label.text += "  •  R / Y to rotate front"
+				_hint_label.text += _turn_hint()
 			if snap_onto != null:
 				_hint_label.text = "✓ Snapped onto %s — click / E / A to set it down  •  Right-click / Esc / B to cancel" \
 					% snap_onto.get_display_name()
 	else:
 		if _hint_label:
 			_hint_label.text = "Can't place: %s" % _reject_reason
+
+func _turn_hint() -> String:
+	return "  •  R / Y to turn it around" if _moving_vessel is FermentorTank else "  •  R / Y to rotate front"
 
 func _create_hint() -> void:
 	_hint_layer = CanvasLayer.new()
@@ -553,7 +606,7 @@ func _create_hint() -> void:
 	_hint_label.text = ("Click / E / A to place against a wall  •  Right-click / Esc / B to cancel"
 		if _wall_only else "Click / E / A to place  •  Right-click / Esc / B to cancel")
 	if _moving_vessel != null and _moving_vessel.has_method("rotate_front_cw"):
-		_hint_label.text += "  •  R / Y to rotate front"
+		_hint_label.text += _turn_hint()
 	_hint_label.add_theme_font_size_override("font_size", 16)
 	_hint_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.8))
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -587,6 +640,11 @@ func _is_placement_valid(world_pos: Vector2) -> bool:
 		half_w * 2,
 		half_h * 2
 	)
+	var margin := PLACEMENT_MARGIN
+	# A tank takes the floor it STANDS on, not the tall body you see (user 12-28: rows
+	# needed far too much space).
+	if _is_tank(_moving_vessel):
+		vessel_rect = _moving_feet_rect(world_pos).grow(margin)
 	# Packaging lines reserve their pallet load / unload pads too, not just the machine.
 	if _moving_vessel.has_method("reserved_rect"):
 		var rr: Rect2 = _moving_vessel.reserved_rect()
@@ -595,7 +653,7 @@ func _is_placement_valid(world_pos: Vector2) -> bool:
 	# Check floor bounds
 	# The margin keeps things apart from EACH OTHER — not from the walls: a sink or
 	# shelf may sit flush against a wall (user 12-08: they "wouldn't put down" there).
-	if not _floor_bounds.encloses(vessel_rect.grow(-PLACEMENT_MARGIN)):
+	if not _floor_bounds.encloses(vessel_rect.grow(-margin)):
 		_reject_reason = "off floor: rect %s not inside bounds %s" % [str(vessel_rect), str(_floor_bounds)]
 		return false
 
@@ -669,7 +727,10 @@ func _is_placement_valid(world_pos: Vector2) -> bool:
 		var other_rect := _object_floor_rect(other)
 		if other_rect.size == Vector2.ZERO:
 			continue
-		if vessel_rect.intersects(other_rect):
+		var mine := vessel_rect
+		if _is_tank(_moving_vessel) and _is_tank(other):
+			mine = vessel_rect.grow(TANK_MARGIN - margin)
+		if mine.intersects(other_rect):
 			_reject_reason = "overlaps '%s' (group) rect %s" % [str(other.name), str(other_rect)]
 			return false
 
@@ -942,6 +1003,9 @@ func _cleanup() -> void:
 	if _ghost_root != null and is_instance_valid(_ghost_root):
 		_ghost_root.queue_free()
 	_ghost_root = null
+	if _guides != null and is_instance_valid(_guides):
+		_guides.queue_free()
+	_guides = null
 	_ghost = null
 	_ghost_label = null
 	_front_ghost = null

@@ -52,7 +52,23 @@ func rotate_front_cw() -> void:
 	var i: int = FRONT_ORDER.find(front_dir)
 	if i < 0:
 		i = 0
-	front_dir = FRONT_ORDER[(i + 1) % FRONT_ORDER.size()]
+	set_facing(FRONT_ORDER[(i + 1) % FRONT_ORDER.size()])
+
+## Same as front_dir, under the name VesselMoveManager restores when a move is cancelled.
+var facing: String:
+	get:
+		return front_dir
+
+## Turn it to face `f`. From the front the art is the same for south / east / west; a
+## tank facing north shows its back (rows back to back).
+func set_facing(f: String) -> void:
+	front_dir = f if f in FRONT_ORDER else "south"
+	if not ceiling_mount and is_node_ready():
+		_apply_art(get_node_or_null("CipArm") as Node2D)
+
+## The tank as E finds it: its footprint, not its tall body.
+func interaction_rect() -> Rect2:
+	return TankFloor.reach_rect(self) if not ceiling_mount else Rect2()
 
 # ─── Footprint / body / walk-behind (shared VesselSilhouette) ────────────────
 
@@ -92,6 +108,7 @@ func _apply_footprint() -> void:
 	arm.material = _hole_mat
 	arm.queue_redraw()
 	_apply_art(arm)
+	TankFloor.fit_reach(self, get_node_or_null("BrightTankInteractArea") as Area2D)
 
 ## The Blender render (assets/tanks/bbt_<bbl>) in the FVs' house look: hides the
 ## drawn silhouette; collision + floor pad take the render's floor depth.
@@ -101,6 +118,8 @@ func _apply_art(arm: Node2D) -> void:
 		if _rig and _rig.art:
 			_rig.art.visible = false
 		return
+	if front_dir == "north" and TankArtRig.has_art(key + "_back"):
+		key += "_back"
 	for c in get_children():
 		if (c is Polygon2D or c is Line2D) and c.name != "Footprint":
 			c.visible = false
@@ -126,6 +145,8 @@ func _apply_art(arm: Node2D) -> void:
 			pad.polygon = PackedVector2Array([Vector2(-fw / 2.0, _feet_local_y + fd / 2.0), Vector2(fw / 2.0, _feet_local_y + fd / 2.0),
 				Vector2(fw / 2.0, _feet_local_y - fd / 2.0), Vector2(-fw / 2.0, _feet_local_y - fd / 2.0)])
 	_seat_front_valve()
+	TankFloor.seat_shadow(self, _rig.art, _rig.mat)
+	TankFloor.seat_label(self, _rig.art, front_dir == "north")
 
 func uses_art() -> bool:
 	return _rig != null and _rig.art != null and _rig.art.visible
@@ -136,6 +157,8 @@ func _seat_front_valve() -> void:
 	if v and uses_art():
 		v.set("valve_offset", _rig.outlet_local())
 		v.position = _rig.outlet_local()
+		v.set("draw_marker", front_dir != "north")   # nothing on the back of a tank
+		v.queue_redraw()
 
 func set_paint(p: Dictionary) -> void:
 	paint = TankPaint.normalized(p)
@@ -190,6 +213,7 @@ func is_draining_to_kegs() -> bool:
 
 func _process(delta: float) -> void:
 	_cached_player = VesselSilhouette.update_occlusion(self, _cached_player, _feet_local_y, _hole_mat)
+	TankFloor.tick(self, _cached_player, delta)
 	var cip_on := cip_is_running()
 	_flow_scan_t -= delta
 	if _flow_scan_t <= 0.0:

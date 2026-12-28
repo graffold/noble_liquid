@@ -94,6 +94,26 @@ func _apply_footprint() -> void:
 	if _uses_art():
 		_apply_art()
 	_ensure_cip_arm()
+	TankFloor.fit_reach(self, get_node_or_null("FermentorInteractArea") as Area2D)
+
+# ─── Facing (rows back to back) ──────────────────────────────────────────────
+
+## Which side its front (manway, valves) is on: "south" shows the front, "north" the
+## back. Turned with R / Y while placing it.
+@export var facing: String = "south"
+
+func set_facing(f: String) -> void:
+	facing = "north" if f == "north" else "south"
+	if _uses_art():
+		_apply_art()
+
+## Turn it around (VesselMoveManager calls this on R / pad Y).
+func rotate_front_cw() -> void:
+	set_facing("south" if facing == "north" else "north")
+
+## The tank as E finds it: its footprint, not its tall body.
+func interaction_rect() -> Rect2:
+	return TankFloor.reach_rect(stack_base()) if not ceiling_mount else Rect2()
 
 ## The rendered unitank HAS its own CIP arm (left side, blue valve, spout pointing
 ## down) and a cone dump valve. Those are the hook-up points — no drawn arm.
@@ -128,6 +148,8 @@ func _seat_front_valve() -> void:
 	if v and _uses_art():
 		v.set("valve_offset", art_valve_local())
 		v.position = art_valve_local()
+		v.set("draw_marker", facing != "north")      # nothing on the back of a tank
+		v.queue_redraw()
 
 ## The permanent CIP / spray-ball arm (top → down the side to brewer height),
 ## where the CIP supply hose clamps on. See CipArm.
@@ -199,8 +221,16 @@ func art_key() -> String:
 		return ""
 	return key
 
-func _art_meta() -> Dictionary:
+## The picture shown: art_key(), or its back view when it faces north.
+func _view_key() -> String:
 	var key := art_key()
+	if facing == "north" and key != "" and art_meta_all().has(key + "_back") \
+			and ResourceLoader.exists(ART_DIR + key + "_back_idle.png"):
+		return key + "_back"
+	return key
+
+func _art_meta() -> Dictionary:
+	var key := _view_key()
 	return art_meta_all().get(key, {}) if key != "" else {}
 
 func _uses_art() -> bool:
@@ -229,7 +259,7 @@ func _apply_art() -> void:
 		art.centered = false
 		art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		add_child(art)
-	var key := art_key()
+	var key := _view_key()
 	art.texture = load(ART_DIR + key + "_idle.png")
 	art.offset = -_v2(m.anchor)
 	art.scale = Vector2.ONE * 0.5 * k
@@ -258,7 +288,10 @@ func _apply_art() -> void:
 		art.add_child(fx)
 	fx.offset = art.offset
 	fx.visible = false
+	fx.scale.x = -1.0 if key.ends_with("_back") else 1.0     # from behind, the blow-off is on the other side
 	_seat_front_valve()
+	TankFloor.seat_shadow(self, art, _paint_mat)
+	TankFloor.seat_label(self, art, facing == "north")
 	fx.material = _hole_mat
 	_art_frames = []
 	_art_running = false
@@ -319,7 +352,7 @@ func _tick_art(delta: float) -> void:
 		if fx:
 			fx.visible = false
 		if not _art_fx_mode:
-			art.texture = load(ART_DIR + art_key() + "_idle.png")
+			art.texture = load(ART_DIR + _view_key() + "_idle.png")
 	_art_running = run
 
 ## Repaint this tank (TankPaint dict: body / trim / fit → {c: [r,g,b], f: finish}).
@@ -376,7 +409,10 @@ func _tick_see(delta: float) -> void:
 		_paint_mat.set_shader_parameter("krausen", 0.03 if state == FermentorState.FERMENTING else 0.0)
 
 func _process(_delta: float) -> void:
-	_cached_player = VesselSilhouette.update_occlusion(self, _cached_player, _feet_local_y, _hole_mat)
+	var base := stack_base()
+	_cached_player = VesselSilhouette.update_occlusion(self, _cached_player, _feet_local_y, _hole_mat,
+			base.global_position.y + base._feet_local_y)
+	TankFloor.tick(self, _cached_player, _delta)
 	_tick_art(_delta)
 	_tick_see(_delta)
 	if cip_phase == "caustic_running" or cip_phase == "sani_running":
@@ -2159,6 +2195,7 @@ func get_save_data() -> Dictionary:
 		"custom_name": custom_name,
 		"paint": paint.duplicate(true),
 		"stack_below_id": stack_below_id,
+		"facing": facing,
 		"co2_produced_lbs_total": co2_produced_lbs_total,
 		"co2_recaptured_lbs": co2_recaptured_lbs,
 	}
@@ -2259,6 +2296,7 @@ func load_save_data(data: Dictionary) -> void:
 			height_ft = float(up["height_ft"])
 			cone_drop_ft = float(up["cone_drop_ft"])
 	paint = TankPaint.normalized(data.get("paint", {}))
+	facing = "north" if data.get("facing", "south") == "north" else "south"
 	_apply_footprint()
 	# Restore the stack link once ALL tanks are loaded (relink by tank_id, then the
 	# base re-lays-out the stack heights + collision).

@@ -157,6 +157,7 @@ func _spawn_front_valve() -> void:
 	_valve.name = "FrontValve"
 	_valve.valve_id = "bottom_cone"
 	_valve.valve_size = 14.0
+	_valve.base_z = 0          # a tank standing in front covers it
 	# BBT Visual goes from (-30,-40) to (30,40). Valve sits at bottom edge.
 	_valve.valve_offset = Vector2(0, 40)
 	_tank.add_child.call_deferred(_valve)
@@ -176,6 +177,7 @@ func _create_proximity_area() -> void:
 	col.shape = shape
 	_area.add_child(col)
 	_tank.add_child.call_deferred(_area)
+	TankFloor.fit_reach.call_deferred(_tank, _area)      # once the tank has its real footprint
 	_area.body_entered.connect(func(b):
 		if b is CharacterBody2D:
 			_player_inside = true
@@ -211,6 +213,8 @@ func _on_area_input_event(_viewport, event: InputEvent, _shape_idx) -> void:
 		# to ConnectableParts on the floor.
 		if _find_active_hose_drag() != null:
 			return
+		if TankFloor.nearest_on_floor(get_tree(), _tank.get_global_mouse_position()) != _tank:
+			return      # aisle floor between two tanks: the nearer one answers
 		print("[BrightTankInteraction] Area click on BT #%d" % _tank.tank_id)
 		_open_tank_menu()
 
@@ -259,7 +263,8 @@ func _is_click_on_tank(viewport_pos: Vector2) -> bool:
 		_tank.global_position + visual.position,
 		visual.size
 	)
-	return rect.has_point(world_pos)
+	# Tanks in rows overlap on screen: the click belongs to the one in front.
+	return rect.has_point(world_pos) and TankFloor.front_most_at(get_tree(), world_pos) == _tank
 
 # ─── Tank Menu ──────────────────────────────────────────────────────────
 

@@ -208,6 +208,25 @@ func _input(event: InputEvent) -> void:
 			_do_interact(r["entry"])
 			return
 
+	# FACING WINS among tanks (user 12-28): in the aisle between two rows you touch a
+	# tank on every side, so the one she's looking at opens.
+	if _is_tank(ranked[0]["entry"]["owner"]):
+		var tanks: Array = []
+		for r in ranked:
+			var o = r["entry"]["owner"]
+			if _is_tank(o) and not tanks.has(o):
+				tanks.append(o)
+		var mover_f = mover.get("last_facing") if mover else null
+		if tanks.size() > 1 and mover_f is Vector2:
+			var looked_at := TankFloor.faced(player_pos, mover_f, tanks)
+			if looked_at != null:
+				var hits: Array = ranked.filter(func(r): return r["entry"]["owner"] == looked_at)
+				if hits.size() == 1:
+					_do_interact(hits[0]["entry"], true)
+				else:
+					_show_picker(hits.slice(0, 6), player_pos)     # a stack: which level?
+				return
+
 	# TOUCHING WINS: if the player is physically against exactly one vessel, open
 	# it directly — never ask which one. (You're standing on the tank you want.)
 	var touch_hits: Array = ranked.filter(func(r): return r["dist"] <= TOUCH_DIST)
@@ -237,6 +256,9 @@ func _input(event: InputEvent) -> void:
 		# the highlighted one (user 12-08; kegs used to silently open keg #1).
 		# A pallet of kegs can crowd in a dozen: list the nearest 6.
 		_show_picker(ambiguous.slice(0, 6), player_pos)
+
+func _is_tank(owner_node) -> bool:
+	return owner_node is FermentorTank or owner_node is BrightTank
 
 # ─── Beer cases (user 12-17) ───────────────────────────────────────────
 
