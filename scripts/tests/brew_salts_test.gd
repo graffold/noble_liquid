@@ -42,6 +42,9 @@ func _run() -> void:
 	for b in BeerStyleDatabase.all_styles():
 		var st: String = b.style_name
 		var r: Dictionary = BrewSalts.range_for(st)
+		if SourBeer.is_sour_style(st):
+			_check(r.is_empty() and BrewSalts.hint_for(st) == "" and SourFinish.hint_for(st) != "", "%s: no salt, its last points are SourFinish's" % st)
+			continue
 		var a := BrewSalts.perfect_ppm(st, b.srm_min)
 		var z := BrewSalts.perfect_ppm(st, b.srm_max)
 		var ok: bool = a >= r["lo"] and a <= r["hi"] and z >= r["lo"] and z <= r["hi"] and absf(a - z) > 20.0

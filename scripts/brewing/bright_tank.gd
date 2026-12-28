@@ -98,6 +98,9 @@ func _apply_footprint() -> void:
 	})
 	_feet_local_y = r["feet_local_y"]
 	_hole_mat = r["hole_mat"]
+	var visual := get_node_or_null("Visual") as ColorRect
+	if visual:
+		_body_full = Rect2(visual.position, visual.size)
 	# Permanent CIP / spray-ball arm down to brewer height (see CipArm).
 	var arm := get_node_or_null("CipArm") as CipArm
 	if arm == null:
@@ -146,7 +149,26 @@ func _apply_art(arm: Node2D) -> void:
 				Vector2(fw / 2.0, _feet_local_y - fd / 2.0), Vector2(-fw / 2.0, _feet_local_y - fd / 2.0)])
 	_seat_front_valve()
 	TankFloor.seat_shadow(self, _rig.art, _rig.mat)
-	TankFloor.seat_label(self, _rig.art, front_dir == "north")
+	_seat_view()
+
+## Does the tipped view (TankView) change how this tank looks?
+func tank_leans() -> bool:
+	return uses_art() and TankView.leans(_rig.meta)
+
+var _lean_shown := -1.0
+var _body_full := Rect2()                     # the "Visual" body box in the full view
+
+## Everything that sits on the picture, at the angle the tanks are seen from now.
+func _seat_view() -> void:
+	_lean_shown = TankView.lean
+	if not uses_art():
+		return
+	TankView.apply(_rig.art, _rig.meta)
+	var visual := get_node_or_null("Visual") as ColorRect
+	if visual:
+		var body := _rig.body_rect() if TankView.lean < 1.0 else _body_full
+		visual.position = body.position
+		visual.size = body.size
 
 func uses_art() -> bool:
 	return _rig != null and _rig.art != null and _rig.art.visible
@@ -214,6 +236,8 @@ func is_draining_to_kegs() -> bool:
 func _process(delta: float) -> void:
 	_cached_player = VesselSilhouette.update_occlusion(self, _cached_player, _feet_local_y, _hole_mat)
 	TankFloor.tick(self, _cached_player, delta)
+	if _lean_shown != TankView.lean:
+		_seat_view()
 	var cip_on := cip_is_running()
 	_flow_scan_t -= delta
 	if _flow_scan_t <= 0.0:
@@ -259,7 +283,7 @@ func cip_reg_id() -> int:
 func art_cip_ports() -> Dictionary:
 	if not uses_art() or not _rig.meta.has("cip_port"):
 		return {}
-	return { "port": _rig.px_to_local(TankArtRig._v2(_rig.meta.cip_port)), "outlet": _rig.outlet_local() }
+	return { "port": _rig.px_to_local(TankView.side_px(_rig.meta, TankArtRig._v2(_rig.meta.cip_port))), "outlet": _rig.outlet_local() }
 
 ## Inside shape (metres) + projection to tank-local px, for CipTankFx.
 func cip3d_frame() -> Dictionary:
@@ -268,7 +292,7 @@ func cip3d_frame() -> Dictionary:
 	var c3 = _rig.meta.get("cip3d", null)
 	if not (c3 is Dictionary):
 		return {}
-	return { "geo": c3, "o": _rig.px_to_local(TankArtRig._v2(c3.o)), "s": 0.5 * _rig.k }
+	return { "geo": TankView.geo(_rig.meta), "o": _rig.px_to_local(TankArtRig._v2(c3.o)), "s": 0.5 * _rig.k }
 
 func _now_gm() -> float:
 	var cs = get_node_or_null("/root/CipSupplies")
@@ -704,14 +728,18 @@ func _calculate_quality() -> void:
 	batch_data["cellar_days"] = days_since_packaged
 	_note_salts()
 
-## First taste of a batch: what the salts did goes in the Brewer's Notebook, once.
+## First taste of a batch: what the salts (or a sour's sourness) did goes in the Brewer's Notebook, once.
 func _note_salts() -> void:
 	if batch_data.get("salts_noted", false):
 		return
 	batch_data["salts_noted"] = true
 	var style := str(batch_data.get("target_style", ""))
 	var srm := float(batch_data.get("actual_srm", 0.0))
-	var c := Seltzer.check(batch_data) if Seltzer.is_seltzer(batch_data) else BrewSalts.check(batch_data.get("salts", {}), style, str(batch_data.get("water", "city")), srm, float(batch_data.get("water_ppm", -1.0)))
+	var c := BrewSalts.check(batch_data.get("salts", {}), style, str(batch_data.get("water", "city")), srm, float(batch_data.get("water_ppm", -1.0)))
+	if SourBeer.is_sour_style(style):      # salts do nothing for a sour
+		c = {"say": "", "clue": SourFinish.clue(SourFinish.check(batch_data))}
+	elif Seltzer.is_seltzer(batch_data):
+		c = Seltzer.check(batch_data)
 	var nb = get_node_or_null("/root/BrewersNotebook")
 	if nb:
 		nb.unlock_entry("peak_freshness")
@@ -721,7 +749,7 @@ func _note_salts() -> void:
 	if bl:
 		bl.note_first_taste(int(batch_data.get("brew_id", -1)), quality_result.total_score, srm, c)
 	var gm = get_node_or_null("/root/GameManager")
-	if gm and gm.has_method("show_toast") and str(c["say"]) != "":
+	if gm and gm.has_method("show_toast") and BrewSalts.clue(c) != "":
 		gm.show_toast("First taste of %s: %s" % [str(batch_data.get("recipe_name", style)), BrewSalts.clue(c)], 5.0)
 
 # ─── Save / Load ────────────────────────────────────────────────────────────

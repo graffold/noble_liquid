@@ -41,7 +41,16 @@ const float PX_PER_M_UP = 70.0;     // ... and up the tank
 
 // Tanks stand in rows, so the shadow on the floor is drawn by itself, under all of them
 // (TankFloor.seat_shadow): 0 = the whole picture, 1 = tank only, 2 = floor shadow only.
+// 3 = a picture that only holds things beside the tank (the blow-off hose + bucket).
 uniform int part = 0;
+
+// How far overhead the tank is seen from (TankView): 1 = as rendered, 0 = straight down.
+uniform float lean = 1.0;
+uniform vec2 foot = vec2(0.0);      // where its middle meets the floor, texture px
+uniform vec2 shape_r = vec2(1.0);   // shell radius, outlet radius
+uniform vec4 shape_z = vec4(0.0);   // heights: outlet, shell bottom, shell top, + dome
+uniform bool ghost = false;         // a placing ghost: takes the green / red tint
+uniform bool dish = false;          // dished bottom (bright tank), not a cone
 
 uniform float see = 0.0;
 uniform float fill_h = 0.0;
@@ -49,12 +58,14 @@ uniform vec3 beer_col = vec3(0.80, 0.58, 0.22);
 uniform float krausen = 0.0;
 
 varying vec2 world_pos;
+varying vec4 own;                   // the sprite's own modulate, before any texture
 uniform vec2 hole_center = vec2(0.0);
 uniform float hole_radius = 0.0;
 uniform float hole_soft = 20.0;
 uniform float hole_min_alpha = 0.45;
 
 void vertex() {
+	own = COLOR;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 0.0, 1.0)).xy;
 }
 
@@ -62,6 +73,82 @@ void vertex() {
 // sRGB-encoded PNGs: decode them back to the linear values they were rendered as.
 float to_lin(float x) {
 	return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4);
+}
+
+// The height of the tank's surface seen at p (texture px from `foot`) when height leans
+// up the picture by k. -1 = p isn't on the body.
+float surface(vec2 p, float k) {
+	float R = shape_r.x;
+	float c2 = R * R - p.x * p.x;
+	if (c2 <= 0.0) { return -1.0; }
+	float yc = sqrt(c2);
+	float a = p.y + k * shape_z.z;
+	float b = k * shape_z.w;
+	float m = R * R + b * b;
+	float disc = a * a * b * b - m * (a * a - c2);
+	if (disc >= 0.0) {                                     // the dome
+		float s = (sqrt(disc) - a * b) / m;
+		if (s >= 0.0) { return shape_z.z + shape_z.w * s; }
+	}
+	float z = (yc - p.y) / k;                              // the shell's front
+	if (z > shape_z.z) { return -1.0; }
+	if (z >= shape_z.y) { return z; }
+	float deep = shape_z.y - shape_z.x;
+	if (dish) {
+		a = p.y + k * shape_z.y;
+		b = k * deep;
+		m = R * R + b * b;
+		disc = a * a * b * b - m * (a * a - c2);
+		float w = disc >= 0.0 ? (a * b - sqrt(disc)) / m : -1.0;
+		return w >= 0.0 && w <= 1.0 ? shape_z.y - deep * w : -1.0;
+	}
+	float q = (R - shape_r.y) / deep;                      // the cone's front
+	float r0 = shape_r.y - q * shape_z.x;
+	float A = q * q - k * k;
+	float B = r0 * q - p.y * k;
+	float C = r0 * r0 - p.x * p.x - p.y * p.y;
+	disc = B * B - A * C;
+	if (disc < 0.0) { return -1.0; }
+	A = abs(A) < 0.0001 ? 0.0001 : A;
+	float z1 = (-B + sqrt(disc)) / A;
+	float z2 = (-B - sqrt(disc)) / A;
+	float best = -1.0;
+	if (z1 >= shape_z.x && z1 <= shape_z.y && p.y + k * z1 >= 0.0) { best = z1; }
+	if (z2 >= shape_z.x && z2 <= shape_z.y && p.y + k * z2 >= 0.0) { best = max(best, z2); }
+	return best;
+}
+
+bool on_render_body(vec2 p) {
+	return surface(p, 1.0) >= 0.0 || surface(p - vec2(0.0, 3.0), 1.0) >= 0.0;
+}
+
+// Where in the render to look for what is seen at p when tipped. xy = the place (from
+// `foot`), z = how much the render is squeezed there, w = 0 when there's nothing.
+vec4 tipped(vec2 p) {
+	if (part != 3) {
+		float z = surface(p, lean);
+		if (z >= 0.0) {
+			return vec4(p.x, p.y - z * (1.0 - lean), z < shape_z.z ? 1.0 / lean : 1.0, 1.0);
+		}
+		float ax = abs(p.x);
+		if (ax < shape_r.x) {
+			if (p.y < -lean * shape_z.z) {                 // lugs round the dome's far rim
+				return vec4(p.x, p.y - shape_z.z * (1.0 - lean), 1.0, 1.0);
+			}
+			float toe = shape_r.x * 0.75 - 34.0;           // the front legs; feet + rail as they are
+			vec2 leg = vec2(p.x, p.y < toe ? toe - (toe - p.y) / lean : p.y);
+			if ((ax > shape_r.x * 0.45 || p.y > toe) && !on_render_body(leg)) {
+				return vec4(leg, p.y < toe ? 1.0 / lean : 1.0, 1.0);
+			}
+			if (ax > shape_r.x * 0.45) { return vec4(0.0); }
+		}
+	}
+	if (p.y < -lean * shape_z.z) {                         // pipes level with the dome
+		return vec4(p.x, p.y - shape_z.z * (1.0 - lean), 1.0, 1.0);
+	}
+	vec2 side = vec2(p.x, p.y < 0.0 ? p.y / lean : p.y);   // pipes beside it, outlet valve
+	if (part != 3 && on_render_body(side)) { return vec4(0.0); }
+	return vec4(side, p.y < 0.0 ? 1.0 / lean : 1.0, 1.0);
 }
 
 vec3 rainbow(float t) {
@@ -95,15 +182,15 @@ vec3 world_normal(vec2 n) {
 // The normal at uv, evened out over its neighbours: the pass is 8-bit and a little
 // grainy, which would make a mirror edge crawl. Pixels across a crease are left out.
 // z = how much of the patch agreed (low on thin edges, where a glint would sparkle).
-vec3 smooth_normal(sampler2D tex, vec2 uv, vec2 texel) {
-	vec2 g = texture(tex, uv).gb;
+vec3 smooth_normal(sampler2D tex, vec2 uv, vec2 texel, vec2 gx, vec2 gy) {
+	vec2 g = textureGrad(tex, uv, gx, gy).gb;
 	vec2 mid = vec2(to_lin(g.x), to_lin(g.y)) * 2.0 - 1.0;
 	bool lost = length(mid) > 1.25;                    // a black pixel: borrow from around it
 	vec2 sum = lost ? vec2(0.0) : mid;
 	float wt = lost ? 0.0 : 1.0;
 	for (int y = -2; y <= 2; y++) {
 		for (int x = -2; x <= 2; x++) {
-			g = texture(tex, uv + vec2(float(x), float(y)) * texel).gb;
+			g = textureGrad(tex, uv + vec2(float(x), float(y)) * texel, gx, gy).gb;
 			vec2 q = vec2(to_lin(g.x), to_lin(g.y)) * 2.0 - 1.0;
 			float w = length(q) > 1.25 ? 0.0 : (lost ? 1.0 : 1.0 - smoothstep(0.15, 0.40, distance(q, mid)));
 			sum += q * w;
@@ -196,29 +283,42 @@ vec3 finish(int f, vec3 c, vec3 base, vec4 lit, vec3 nrm, vec2 px) {
 }
 
 void fragment() {
-	vec4 idle = texture(TEXTURE, UV);
+	vec2 uv = UV;
+	vec2 gx = dFdx(UV);
+	vec2 gy = dFdy(UV);
+	float here = 1.0;
+	bool tip = lean < 0.999;
+	if (tip && part != 2) {
+		vec4 t = tipped(UV / TEXTURE_PIXEL_SIZE - foot);
+		uv = (t.xy + foot) * TEXTURE_PIXEL_SIZE;
+		gx.y *= t.z;
+		gy.y *= t.z;
+		here = t.w * step(0.0, uv.y) * step(uv.y, 1.0);
+	}
+	vec4 idle = textureGrad(TEXTURE, uv, gx, gy);
+	idle.a *= here;
 	vec3 rgb = idle.rgb;
 	float a = idle.a;
 	float shadow = 0.0;
 	if (has_passes) {
-		vec4 mk = texture(tex_mask, UV);
+		vec4 mk = textureGrad(tex_mask, uv, gx, gy);
 		float s = mk.r + mk.g + mk.b;
 		shadow = (1.0 - smoothstep(0.1, 0.3, s)) * (1.0 - smoothstep(0.62, 0.80, a))
 				* (1.0 - smoothstep(0.25, 0.40, max(rgb.r, max(rgb.g, rgb.b))));
 		if (s > 0.02) {
-			vec4 lit = texture(tex_lit, UV);
+			vec4 lit = textureGrad(tex_lit, uv, gx, gy);
 			vec3 nrm = vec3(0.0);
 			if (fin_body + fin_trim + fin_fit > 0) {
-				nrm = smooth_normal(tex_metal, UV, TEXTURE_PIXEL_SIZE);
+				nrm = smooth_normal(tex_metal, uv, TEXTURE_PIXEL_SIZE, gx, gy);
 			}
-			vec2 px = UV / TEXTURE_PIXEL_SIZE;
+			vec2 px = uv / TEXTURE_PIXEL_SIZE;
 			vec3 p = (mk.r * finish(fin_body, col_body, idle.rgb, lit, nrm, px)
 					+ mk.g * finish(fin_trim, col_trim, idle.rgb, lit, nrm, px)
 					+ mk.b * finish(fin_fit, col_fit, idle.rgb, lit, nrm, px)) / s;
 			rgb = mix(idle.rgb, clamp(p, 0.0, 1.0), clamp(s, 0.0, 1.0));
 		}
 		if (see > 0.001) {
-			vec4 lq = texture(tex_liquid, UV);
+			vec4 lq = textureGrad(tex_liquid, uv, gx, gy) * here;
 			lq.r = to_lin(lq.r);
 			float ta = a * mix(1.0, 0.22, see);
 			float in_beer = lq.a * step(lq.r, fill_h) * step(0.002, fill_h);
@@ -240,8 +340,17 @@ void fragment() {
 		vec2 e = min(UV, 1.0 - UV) / TEXTURE_PIXEL_SIZE;
 		a = idle.a * shadow * smoothstep(0.0, 36.0, min(e.x, e.y));
 		rgb = idle.rgb;
+		if (tip) {
+			// a tipped tank throws a short shadow, and shows floor the render had it standing on
+			vec2 q = (UV / TEXTURE_PIXEL_SIZE - foot) / shape_r.x - vec2(0.14, 0.10);
+			float soft = 0.55 * (1.0 - smoothstep(0.75, 1.25, length(q)));
+			a = mix(soft, a * idle.a, smoothstep(0.75, 1.0, lean));
+			rgb = mix(vec3(0.02), rgb, smoothstep(0.75, 1.0, lean));
+		}
 	}
-	COLOR = vec4(rgb, a) * vec4(1.0, 1.0, 1.0, COLOR.a);
+	// COLOR comes in holding the picture's alpha at UV: the wrong place once it's tipped
+	COLOR = vec4(rgb, a * (!tip ? COLOR.a : (part == 2 ? own.a : own.a * idle.a)));
+	if (ghost) { COLOR.rgb *= own.rgb; }
 	if (hole_radius > 0.0) {
 		float dd = distance(world_pos, hole_center);
 		float h = smoothstep(hole_radius - hole_soft, hole_radius, dd);

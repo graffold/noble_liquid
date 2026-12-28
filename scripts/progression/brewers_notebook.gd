@@ -142,14 +142,21 @@ func _register_entries() -> void:
 		"WHAT'S IN YOUR WATER: spring and well water already holds some salt, and it " +
 		"changes with the season and the week. Measure the hot liquor tank before a " +
 		"brew and the number goes in your brew log. Skip it and the beer is just as " +
-		"good, but your notes can only guess.")
+		"good, but your notes can only guess.\n\n" +
+		"SOURS are different. Salts don't help them, so their last points come from " +
+		"somewhere else:\n" +
+		"• Quick sours: the right pH. Each style has its own, and a sweeter beer can be " +
+		"more sour. With fruit in it, make the beer as sweet as the fruit.\n" +
+		"• Barrel-aged sours: the right age, enough wood but not too much, a barrel spot " +
+		"that isn't too hot and dry, and blending young beer with old.")
 	_add_entry("peak_freshness", "Peak Freshness", "Packaging",
 		"Every beer has a best time to drink it, counted from the day it goes " +
 		"into the bright tank. Only a beer at its peak gets all the points over 94.\n\n" +
 		"• Hazy and wet-hopped IPAs: the first 14 days\n" +
 		"• Other IPAs, pale ales and wheat beers: the first 21 days\n" +
 		"• Lagers, ambers, stouts and porters: the first 42 days\n" +
-		"• Barleywines, old ales and strong Belgians: day 28 to day 168\n\n" +
+		"• Barleywines, old ales and strong Belgians: day 28 to day 168\n" +
+		"• Quick sours: the first 84 days. Barrel-aged sours: the first year\n\n" +
 		"Cases in a cold box age at half speed. Count back from the FEST to pick " +
 		"your brew day.")
 
@@ -521,6 +528,9 @@ func _write_salt_page() -> void:
 		for who in salt_tips[style]:
 			var n: Dictionary = salt_tips[style][who]
 			var said := "%d ppm at SRM %d" % [int(n["lo"]), roundi(n["srm"])] if n["lo"] == n["hi"] else "%d to %d ppm" % [int(n["lo"]), int(n["hi"])]
+			if str(n["salt"]) == SaltTalk.PH:
+				t += "\n• %s: pH %s" % [who, "%.2f" % float(n["lo"]) if n["lo"] == n["hi"] else "%.2f to %.2f" % [float(n["lo"]), float(n["hi"])]]
+				continue
 			t += "\n• %s: %s, %s" % [who, BrewSalts.short_name(str(n["salt"])).to_lower(), said]
 	e.body = t
 

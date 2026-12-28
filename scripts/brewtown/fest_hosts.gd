@@ -179,7 +179,7 @@ static func fest_styles(fest_name: String) -> Array:
 	return []
 
 ## Every NPC brewery's beer for this fest (before your stock + luck):
-## { brewery: { score, style, water_adj, salts, salt_adj } }. All 19 enter every fest.
+## { brewery: { score, style, water_adj, salts, salt_adj, sour_adj } }. All 19 enter every fest.
 static func field_for(fest_name: String) -> Dictionary:
 	var styles := fest_styles(fest_name)
 	var out := {}
@@ -385,7 +385,7 @@ func _consume_for_entry(brewery: String) -> void:
 # ── The race ──────────────────────────────────────────────────────────────────
 
 ## Expected standings (no luck), best first:
-## [{ brewery, brewer, rating, style, water_adj, boost, est, host }].
+## [{ brewery, brewer, rating, style, water_adj, salts, salt_adj, sour_adj, boost, est, host }].
 func forecast(fest_name: String) -> Array:
 	_ensure_seeded()
 	var out: Array = []
@@ -395,6 +395,7 @@ func forecast(fest_name: String) -> Array:
 		var boost := boost_for(b, fest_name)
 		out.append({ "brewery": b, "brewer": brewer_of(b), "rating": float(r["score"]),
 			"style": r["style"], "water_adj": float(r["water_adj"]),
+			"salts": r["salts"], "salt_adj": float(r["salt_adj"]), "sour_adj": float(r["sour_adj"]),
 			"boost": boost, "est": float(r["score"]) + boost, "host": host_of(fest_name) == b })
 	out.sort_custom(func(a, c): return float(a["est"]) > float(c["est"]))
 	return out

@@ -38,6 +38,8 @@ const UNSETTLED_MULT := 0.97         # bottled before it settled: a touch cloudy
 const BONUS_PER_NOTE := 0.03
 const BONUS_NOTES_MAX := 0.09
 const BONUS_YOUNG_OLD := 0.05
+const OLD_SAVE_O2 := 0.2             # beer pumped in before the tank kept track…
+const OLD_SAVE_SRM := 6.0            # …of its air and color
 
 var custom_name: String = ""
 var capacity_bbl: float = SourVesselSpec.BLEND_STARTER_BBL
@@ -85,7 +87,8 @@ func sources() -> Array:
 		var age: float = f.sour_age()
 		out.append({"node": f, "idx": -1, "label": f.get_display_name(), "gal": f.fill_bbl * GAL_PER_BBL,
 			"age": age, "stage": String(f.sour_stage().get("key", "")), "flavor": f.current_flavor(),
-			"sugar": SourTimeline.sugar(age), "start_day": f.sour_start_day(), "batch": f.batch_data})
+			"sugar": SourTimeline.sugar(age), "start_day": f.sour_start_day(), "batch": f.batch_data,
+			"o2": SourTimeline.FOEDER_O2, "srm": FermentorTank.recipe_srm(f.batch_data)})
 	for r in get_tree().get_nodes_in_group("barrel_pallets"):
 		if not is_instance_valid(r) or not r.has_method("barrel_flavor"):
 			continue
@@ -97,13 +100,14 @@ func sources() -> Array:
 			out.append({"node": r, "idx": i, "label": "Rack %s · barrel %d (%s)" % [String(r.name).trim_prefix("BarrelPallet"), i + 1, r.spot_feel()],
 				"gal": r.available_gal(i), "age": age, "stage": String(r.barrel_stage(i).get("key", "")),
 				"flavor": r.barrel_flavor(i), "sugar": SourTimeline.sugar(age),
-				"start_day": int(bd.get("sour_start_day", 0)), "batch": bd})
+				"start_day": int(bd.get("sour_start_day", 0)), "batch": bd,
+				"o2": r.sour_o2(i), "srm": FermentorTank.recipe_srm(bd)})
 	return out
 
 # ─── The blend math ───────────────────────────────────────────────────────────
 ## items: [{flavor, gal, age, stage, sugar}] → the blend:
 ##   {gal, flavor, sugar, age, stage, notes (perceptible count), best_single,
-##    bonus, carbonation, young_old}
+##    bonus, carbonation, young_old, mean_age, o2, srm}
 static func mix(items: Array) -> Dictionary:
 	var total := 0.0
 	for it in items:
@@ -116,6 +120,9 @@ static func mix(items: Array) -> Dictionary:
 	var youngest := INF
 	var stage_young := ""
 	var sick := false
+	var mean_age := 0.0
+	var o2 := 0.0
+	var srm := 0.0
 	var best_single := 0
 	var kinds := {}
 	for it in items:
@@ -124,6 +131,9 @@ static func mix(items: Array) -> Dictionary:
 		for k in fl.keys():
 			flavor[k] = float(flavor.get(k, 0.0)) + float(fl[k]) * w
 		sug += float(it.sugar) * w
+		mean_age += float(it.age) * w
+		o2 += float(it.get("o2", OLD_SAVE_O2)) * w
+		srm += float(it.get("srm", OLD_SAVE_SRM)) * w
 		if float(it.age) < youngest:
 			youngest = float(it.age)
 			stage_young = String(it.stage)
@@ -139,7 +149,7 @@ static func mix(items: Array) -> Dictionary:
 	var carb: Array = SourTimeline.carbonation(sug)
 	return {"gal": total, "flavor": flavor, "sugar": sug, "age": youngest, "stage": "sick" if sick else stage_young,
 		"notes": n, "best_single": best_single, "bonus": bonus, "carbonation": String(carb[0]),
-		"carb_mult": float(carb[1]), "young_old": young_old}
+		"carb_mult": float(carb[1]), "young_old": young_old, "mean_age": mean_age, "o2": o2, "srm": srm}
 
 static func _perceptible(fl: Dictionary) -> int:
 	var n := 0
@@ -157,10 +167,11 @@ static func _age_kind(stage_key: String) -> String:
 			return "old"
 	return "green"
 
-## The quality multiplier a mix would bottle at (stage × carbonation × bonus).
+## The quality multiplier a mix would bottle at (stage × carbonation). What blending adds is
+## points, not a multiplier (SourFinish).
 static func mix_mult(m: Dictionary, settled: bool = true) -> float:
 	return SourTimeline.quality_mult_for_key(String(m.stage)) * float(m.get("carb_mult", 1.0)) \
-		* (1.0 + float(m.bonus)) * (1.0 if settled else UNSETTLED_MULT)
+		* (1.0 if settled else UNSETTLED_MULT)
 
 # ─── Bench trial + pumping ────────────────────────────────────────────────────
 ## picks: [{src (a sources() entry), gal}] → the mix those shares would make,
@@ -191,7 +202,8 @@ func _items_for(picks: Array) -> Array:
 	for p in picks:
 		if float(p.gal) <= 0.0:
 			continue
-		items.append({"flavor": p.src.flavor, "gal": float(p.gal), "age": float(p.src.age), "stage": String(p.src.stage), "sugar": float(p.src.sugar)})
+		items.append({"flavor": p.src.flavor, "gal": float(p.gal), "age": float(p.src.age), "stage": String(p.src.stage), "sugar": float(p.src.sugar),
+			"o2": float(p.src.o2), "srm": float(p.src.srm)})
 	return items
 
 ## Pump the picked shares into the tank. Returns "" or why not.
@@ -214,7 +226,8 @@ func pump_in(picks: Array) -> String:
 			continue
 		n += 1
 		parts.append({"label": String(p.src.label), "gal": got, "flavor": (p.src.flavor as Dictionary).duplicate(true),
-			"age": float(p.src.age), "stage": String(p.src.stage), "sugar": float(p.src.sugar), "start_day": int(p.src.start_day)})
+			"age": float(p.src.age), "stage": String(p.src.stage), "sugar": float(p.src.sugar), "start_day": int(p.src.start_day),
+			"o2": float(p.src.o2), "srm": float(p.src.srm)})
 		if got > biggest and (base_batch.is_empty() or parts.size() == n):
 			biggest = got
 			base_batch = (p.src.batch as Dictionary).duplicate(true)
@@ -298,7 +311,8 @@ func _tank_items() -> Array:
 	for p in parts:
 		var age: float = float(p.age) + extra
 		var st: String = SourTimeline.stage_key_for(age, int(p.get("start_day", 0)), today)
-		out.append({"flavor": p.flavor, "gal": float(p.gal), "age": age, "stage": st, "sugar": float(p.sugar)})
+		out.append({"flavor": p.flavor, "gal": float(p.gal), "age": age, "stage": st, "sugar": float(p.sugar),
+			"o2": float(p.get("o2", OLD_SAVE_O2)), "srm": float(p.get("srm", OLD_SAVE_SRM))})
 	return out
 
 func blend() -> Dictionary:
@@ -346,10 +360,16 @@ func pkg_batch() -> Dictionary:
 	b["sour_age"] = float(m.age)
 	b["sour_stage"] = String(m.stage)
 	b["residual_sugar"] = float(m.sugar)
-	b["blend_score_mult"] = (1.0 + float(m.bonus)) * (1.0 if is_settled() else UNSETTLED_MULT)
+	b.merge(finish_facts(m), true)
+	b["blend_score_mult"] = 1.0 if is_settled() else UNSETTLED_MULT
 	b["blended"] = true
 	b["blend_parts"] = parts.map(func(p): return {"label": p.label, "gal": snappedf(float(p.gal), 0.1), "age": int(p.age)})
 	return b
+## What SourFinish scores a mix on.
+static func finish_facts(m: Dictionary) -> Dictionary:
+	return {"sour_age": float(m.age), "sour_mean_age": float(m.mean_age), "sour_o2": float(m.o2), "actual_srm": float(m.srm),
+		"blend_bonus": float(m.bonus), "flavor_profile": m.flavor}
+
 ## The blend already holds every note it picked up — nothing more to bake in.
 func pkg_cave_notes() -> Dictionary:
 	return {}
@@ -582,7 +602,9 @@ func describe_mix(m: Dictionary) -> String:
 		lines.append("More going on than any one beer alone (+%d notes)" % (int(m.notes) - int(m.best_single)))
 	if bool(m.young_old):
 		lines.append("Young and old together — the gueuze idea: sugar from the young, depth from the old")
-	lines.append("Bottling quality x%.2f once settled" % mix_mult(m, true))
+	var c := SourFinish.check(finish_facts(m))
+	lines.append("%s  (+%.1f of the last %.0f points)%s" % [SourFinish.clue(c), float(c["pts"]), SourFinish.BONUS,
+		"" if mix_mult(m) >= 1.0 else " · bottling quality x%.2f" % mix_mult(m)])
 	return "\n".join(lines)
 
 func open_blend_panel() -> void:

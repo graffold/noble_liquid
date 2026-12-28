@@ -1423,7 +1423,7 @@ func _open_tank_reads_popup() -> void:
 		_add_reads_row_colored(vbox, "Flavor", "%+.1f  (judges %+.1f)" % [fa, ja],
 			Color(0.4, 0.85, 0.4) if fa >= 0.0 else Color(0.85, 0.45, 0.35))
 	if _tank.quality_result != null:
-		for adj in [["Sourness", _tank.quality_result.acid_adj], ["Fruit match", _tank.quality_result.fruit_adj]]:
+		for adj in [["Sour beer", _tank.quality_result.acid_adj], ["Fruit match", _tank.quality_result.fruit_adj]]:
 			if absf(adj[1]) >= 0.05:
 				_add_reads_row_colored(vbox, adj[0], "%+.1f" % adj[1], Color(0.4, 0.85, 0.4) if adj[1] > 0.0 else Color(0.85, 0.45, 0.35))
 		if Seltzer.is_seltzer(bd):
@@ -1439,8 +1439,10 @@ func _open_tank_reads_popup() -> void:
 			Color(0.4, 0.85, 0.4) if wm > 0 else (Color(0.85, 0.45, 0.35) if wm < 0 else Color(0.75, 0.75, 0.7)))
 		if bd.has("brand_brews"):
 			_add_reads_row_colored(vbox, "Brand", BrandKnowledge.line(int(bd["brand_brews"])), Color(0.4, 0.85, 0.4) if int(bd["brand_brews"]) > 1 else Color(0.75, 0.75, 0.7))
+		for s_line in SourFinish.lines(SourFinish.check(bd)):
+			_add_reads_row(vbox, str(s_line).get_slice(": ", 0), str(s_line).get_slice(": ", 1))
 		var salts := BrewSalts.doses(bd.get("salts", {}))
-		if not salts.is_empty():
+		if not salts.is_empty() and not SourBeer.is_sour_style(wstyle):
 			var sw: String = str(bd.get("water", "city"))
 			var own := float(bd.get("water_ppm", -1.0))
 			var sa: float = BrewSalts.quality_adj(salts, wstyle, sw, float(bd.get("actual_srm", 0.0)), own)

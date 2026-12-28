@@ -112,6 +112,7 @@ func _update_fill_bar(fill_fraction: float) -> void:
 
 func _spawn_valves() -> void:
 	_inlet_valve = TankValve.new()
+	_inlet_valve.plain_box = true
 	_inlet_valve.name = "InletValve"
 	_inlet_valve.valve_id = "filter_inlet"
 	_inlet_valve.valve_size = 12.0
@@ -120,6 +121,7 @@ func _spawn_valves() -> void:
 	_inlet_valve.valve_clicked.connect(_on_valve_clicked)
 
 	_outlet_valve = TankValve.new()
+	_outlet_valve.plain_box = true
 	_outlet_valve.name = "OutletValve"
 	_outlet_valve.valve_id = "filter_outlet"
 	_outlet_valve.valve_size = 12.0

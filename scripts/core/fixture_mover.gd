@@ -29,6 +29,8 @@ var back_tap_row_x: float = 1475.0
 var packaging_lines: Dictionary = {}
 ## Owned auto forklifts (AGVs): one [dock_x, dock_y] per robot. Persisted.
 var agvs: Array = []
+## Brewery gear set out on the floor (CellarGear): [item, x, y, flipped] each. Persisted.
+var gear: Array = []
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -194,7 +196,7 @@ func apply_saved_spot(n: Node2D) -> void:
 # ── Save / Load ───────────────────────────────────────────────────────────────
 
 func get_save_data() -> Dictionary:
-	return { "taproom_layout_v": TAPROOM_LAYOUT_V, "positions": _positions.duplicate(true), "facings": _facings.duplicate(true), "added_taps": added_taps.duplicate(true), "back_tap_row_x": back_tap_row_x, "packaging_lines": packaging_lines.duplicate(true), "agvs": agvs.duplicate(true) }
+	return { "taproom_layout_v": TAPROOM_LAYOUT_V, "positions": _positions.duplicate(true), "facings": _facings.duplicate(true), "added_taps": added_taps.duplicate(true), "back_tap_row_x": back_tap_row_x, "packaging_lines": packaging_lines.duplicate(true), "agvs": agvs.duplicate(true), "gear": gear.duplicate(true) }
 
 func load_save_data(data: Dictionary) -> void:
 	_positions = data.get("positions", {})
@@ -203,6 +205,7 @@ func load_save_data(data: Dictionary) -> void:
 	back_tap_row_x = float(data.get("back_tap_row_x", 1425.0))   # pre-12-11 saves: old row
 	packaging_lines = data.get("packaging_lines", {})
 	agvs = data.get("agvs", [])
+	gear = data.get("gear", [])
 	if int(data.get("taproom_layout_v", 1)) < TAPROOM_LAYOUT_V:
 		for nm in ["GlassStorage", "Dishwasher"]:
 			_positions.erase(nm)

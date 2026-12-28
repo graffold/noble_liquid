@@ -257,6 +257,30 @@ func _input(event: InputEvent) -> void:
 		# A pallet of kegs can crowd in a dozen: list the nearest 6.
 		_show_picker(ambiguous.slice(0, 6), player_pos)
 
+## The tank E would open right now (for its name tag), or null.
+func tank_at_hand(player: Node2D) -> Node2D:
+	var mover = get_node_or_null("/root/PlayerMover")
+	if mover and mover.is_in_forklift():
+		return null
+	var vmm = get_node_or_null("/root/VesselMoveManager")
+	if vmm and bool(vmm.get("is_moving")):
+		return null                        # the piece being placed shows its own name
+	var tanks: Array = []
+	for entry in _nearby:
+		var o = entry["owner"]
+		if is_instance_valid(entry["node"]) and is_instance_valid(o) and _is_tank(o) \
+				and not tanks.has(o) and _player_in_reach(entry, player) == 1:
+			tanks.append(o)
+	if tanks.is_empty():
+		return null
+	tanks.sort_custom(func(a, b): return _edge_dist(a, player.global_position) < _edge_dist(b, player.global_position))
+	var mover_f = mover.get("last_facing") if mover else null
+	if tanks.size() > 1 and mover_f is Vector2:
+		var looked_at := TankFloor.faced(player.global_position, mover_f, tanks)
+		if looked_at != null:
+			return looked_at
+	return tanks[0]
+
 func _is_tank(owner_node) -> bool:
 	return owner_node is FermentorTank or owner_node is BrightTank
 

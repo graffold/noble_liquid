@@ -122,14 +122,14 @@ func art_cip_ports() -> Dictionary:
 	var m := _art_meta()
 	if m.is_empty():
 		return {}
-	return { "port": _art_px_to_local(_v2(m.cip_port)), "outlet": _art_px_to_local(_v2(m.dump)) }
+	return { "port": _art_px_to_local(TankView.side_px(m, _v2(m.cip_port))), "outlet": _art_px_to_local(_v2(m.dump)) }
 
 ## Inside shape (metres) + projection to tank-local px, for CipTankFx ({} = no render).
 func cip3d_frame() -> Dictionary:
 	var c3 = _art_meta().get("cip3d", null)
 	if not (c3 is Dictionary):
 		return {}
-	return { "geo": c3, "o": _art_px_to_local(_v2(c3.o)), "s": 0.5 * _art_k() }
+	return { "geo": TankView.geo(_art_meta()), "o": _art_px_to_local(_v2(c3.o)), "s": 0.5 * _art_k() }
 
 ## Key in CipSupplies.active_cips (BBTs use their own offset range).
 func cip_reg_id() -> int:
@@ -188,6 +188,7 @@ var _art_running := false
 # walks behind it and shows the beer inside in its SRM colour.
 var paint: Dictionary = TankPaint.default_paint()
 var _paint_mat: ShaderMaterial = null
+var _fx_mat: ShaderMaterial = null            # the blow-off overlay, once the view is tipped
 var _art_fx_mode := false                     # run frames are overlays (bucket/bubbles only)
 var _see := 0.0
 var see_force := -1.0                         # ≥ 0 pins the see-through (review shots / tests)
@@ -291,20 +292,9 @@ func _apply_art() -> void:
 	fx.scale.x = -1.0 if key.ends_with("_back") else 1.0     # from behind, the blow-off is on the other side
 	_seat_front_valve()
 	TankFloor.seat_shadow(self, art, _paint_mat)
-	TankFloor.seat_label(self, art, facing == "north")
-	fx.material = _hole_mat
 	_art_frames = []
 	_art_running = false
-	# Re-seat the (now invisible) body rect on the rendered cylinder so the amber
-	# fill bar and clicks line up with the art.
-	var visual := get_node_or_null("Visual") as ColorRect
-	if visual:
-		var r: Array = m.rect                       # the body front, in sprite px
-		var p0 := _art_px_to_local(Vector2(r[0], r[1]))
-		var p1 := _art_px_to_local(Vector2(r[2], r[3]))
-		visual.position = p0
-		visual.size = p1 - p0
-		visual.self_modulate = Color(1, 1, 1, 0)
+	_seat_view()
 	# The art is drawn in the foeders' view (floor 1:1, deeper than the old 0.5
 	# ellipse): the base collision + floor pad take the render's floor depth.
 	if m.has("floor_depth_px"):
@@ -320,6 +310,41 @@ func _apply_art() -> void:
 		if pad:
 			pad.polygon = PackedVector2Array([Vector2(-fw / 2.0, _feet_local_y + fd / 2.0), Vector2(fw / 2.0, _feet_local_y + fd / 2.0),
 				Vector2(fw / 2.0, _feet_local_y - fd / 2.0), Vector2(-fw / 2.0, _feet_local_y - fd / 2.0)])
+
+## Does the tipped view (TankView) change how this tank looks?
+func tank_leans() -> bool:
+	return TankView.leans(_art_meta())
+
+var _lean_shown := -1.0
+
+## Everything that sits on the picture, at the angle the tanks are seen from now.
+func _seat_view() -> void:
+	_lean_shown = TankView.lean
+	var m := _art_meta()
+	var art := get_node_or_null("TankArt") as Sprite2D
+	if m.is_empty() or art == null:
+		return
+	# the blow-off hose tips with the pipes; the drawn window material can't do that
+	var fx := art.get_node("TankFx") as Sprite2D
+	if TankView.leans(m) and TankView.lean < 1.0:
+		if _fx_mat == null:
+			_fx_mat = TankPaint.make_material()
+			_fx_mat.set_shader_parameter("part", 3)
+		TankPaint.apply_shape(_fx_mat, m)
+		fx.material = _fx_mat
+	else:
+		fx.material = _hole_mat
+	TankView.apply(art, m)
+	# Re-seat the (now invisible) body rect on the rendered cylinder so the amber
+	# fill bar and clicks line up with the art.
+	var visual := get_node_or_null("Visual") as ColorRect
+	if visual:
+		var r := TankView.body_px(m)                # the body front, in sprite px
+		var p0 := _art_px_to_local(Vector2(r[0], r[1]))
+		var p1 := _art_px_to_local(Vector2(r[2], r[3]))
+		visual.position = p0
+		visual.size = p1 - p0
+		visual.self_modulate = Color(1, 1, 1, 0)
 
 ## Actively fermenting → the blow-off bubbles in the bucket (run frames).
 func art_fermenting() -> bool:
@@ -381,8 +406,8 @@ func _tick_see(delta: float) -> void:
 	var art := get_node_or_null("TankArt") as Sprite2D
 	var target := 0.0
 	if art and art.texture and z_index == 1 and _cached_player != null and is_instance_valid(_cached_player):
-		var sz := art.texture.get_size() * art.scale
-		var r := Rect2(art.global_position + art.offset * art.scale, sz).grow(6.0)
+		var seen := TankView.seen_rect(art)
+		var r := Rect2(art.global_position + seen.position * art.scale, seen.size * art.scale).grow(6.0)
 		if r.has_point(_cached_player.global_position):
 			target = 1.0
 	# CIP running → the shell fades a little so the spray head + jets drawn by
@@ -399,8 +424,10 @@ func _tick_see(delta: float) -> void:
 	_see = move_toward(_see, target, delta * 4.0)
 	_paint_mat.set_shader_parameter("see", _see)
 	if _hole_mat:
-		_paint_mat.set_shader_parameter("hole_center", _hole_mat.get_shader_parameter("hole_center"))
-		_paint_mat.set_shader_parameter("hole_radius", _hole_mat.get_shader_parameter("hole_radius"))
+		for mat in [_paint_mat, _fx_mat]:
+			if mat != null:
+				mat.set_shader_parameter("hole_center", _hole_mat.get_shader_parameter("hole_center"))
+				mat.set_shader_parameter("hole_radius", _hole_mat.get_shader_parameter("hole_radius"))
 	if _see > 0.0:
 		var lq: Dictionary = _art_meta().get("liquid", {})
 		_paint_mat.set_shader_parameter("fill_h", 0.0 if cip_on else TankPaint.height_frac(lq, beer_fill_fraction()))
@@ -413,6 +440,8 @@ func _process(_delta: float) -> void:
 	_cached_player = VesselSilhouette.update_occlusion(self, _cached_player, _feet_local_y, _hole_mat,
 			base.global_position.y + base._feet_local_y)
 	TankFloor.tick(self, _cached_player, _delta)
+	if _lean_shown != TankView.lean:
+		_seat_view()
 	_tick_art(_delta)
 	_tick_see(_delta)
 	if cip_phase == "caustic_running" or cip_phase == "sani_running":

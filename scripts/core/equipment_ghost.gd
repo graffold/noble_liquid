@@ -132,6 +132,14 @@ static func _copy_sprite(src: Sprite2D) -> Sprite2D:
 	spr.visible = src.visible
 	# Drop paint / hole shaders so the placement tint reads clearly.
 	spr.material = null
+	# …except on a tank seen from further overhead: its paint shader is what tips it.
+	var mat := src.material as ShaderMaterial
+	if mat != null and mat.shader == TankPaint.SHADER and TankView.lean < 1.0:
+		spr.material = mat.duplicate()
+		spr.material.set_shader_parameter("ghost", true)
+		spr.material.set_shader_parameter("has_passes", false)     # plain steel, no paint
+		for p in ["see", "hole_radius"]:
+			spr.material.set_shader_parameter(p, 0.0)
 	return spr
 
 ## Tint the whole ghost green (valid) or red (invalid), translucent.

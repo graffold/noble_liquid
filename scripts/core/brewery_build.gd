@@ -129,6 +129,7 @@ func _sync_bounds() -> void:
 	vmm.brewery_bounds_override = bounds
 
 func _add_extra_tools(vb: VBoxContainer) -> void:
+	_add_gear_tool(vb)
 	_add_tool_btn(vb, "Cold Door  ($%d)" % int(DOOR_COST), "door")
 	_add_tool_btn(vb, "Reinforce Roof  ($%d)" % int(_grid.ROOF_RETROFIT_COST), "roof")
 	# Extend the cold box in whichever direction the player wants — longer (N/S) or
@@ -167,6 +168,8 @@ func _tool_info(tool_id: String) -> String:
 		return "Door: click a cold-box wall that faces the brewery."
 	if tool_id == "roof":
 		return "Reinforce Roof: click a square so tanks of %d BBL and up can stand there." % TankFarm.OUTDOOR_ROOF_MIN_BBL
+	if tool_id == "gear":
+		return "Click the floor to put it down (R / X turns it). Click gear to pick it up, money back."
 	return super._tool_info(tool_id)
 
 func _apply_extra(pos: Vector2) -> void:
@@ -174,6 +177,90 @@ func _apply_extra(pos: Vector2) -> void:
 		_do_door(pos)
 	elif _tool == "roof":
 		_do_roof(pos)
+	elif _tool == "gear":
+		_do_gear(pos)
+
+# ─── Gear (CellarGear) ───────────────────────────────────────────────────────
+var _gear_pick: OptionButton
+var _gear_flip: bool = false
+
+func _add_gear_tool(vb: VBoxContainer) -> void:
+	_add_tool_btn(vb, "Place Gear", "gear")
+	_gear_pick = OptionButton.new()
+	_gear_pick.add_theme_font_size_override("font_size", 11)
+	for id: String in CellarGear.ITEMS:
+		_gear_pick.add_item("%s  $%d" % [CellarGear.ITEMS[id]["name"], int(CellarGear.price(id))])
+	_gear_pick.select(0)
+	_gear_pick.item_selected.connect(func(_i: int): _select_tool("gear"))
+	vb.add_child(_gear_pick)
+
+func _gear_id() -> String:
+	return CellarGear.ITEMS.keys()[_gear_pick.selected]
+
+func _input(event: InputEvent) -> void:
+	if _editing and _tool == "gear" and not _pad_in_palette \
+			and ((event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_R) \
+			or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X)):
+		_gear_flip = not _gear_flip
+		queue_redraw()
+		get_viewport().set_input_as_handled()
+		return
+	super._input(event)
+
+## Why the picked gear can't go down at `pos` ("" = it can).
+func _gear_block(pos: Vector2) -> String:
+	var foot := CellarGear.foot_at(_gear_id(), pos, _gear_flip)
+	var cr: Array = _grid.cold_rect
+	if Rect2(cr[0], cr[1], cr[2], cr[3]).grow(COLD_WALL_T).intersects(foot):
+		return "Not in the cold box"
+	for p: Vector2 in [foot.position, foot.end, Vector2(foot.end.x, foot.position.y), Vector2(foot.position.x, foot.end.y)]:
+		if not _cell_in_room(_grid.ifloor_cell_at(_building, p)) and _grid.expansion_square_at(_building, p) == null:
+			return "Gear goes on the brewery floor"
+	return CellarGear.blocked(get_tree(), _gear_id(), pos, _gear_flip)
+
+func _do_gear(pos: Vector2) -> void:
+	var em = get_node_or_null("/root/EconomyManager")
+	var there := CellarGear.at(get_tree(), pos)
+	if there != null:                       # pick it up: it's in hand for the next click
+		_gear_pick.select(CellarGear.ITEMS.keys().find(there.item))
+		_gear_flip = there.flipped
+		there.take_away()
+		if em:
+			em.refund(CellarGear.price(there.item))
+		_flash("Picked up: %s. Click to put it down somewhere else." % CellarGear.ITEMS[there.item]["name"])
+		queue_redraw()
+		return
+	var id := _gear_id()
+	pos = CellarGear.settle(get_tree(), id, pos)
+	var why := _gear_block(pos)
+	if why != "":
+		_flash("%s." % why); return
+	if em:
+		if not em.can_afford(CellarGear.price(id)):
+			_flash("Can't afford $%d." % int(CellarGear.price(id))); return
+		em.spend_money(CellarGear.price(id))
+	CellarGear.put(get_tree(), id, pos, _gear_flip)
+	_flash("%s put out. Click it again to pick it up." % CellarGear.ITEMS[id]["name"])
+	queue_redraw()
+
+func _draw_gear() -> void:
+	var pos: Vector2 = _pad_pos if _pad_active else get_global_mouse_position()
+	var there := CellarGear.at(get_tree(), pos)
+	if there != null:
+		var tr := CellarGear.foot_at(there.item, there.global_position, there.flipped).grow(4.0)
+		draw_rect(tr, NLStyle.GOLD, false, 2.5)
+		_draw_cursor_label(tr, "Pick up", NLStyle.GOLD)
+		return
+	var id := _gear_id()
+	pos = CellarGear.settle(get_tree(), id, pos)
+	var why := _gear_block(pos)
+	var foot := CellarGear.foot_at(id, pos, _gear_flip)
+	var col := Color(0.35, 0.9, 0.5) if why == "" else Color(0.95, 0.35, 0.3)
+	draw_rect(foot, Color(col, 0.2), true)
+	draw_rect(foot, col, false, 2.0)
+	draw_texture_rect(CellarGear.texture_of(id), CellarGear.art_rect(id, pos, _gear_flip), false, Color(1, 1, 1, 0.85) if why == "" else Color(1, 0.6, 0.6, 0.7))
+	if why != "":
+		_draw_cursor_label(foot, why, col)
 
 func _do_roof(pos: Vector2) -> void:
 	var sq = _grid.square_at_interior(_building, pos)
@@ -200,6 +287,8 @@ func _draw_extra() -> void:
 	_draw_block_highlight()
 	if _tool == "roof":
 		_draw_roof_squares()
+	elif _tool == "gear":
+		_draw_gear()
 	if _tool != "door":
 		return
 	var cr: Array = _grid.cold_rect
@@ -568,7 +657,7 @@ func _equipment_nodes() -> Array:
 	var out: Array = []
 	# "vessels" = the brewhouse vessels (mash/lauter/boil/whirl/holding), whether the
 	# brewhouse is the hand-placed one or built dynamically by BrewhouseBuilder.
-	for g in ["fermentor_tanks", "bright_tanks", "swing_panels", "movable_fixtures", "packaging_lines", "vessels"]:
+	for g in ["fermentor_tanks", "bright_tanks", "swing_panels", "movable_fixtures", "packaging_lines", "vessels", CellarGear.SOLID_GROUP]:
 		out.append_array(get_tree().get_nodes_in_group(g))
 	var scene := get_tree().current_scene
 	if scene:

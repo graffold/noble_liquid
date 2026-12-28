@@ -95,6 +95,18 @@ static func apply_meta(mat: ShaderMaterial, meta: Dictionary) -> void:
 	mat.set_shader_parameter("lying", lying)
 	# several vessels in one picture (the 5 BBL skid) share no single curve
 	mat.set_shader_parameter("grain", 0.0 if liquid.is_empty() else 1.0)
+	apply_shape(mat, meta)
+
+## An upright tank's shape in art px, so the shader can tip it (TankView).
+static func apply_shape(mat: ShaderMaterial, meta: Dictionary) -> void:
+	if not TankView.leans(meta):
+		mat.set_shader_parameter("lean", 1.0)
+		return
+	var g: Dictionary = meta.cip3d
+	mat.set_shader_parameter("foot", Vector2(float(meta.anchor[0]), float(meta.anchor[1])))
+	mat.set_shader_parameter("shape_r", Vector2(float(g.R), float(g.tip)) * ART_PX_PER_M)
+	mat.set_shader_parameter("shape_z", Vector4(float(g.clear), float(g.zb), float(g.zt), float(g.dome)) * TankView.ART_UP)
+	mat.set_shader_parameter("dish", str(g.get("bottom", "cone")) == "dish")
 
 ## Beer volume fraction (of the tank's rated capacity) → height fraction inside the
 ## rendered beer volume. Vertical: cone (∝ h³) then cylinder; horizontal: a lying

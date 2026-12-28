@@ -31,6 +31,9 @@ func _run() -> void:
 		var clean := {"target_style": n, "actual_abv": (s.abv_min + s.abv_max) / 2.0, "actual_ibu": (s.ibu_min + s.ibu_max) / 2.0, "actual_srm": srm,
 			"mash_temp_f": MashCalculator.ideal_mash_temp_for_style(s.sweetness_min, s.sweetness_max), "mash_time_min": 60,
 			"body_score": (s.sweetness_min + s.sweetness_max) / 2.0, "water": "city", "brand_brews": 1}
+		var dose := func(off: float): return {"salts": {salt: need + off * 15.0}}
+		if SourBeer.is_sour_style(n):      # a sour's last points aren't salts: NPC facts, this far off
+			dose = func(off: float): return NpcBreweryCatalog.sour_facts({"salt_miss": off * 0.5}, n)
 		var known := clean.merged({"water": spring, "brand_brews": BrandKnowledge.KNOWN_BREWS}, true)
 		var score := func(d: Dictionary) -> float:
 			var b = BQC.batch_from_data(d)
@@ -43,8 +46,8 @@ func _run() -> void:
 			"right water + a brand you know": [score.call(known), 84.5, 86.0],
 			"…cheap malt and hops": [score.call(known.merged({"malt_quality": 45.0, "hop_quality": 45.0}, true)), 82.0, 84.0],
 			"…best ingredients, no salt": [score.call(known.merged(five, true)), 87.0, 90.0],
-			"…and a decent dose": [score.call(known.merged(five, true).merged({"salts": {salt: need + 15.0}}, true)), 90.0, 94.9],
-			"dialled in, brewed for years": [score.call(known.merged(five, true).merged({"salts": {salt: need}, "brand_brews": BrandKnowledge.MASTER_BREWS}, true)), 95.0, 99.0],
+			"…and a decent dose": [score.call(known.merged(five, true).merged(dose.call(1.0), true)), 90.0, 94.9],
+			"dialled in, brewed for years": [score.call(known.merged(five, true).merged(dose.call(0.0), true).merged({"brand_brews": BrandKnowledge.MASTER_BREWS}, true)), 95.0, 99.0],
 			"wrong yeast": [score.call(clean.merged({"yeast_substitution_penalty": 0.5}, true)) - town, 0.0, 72.0],
 		}
 		for k in rungs:

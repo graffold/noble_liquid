@@ -55,7 +55,8 @@ static func _carry(from: Dictionary, to: Dictionary) -> void:
 			to[k] = from[k]
 
 ## Judges taste with their own palate, so a row's `quality` is the judges' score and `crowd` is
-## what drinkers think. Also what a judge can pick out of this batch: its water, salts and flaws.
+## what drinkers think. Also what a judge can pick out of this batch: its water, salts and flaws,
+## and what would help a sour most ("wood:high", SourFinish).
 static func _row(row: Dictionary, bd) -> Dictionary:
 	row["crowd"] = row["quality"]
 	if bd is Dictionary:
@@ -70,11 +71,12 @@ static func judged(score: float, bd: Dictionary) -> float:
 	return clampf(score + float(bd.get("judge_gap", float(bd.get("judge_flavor_adj", 0.0)) - float(bd.get("flavor_adj", 0.0)))), 0.0, 100.0)
 
 static func batch_info(bd: Dictionary) -> Dictionary:
-	return {"water": str(bd.get("water", "city")), "water_ppm": float(bd.get("water_ppm", -1.0)), "salts": BrewSalts.doses(bd.get("salts", {})).duplicate(), "age": str(bd.get("age_state", "")),
+	var off := SourFinish.worst(SourFinish.check(bd))
+	return {"sour": "" if off.is_empty() else "%s:%s" % [off["key"], off["say"]], "water": str(bd.get("water", "city")), "water_ppm": float(bd.get("water_ppm", -1.0)), "salts": BrewSalts.doses(bd.get("salts", {})).duplicate(), "age": str(bd.get("age_state", "")),
 		"flaws": {"diacetyl": float(bd.get("diacetyl_at_transfer", 0.0)), "acetaldehyde": float(bd.get("acetaldehyde_at_transfer", 0.0)),
 			"dms": float(bd.get("dms_level", 0.0))}}
 
-const EXTRAS := ["crowd", "water", "water_ppm", "salts", "flaws", "age"]       # these stay with the batch they came from
+const EXTRAS := ["crowd", "water", "water_ppm", "salts", "flaws", "age", "sour"]       # these stay with the batch they came from
 
 ## Live brewery nodes + saved snapshot + packaged inventory, all areas.
 static func collect(tree: SceneTree) -> Array:

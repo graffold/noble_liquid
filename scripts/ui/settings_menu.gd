@@ -9,6 +9,7 @@ signal closed
 var _status: Label
 var _version: Label
 var _auto: CheckButton
+var _tanks_btn: Button
 var _check_btn: Button
 var _update_btn: Button
 var _link_btn: Button
@@ -79,6 +80,11 @@ func _build() -> void:
 	NLS.chalk_label(_status, NLS.note_font(), 22, NLS.GOLD)
 	box.add_child(_status)
 
+	_tanks_btn = _button("", box)
+	_tanks_btn.tooltip_text = "Automatic: the view moves further overhead as your brewery gets bigger tanks."
+	_tanks_btn.pressed.connect(_on_tank_view)
+	_name_tank_view()
+
 	_auto = CheckButton.new()
 	_auto.text = "Auto-update"
 	_auto.custom_minimum_size = Vector2(0, 40)
@@ -125,6 +131,18 @@ func _on_auto_toggled(on: bool) -> void:
 	if _updater != null and _updater.has_method("set_auto_update"):
 		_updater.set_auto_update(on)
 	_refresh()
+
+
+## Next tank view: Automatic, then each fixed one.
+func _on_tank_view() -> void:
+	var c := TankView.choice() + 1
+	TankView.set_choice(c if c < TankView.NAMES.size() else TankView.AUTO)
+	_name_tank_view()
+
+
+func _name_tank_view() -> void:
+	var c := TankView.choice()
+	_tanks_btn.text = "Tank view: %s" % ("Automatic" if c == TankView.AUTO else TankView.NAMES[c])
 
 
 func _on_check() -> void:

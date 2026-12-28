@@ -5701,7 +5701,7 @@ func _refresh_brew_log() -> void:
 		_add_brew_log_cell(row, reads_text, 60, Color(0.5, 0.7, 0.85))
 
 		# What was in the water, and how the beer turned out
-		_add_brew_log_cell(row, BrewSalts.log_ppm(batch), 70, Color(0.75, 0.88, 1.0))
+		_add_brew_log_cell(row, BrewSalts.log_ppm(batch) if not SourBeer.is_sour_style(str(batch.get("style", ""))) else BrewSalts.log_amount(batch), 70, Color(0.75, 0.88, 1.0))
 		var taste: Dictionary = batch.get("first_taste", {})
 		_add_brew_log_cell(row, "%.1f" % _to_num(taste["score"]) if taste.has("score") else "--", 50, Color(0.9, 0.85, 0.7))
 
@@ -5882,8 +5882,8 @@ func _open_brew_log_detail(batch: Dictionary) -> void:
 			if is_seltzer:
 				w_lines.append("   #%d  %s, scored %.1f. %s" % [int(o["brew_id"]), str(ot.get("dose", "")), _to_num(ot["score"]), BrewSalts.clue(ot)])
 				continue
-			w_lines.append(("   #%d  SRM %.0f, %s ppm, scored %.1f. %s" % [int(o["brew_id"]), _to_num(ot.get("srm", 0.0)),
-				BrewSalts.log_ppm(o) if BrewSalts.log_ppm(o) != "" else "?", _to_num(ot["score"]), BrewSalts.clue(ot)]).strip_edges(false, true))
+			w_lines.append(("   #%d  SRM %.0f, %s, scored %.1f. %s" % [int(o["brew_id"]), _to_num(ot.get("srm", 0.0)),
+				BrewSalts.log_amount(o), _to_num(ot["score"]), BrewSalts.clue(ot)]).strip_edges(false, true))
 	for w_line in w_lines:
 		var w_row := Label.new()
 		w_row.text = w_line
