@@ -5017,7 +5017,7 @@
 <path d="M1025 812h78" stroke="#8b5a3c" stroke-width="8"/>
 <path d="M1092 822v-14q10-14 20 0v14z" fill="#1b2a33" stroke="#fbf5f0" stroke-width="2.5"/>
 <path d="M1026 711Q1020 770 960 795" fill="none" stroke="#7a4f24" stroke-width="5" stroke-dasharray="7 5"/>
-<use href="#barn" transform="translate(892 822) scale(2.1)"/><use href="#barn" transform="translate(990 818) scale(.95)"/>
+<use href="#barn" transform="translate(1000 822) scale(2.1)"/><use href="#barn" transform="translate(925 818) scale(.95)"/>
 <text x="510" y="485" class="t" font-size="40" fill="#1b3342" text-anchor="middle" stroke="#fbf5f0" stroke-width="8" paint-order="stroke" stroke-linejoin="round">Maple Meadows</text>
 <text x="510" y="512" class="b" font-size="20" fill="#1b3342" text-anchor="middle" stroke="#fbf5f0" stroke-width="6" paint-order="stroke" stroke-linejoin="round">farmland, orchards, the fairgrounds</text>
 <text x="1270" y="112" class="t" font-size="40" fill="#1b3342" text-anchor="middle" stroke="#fbf5f0" stroke-width="8" paint-order="stroke" stroke-linejoin="round">Vista Point</text>
