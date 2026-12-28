@@ -40,6 +40,7 @@ static func tick(tank: Node2D, player: Node2D, delta: float) -> void:
 	TankView.tick(tank.get_tree(), delta)
 	_tick_core(tank, player)
 	_tick_shadow(tank)
+	_tick_tag(tank, player, delta)
 	var p := tank.get_parent()
 	if p == null:
 		return
@@ -217,23 +218,58 @@ static func _tick_shadow(tank: Node2D) -> void:
 		sh.visible = on_floor
 		(sh.get_meta("tank_mat") as ShaderMaterial).set_shader_parameter("part", 1 if on_floor else 0)
 
-# ─── Name label ──────────────────────────────────────────────────────────────
+# ─── Name tag ────────────────────────────────────────────────────────────────
 
-## The name sits on the floor in front of the tank. On one facing north that spot is
-## hidden by the tank behind it in the row, so it goes up over the dome instead.
-static func seat_label(tank: Node2D, art: Sprite2D, faces_north: bool) -> void:
+## A tank's name shows only while you're at it (user 12-28: "only show name labels when
+## you walk up"): a small tag over your head, on the one tank E would open. A rack shows
+## all its names, in the order they're stacked.
+const TAG_FADE_SEC: float = 0.15
+const TAG_OVER_HEAD: float = 12.0
+const TAG_Z: int = 50                       # over the tanks, under the room's lighting
+
+static var _at_hand: Node2D = null
+static var _at_hand_frame: int = -1
+
+static func _tick_tag(tank: Node2D, player: Node2D, delta: float) -> void:
 	var lbl := tank.get_node_or_null("Label") as Label
-	var foot := tank.get_node_or_null("Col") as CollisionShape2D
-	if lbl == null or art == null or foot == null:
+	if lbl == null:
 		return
-	if faces_north:
-		lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-		lbl.size = Vector2(70, 52)
-		lbl.position = Vector2(-35, art.position.y + (art.offset.y + float(art.get_meta("cut_top", 0.0))) * art.scale.y - 52)
-	elif lbl.vertical_alignment == VERTICAL_ALIGNMENT_BOTTOM:
-		lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		lbl.size = Vector2(70, 18)
-		lbl.position = Vector2(-35, foot.position.y + (foot.shape as RectangleShape2D).size.y * 0.5 + 4)
+	if not lbl.has_meta("tag"):
+		lbl.set_meta("tag", true)
+		_dress_tag(lbl)
+	if _at_hand_frame != Engine.get_process_frames():
+		_at_hand_frame = Engine.get_process_frames()
+		var vim := tank.get_node_or_null("/root/VesselInteractionManager")
+		_at_hand = _base_of(vim.tank_at_hand(player)) if vim != null and player != null else null
+	var here := _at_hand != null and _base_of(tank) == _at_hand
+	lbl.modulate.a = move_toward(lbl.modulate.a, 1.0 if here else 0.0, delta / TAG_FADE_SEC)
+	lbl.visible = lbl.modulate.a > 0.0
+	if not here:
+		return
+	lbl.reset_size()
+	var level := (tank as FermentorTank).stack_level() if tank is FermentorTank else 0
+	lbl.global_position = Vector2(tank.global_position.x - lbl.size.x * 0.5,
+			player.global_position.y - PLAYER_HALF_H - TAG_OVER_HEAD - lbl.size.y - level * (lbl.size.y + 3.0)).round()
+
+static func _base_of(tank: Node2D) -> Node2D:
+	return (tank as FermentorTank).stack_base() if tank is FermentorTank else tank
+
+static func _dress_tag(lbl: Label) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("1b3342e6")         # navy + brass (DESIGN.md)
+	sb.border_color = NLStyle.GOLD
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 7.0
+	sb.content_margin_right = 7.0
+	sb.content_margin_top = 2.0
+	sb.content_margin_bottom = 2.0
+	lbl.add_theme_stylebox_override("normal", sb)
+	lbl.add_theme_color_override("font_color", NLStyle.CHALK)
+	lbl.add_theme_constant_override("line_spacing", -2)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.z_index = TAG_Z
+	lbl.modulate.a = 0.0
 
 # ─── Reach (E) and clicks ────────────────────────────────────────────────────
 

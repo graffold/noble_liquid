@@ -169,7 +169,6 @@ func _seat_view() -> void:
 		var body := _rig.body_rect() if TankView.lean < 1.0 else _body_full
 		visual.position = body.position
 		visual.size = body.size
-	TankFloor.seat_label(self, _rig.art, front_dir == "north")
 
 func uses_art() -> bool:
 	return _rig != null and _rig.art != null and _rig.art.visible

@@ -335,7 +335,6 @@ func _seat_view() -> void:
 	else:
 		fx.material = _hole_mat
 	TankView.apply(art, m)
-	TankFloor.seat_label(self, art, facing == "north")
 	# Re-seat the (now invisible) body rect on the rendered cylinder so the amber
 	# fill bar and clicks line up with the art.
 	var visual := get_node_or_null("Visual") as ColorRect
