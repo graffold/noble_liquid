@@ -7,6 +7,7 @@
 class_name PeakFreshness
 
 const HAZY := ["New England IPA", "Milkshake IPA", "Wet-Hopped IPA"]
+const BARREL_SOUR := ["Barrel-Aged Sour"]      # wild beer keeps
 const WHEAT := ["Hefeweizen", "American Wheat", "Belgian Witbier"]
 ## [first day, last day] by StyleSimilarity family.
 const WINDOWS := {"hoppy": [0, 21], "crisp": [0, 42], "dark": [0, 42], "strong": [28, 168], "farmhouse": [0, 56], "sour": [0, 84]}
@@ -17,6 +18,8 @@ static func window(style: String) -> Array:
 		return [0, 14]
 	if style in WHEAT:
 		return [0, 21]
+	if style in BARREL_SOUR:
+		return [0, 364]
 	return WINDOWS.get(StyleSimilarity.family_of(style), [0, 42])
 
 ## 1 = at its peak, down to 0 when it's long past it.

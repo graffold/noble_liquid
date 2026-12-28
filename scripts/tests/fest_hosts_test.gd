@@ -89,7 +89,7 @@ func _run() -> void:
 	for f in CupsFestsDatabase.all_fests():
 		var fld: Dictionary = fh.field_for(f.event_name)
 		var fav: Dictionary = fh.forecast(f.event_name)[0]
-		if float(fld[fav["brewery"]]["salt_adj"]) < 3.0 or float(fav["est"]) < 88.0 or float(fav["est"]) > 96.0:
+		if float(fav["salt_adj"]) + float(fav["sour_adj"]) < 3.0 or float(fav["est"]) < 88.0 or float(fav["est"]) > 96.0:
 			salt_ok = false
 			print("    %s favourite %s: %.1f, salts %s" % [f.event_name, fav["brewery"], fav["est"], fld[fav["brewery"]]["salts"]])
 		for id in plain:
@@ -97,7 +97,7 @@ func _run() -> void:
 			if not (pr0["salts"] as Dictionary).is_empty() or float(pr0["score"]) > 84.0:
 				salt_ok = false
 				print("    %s at %s: %.1f, salts %s" % [id, f.event_name, pr0["score"], pr0["salts"]])
-	_check(salt_ok, "every favourite uses salts, plain-water breweries stay under 84")
+	_check(salt_ok, "every favourite has its salts (or its sourness) right, plain-water breweries stay under 84")
 	var pn: Array = []
 	var pr: Dictionary = fh.resolve_fest("Hazy FEST", 70.0, "New England IPA", 9, pn)
 	for n in pn: print("    ", n)

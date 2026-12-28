@@ -13,6 +13,7 @@
 #     player's. craft = how cleanly they brew, aff / sig = the beers they brew most (so
 #     they know them best, and buy better malt for a sig FEST), water = town or one spring, salt_miss = how far they land from
 #     the perfect ppm (share of half the safe range). No salt_miss = plain water, no salts.
+#     The same number is how far off their sours are (sour_facts).
 #
 # layout:
 #   "side"        brewery west, taproom east (like the player's start)
@@ -520,11 +521,30 @@ static func style_srm(style: String) -> float:
 	var st = BeerStyleDatabase.get_style(style)
 	return (float(st.srm_min) + float(st.srm_max)) / 2.0 if st else 0.0
 
+## How a brewery's sour turns out: the batch_data SourFinish scores it on, as far off perfect as
+## the brewery's salts are (salt_miss). The plain-water ones pour in acid until it's sour enough.
+static func sour_facts(b: Dictionary, style: String) -> Dictionary:
+	var fuss := b.has("salt_miss")
+	var miss := float(b.get("salt_miss", 1.0))
+	if style == "Barrel-Aged Sour":
+		return {"sour_age": 604.0 - 300.0 * miss, "sour_wood": SourFinish.perfect_wood(style_srm(style)) + SourFinish.WOOD_MISS * miss,
+			"sour_o2": SourFinish.AIR_BEST + SourFinish.AIR_MISS * miss, "blend_bonus": SourFinish.BLEND_FULL * (1.0 - miss)}
+	if not SourBeer.is_sour_style(style):
+		return {}
+	var d := {}
+	var fg := -1.0
+	if style == "Fruited Sour":      # fruit with 10 °P of sugar, finished a bit too sweet
+		fg = 10.0 + SourBeer.FRUIT_MAX_GAP * miss
+		d = {"fruit_juice_lbs": 100.0, "fruit_aim_lbs": 10.0, "fruit_rate": SourBeer.FRUIT_FULL_RATE, "final_plato": fg}
+	var ph := SourFinish.perfect_ph(style, fg)
+	d["beer_ph"] = minf(ph + (SourFinish.PH_PERFECT + SourFinish.PH_MISS) * miss, SourBeer.SOUR_HIGH) if fuss else SourBeer.SOUR_HIGH
+	return d
+
 ## The malt and hops (MaltQuality 0-100) this brewery puts in its beer for a fest.
 static func house_quality(b: Dictionary, fest_name: String) -> float:
 	return minf(HOUSE_QUALITY + SIG_QUALITY * float((b.get("sig", {}) as Dictionary).get(fest_name, 0.0)), 92.0)
 
-## This brewery's beer in one style, scored like the player's: { score, water_adj, salts, salt_adj }.
+## This brewery's beer in one style, scored like the player's: { score, water_adj, salts, salt_adj, sour_adj }.
 static func beer_rating(b: Dictionary, fest_name: String, style: String) -> Dictionary:
 	var aff: Dictionary = b.get("aff", {})
 	var knack := float(aff.get(StyleSimilarity.family_of(style), aff.get("other", 0.0)))
@@ -538,8 +558,7 @@ static func beer_rating(b: Dictionary, fest_name: String, style: String) -> Dict
 		d.merge({"actual_abv": (st.abv_min + st.abv_max) / 2.0, "actual_ibu": (st.ibu_min + st.ibu_max) / 2.0, "actual_srm": style_srm(style),
 			"mash_temp_f": MashCalculator.ideal_mash_temp_for_style(st.sweetness_min, st.sweetness_max), "mash_time_min": 60,
 			"body_score": (st.sweetness_min + st.sweetness_max) / 2.0})
-	if SourBeer.is_sour_style(style):
-		d["beer_ph"] = SourBeer.SOUR_HIGH
+	d.merge(sour_facts(b, style))
 	var BQC = load("res://scripts/beer/beer_quality_calculator.gd")      # loaded here: tests compile this file before the autoloads
 	var batch = BQC.batch_from_data(d)
 	batch.days_since_packaged = int(PeakFreshness.window(style)[0])      # brewed for the day
@@ -547,12 +566,12 @@ static func beer_rating(b: Dictionary, fest_name: String, style: String) -> Dict
 	# A newly opened brewery is still finding its feet ("rookie", set by BreweryOpenings).
 	var slip := remap(clampf(float(b.get("craft", 75.0)), 72.0, 81.0), 72.0, 81.0, SLIP_ROUGH, SLIP_CLEAN) \
 		+ SLIP_OFF_FAMILY * maxf(-knack, 0.0) + float(b.get("rookie", 0.0))
-	return {"score": res.total_score - slip, "water_adj": res.water_adj, "salts": salts, "salt_adj": res.salt_adj}
+	return {"score": res.total_score - slip, "water_adj": res.water_adj, "salts": salts, "salt_adj": res.salt_adj, "sour_adj": res.sour_adj}
 
 ## This brewery's beer for a fest: the one it brews best, or its house beer when that's about as good.
-## Returns { score, style, water_adj, salts, salt_adj }.
+## Returns { score, style, water_adj, salts, salt_adj, sour_adj }.
 static func fest_rating(b: Dictionary, fest_name: String, styles: Array) -> Dictionary:
-	var best := {"score": -999.0, "style": "", "water_adj": 0.0, "salts": {}, "salt_adj": 0.0}
+	var best := {"score": -999.0, "style": "", "water_adj": 0.0, "salts": {}, "salt_adj": 0.0, "sour_adj": 0.0}
 	var house := {}
 	for s in styles:
 		var r := beer_rating(b, fest_name, str(s)).merged({"style": str(s)})

@@ -6,6 +6,7 @@
 #   stronger / weaker             the ABV
 #   darker / paler                the colour
 #   saltmore:<salt> / saltless:<salt>, fresh:old / fresh:young
+#   sour:<part>:<low|high>        what a sour's last points need (SourFinish)
 #   salt:<salt>                   a brewing salt (picked when the brew starts)
 #   flaw:<diacetyl|acetaldehyde|dms>, ingredients, simplify   brewing advice, not a recipe change
 #   none                          leave it alone
@@ -30,6 +31,17 @@ const DRY_HOP_STEP := 1.25
 const DEFAULT_MALT := "Aromatic Malt"
 
 const TIPS := {
+	"sour:sour:low": "Sour it a little more: 0.1 lower on the pH.",
+	"sour:sour:high": "Sour it a little less: 0.1 higher on the pH.",
+	"sour:fruit:low": "It's too dry for the fruit. Lactose in the boil kettle makes it finish sweeter.",
+	"sour:fruit:high": "It's too sweet for the fruit. Use less lactose, or add the fruit while the yeast is still working.",
+	"sour:age:low": "Leave the next one in the barrel longer. The best age is 480 to 728 days.",
+	"sour:age:high": "Bottle the next one sooner, or blend in some younger beer.",
+	"sour:wood:low": "Leave it in the barrel longer, or move the rack higher up or nearer the door.",
+	"sour:wood:high": "Take it out of the barrel sooner, or blend in beer from a foeder.",
+	"sour:spot:low": "Try a rack that's higher up or against a sunny wall.",
+	"sour:spot:high": "Try a rack that's lower down or nearer the cave air.",
+	"sour:blend:low": "Blend it in the Blending Tank: young beer with old, from different barrels.",
 	"flaw:diacetyl": "Butter taste: give it a longer warm rest before you cool the tank.",
 	"flaw:acetaldehyde": "Green apple taste: it's young. Leave it on the yeast a few more days.",
 	"flaw:dms": "Cooked corn taste: boil it hard with the lid open, then cool it quickly.",

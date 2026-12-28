@@ -184,7 +184,7 @@ func _run() -> void:
 	S.carry(t.batch_data, out)
 	var Q = load("res://scripts/beer/beer_quality_calculator.gd")
 	var good = Q.score(Q.batch_from_data(out))
-	_check(good.fruit_adj > 3.0 and good.acid_adj == S.SOUR_PTS + S.KETTLE_PTS, "score: sourness %+.1f, fruit match %+.1f" % [good.acid_adj, good.fruit_adj])
+	_check(good.fruit_adj > 1.5 and good.sour_adj > 1.5 and good.acid_adj == S.SOUR_PTS + S.KETTLE_PTS, "score: sourness %+.1f, fruit match %+.1f" % [good.acid_adj, good.fruit_adj])
 	_check(out.has("flavor_profile"), "the flavor leaves the fermenter with the beer")
 
 	# ── the fruit menu ──

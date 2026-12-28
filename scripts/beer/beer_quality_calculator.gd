@@ -7,6 +7,7 @@
 #   85      right water and you know the brand (BrandKnowledge), with everyday ingredients
 #   90-94   all of that, fresh, with a decent salt dose
 #   95+     the exact ppm of the right salt for this brand and its colour
+#           (sours: the right sourness and fruit, or the right barrel, age, wood and blend)
 #
 # Score breakdown (the first four add up to 100, and count for BASE_SHARE of that):
 #   Style Match     30 pts  (ABV 8 + IBU 8 + SRM 7 + Sweetness 7)
@@ -16,11 +17,12 @@
 #   Flavor          ±5 pts on top (public appeal of the flavor profile — see
 #                   FlavorAppealCalculator). Judges read their own ±5 instead.
 #   Sourness        −6…+2.5   (is a sour beer really sour? — SourBeer.acid_adj)
-#   Fruit match      0…+4   (final gravity = the fruit's sugar, or half for very sweet fruit — SourBeer.fruit_adj)
+#   Fruit match      0…+2   (final gravity = the fruit's sugar, or half for very sweet fruit — SourBeer.fruit_adj)
 #   Malt, hops, water, knowing the brand: a few more points each.
+#   Blending barrels lifts a sour by a few points too.
 # All of that together stops at CEILING (94), and gets harder to earn above KNEE. The last
-# 5 points are the perfect dose of the right salt (BrewSalts), in a beer that's drunk at
-# its peak (PeakFreshness).
+# 5 points are the perfect dose of the right salt (BrewSalts), or SourFinish for a sour, in a
+# beer that's drunk at its peak (PeakFreshness).
 class_name BeerQualityCalculator
 
 class FinishedBatch:
@@ -82,6 +84,9 @@ class FinishedBatch:
 	var final_plato: float = -1.0
 	var fruit_aim: float = -1.0                 # -1 = no fruit
 	var fruit_rate: float = 0.0                  # lb per bbl
+	var blend_bonus: float = 0.0                 # SourBlendTank: more depth than any one barrel
+	var sour_finish: Dictionary = {"pts": 0.0, "parts": []}      # SourFinish.check()
+	var is_sour: bool = false                    # its last points come from there, not from salts
 
 class BeerQualityResult:
 	var style_match_score: float = 0.0
@@ -95,8 +100,10 @@ class BeerQualityResult:
 	var know_adj: float = 0.0            # how well you know the brand (in total_score)
 	var acid_adj: float = 0.0            # sour enough / too sour for the style (in total_score)
 	var fruit_adj: float = 0.0           # final gravity matches the fruit (in total_score)
+	var blend_adj: float = 0.0           # blended barrels (in total_score)
 	var salt_adj: float = 0.0            # the salt dose, at its peak (in total_score × peak)
-	var peak: float = 1.0                # PeakFreshness: how much of salt_adj counts today
+	var sour_adj: float = 0.0            # a sour's last points, in place of salt_adj (SourFinish)
+	var peak: float = 1.0                # PeakFreshness: how much of salt_adj / sour_adj counts today
 	var judge_total: float = -1.0        # what a judge gives it (see judge_score())
 	var judge_flavor_adj: float = 0.0    # ±FLAVOR_MAX_ADJ from judge appeal (see judge_score())
 	var appeal = null                    # FlavorAppealCalculator.AppealResult, or null
@@ -132,10 +139,10 @@ static func stamp(bd: Dictionary, r: BeerQualityResult) -> void:
 	bd["flavor_adj"] = r.flavor_adj
 	bd["judge_flavor_adj"] = r.judge_flavor_adj
 	bd["judge_gap"] = r.judge_score() - r.total_score
-	bd["finish_max"] = maxf(r.salt_adj, 0.0)              # points it only has at its peak
-	bd["finish_adj"] = maxf(r.salt_adj, 0.0) * r.peak     # how many of those are in the score now
+	bd["finish_max"] = maxf(r.salt_adj + r.sour_adj, 0.0)              # points it only has at its peak
+	bd["finish_adj"] = maxf(r.salt_adj + r.sour_adj, 0.0) * r.peak     # how many of those are in the score now
 
-## A day older: the score with today's share of the salt points. `days` = since it left the tank.
+## A day older: the score with today's share of the last points. `days` = since it left the tank.
 static func aged(score: float, bd: Dictionary, days: float) -> float:
 	if not bd.has("finish_max"):
 		return score      # scored before peaks existed
@@ -190,6 +197,9 @@ static func batch_from_data(d: Dictionary) -> FinishedBatch:
 	batch.final_plato = float(d.get("final_plato", -1.0))
 	batch.fruit_aim = SourBeer.fruit_aim(d)
 	batch.fruit_rate = float(d.get("fruit_rate", 0.0))
+	batch.blend_bonus = float(d.get("blend_bonus", 0.0))
+	batch.is_sour = SourFinish.applies(batch.target_style, float(d.get("sour_age", -1.0)))
+	batch.sour_finish = SourFinish.check(d)
 	return batch
 
 ## Worst single off-flavor (0 clean … 1 strong) — what FlavorAppealCalculator docks.
@@ -209,12 +219,15 @@ static func score(batch: FinishedBatch) -> BeerQualityResult:
 	result.know_adj          = BrandKnowledge.points(batch.brand_brews)
 	result.acid_adj          = SourBeer.acid_adj(batch.beer_ph, batch.kettle_share, batch.target_style)
 	result.fruit_adj         = SourBeer.fruit_adj(batch.final_plato, batch.fruit_aim, batch.fruit_rate)
-	result.salt_adj          = BrewSalts.quality_adj(batch.salts, batch.target_style, batch.water_type, batch.actual_srm, batch.water_ppm)
+	result.blend_adj         = batch.blend_bonus * SourFinish.BLEND_LIFT
+	result.sour_adj          = float(batch.sour_finish["pts"])
+	result.salt_adj          = 0.0 if batch.is_sour else BrewSalts.quality_adj(batch.salts, batch.target_style, batch.water_type, batch.actual_srm, batch.water_ppm)
 	result.peak              = PeakFreshness.at(batch.target_style, batch.days_since_packaged)
 	var raw: float = (result.style_match_score + result.process_score + result.freshness_score \
 		+ result.ingredient_score) * BASE_SHARE + result.malt_adj + result.hop_adj + result.water_adj \
-		+ result.know_adj + result.acid_adj + result.fruit_adj
-	var finish: float = result.salt_adj * (result.peak if result.salt_adj > 0.0 else 1.0)
+		+ result.know_adj + result.acid_adj + result.fruit_adj + result.blend_adj
+	var last: float = result.salt_adj + result.sour_adj
+	var finish: float = last * (result.peak if last > 0.0 else 1.0)
 	result.total_score = clampf(ceiling(raw + result.flavor_adj) + finish, 0.0, 100.0)
 	result.judge_total = clampf(ceiling(raw + result.judge_flavor_adj) + finish, 0.0, 100.0)
 	result.grade = _grade_from_score(result.total_score)

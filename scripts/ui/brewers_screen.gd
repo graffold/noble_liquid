@@ -518,7 +518,7 @@ func _build_partner_fests(brewery: String) -> void:
 func _build_salt_talk(e: Dictionary) -> void:
 	if e.is_empty():
 		return
-	_line("ASK ABOUT BREWING SALTS", 13, COL_HEADER)
+	_line("ASK ABOUT SALTS AND SOURNESS", 13, COL_HEADER)
 	var styles: Array = SaltTalk.styles_for(e)
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 8)

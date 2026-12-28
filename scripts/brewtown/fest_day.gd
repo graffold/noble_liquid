@@ -490,7 +490,10 @@ func sample(brewery: String) -> Dictionary:
 	buzz += 1
 	var w := float(r.get("water_adj", 0.0))
 	var wtxt := " Their water suits it." if w > 0.0 else (" Their water fights it." if w < 0.0 else "")
-	if (r.get("salts", {}) as Dictionary).is_empty():
+	if SourBeer.is_sour_style(str(r["style"])):
+		if float(r.get("sour_adj", 0.0)) >= 4.0:
+			wtxt += " The sourness is just right."
+	elif (r.get("salts", {}) as Dictionary).is_empty():
 		wtxt += " Plain water, no salts."
 	elif float(r.get("salt_adj", 0.0)) >= 4.0:
 		wtxt += " They've got the salts just right."
@@ -852,13 +855,13 @@ func my_entry() -> Dictionary:
 	return _mine
 
 ## An entry as drinkers and judges meet it: { brand, style, quality (the drinkers' score),
-## ibu, srm, abv, body, profile, water, salts, flaws, age }.
+## ibu, srm, abv, body, profile, water, salts, flaws, age, sour }.
 func beer_info(entry: Dictionary) -> Dictionary:
 	if entry.is_empty():
 		return {}
 	var e := {"brand": str(entry["brand"]), "style": str(entry["style"]), "quality": float(entry.get("crowd", entry["quality"])),
 		"ibu": 0.0, "srm": 0.0, "abv": 0.0, "body": -1.0, "profile": {},
-		"water": str(entry.get("water", "")), "water_ppm": float(entry.get("water_ppm", -1.0)), "salts": entry.get("salts", {}), "flaws": entry.get("flaws", {}), "age": str(entry.get("age", ""))}
+		"water": str(entry.get("water", "")), "water_ppm": float(entry.get("water_ppm", -1.0)), "salts": entry.get("salts", {}), "flaws": entry.get("flaws", {}), "age": str(entry.get("age", "")), "sour": str(entry.get("sour", ""))}
 	var bl = get_node_or_null("/root/BrewLog")
 	for b in (bl.all_brews if bl else []):
 		if str(b.get("beer_name", "")) == e["brand"]:      # the latest batch

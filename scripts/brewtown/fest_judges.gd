@@ -152,6 +152,9 @@ static func _craft(beer: Dictionary, official: float) -> Dictionary:
 		return _say("It's past its best. This was a better beer a few weeks ago.", "fresh:old", -1.5)
 	if beer.get("age", "") == "young":
 		return _say("Good beer, opened too soon. Give the next one time.", "fresh:young", -1.0)
+	var sour := str(beer.get("sour", ""))
+	if sour != "":
+		return _say("Well brewed, but %s." % SourFinish.taste({"key": sour.get_slice(":", 0), "say": sour.get_slice(":", 1)}), "sour:" + sour, -0.5)
 	if water != "" and c["salt"] != "" and float(c["added"]) <= 0.0:
 		return _say("Cleanly brewed, but the water isn't doing much. A little %s would%s" % [BrewSalts.salt_name(c["salt"]).get_slice(" (", 0).to_lower(), " help. It lifts the mash pH." if c["salt"] == "baking_soda" else " help."], "salt:" + str(c["salt"]), -1.0)
 	if c["say"] in ["low", "high"]:

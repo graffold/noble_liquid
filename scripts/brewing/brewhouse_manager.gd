@@ -2005,7 +2005,15 @@ func _finish_brew(auto_tank: FermentorTank = null) -> void:
 				_practice_owner, clampf(float(active_recipe.get("true_to_brand", 100.0)) / 100.0, 0.0, 1.0))
 
 		if armed and st:
-			# Divert the finished batch to the sour program (cross-scene handoff).
+			# Divert the finished batch to the sour program (cross-scene handoff). It's a brew like
+			# any other, so it goes in the log and you get to know the brand.
+			var _bl = get_node_or_null("/root/BrewLog")
+			if _bl:
+				var _entry: Dictionary = _bl.register_brew(active_recipe)
+				_entry.merge({"status": "Souring", "fermentation_phase": "Souring", "current_vessel": "Sour Warehouse",
+					"water": str(active_recipe.get("water", "city")), "water_ppm": float(active_recipe.get("water_ppm", -1.0)), "water_read": bool(active_recipe.get("water_read", false))}, true)
+				active_recipe["brew_id"] = _entry["brew_id"]
+				active_recipe["brand_brews"] = _entry["brand_brews"]
 			st.receive_batch(active_recipe.duplicate(true))
 			last_knockout_fermentor = null
 			print("[BrewhouseManager] Knockout routed to Sour Warehouse via transfer panel")

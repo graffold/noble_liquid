@@ -163,7 +163,7 @@ static func fruit_aim(d: Dictionary) -> float:
 const SOUR_PTS := 1.5           # a sour style at a proper sour pH…
 const KETTLE_PTS := 1.0         # …and this much more if the mash did the work
 const WRONG_PH_PTS := 6.0       # a sour that isn't sour / a clean beer that is
-const FRUIT_MATCH_PTS := 4.0    # FG hits the fruit's aim
+const FRUIT_MATCH_PTS := 2.0    # FG hits the fruit's aim (and as much again in SourFinish)
 const FRUIT_PERFECT_GAP := 0.5  # within this many °P counts as perfect
 const FRUIT_MAX_GAP := 3.0      # no bonus from here out
 

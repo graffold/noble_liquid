@@ -9,6 +9,8 @@
 # brew → recipe["salts"] {salt: ppm} → BrewhouseManager uses the stock up as the brew starts
 # → batch_data["salts"] → beer score (BeerQualityCalculator.salt_adj).
 #
+# Sours don't use them: their last points are in SourFinish.
+#
 # TO ADD A SALT: a row in SALTS + ORDER, its rule in match_for() + range_for(), an item in
 # CraftingDatabase, and (if it's mined) CaveState.BAND_SPECIALS + ORE_SPOT_COLORS.
 class_name BrewSalts
@@ -84,10 +86,10 @@ const TASTE := {
 	"baking_soda": ["the malt tastes a bit sharp", "it's a bit chalky"],
 }
 
-## { salt, lo, hi } for a style, {} for one we don't know.
+## { salt, lo, hi } for a style, {} for a sour (SourFinish) or one we don't know.
 static func range_for(style: String) -> Dictionary:
 	var st = BeerStyleDatabase.get_style(style)
-	if st == null:
+	if st == null or SourBeer.is_sour_style(style):
 		return {}
 	if Waters.match_for("gypsum", style) > 0:
 		return {"salt": "gypsum", "lo": 150.0, "hi": 300.0} if StyleSimilarity.family_of(style) == "hoppy" else {"salt": "gypsum", "lo": 100.0, "hi": 200.0}
@@ -97,7 +99,7 @@ static func range_for(style: String) -> Dictionary:
 		return {"salt": "baking_soda", "lo": 50.0, "hi": 200.0}
 	if StyleSimilarity.family_of(style) in ["strong", "dark"]:
 		return {"salt": "calcium_chloride", "lo": 80.0, "hi": 160.0}
-	return {"salt": "calcium_chloride", "lo": 30.0, "hi": 80.0}      # lagers, Belgians, sours: a light touch
+	return {"salt": "calcium_chloride", "lo": 30.0, "hi": 80.0}      # lagers, Belgians: a light touch
 
 ## The perfect ppm in the finished beer for a style at this colour.
 static func perfect_ppm(style: String, srm: float) -> float:
@@ -164,6 +166,8 @@ static func quality_adj(salts, style: String, water: String, srm: float, own: fl
 
 ## What the taste says about the dose, in plain words ("" when there's nothing to say).
 static func clue(c: Dictionary) -> String:
+	if c.has("clue"):
+		return str(c["clue"])      # a sour: SourFinish
 	match str(c["say"]):
 		"right": return "The salts are spot on."
 		"wrong": return "One of the salts doesn't suit this beer."
@@ -241,6 +245,13 @@ static func log_ppm(b: Dictionary) -> String:
 	if has[1] <= 0.0 or is_known(water, bool(b.get("water_read", false))):
 		return "%d" % int(added + water_ppm(salt, water, float(b.get("water_ppm", -1.0))))
 	return "%d-%d" % [int(added + has[0]), int(added + has[1])]
+
+## The same, with its unit: "207 ppm", or "pH 3.4" for a sour.
+static func log_amount(b: Dictionary) -> String:
+	if SourBeer.is_sour_style(str(b.get("style", ""))):
+		return "pH %.2f" % float(b["beer_ph"]) if b.has("beer_ph") else "barrel aged"
+	var ppm := log_ppm(b)
+	return "%s ppm" % (ppm if ppm != "" else "?")
 
 ## The water part of a brew's page in the log, one line each.
 static func log_lines(b: Dictionary) -> Array:

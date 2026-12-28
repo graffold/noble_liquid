@@ -6,6 +6,7 @@
 #   • Friend           — a smaller range, around what they brew with.
 #   • Close            — "I had success at 125 ppm", with the color of their beer.
 # Breweries off the council have no standing with you, so they give the full range.
+# A quick sour gets its last points from the sourness, so there they talk pH instead (SourFinish).
 # The three on plain town water (no salt_miss in NpcBreweryCatalog) don't bother with salts.
 # The numbers are the ones they really brew with, so a brewer who is a bit off tells you a bit off.
 # Asked on a brewer's page (BrewersScreen) and on the FEST tour (FestDay.ask); what you hear goes
@@ -15,6 +16,7 @@ class_name SaltTalk
 const BR := preload("res://scripts/progression/brewer_relations.gd")
 const FRIEND_HALF := 0.2      # a friend's range: this share of the safe range each side
 const STYLES_SHOWN := 8
+const PH := "ph"              # stands in for the salt when they talk about a sour
 
 const PLAIN := {
 	"mostly_water": "\"Salts? At two million barrels a year? It comes out of the town pipe and it goes in the kettle. We don't bother.\"",
@@ -57,7 +59,7 @@ static func styles_for(b: Dictionary) -> Array:
 	for st in BeerStyleDatabase.all_styles():
 		var n: String = st.style_name
 		var knack := float((b.get("aff", {}) as Dictionary).get(StyleSimilarity.family_of(n), 0.0))
-		if knack >= 3.0 and not NpcBreweryCatalog.salts_for(b, n).is_empty():
+		if knack >= 3.0 and (talks_ph(n) or not NpcBreweryCatalog.salts_for(b, n).is_empty()):
 			rows.append([n, float(pride.get(n, 0.0)) * 100.0 + float(NpcBreweryCatalog.beer_rating(b, "", n)["score"])])
 	rows.sort_custom(func(x, y): return x[1] > y[1] if x[1] != y[1] else x[0] < y[0])
 	return rows.slice(0, STYLES_SHOWN).map(func(r): return r[0])
@@ -69,16 +71,24 @@ static func tier_of(b: Dictionary) -> int:
 		return BR.Tier.NEUTRAL
 	return rel.get_tier(str(b["brewer"]))
 
-## What they'd say about one style: { salt, lo, hi, srm }, ppm in the finished beer. lo == hi for
+## A quick sour: they talk about its pH, not salts.
+static func talks_ph(style: String) -> bool:
+	return SourBeer.is_sour_style(style) and style != "Barrel-Aged Sour"
+
+## What they'd say about one style: { salt, lo, hi, srm }, ppm in the finished beer (or its pH). lo == hi for
 ## a close friend's own number; {} when they won't say, or don't use salts.
 static func numbers(b: Dictionary, style: String, tier: int) -> Dictionary:
 	var r := BrewSalts.range_for(style)
 	var dose := NpcBreweryCatalog.salts_for(b, style)
-	if tier < BR.Tier.NEUTRAL or r.is_empty() or dose.is_empty():
+	var sour := talks_ph(style)
+	if tier < BR.Tier.NEUTRAL or not uses_salts(b) or (not sour and (r.is_empty() or dose.is_empty())):
 		return {}
+	if sour:
+		r = {"salt": PH, "lo": SourBeer.SOUR_LOW, "hi": SourBeer.SOUR_HIGH}
 	var lo: float = r["lo"]
 	var hi: float = r["hi"]
-	var mine := float(dose[r["salt"]]) + BrewSalts.water_ppm(r["salt"], str(b.get("water", "city")))
+	var mine: float = NpcBreweryCatalog.sour_facts(b, style)["beer_ph"] if sour \
+			else float(dose[r["salt"]]) + BrewSalts.water_ppm(r["salt"], str(b.get("water", "city")))
 	if tier >= BR.Tier.CLOSE:
 		lo = mine
 		hi = mine
@@ -86,7 +96,8 @@ static func numbers(b: Dictionary, style: String, tier: int) -> Dictionary:
 		var half := (hi - lo) * FRIEND_HALF
 		lo = maxf(lo, mine - half)
 		hi = minf(hi, mine + half)
-	return {"salt": r["salt"], "lo": snappedf(lo, BrewSalts.STEP_PPM), "hi": snappedf(hi, BrewSalts.STEP_PPM), "srm": NpcBreweryCatalog.style_srm(style)}
+	var step := 0.05 if sour else float(BrewSalts.STEP_PPM)
+	return {"salt": r["salt"], "lo": snappedf(lo, step), "hi": snappedf(hi, step), "srm": NpcBreweryCatalog.style_srm(style)}
 
 ## Their answer, in quotes.
 static func line(b: Dictionary, style: String, tier: int) -> String:
@@ -97,6 +108,13 @@ static func line(b: Dictionary, style: String, tier: int) -> String:
 	var n := numbers(b, style, tier)
 	if n.is_empty():
 		return "\"For %s? My water already has enough in it.\"" % style
+	if n["salt"] == PH:
+		var ph := "For %s, sour it to somewhere between pH %.1f and %.1f." % [style, n["lo"], n["hi"]]
+		if n["lo"] == n["hi"]:
+			ph = "I had success at pH %.2f in my %s. The sweeter yours is, the more sour it can be." % [n["lo"], style]
+		elif tier >= BR.Tier.FRIEND:
+			ph = "For %s I stay between pH %.2f and %.2f. The sweeter it is, the lower I go." % [style, n["lo"], n["hi"]]
+		return "\"%s\"" % ph
 	var salt := BrewSalts.short_name(n["salt"]).to_lower()
 	var said := "For %s, keep the %s between %d and %d ppm, counting what's in your water." % [style, salt, n["lo"], n["hi"]]
 	if n["lo"] == n["hi"]:

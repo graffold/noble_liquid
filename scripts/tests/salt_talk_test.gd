@@ -27,6 +27,7 @@ func _run() -> void:
 
 	# ── every brewery, every beer they know, every tier ──────────────────────
 	var plain: Array = []
+	var sours := 0
 	for b in NpcBreweryCatalog.all():
 		var styles: Array = ST.styles_for(b)
 		if not ST.uses_salts(b):
@@ -37,11 +38,15 @@ func _run() -> void:
 		for s in styles:
 			var r := BrewSalts.range_for(s)
 			var perfect := BrewSalts.perfect_ppm(s, NpcBreweryCatalog.style_srm(s))
+			if ST.talks_ph(s):      # a sour: the same talk, about pH
+				r = {"lo": SourBeer.SOUR_LOW, "hi": SourBeer.SOUR_HIGH}
+				perfect = SourFinish.perfect_ph(s, float(NpcBreweryCatalog.sour_facts(b, s).get("final_plato", -1.0)))
+				sours += 1
 			var full: Dictionary = ST.numbers(b, s, BR.Tier.NEUTRAL)
 			var friend: Dictionary = ST.numbers(b, s, BR.Tier.FRIEND)
 			var close: Dictionary = ST.numbers(b, s, BR.Tier.CLOSE)
 			var good: bool = ST.numbers(b, s, BR.Tier.COLD).is_empty() and not _has_digit(ST.line(b, s, BR.Tier.COLD))
-			good = good and full == ST.numbers(b, s, BR.Tier.WARM) and full["lo"] == r["lo"] and full["hi"] == r["hi"]
+			good = good and full == ST.numbers(b, s, BR.Tier.WARM) and is_equal_approx(full["lo"], r["lo"]) and is_equal_approx(full["hi"], r["hi"])
 			good = good and friend["hi"] - friend["lo"] < (full["hi"] - full["lo"]) * 0.6 and friend["lo"] >= full["lo"] and friend["hi"] <= full["hi"]
 			good = good and close["lo"] == close["hi"] and close["lo"] >= friend["lo"] and close["lo"] <= friend["hi"]
 			if b["council"]:      # the only ones who can be a friend: their range has the answer in it
@@ -51,6 +56,7 @@ func _run() -> void:
 				print("[TALK]      %s, %s: %s %s %s, perfect %.0f" % [b["id"], s, full, friend, close, perfect])
 		_check(ok, "%s: %s" % [b["id"], ", ".join(styles)])
 	_check(ST.styles_for(NpcBreweryCatalog.by_id("multiple_of_sins"))[0] == "Dry Irish Stout", "ask Ron about his stout first")
+	_check(sours >= 6, "the sour breweries talk pH (%d beers): %s" % [sours, ST.line(NpcBreweryCatalog.by_id("single_cell_sharks"), "Gose", BR.Tier.CLOSE)])
 	_check(plain == ["mostly_water", "somebody_elses", "tap_and_copy"], "only those three don't use salts")
 
 	# ── standing decides, and only the council has one ───────────────────────

@@ -31,7 +31,7 @@ static func ask_then(host: Node, recipe_data: Dictionary, then: Callable) -> voi
 	for s in BrewSalts.ORDER:
 		if inv and inv.get_count(str(s)) >= 1:
 			any = true
-	if not any:
+	if not any or SourBeer.is_sour_style(str(recipe_data.get("style", ""))):      # salts do nothing for a sour
 		then.call()
 		return
 	var p := BrewSaltsPopup.new()
