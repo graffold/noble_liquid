@@ -86,7 +86,8 @@ func _refresh() -> void:
 			_msg.text = "%d quarts (%.1f gal) of %s %d★." % [int(r.jars), float(r.jars) * Moonshine.QUART_GAL, Moonshine.style_name(str(r.style)), int(r.star)]
 			_refresh()))
 		_body.add_child(row)
-	if not rack.is_empty():
+	_beer_section(cc)
+	if not rack.is_empty() or cc.beer_racks.has(CaveAging.key(cell)):
 		_body.add_child(_btn("Wipe the barrel heads (mold) · 10 min", func(): _do(cc.wipe(cell), "Wiped clean.")))
 	# rack a new barrel — per spirit + barrel size you've got; stars blend (user 11-27/30)
 	if cc.slots_free(cell) > 0:
@@ -129,6 +130,29 @@ func _refresh() -> void:
 	if m2 and m2.has_method("focus_first_control"):
 		m2.focus_first_control(_body)
 	_scroll_top.call_deferred()
+
+## Stout in the barrel (BeerBarrels): the one on this rack, and the ones waiting by the door.
+func _beer_section(cc) -> void:
+	for b in cc.beer_racks.get(CaveAging.key(cell), []):
+		var st: Dictionary = BeerBarrels.now(cc, b, cell)
+		_body.add_child(_lbl("Stout, " + BeerBarrels.line(st), 13, Color(0.9, 0.8, 0.6)))
+		var row := HBoxContainer.new()
+		row.add_child(_btn("Pull the nail (sample)", func():
+			cc._spend(5.0)
+			_msg.text = "The stout: %s." % BeerBarrels.taste(BeerBarrels.now(cc, b, cell))
+			_refresh()))
+		row.add_child(_btn("Take it down to the cellar door", func():
+			_do(BeerBarrels.take_down(cc, cell), "It's by the cellar door. Pour it into an empty bright tank, or rack it somewhere else.")))
+		_body.add_child(row)
+	if cc.beer_waiting.is_empty():
+		return
+	var why := BeerBarrels.rack_block_reason(cc, cell)
+	_body.add_child(_lbl("By the cellar door: %d barrel%s of stout.%s" % [cc.beer_waiting.size(), "" if cc.beer_waiting.size() == 1 else "s", " " + why if why != "" else ""],
+			12, Color(0.85, 0.82, 0.75)))
+	if why != "":
+		return
+	for w in BeerBarrels.waiting_rows(cc):
+		_body.add_child(_btn(w.text, func(): _do(BeerBarrels.rack_it(cc, cell, w.i), "Racked. Come back in a few months.")))
 
 func _chimney_and_door_rows(cc) -> void:
 	# chimney

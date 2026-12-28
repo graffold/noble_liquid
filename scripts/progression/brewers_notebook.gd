@@ -148,7 +148,12 @@ func _register_entries() -> void:
 		"• Quick sours: the right pH. Each style has its own, and a sweeter beer can be " +
 		"more sour. With fruit in it, make the beer as sweet as the fruit.\n" +
 		"• Barrel-aged sours: the right age, enough wood but not too much, a barrel spot " +
-		"that isn't too hot and dry, and blending young beer with old.")
+		"that isn't too hot and dry, and blending young beer with old.\n\n" +
+		"BARREL-AGED STOUTS don't need salts either. Fill 53-gal barrels from the bright tank " +
+		"while the beer is flat, rack them in your cave or on a brewery barrel rack, and leave them " +
+		"for months. In the cave, a lively spot near an opening gives wood fast, deep rock is slow, " +
+		"and damp spots taste of the cave. In the brewery, a wall gives more wood than the " +
+		"middle of the floor, and the door and the sunny south and west walls are too dry.")
 	_add_entry("peak_freshness", "Peak Freshness", "Packaging",
 		"Every beer has a best time to drink it, counted from the day it goes " +
 		"into the bright tank. Only a beer at its peak gets all the points over 94.\n\n" +
@@ -508,6 +513,9 @@ func _write_salt_page() -> void:
 		for who in salt_tips[style]:
 			var n: Dictionary = salt_tips[style][who]
 			var said := "%d ppm at SRM %d" % [int(n["lo"]), roundi(n["srm"])] if n["lo"] == n["hi"] else "%d to %d ppm" % [int(n["lo"]), int(n["hi"])]
+			if str(n["salt"]) == SaltTalk.DAYS:
+				t += "\n• %s: %s days in the barrel" % [who, "%d" % int(n["lo"]) if n["lo"] == n["hi"] else "%d to %d" % [int(n["lo"]), int(n["hi"])]]
+				continue
 			if str(n["salt"]) == SaltTalk.PH:
 				t += "\n• %s: pH %s" % [who, "%.2f" % float(n["lo"]) if n["lo"] == n["hi"] else "%.2f to %.2f" % [float(n["lo"]), float(n["hi"])]]
 				continue

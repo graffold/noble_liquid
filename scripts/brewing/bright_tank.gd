@@ -500,6 +500,38 @@ func receive_batch(data: Dictionary, filter_type: int = 0, run_data: Dictionary 
 
 	_calculate_quality()
 
+# ── Barrels (BeerBarrels) ────────────────────────────────────────────────────
+
+## How this beer was filtered, to go with it into the barrel.
+func filter_facts() -> Dictionary:
+	if filter_result == null:
+		return {}
+	return {"turbidity": filter_result.post_filter_turbidity, "type": filter_result.filter_type, "name": filter_result.filter_name}
+
+## Draw flat beer off into a barrel.
+func take_pints(pints: float) -> void:
+	pints_remaining = maxf(0.0, pints_remaining - pints)
+	if pints_remaining <= 0.5:
+		pints_remaining = 0.0
+		state = BrightTankState.KICKED
+		kicked.emit(self)
+
+## Beer back from the barrel: flat, and as clear as it went in.
+func receive_barrels(data: Dictionary, filter: Dictionary, pints: float) -> void:
+	data["salts_noted"] = true
+	receive_batch(data)
+	pints_total = pints
+	pints_remaining = pints
+	if not filter.is_empty():
+		filter_result.post_filter_turbidity = float(filter["turbidity"])
+		filter_result.filter_type = int(filter["type"])
+		filter_result.filter_name = str(filter["name"])
+		batch_data["post_filter_turbidity"] = filter_result.post_filter_turbidity
+		batch_data["filter_name"] = filter_result.filter_name
+		batch_data["turbidity_description"] = FilteringSystem.turbidity_description(filter_result.post_filter_turbidity)
+	batch_data["salts_noted"] = false      # it's a new beer: taste it again
+	_calculate_quality()
+
 ## Start force-carbonating this tank's beer. Returns "" on success or a reason
 ## string on failure (surfaced to the player via a toast).
 func start_carbonation() -> String:
@@ -712,7 +744,7 @@ func _note_salts() -> void:
 	var style := str(batch_data.get("target_style", ""))
 	var srm := float(batch_data.get("actual_srm", 0.0))
 	var c := BrewSalts.check(batch_data.get("salts", {}), style, str(batch_data.get("water", "city")), srm, float(batch_data.get("water_ppm", -1.0)))
-	if SourBeer.is_sour_style(style):      # salts do nothing for a sour
+	if SourFinish.applies(style):      # salts do nothing for a sour or a barrel stout
 		c = {"say": "", "clue": SourFinish.clue(SourFinish.check(batch_data))}
 	var nb = get_node_or_null("/root/BrewersNotebook")
 	if nb:

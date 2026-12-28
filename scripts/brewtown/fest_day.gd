@@ -490,9 +490,9 @@ func sample(brewery: String) -> Dictionary:
 	buzz += 1
 	var w := float(r.get("water_adj", 0.0))
 	var wtxt := " Their water suits it." if w > 0.0 else (" Their water fights it." if w < 0.0 else "")
-	if SourBeer.is_sour_style(str(r["style"])):
+	if SourFinish.applies(str(r["style"])):
 		if float(r.get("sour_adj", 0.0)) >= 4.0:
-			wtxt += " The sourness is just right."
+			wtxt += " The sourness is just right." if SourBeer.is_sour_style(str(r["style"])) else " The barrel is just right."
 	elif (r.get("salts", {}) as Dictionary).is_empty():
 		wtxt += " Plain water, no salts."
 	elif float(r.get("salt_adj", 0.0)) >= 4.0:
