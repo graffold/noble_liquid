@@ -50,6 +50,7 @@ static func _build() -> void:
 	var OC = BeerStyleDatabase.YeastFamily.OLD_COUNTRY
 	var BW = BeerStyleDatabase.YeastFamily.BAVARIAN_WHEAT
 	var AG = BeerStyleDatabase.YeastFamily.ABBEY_GOLD
+	var TB = BeerStyleDatabase.YeastFamily.TURBO
 	#                                                              att   temp  haze  cleanup  bump
 	_yeasts = [
 		_make("Pacific Hoppy",      "pacific_hop_packets",    PH, 0.78, 68.0, 0.15, 1.2, 2.0),  # Clean American — fast cleanup, small bump
@@ -59,11 +60,12 @@ static func _build() -> void:
 		_make("Old Country Lager","old_country_packets",    OC, 0.80, 52.0, 0.05, 0.7, 4.0),  # Lager — slowest cleanup, needs big d-rest bump
 		_make("Bavarian Wheat",   "bavarian_wheat_packets", BW, 0.74, 66.0, 0.75, 0.85, 3.0), # Hefe — moderate cleanup, phenolics linger
 		_make("Abbey Gold",       "abbey_gold_packets",     AG, 0.77, 70.0, 0.30, 0.9, 3.0),  # Belgian — complex esters, moderate cleanup
+		_make("Turbo",            "turbo_packets",          TB, 0.85, 75.0, 0.05, 1.5, 0.0),  # Comes with its own nutrient: eats plain sugar, ferments strong + dry, no esters
 	]
 
 	# Ester / phenol character per strain. Weights mirror the malt tiers used in
 	# flavor_assignments.gd: 0.25 mild · 0.40 light · 0.65 medium · 1.00 strong.
-	# The two clean strains stay empty — they let the malt and hops speak.
+	# The three clean strains stay empty — they let the malt and hops speak.
 	_set_flavor("Pacific Hoppy",     [], 0.0)
 	_set_flavor("Copper Ridge",      [{"note": "nutty", "weight": 0.25}], 0.6)
 	_set_flavor("Pub Classic",       [{"note": "stonefruit", "weight": 0.40}, {"note": "berry", "weight": 0.25}], 1.0)
@@ -71,6 +73,7 @@ static func _build() -> void:
 	_set_flavor("Old Country Lager", [], 0.0)
 	_set_flavor("Bavarian Wheat",    [{"note": "banana", "weight": 1.00}, {"note": "clove", "weight": 0.65}], 1.4)
 	_set_flavor("Abbey Gold",        [{"note": "stonefruit", "weight": 0.65}, {"note": "spicy", "weight": 0.65}], 1.3)
+	_set_flavor("Turbo",             [], 0.0)
 
 static func _set_flavor(display: String, notes: Array, sensitivity: float) -> void:
 	for y in _yeasts:
@@ -106,6 +109,7 @@ static func family_name(family: int) -> String:
 		BeerStyleDatabase.YeastFamily.OLD_COUNTRY:    return "Old Country Lager"
 		BeerStyleDatabase.YeastFamily.BAVARIAN_WHEAT: return "Bavarian Wheat"
 		BeerStyleDatabase.YeastFamily.ABBEY_GOLD:     return "Abbey Gold"
+		BeerStyleDatabase.YeastFamily.TURBO:          return "Turbo"
 	return "Unknown"
 
 ## Docked when the yeast isn't even a backup for the style. The brew menu hides those, but a

@@ -190,6 +190,7 @@ func _build_ui() -> void:
 	_build_brand_tab()
 	_build_taproom_style_tab()
 	_build_desk_style_tab()
+	tabs.add_child(FlavorLabPage.new())   # mix and make hard seltzer flavors
 	tabs.add_child(PaintShopPage.new())   # (12-02) tank + pipe colours from cave minerals
 	_build_bookkeeping_tab()
 	_build_accounts_tab()
@@ -1235,7 +1236,7 @@ func _build_supplies_tab() -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	page.add_child(title)
 	var sub := Label.new()
-	sub.text = "Malt, hops and brewing salts · seeds, hop rhizomes and fertilizer for the farm · cleaning chemicals."
+	sub.text = "Malt, hops, brewing salts and flavorings · seeds, hop rhizomes and fertilizer for the farm · cleaning chemicals."
 	sub.add_theme_font_size_override("font_size", 12)
 	sub.add_theme_color_override("font_color", Color(0.7, 0.75, 0.7))
 	page.add_child(sub)
@@ -1245,6 +1246,8 @@ func _build_supplies_tab() -> void:
 	_build_hop_suppliers_section(page)
 	page.add_child(HSeparator.new())
 	_build_brew_salts_section(page)
+	page.add_child(HSeparator.new())
+	_build_flavor_suppliers_section(page)
 	page.add_child(HSeparator.new())
 	_build_farm_supply_section(page)
 	page.add_child(HSeparator.new())
@@ -1527,6 +1530,115 @@ base $%.2f/lb · specialty $%.2f/lb
 				maxi(0, int(o.get("arrival_day", today)) - today)]
 			pl.add_theme_color_override("font_color", Color(0.6, 0.85, 0.6))
 			page.add_child(pl)
+
+
+# Flavor companies (FlavorSupplyState): company + flavor + bottles. Same shape as the malt section.
+var _flavor_supplier_sel: String = "orchard"
+var _flavor_sel: String = "lime"
+var _flavor_count_sel: int = 2
+
+func _build_flavor_suppliers_section(page: VBoxContainer) -> void:
+	var fs = get_node_or_null("/root/FlavorSupplyState")
+	if fs == null:
+		return
+	var em = get_node_or_null("/root/EconomyManager")
+
+	var hdr := Label.new()
+	hdr.text = "Order Flavorings for hard seltzer — 1 quart (32 oz) bottles  ·  5★ can't be bought: make your own in the Flavors tab"
+	hdr.add_theme_font_size_override("font_size", 12)
+	hdr.add_theme_color_override("font_color", Color(0.7, 0.65, 0.55))
+	page.add_child(hdr)
+
+	var group := ButtonGroup.new()
+	var srow := HBoxContainer.new()
+	srow.add_theme_constant_override("separation", 6)
+	page.add_child(srow)
+	for sid in FlavorSupplyState.SUPPLIER_ORDER:
+		var info: Dictionary = FlavorSupplyState.SUPPLIERS[sid]
+		var days: int = fs.delivery_days(sid)
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = sid == _flavor_supplier_sel
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 58)
+		b.text = "%s  %s\n$%.0f a bottle · yours for $%.0f\n%s" % [
+			info["name"], MaltQuality.stars(MaltQuality.quality_for_star(int(info["star"]))),
+			fs.price_per_bottle(sid, "lime"), fs.price_per_bottle(sid, ""),
+			"same-day delivery" if days <= 0 else "arrives in %d day(s)" % days]
+		b.tooltip_text = str(info["blurb"])
+		b.pressed.connect(func():
+			_flavor_supplier_sel = sid
+			_refresh_supplies_tab()
+		)
+		srow.add_child(b)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	page.add_child(row)
+	var opt := OptionButton.new()
+	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var items: Array = fs.catalog(_flavor_supplier_sel)
+	if not items.any(func(it): return it["key"] == _flavor_sel):
+		_flavor_sel = "lime"
+	for i in items.size():
+		opt.add_item("%s — $%.0f a bottle" % [items[i]["name"], fs.price_per_bottle(_flavor_supplier_sel, items[i]["key"])], i)
+		if items[i]["key"] == _flavor_sel:
+			opt.select(i)
+	row.add_child(opt)
+	var bottles := SpinBox.new()
+	bottles.min_value = 1
+	bottles.max_value = FlavorSupplyState.MAX_BOTTLES
+	bottles.value = _flavor_count_sel
+	bottles.suffix = "bottles"
+	row.add_child(bottles)
+
+	var quote_lbl := Label.new()
+	quote_lbl.add_theme_font_size_override("font_size", 13)
+	page.add_child(quote_lbl)
+	var order_btn := Button.new()
+	order_btn.custom_minimum_size = Vector2(0, 38)
+	page.add_child(order_btn)
+	var msg_lbl := Label.new()
+	msg_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
+	page.add_child(msg_lbl)
+
+	var refresh_quote := func():
+		var cost: float = fs.quote(_flavor_supplier_sel, _flavor_sel, _flavor_count_sel)
+		var days: int = fs.delivery_days(_flavor_supplier_sel, _flavor_sel)
+		quote_lbl.text = "%d oz of %s, %s. Enough for about %d barrels. On hand: %.0f oz." % [_flavor_count_sel * int(FlavorSupplyState.BOTTLE_OZ),
+			fs.item_name(_flavor_sel), "delivered today" if days <= 0 else "here in %d day(s)" % days,
+			int(_flavor_count_sel * FlavorSupplyState.BOTTLE_OZ / Seltzer.FULL_OZ * Seltzer.strength(float(FlavorSupplyState.SUPPLIERS[_flavor_supplier_sel]["star"]))),
+			fs.total_oz(_flavor_sel)]
+		var can_afford: bool = em == null or em.can_afford(cost)
+		order_btn.text = "Order for $%.0f" % cost
+		order_btn.disabled = not can_afford
+		order_btn.tooltip_text = "" if can_afford else "Not enough money"
+	opt.item_selected.connect(func(idx: int):
+		_flavor_sel = str(items[idx]["key"])
+		refresh_quote.call()
+	)
+	bottles.value_changed.connect(func(v: float):
+		_flavor_count_sel = int(v)
+		refresh_quote.call()
+	)
+	order_btn.pressed.connect(func():
+		var err: String = fs.place_order(_flavor_supplier_sel, _flavor_sel, _flavor_count_sel)
+		if err != "":
+			msg_lbl.text = err
+		else:
+			_refresh_supplies_tab()
+	)
+	refresh_quote.call()
+
+	for o in fs.pending_orders:
+		var tm = get_node_or_null("/root/TimeManager")
+		var today: int = tm.total_day_count() if tm else 0
+		var pl := Label.new()
+		pl.text = "On the way: %d bottle(s) of %s from %s — arriving in %d day(s)" % [int(o["bottles"]), fs.item_name(str(o["key"])),
+			fs.supplier_name(str(o["supplier"])), maxi(0, int(o["arrival_day"]) - today)]
+		pl.add_theme_color_override("font_color", Color(0.6, 0.85, 0.6))
+		page.add_child(pl)
 
 
 # Hop suppliers (HopSupplyState): supplier + hop + pack (1 lb bag / 11 lb box) +
@@ -2849,7 +2961,7 @@ func _on_weigh_recipe_selected(index: int) -> void:
 	var grain_entries: Array = _build_grain_bill_from_recipe(r)
 
 	if grain_entries.is_empty():
-		weigh_detail_label.text = "Could not read grain bill for this recipe."
+		weigh_detail_label.text = "A hard seltzer has no malt to weigh." if Seltzer.is_seltzer(r) else "Could not read grain bill for this recipe."
 		weigh_detail_label.add_theme_color_override("font_color", Color(1.0, 0.6, 0.4))
 		weigh_launch_btn.disabled = true
 		return
@@ -4361,7 +4473,7 @@ func _get_additive_catalog() -> Array:
 			"description": "%s  [on hand: %.0f %s]" % [e["blurb"], on_hand, e["unit"]],
 			"available": true,
 		})
-	for s in SourBeer.SUPPLIES:   # lactic acid, lactose
+	for s in SourBeer.SUPPLIES + Seltzer.SUPPLIES:   # lactic acid, lactose, seltzer sugar
 		out.append({
 			"type": "additive", "additive_var": s["var"], "amount": s["amount"], "unit": s["unit"],
 			"label": s["label"], "price": s["price"],
@@ -5767,7 +5879,10 @@ func _open_brew_log_detail(batch: Dictionary) -> void:
 	_add_detail_stat(stats_grid, "Status", batch.get("status", "?"))
 	_add_detail_stat(stats_grid, "ABV", "%.2f%%" % batch.get("current_abv", 0.0))
 	_add_detail_stat(stats_grid, "IBU", "%.0f" % batch.get("ibus", 0.0))
-	_add_detail_stat(stats_grid, "SRM", "%.1f" % batch.get("srm", 0.0))
+	if Seltzer.is_seltzer(batch):
+		_add_detail_stat(stats_grid, "Calories", "%d / 12 oz" % Seltzer.calories_of(batch, _to_num(batch.get("og_plato", 0.0)), _to_num(batch.get("fg_plato", 0.0))))
+	else:
+		_add_detail_stat(stats_grid, "SRM", "%.1f" % batch.get("srm", 0.0))
 	_add_detail_stat(stats_grid, "Target ABV", "%.2f%%" % batch.get("target_abv", 0.0))
 	_add_detail_stat(stats_grid, "BBL", "%.2f" % batch.get("current_bbl", 0.0))
 	_add_detail_stat(stats_grid, "Packaged", "%.2f" % batch.get("packaged_bbl", 0.0))
@@ -5776,13 +5891,17 @@ func _open_brew_log_detail(batch: Dictionary) -> void:
 	vbox.add_child(HSeparator.new())
 
 	# ── Water + salts, next to the other brews of this beer ──
-	var w_lines: Array = BrewSalts.log_lines(batch)
+	var is_seltzer := Seltzer.is_seltzer(batch)
+	var w_lines: Array = Seltzer.log_lines(batch) if is_seltzer else BrewSalts.log_lines(batch)
 	var w_log = get_node_or_null("/root/BrewLog")
 	var others: Array = w_log.tasted_brews(str(batch.get("beer_name", ""))) if w_log else []
 	if not w_lines.is_empty() and others.size() >= 2:
 		w_lines.append("Your brews of this beer:")
 		for o in others.slice(0, 10):
 			var ot: Dictionary = o["first_taste"]
+			if is_seltzer:
+				w_lines.append("   #%d  %s, scored %.1f. %s" % [int(o["brew_id"]), str(ot.get("dose", "")), _to_num(ot["score"]), BrewSalts.clue(ot)])
+				continue
 			w_lines.append(("   #%d  SRM %.0f, %s, scored %.1f. %s" % [int(o["brew_id"]), _to_num(ot.get("srm", 0.0)),
 				BrewSalts.log_amount(o), _to_num(ot["score"]), BrewSalts.clue(ot)]).strip_edges(false, true))
 	for w_line in w_lines:

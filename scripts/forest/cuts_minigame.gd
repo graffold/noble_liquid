@@ -13,7 +13,9 @@
 # as you get a nose for it (runs made). After the run the bar shows where the
 # hearts really were — that's how you learn.
 # Live: how much you've kept so far, in gallons, and its rough proof.
-#   CutsMinigame.open(potential_quarts, mash_score, on_done, spirit_gal = -1, runs = 0)
+# A recipe you've run before (or tested) has PENCIL MARKS where the notebook says
+# the hearts start and end. Close, never exact: runs drift a little.
+#   CutsMinigame.open(potential_quarts, mash_score, on_done, spirit_gal = -1, runs = 0, hearts_at = -1, noted_at = -1)
 #   result = { start, end, hearts_start, hearts_end } or {} if cancelled.
 class_name CutsMinigame
 extends CanvasLayer
@@ -25,6 +27,7 @@ const REVEAL_SEC := 3.5
 const FOG_NEW := 0.12
 const FOG_PRO := 0.03
 const RUNS_TO_PRO := 10
+const MARK_BLUR := 0.025          # half the width of a pencil mark
 const NOTE_EVERY := 0.9          # seconds a nose note lasts
 
 const HEADS_NOTES := ["sharp — nail-polish remover", "hot, solventy, stings the nose", "glue and green apple, harsh", "a headache in a jar"]
@@ -37,6 +40,8 @@ var potential: float = 0.0
 var mash_score: float = 0.5
 var spirit_gal: float = -1.0
 var runs: int = 0
+var hearts_at: float = -1.0      # where this recipe's hearts start, give or take (-1 = anywhere)
+var noted_at: float = -1.0       # where the notebook has them (-1 = no notes)
 var on_done: Callable = Callable()
 var hearts_start: float = 0.35
 var hearts_end: float = 0.72
@@ -52,7 +57,7 @@ var _note: String = ""
 var _note_t: float = 0.0
 var _reveal_t: float = 0.0
 
-static func open(potential_jars: float, score: float, done: Callable, spirit: float = -1.0, runs_made: int = 0) -> CutsMinigame:
+static func open(potential_jars: float, score: float, done: Callable, spirit: float = -1.0, runs_made: int = 0, hearts: float = -1.0, noted: float = -1.0) -> CutsMinigame:
 	var tree := Engine.get_main_loop() as SceneTree
 	var m := CutsMinigame.new()
 	m.name = "CutsMinigame"
@@ -61,6 +66,8 @@ static func open(potential_jars: float, score: float, done: Callable, spirit: fl
 	m.on_done = done
 	m.spirit_gal = spirit if spirit > 0.0 else potential_jars * Moonshine.QUART_GAL
 	m.runs = runs_made
+	m.hearts_at = hearts
+	m.noted_at = noted
 	tree.current_scene.add_child(m)
 	return m
 
@@ -71,9 +78,10 @@ func _ready() -> void:
 	layer = 93
 	process_mode = Node.PROCESS_MODE_WHEN_PAUSED
 	# where the hearts fall this run: a cleaner mash widens them
-	var width: float = lerpf(0.26, 0.40, clampf(mash_score, 0.0, 1.0))
 	hearts_start = randf_range(0.22, 0.36)
-	hearts_end = hearts_start + width
+	if hearts_at >= 0.0:
+		hearts_start = hearts_at + randf_range(-Moonshine.HEADS_DRIFT, Moonshine.HEADS_DRIFT)
+	hearts_end = hearts_start + Moonshine.hearts_width(mash_score)
 	var ms = get_node_or_null("/root/MenuStack")
 	if ms:
 		ms.push()
@@ -149,7 +157,8 @@ func _update_info() -> void:
 		var k := kept_now()
 		_info.text = "There's where the hearts really were. You kept %.1f gal at ~%d proof (%d quarts).\nPress A / E to finish." % [float(k.gal), int(k.proof), int(k.quarts)]
 	elif cut_start < 0.0:
-		_info.text = "Off the still so far: %.1f gal of ~%.1f.  Not keeping yet — press A / E / Space when it smells right.\nMore heads + tails = more spirit, worse spirit." % [float(off.gal), spirit_gal]
+		_info.text = "Off the still so far: %.1f gal of ~%.1f.  Not keeping yet — press A / E / Space when it smells right.\n%s" % [float(off.gal), spirit_gal,
+				"The pencil marks are from your notes: about where the hearts start and end." if noted_at >= 0.0 else "More heads + tails = more spirit, worse spirit."]
 	else:
 		var k2 := kept_now()
 		_info.text = "KEEPING: %.1f gal at ~%d proof (%d quarts) — press again to STOP when it turns." % [float(k2.gal), int(k2.proof), int(k2.quarts)]
@@ -269,6 +278,14 @@ class RunBar extends Control:
 				draw_rect(Rect2(x0, r.position.y, w, r.size.y), col)
 			draw_string(f, Vector2(r.position.x, r.position.y - 8), "first off the worm", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.8, 0.75, 0.65))
 			draw_string(f, Vector2(r.end.x - 70, r.position.y - 8), "last drops", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.8, 0.75, 0.65))
+		# the notebook's marks, for this recipe and this mash
+		if game.noted_at >= 0.0:
+			for m in [[game.noted_at, "start"], [game.noted_at + Moonshine.hearts_width(game.mash_score), "stop"]]:
+				var mark: float = r.position.x + r.size.x * float(m[0])
+				var half: float = r.size.x * MARK_BLUR
+				draw_rect(Rect2(mark - half, r.position.y - 4, half * 2.0, r.size.y + 8), Color(1.0, 0.95, 0.7, 0.3))
+				if not game.revealed:
+					draw_string(f, Vector2(mark - 30, r.position.y - 8), str(m[1]), HORIZONTAL_ALIGNMENT_CENTER, 60, 12, Color(1.0, 0.95, 0.7))
 		# what's been kept
 		if game.cut_start >= 0.0:
 			var a2: float = r.position.x + r.size.x * game.cut_start

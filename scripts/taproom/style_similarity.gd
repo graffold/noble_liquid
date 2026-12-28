@@ -21,6 +21,7 @@ const FAMILY := {
 	"pilsner": "crisp", "lager": "crisp", "kolsch": "crisp", "wheat": "crisp",
 	"hefeweizen": "crisp", "blonde": "crisp", "cream_ale": "crisp", "helles": "crisp",
 	"witbier": "crisp",   # matches "Belgian Witbier" below
+	"hard_seltzer": "crisp",
 	# Malty / dark
 	"stout": "dark", "porter": "dark", "brown_ale": "dark",
 	"imperial_stout": "dark", "schwarzbier": "dark", "rauchbier": "dark",
@@ -50,6 +51,7 @@ const DISPLAY_FAMILY := {
 	"Pilsner (German)": "crisp", "Märzen": "crisp", "Czech Pale Lager": "crisp",
 	"Czech Amber Lager": "crisp", "Irish Amber Lager": "crisp", "Kölsch": "crisp", "American Wheat": "crisp",
 	"Blonde Ale": "crisp", "Cream Ale": "crisp", "Hefeweizen": "crisp", "Belgian Witbier": "crisp",
+	"Hard Seltzer": "crisp",
 	# Dark / malty
 	"American Stout": "dark", "American Porter": "dark", "English Porter": "dark",
 	"Oatmeal Stout": "dark", "Pastry Stout": "dark", "Barrel-Aged Stout": "dark",

@@ -277,6 +277,8 @@ func _process(delta: float) -> void:
 			boil_complete.emit()
 			print("[BrewhouseManager] Boil complete! (%.0f game-min)" % _boil_target_min)
 			complete_step()  # advance to WHIRLPOOL
+			if Seltzer.is_seltzer(active_recipe):
+				complete_step()  # no hops or trub to spin out: on to KNOCKOUT
 
 	if auto_brew_active:
 		_auto_brew_elapsed += delta
@@ -373,6 +375,19 @@ func start_brew(recipe: Dictionary) -> bool:
 	complete_transfer_malt()
 	return true
 
+## A hard seltzer (Seltzer): nothing to mash, so the sugar goes straight in the boil kettle and
+## the brew picks up at Heat to Boil. The mash tun stays empty, so there's no spent grain after.
+func start_seltzer(recipe: Dictionary) -> bool:
+	recipe["beer_ph"] = Seltzer.PH
+	if not start_brew(recipe):
+		return false
+	clear_vessel("mash_tun")
+	set_vessel_contents("boil_kettle", recipe.get("name", "Unknown"), Vessel.ContentsType.WORT)
+	current_step = BrewStep.HEAT_TO_BOIL
+	step_changed.emit(current_step)
+	prereq_status_changed.emit()
+	return true
+
 ## Starts an off-screen brew for an employee — a "black box" day: the same
 ## big-picture gates as start_brew() (a taproom event not hogging the day,
 ## grain-out clear, rakes working, an empty+clean fermentor available), but
@@ -459,6 +474,8 @@ func _auto_brew_can_afford(recipe: Dictionary) -> bool:
 	var inv = get_node_or_null("/root/IngredientInventory")
 	if inv == null:
 		return false
+	if Seltzer.is_seltzer(recipe) and Seltzer.missing(recipe, inv) != "":
+		return false
 	for entry in GrainScaleScript._build_grain_bill_from_recipe(recipe):
 		var inv_var: String = entry.get("inventory_var", "")
 		var need: float = _habit_adjusted_grain_lbs(inv_var, float(entry.get("weight_lbs", 0.0)))
@@ -512,6 +529,8 @@ func _auto_brew_consume_ingredients(recipe: Dictionary) -> void:
 	var inv = get_node_or_null("/root/IngredientInventory")
 	if inv == null:
 		return
+	if Seltzer.is_seltzer(recipe):
+		Seltzer.use_up(recipe, inv)
 	for entry in GrainScaleScript._build_grain_bill_from_recipe(recipe):
 		var inv_var: String = entry.get("inventory_var", "")
 		if inv_var != "":
@@ -1058,6 +1077,8 @@ func start_boil(target_minutes: float = 60.0) -> void:
 		return
 	var boil_default: float = _step_game_min("boil")
 	_boil_target_min = clampf(target_minutes if target_minutes > 0.0 else boil_default, 60.0, 90.0)
+	if Seltzer.is_seltzer(active_recipe):
+		_boil_target_min = Seltzer.BOIL_MIN
 	_boil_elapsed_sec = 0.0
 	boil_active = true
 	_boil_batch_consumed = false
@@ -1077,6 +1098,8 @@ func _build_hop_additions() -> Dictionary:
 	var raw: Array = active_recipe.get("hop_additions", [])
 	var boil_list: Array = []
 	var wp_list: Array = []
+	if Seltzer.is_seltzer(active_recipe):
+		return {"boil": boil_list, "whirlpool": wp_list}
 	if raw.is_empty():
 		# No per-addition detail on this recipe — treat it as one 60-min
 		# start-of-boil addition (the old, simple behavior).
@@ -1286,6 +1309,8 @@ func check_prereq(step: int) -> String:
 		BrewStep.HEAT_TO_BOIL:
 			pass  # automatic after lauter wort is in the kettle
 		BrewStep.BOIL:
+			if Seltzer.is_seltzer(active_recipe):
+				return ""      # no hops in it
 			# Hops must be weighed out
 			var wb = Engine.get_singleton("WeighedBatches") if Engine.has_singleton("WeighedBatches") else null
 			if wb == null:
@@ -2069,7 +2094,7 @@ func _compute_true_to_brand() -> float:
 
 	# ── Grain accuracy (0-1 scale, 1.0 = perfect) ──
 	var grain_acc: float = 1.0
-	if gm and gm.has_method("get_last_grain_accuracy"):
+	if gm and gm.has_method("get_last_grain_accuracy") and not Seltzer.is_seltzer(active_recipe):
 		grain_acc = gm.get_last_grain_accuracy()
 	# BrewMilling Quality skill tree: chance of a premium batch regardless
 	# of how the grain weigh-in actually went.

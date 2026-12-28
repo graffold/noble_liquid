@@ -89,7 +89,7 @@ const TASTE := {
 ## { salt, lo, hi } for a style, {} for a sour or a barrel stout (SourFinish) or one we don't know.
 static func range_for(style: String) -> Dictionary:
 	var st = BeerStyleDatabase.get_style(style)
-	if st == null or SourFinish.applies(style):
+	if st == null or SourFinish.applies(style) or style == Seltzer.STYLE:      # a seltzer has no malt or hops to balance
 		return {}
 	if Waters.match_for("gypsum", style) > 0:
 		return {"salt": "gypsum", "lo": 150.0, "hi": 300.0} if StyleSimilarity.family_of(style) == "hoppy" else {"salt": "gypsum", "lo": 100.0, "hi": 200.0}
@@ -166,6 +166,8 @@ static func quality_adj(salts, style: String, water: String, srm: float, own: fl
 
 ## What the taste says about the dose, in plain words ("" when there's nothing to say).
 static func clue(c: Dictionary) -> String:
+	if Seltzer.is_flavor_check(c):
+		return Seltzer.clue(c)
 	if c.has("clue"):
 		return str(c["clue"])      # a sour: SourFinish
 	match str(c["say"]):

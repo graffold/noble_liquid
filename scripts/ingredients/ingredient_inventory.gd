@@ -159,6 +159,7 @@ var fogbreak_packets: int       = 5   # Fogbreak (NEIPA / hazy)
 var old_country_packets: int    = 5   # Old Country Lager
 var bavarian_wheat_packets: int = 5   # Bavarian Wheat (hefe)
 var abbey_gold_packets: int     = 5   # Abbey Gold (Belgian)
+var turbo_packets: int          = 5   # Turbo (clean, high gravity, ferments plain sugar)
 
 # Adjuncts
 var lactose_lbs: float    = 10.0
@@ -167,6 +168,9 @@ var coriander_oz: float   = 8.0
 var orange_peel_oz: float = 8.0
 var vanilla_oz: float     = 4.0
 var lactic_acid_oz: float = 0.0   # 88% lactic acid, fl oz — boil kettle (SourBeer)
+var dextrose_lbs: float   = 0.0        # corn sugar — hard seltzer (Seltzer)
+var yeast_nutrient_oz: float = 0.0     # …and what keeps its yeast alive
+var extract_alcohol_oz: float = 0.0    # food-grade alcohol, fl oz — flavor extracts (FlavorSupplyState)
 
 # Brewing Additives (enzymes in oz + kettle finings in tablets). Catalog + effects
 # live in EnzymeDatabase; these are just the stock jars. inv_var names must match
@@ -709,9 +713,10 @@ const _SAVE_VARS: Array[String] = [
 	"warrior_oz","willamette_oz",
 	# Yeast
 	"pacific_hop_packets","copper_ridge_packets","pub_classic_packets",
-	"fogbreak_packets","old_country_packets","bavarian_wheat_packets","abbey_gold_packets",
+	"fogbreak_packets","old_country_packets","bavarian_wheat_packets","abbey_gold_packets","turbo_packets",
 	# Adjuncts
 	"lactose_lbs","honey_lbs","coriander_oz","orange_peel_oz","vanilla_oz","lactic_acid_oz",
+	"dextrose_lbs","yeast_nutrient_oz","extract_alcohol_oz",
 	# Brewing additives (enzymes + finings)
 	"diacetyl_gone_oz","lauter_fast_oz","extra_extract_oz","flock_hard_tablets","filter_eazy_oz",
 	"thin_it_oz","chill_guard_oz","fresh_lock_oz",
