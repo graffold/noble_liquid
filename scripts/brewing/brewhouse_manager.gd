@@ -463,7 +463,7 @@ func start_auto_brew(recipe: Dictionary, employee_id: String) -> bool:
 	return true
 
 
-## True only if PURCHASED stock covers this recipe's whole grain bill, hop
+## True only if PURCHASED stock (and the silos, for grain) covers this recipe's whole grain bill, hop
 ## bill (boil + dry hop), and one yeast packet of the called-for strain.
 ## Auto-brew draws from purchased stock only — not farm-grown malt/hops or
 ## harvested yeast, which each have their own separate pools and quality
@@ -479,7 +479,7 @@ func _auto_brew_can_afford(recipe: Dictionary) -> bool:
 	for entry in GrainScaleScript._build_grain_bill_from_recipe(recipe):
 		var inv_var: String = entry.get("inventory_var", "")
 		var need: float = _habit_adjusted_grain_lbs(inv_var, float(entry.get("weight_lbs", 0.0)))
-		if inv_var == "" or float(inv.get(inv_var)) < need:
+		if inv_var == "" or float(inv.get(inv_var)) + SiloManager.total_lbs_of(inv_var) < need:
 			return false
 	var hop_bill: Array = WeighHopsScript.build_hop_bill_from_recipe(recipe)
 	hop_bill.append_array(WeighHopsScript.build_dry_hop_bill(recipe))
@@ -534,7 +534,10 @@ func _auto_brew_consume_ingredients(recipe: Dictionary) -> void:
 	for entry in GrainScaleScript._build_grain_bill_from_recipe(recipe):
 		var inv_var: String = entry.get("inventory_var", "")
 		if inv_var != "":
-			inv.consume(inv_var, _habit_adjusted_grain_lbs(inv_var, float(entry.get("weight_lbs", 0.0))))
+			var need: float = _habit_adjusted_grain_lbs(inv_var, float(entry.get("weight_lbs", 0.0)))
+			need -= SiloManager.pull_grain(inv_var, need)      # silos first, then bags
+			if need > 0.0:
+				inv.consume(inv_var, minf(need, float(inv.get(inv_var))))
 	var hop_bill: Array = WeighHopsScript.build_hop_bill_from_recipe(recipe)
 	hop_bill.append_array(WeighHopsScript.build_dry_hop_bill(recipe))
 	for entry in hop_bill:

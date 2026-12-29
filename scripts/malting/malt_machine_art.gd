@@ -220,10 +220,7 @@ func _load_logo() -> void:
 func _malt_colour() -> Color:
 	var s = _state_node()
 	var var_name := String(s.batch.get("malt_var", "")) if s else ""
-	for g in GrainDatabase.all_grains():
-		if g.inventory_var == var_name:
-			return BarPintRail._srm_to_color(maxf(1.5, g.lovibond)).lerp(Color(0.5, 0.42, 0.3), 0.35)
-	return Color.html("#c9a54a")
+	return MaltStorageArt.malt_colour(var_name)
 
 func _fill_target() -> int:
 	var cap := _slots.size()
@@ -282,11 +279,11 @@ func _draw() -> void:
 		var a: Vector2 = _sack_anchor[t]
 		var pos: Vector2 = slot[0] - a * 0.5
 		var size := Vector2(tex.get_width(), tex.get_height()) * 0.5
-		draw_texture_rect(tex, Rect2(pos, size), false, Color.WHITE.lerp(_ink, 0.12))   # kraft, faintly tinted
+		draw_texture_rect(tex, Rect2(pos, size), false)   # white woven bag
 		if band:
 			draw_texture_rect(band, Rect2(pos, size), false, _ink)
 		if _logo:
-			var top: Vector2 = slot[0] - Vector2(0, SACK_H * RISE * GAME_PXM) + Vector2(-4 if t == 1 else 0, -3 if t == 0 else 0)
+			var top: Vector2 = slot[0] - Vector2(0, SACK_H * RISE * GAME_PXM) + Vector2(-4 if t == 1 else 0, 2 if t == 0 else 0)
 			var ls := 0.3 * GAME_PXM
 			draw_texture_rect(_logo, Rect2(top - Vector2(ls, ls) / 2.0, Vector2(ls, ls)), false, _ink.darkened(0.25))
 

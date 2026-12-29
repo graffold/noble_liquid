@@ -168,7 +168,7 @@ static func _make_pad_menu(overlay: CanvasLayer, picker: Control, list: ItemList
 func _launch_with_recipe(recipe_data: Dictionary) -> void:
 	var grain_bill: Array = _build_grain_bill_from_recipe(recipe_data)
 	var fi = get_node_or_null("/root/FloorInventory")
-	var has_silo = fi != null and fi.placed("malt_silo") > 0
+	var has_silo = fi != null and fi.total("malt_silo") > 0
 
 	var minigame := WeighGrainMinigame.new()
 	minigame.name = "WeighGrainMinigame"

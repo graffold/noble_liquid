@@ -132,7 +132,7 @@ static func _build() -> void:
 		# ── Brewery Equipment (placed on floor near brewhouse) ──
 		_make("Grain Scale",         "grain_scale",         E, 0, "Platform scale for weighing malt — place to the right of the brewhouse"),
 		_make("Malt Staging Area",   "malt_staging_area",   E, 0, "Pallet area for 50 lb bags — place to the right of brewhouse, next to scale"),
-		_make("Malt Silo",           "malt_silo",           E, 0, "Auto-dispenses base malt (skips bag-moving step). Upgrade — replaces staging area for base malt"),
+		_make("Malt Silo",           "malt_silo",           E, 0, "Hooks up to the grain scale: base malt from your bags is weighed out by itself, exactly, with no bags to move"),
 		_make("Hop Scale",           "hop_scale",           E, 0, "Small precision scale for weighing hops (oz) — place inside cold storage"),
 		_make("Hop Staging Area",    "hop_staging_area",    E, 0, "Shelf area for hop packages — place inside cold storage, next to hop scale"),
 
