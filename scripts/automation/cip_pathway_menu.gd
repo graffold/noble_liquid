@@ -15,12 +15,20 @@ var _along: HSlider
 var _count: HBoxContainer            # a flow meter's two readings
 var _flow: Label
 var _use: Label
+var _hoses: Dictionary = {}          # line → its button
 var _dragging := false
 
 static func open(entry: Array) -> void:
 	_show(CipPathwayMenu.new(), entry)
 
 func _build_body(v: Control) -> void:
+	var lines := HBoxContainer.new()
+	lines.add_theme_constant_override("separation", 8)
+	v.add_child(lines)
+	for line: String in CipLines.LINES:
+		_hoses[line] = _button(lines, "", func() -> void:
+			_close()
+			CipHoseDrag.carry(_s["pathway"], line))
 	for part: String in CipPathway.PARTS:
 		_part_row(v, part)
 	var grid := GridContainer.new()
@@ -62,7 +70,7 @@ func _build_body(v: Control) -> void:
 	_list_meters()
 
 func _build_buttons(h: Control) -> void:
-	_button(h, "Connect to tanks…", func() -> void:
+	_button(h, "Hard pipe…", func() -> void:
 		_close()
 		CipConnectMenu.open(_entry))
 	_button(h, "Close", _close)
@@ -139,9 +147,10 @@ func _refresh() -> void:
 		var have: int = inv.get_count(m["item"])
 		_add[type].text = "+ %s  (%s)" % [m["name"], "%d on hand" % have if have > 0 else "$%d" % m["buy"]]
 		_add[type].disabled = _meters().size() >= CipPathway.MOST_METERS
-	_rows["hoses"].disabled = _rows["hoses"].disabled or (_s["hoses"] and CipLines.hoses_stuck(n) != "")
-	if not _s["hoses"]:
-		_s["hose"] = ""
+	for line: String in _hoses:
+		var end := CipLines.hose_on(n, line)
+		_hoses[line].text = "%s hose: %s" % [CipLines.LINES[line].capitalize(), "carry to a tank" if end == "" else "on %s, move it" % CipLines.name_of(end)]
+		_hoses[line].disabled = CipLines.hoses_stuck(n) != ""
 	_tools.visible = not _meters().is_empty()
 	if _tools.visible:
 		_refresh_meter()
@@ -149,8 +158,10 @@ func _refresh() -> void:
 	for s: Dictionary in works.tanks_on(n):
 		on.append(ChemTank.tank_name(s))
 	var to: Array = CipLines.reach(n).map(CipLines.name_of)
-	_rule.text = "One job at a time. It can clean: %s. Piped to it: %s." % [", ".join(to) if not to.is_empty() else "nothing yet, connect it to a tank", ", ".join(on) if not on.is_empty() else "no tanks yet. Pick this pathway in a tank's menu"]
-	_hint.text = CipPathway.hint(_s)
+	_rule.text = "One job at a time. It can clean: %s. Piped to it: %s." % [", ".join(to) if not to.is_empty() else "nothing yet. A tank needs a supply and a return", ", ".join(on) if not on.is_empty() else "no tanks yet. Pick this pathway in a tank's menu"]
+	_hint.text = CipLines.hint(n)
+	if _hint.text == "":
+		_hint.text = CipPathway.hint(_s)
 	_tip.text = "Drag a meter anywhere along the two pipes."
 	_tip.visible = _tools.visible
 

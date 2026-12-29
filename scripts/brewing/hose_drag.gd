@@ -649,7 +649,10 @@ func _update_nearby_target() -> void:
 				"port_index": open_idx,
 			}
 
-	# -- Update button text and world-space attach label --
+	_show_nearby_target()
+
+## The Attach / Drop button and the label over the target.
+func _show_nearby_target() -> void:
 	if _action_button and is_instance_valid(_action_button):
 		if _nearby_target.is_empty():
 			_action_button.text = "Drop Hose"

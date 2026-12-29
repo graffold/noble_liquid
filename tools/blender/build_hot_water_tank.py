@@ -134,30 +134,29 @@ def pathway():
     return SIZE
 
 
-# Hard pipe to the tanks: an outlet and a return side by side, low over the floor. The pipe
-# runs on past the picture's edges, so lengths butt together (cip_lines_art.gd).
-def pipe_x():
-    for y, c in ((.09, (.18, .55, .40)), (-.09, (.90, .55, .16))):
-        g.cyl((-3, y, .12), (3, y, .12), .045, g.steel())
-        g.cyl((-.05, y, .12), (.05, y, .12), .056, g.mat("run%s" % y, c, 0, .42))
-    g.box((0, 0, .04), (.07, .36, .08), g.dsteel(), .01)
-    return (1.0, .8)
+# Hard pipe to the tanks, low over the floor: green is the supply loop, orange the return
+# loop. The pipe runs on past the picture's edges, so lengths butt together (cip_lines_art.gd).
+LOOPS = {"out": (.18, .55, .40), "back": (.90, .55, .16)}
 
 
-def pipe_y():
-    for x, c in ((-.09, (.18, .55, .40)), (.09, (.90, .55, .16))):
-        g.cyl((x, -3, .12), (x, 3, .12), .045, g.steel())
-        g.cyl((x, -.05, .12), (x, .05, .12), .056, g.mat("run%s" % x, c, 0, .42))
-    g.box((0, 0, .04), (.36, .07, .08), g.dsteel(), .01)
-    return (.8, 1.0)
+def pipe(way, loop):
+    band = g.mat("loop_" + loop, LOOPS[loop], 0, .42)
+    if way == "x":
+        g.cyl((-3, 0, .12), (3, 0, .12), .045, g.steel())
+        g.cyl((-.08, 0, .12), (.08, 0, .12), .058, band)
+        g.box((0, 0, .04), (.07, .18, .08), g.dsteel(), .01)
+        return (1.0, .6)
+    g.cyl((0, -3, .12), (0, 3, .12), .045, g.steel())
+    g.cyl((0, -.08, .12), (0, .08, .12), .058, band)
+    g.box((0, 0, .04), (.18, .07, .08), g.dsteel(), .01)
+    return (.6, 1.0)
 
 
-def pipe_joint():
-    """Where a run turns or meets another: a steel valve block."""
-    g.box((0, 0, .11), (.40, .40, .20), g.dsteel(), .03)
-    g.cyl((0, 0, .20), (0, 0, .27), .10, g.steel(), bev=.01)
-    g.box((0, 0, .29), (.26, .05, .04), g.blue(), .01)
-    return (.9, .9)
+def pipe_joint(loop):
+    """Where a loop turns, or a tank comes off it."""
+    g.box((0, 0, .09), (.17, .17, .16), g.dsteel(), .03)
+    g.cyl((0, 0, .16), (0, 0, .22), .07, g.mat("loop_" + loop, LOOPS[loop], 0, .42), bev=.01)
+    return (.6, .6)
 
 
 def pipe_up():
@@ -312,9 +311,13 @@ if __name__ == "__main__":
     for f in (valve, control_box, sensor, empty_sensor, radar, doser, heater, bypass, return_meter, temp_meter, flow_meter, turb_meter):
         if not want or f.__name__ in want:
             big("part_" + f.__name__, f, False)
-    for f in (pipe_x, pipe_y, pipe_joint, pipe_up):
-        if not want or f.__name__ in want:
-            big(f.__name__, f, f is not pipe_up)
+    for loop in LOOPS:
+        if not want or "pipe_" + loop in want:
+            big(f"pipe_x_{loop}", lambda: pipe("x", loop), True)
+            big(f"pipe_y_{loop}", lambda: pipe("y", loop), True)
+            big(f"pipe_joint_{loop}", lambda: pipe_joint(loop), True)
+    if not want or "pipe_up" in want:
+        big("pipe_up", pipe_up, False)
     if not want or "ready" in want:
         ready_made("hot_water_tank")
         ready_made("cold_water_tank")

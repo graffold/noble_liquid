@@ -1,27 +1,33 @@
-# cip_lines.gd — what joins a cleaning pathway to the vessels it cleans:
+# cip_lines.gd — what joins a cleaning pathway to the vessels it cleans. It takes two lines:
 #
-#   hoses      cheap. One set per pathway, on one vessel at a time; the player moves them,
-#              which takes a few minutes.
-#   hard pipe  dear, but always joined. It runs from the pathway or from a vessel to another
-#              vessel, so vessels piped to each other are a loop: hoses on any one of them
-#              reach them all.
+#   out    the supply: from the skid's outlet up to the vessel's CIP arm and spray ball
+#   back   the return: from the bottom of the cone back to the skid
 #
-# A run of pipe carries one clean at a time, whichever pathway it comes from.
+# Each line is made of hoses or hard pipe, whichever the player likes:
+#
+#   hose       the brewery's own, so it costs nothing. On one vessel at a time; the player
+#              carries it over (CipHoseDrag), or has it done for a few minutes.
+#   hard pipe  dear, but always joined. It runs from the skid or from a vessel to another
+#              vessel, so vessels piped to each other are a loop (a supply loop or a return
+#              loop): a hose on any one of them reaches them all.
+#
+# A clean needs both lines. A loop carries one clean at a time, whichever pathway it's from.
 # Ends are "p1" (pathway 1) and "t3" (the vessel whose CipSupplies.reg_id() is 3). Pipes are
-# [end, end, price paid] in FixtureMover.cip_pipes; hoses are the pathway's "hoses" (bought)
-# and "hose" (the vessel they're on).
+# [end, end, price paid, line] in FixtureMover.cip_loops; the pathway's "hose_on" is line →
+# the vessel that hose is on.
 class_name CipLines
 
+const LINES := {"out": "supply", "back": "return"}
 const HOSE_MINUTES := 5.0
-const PIPE_CONNECT := 150.0        # valves and clamps at the vessel
-const PIPE_PER_FT := 30.0
+const PIPE_CONNECT := 75.0         # valves and clamps at the vessel
+const PIPE_PER_FT := 15.0
 const PX_PER_FT := 54.7 / 3.28
 
 static func _root() -> Node:
 	return (Engine.get_main_loop() as SceneTree).root
 
 static func pipes() -> Array:
-	return _root().get_node("FixtureMover").cip_pipes
+	return _root().get_node("FixtureMover").cip_loops
 
 static func _pathway(n: int) -> Dictionary:
 	return _root().get_node("TankAutomation").pathway(n)
@@ -53,101 +59,133 @@ static func name_of(end: String) -> String:
 	var t := vessel(end)
 	return t.get_display_name() if t else "a vessel that's gone"
 
-## Where a run of pipe meets the floor at this end.
-static func floor_spot(end: String) -> Vector2:
+## Where a line leaves the skid, or meets the vessel: the CIP arm, or the bottom of the cone.
+static func port_spot(end: String, line: String) -> Vector2:
 	if end.begins_with("p"):
 		var piece := CellarGear.pathway_piece(_root().get_tree(), int(end.substr(1)))
-		return piece.global_position + Vector2(-52.0 if piece.flipped else 52.0, 10.0) if piece else Vector2.INF
+		if piece == null:
+			return Vector2.INF
+		return piece.outlet_global() if line == "out" else piece.inlet_global()
 	var t := vessel(end)
 	if t == null:
 		return Vector2.INF
+	var g := CipArm.geometry(t)
+	var at: Vector2 = g["outlet"]
+	if line == "out":
+		at = g["port"] if g["valid"] else at + Vector2(-20, -30)
+	return t.to_global(at)
+
+## Where that port's pipe meets the floor. The supply loop runs in front of the return loop.
+static func floor_spot(end: String, line: String) -> Vector2:
+	var port := port_spot(end, line)
+	if port == Vector2.INF:
+		return port
+	var lane := 18.0 if line == "out" else 6.0
+	if end.begins_with("p"):
+		var piece := CellarGear.pathway_piece(_root().get_tree(), int(end.substr(1)))
+		return Vector2(port.x + (lane - 12.0) * (-1.0 if piece.flipped else 1.0), piece.global_position.y + lane)
+	var t := vessel(end)
 	var v := t.get_node_or_null("Visual") as Control
 	var half := v.size.x * 0.5 if v else 20.0
 	var feet: float = t.get("_feet_local_y") if t.get("_feet_local_y") != null else half
-	return t.to_global(Vector2(CipArm.geometry(t)["outlet"].x, feet + half * VesselSilhouette.VIEW_DEPTH + 8.0))
+	return Vector2(port.x, t.to_global(Vector2(0, feet + half * VesselSilhouette.VIEW_DEPTH)).y + lane)
 
-## Everything on the same run of hard pipe as `end`, itself first. Another pathway on the
-## run is listed, but the run doesn't go on through it.
-static func run_of(end: String) -> Array[String]:
+## Everything on the same loop of hard pipe as `end`, itself first. Another pathway on the
+## loop is listed, but the loop doesn't go on through it.
+static func run_of(end: String, line: String) -> Array[String]:
 	var seen: Array[String] = [end]
 	var i := 0
 	while i < seen.size():
 		if i == 0 or not seen[i].begins_with("p"):
 			for p: Array in pipes():
 				for k in 2:
-					if p[k] == seen[i] and not seen.has(p[1 - k]):
+					if p[3] == line and p[k] == seen[i] and not seen.has(p[1 - k]):
 						seen.append(p[1 - k])
 		i += 1
 	return seen
 
-static func hose_on(n: int) -> String:
-	var s := _pathway(n)
-	return s.get("hose", "") if s.get("hoses", false) else ""
+static func hose_on(n: int, line: String) -> String:
+	return _pathway(n).get("hose_on", {}).get(line, "")
 
-## The vessels pathway `n` is joined to right now.
-static func reach(n: int) -> Array[String]:
-	var ends := run_of("p%d" % n)
-	if hose_on(n) != "":
-		for e in run_of(hose_on(n)):
+## The vessels one line of pathway `n` is joined to.
+static func line_reach(n: int, line: String) -> Array[String]:
+	var ends := run_of("p%d" % n, line)
+	if hose_on(n, line) != "":
+		for e in run_of(hose_on(n, line), line):
 			if not ends.has(e):
 				ends.append(e)
 	return ends.filter(func(e: String) -> bool: return e.begins_with("t"))
 
-static func reaches(n: int, end: String) -> bool:
-	return end != "" and reach(n).has(end)
+## The vessels pathway `n` can clean: those with a supply and a return.
+static func reach(n: int) -> Array[String]:
+	var back := line_reach(n, "back")
+	return line_reach(n, "out").filter(func(e: String) -> bool: return back.has(e))
 
-## The vessel another pathway is cleaning on the run `end` is on ("" = the run is free).
+## The lines that vessel `end` still needs from pathway `n`.
+static func missing(n: int, end: String) -> Array[String]:
+	var need: Array[String] = []
+	for line: String in LINES:
+		if not line_reach(n, line).has(end):
+			need.append(line)
+	return need
+
+static func reaches(n: int, end: String) -> bool:
+	return end != "" and missing(n, end).is_empty()
+
+## The vessel another pathway is cleaning on either loop `end` is on ("" = they're free).
 static func in_use(end: String, by_other_than := 0) -> String:
-	var run := run_of(end)
 	var cips: Dictionary = _root().get_node("CipSupplies").active_cips
 	for id in cips:
 		var path := int(cips[id].get("path", 0))
-		if path > 0 and path != by_other_than and run.has("t%d" % int(id)):
-			return str(cips[id].get("name", "a tank"))
+		if path > 0 and path != by_other_than:
+			for line: String in LINES:
+				if run_of(end, line).has("t%d" % int(id)):
+					return str(cips[id].get("name", "a tank"))
 	return ""
 
 ## Why the hoses of pathway `n` can't be moved ("" = they can).
 static func hoses_stuck(n: int) -> String:
-	if not _pathway(n).get("hoses", false):
-		return "Pathway %d has no hoses." % n
 	var clean: String = _root().get_node("TankAutomation").clean_on(n)
 	return "" if clean == "" else "Pathway %d is cleaning %s." % [n, clean]
 
-static func move_hoses(n: int, end: String) -> void:
-	if hoses_stuck(n) != "" or hose_on(n) == end:
+static func move_hose(n: int, line: String, end: String, minutes := HOSE_MINUTES) -> void:
+	if hoses_stuck(n) != "" or hose_on(n, line) == end:
 		return
-	_pathway(n)["hose"] = end
-	_root().get_node("TimeManager").spend_minutes(HOSE_MINUTES)
+	_pathway(n)["hose_on"][line] = end
+	_root().get_node("TimeManager").spend_minutes(minutes)
 
-static func price(from: String, to: String) -> float:
-	var gap := floor_spot(from) - floor_spot(to)
-	return PIPE_CONNECT + roundf((absf(gap.x) + absf(gap.y)) / PX_PER_FT * PIPE_PER_FT / 10.0) * 10.0
+static func price(from: String, to: String, line: String) -> float:
+	var gap := floor_spot(from, line) - floor_spot(to, line)
+	return PIPE_CONNECT + roundf((absf(gap.x) + absf(gap.y)) / PX_PER_FT * PIPE_PER_FT / 5.0) * 5.0
 
-## The vessel pathway `n` already reaches that's nearest `end` ("" = it reaches none).
-static func nearest(n: int, end: String) -> String:
+## The vessel this line of pathway `n` already reaches that's nearest `end` ("" = none).
+static func nearest(n: int, end: String, line: String) -> String:
 	var best := ""
-	for e in reach(n):
-		if e != end and vessel(e) != null and (best == "" or price(e, end) < price(best, end)):
+	for e in line_reach(n, line):
+		if e != end and vessel(e) != null and (best == "" or price(e, end, line) < price(best, end, line)):
 			best = e
 	return best
 
-static func lay(from: String, to: String) -> bool:
-	var cost := price(from, to)
+static func lay(from: String, to: String, line: String) -> bool:
+	var cost := price(from, to, line)
 	var em := _root().get_node("EconomyManager")
-	if from == to or run_of(from).has(to) or not em.can_afford(cost):
+	if from == to or run_of(from, line).has(to) or not em.can_afford(cost):
 		return false
 	em.spend_money(cost)
-	pipes().append([from, to, cost])
+	pipes().append([from, to, cost, line])
 	return true
 
-## Takes up the pipes into `end`, for the full price.
-static func take_up(end: String) -> void:
-	_refund(func(p: Array) -> bool: return p[0] == end or p[1] == end)
+static func is_piped(end: String, line: String) -> bool:
+	return run_of(end, line).size() > 1
+
+## Takes up the pipes into `end` ("" = both lines), for the full price.
+static func take_up(end: String, line := "") -> void:
+	_refund(func(p: Array) -> bool: return (p[0] == end or p[1] == end) and (line == "" or p[3] == line))
 
 ## Pipes to vessels that have been sold (only when the brewery and its vessels are loaded).
 static func tidy() -> void:
 	_refund(func(p: Array) -> bool:
-		return [p[0], p[1]].any(func(e: String) -> bool: return floor_spot(e) == Vector2.INF))
+		return port_spot(p[0], p[3]) == Vector2.INF or port_spot(p[1], p[3]) == Vector2.INF)
 
 static func _refund(which: Callable) -> void:
 	var list := pipes()
@@ -155,3 +193,12 @@ static func _refund(which: Callable) -> void:
 		if which.call(list[i]):
 			_root().get_node("EconomyManager").refund(float(list[i][2]))
 			list.remove_at(i)
+
+## A vessel with only one of its two lines, in words ("" = there's none).
+static func hint(n: int) -> String:
+	for line: String in LINES:
+		for e in line_reach(n, line):
+			var need := missing(n, e)
+			if not need.is_empty():
+				return "%s has a %s but no %s, so it can't be cleaned yet." % [name_of(e), LINES[line], LINES[need[0]]]
+	return ""

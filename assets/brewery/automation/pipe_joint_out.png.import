@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bus2nfnsfhksn"
-path="res://.godot/imported/pipe_y.png-1ce8966002a76a6dc988908422f03db7.ctex"
+uid="uid://sok1jeqvh6nm"
+path="res://.godot/imported/pipe_joint_out.png-59647bf30057f0f529703f10f713b1fe.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/brewery/automation/pipe_y.png"
-dest_files=["res://.godot/imported/pipe_y.png-1ce8966002a76a6dc988908422f03db7.ctex"]
+source_file="res://assets/brewery/automation/pipe_joint_out.png"
+dest_files=["res://.godot/imported/pipe_joint_out.png-59647bf30057f0f529703f10f713b1fe.ctex"]
 
 [params]
 

@@ -238,7 +238,8 @@ func _pick_pathway() -> bool:
 		_path = free[0]                # not joined up yet: _show_join() offers to
 	return _path > 0 or _cart_ok
 
-## Pathway `_path` doesn't reach this vessel: say what would, and offer to move its hoses.
+## Pathway `_path` doesn't reach this vessel: say what would, and offer to move its hoses. A clean
+## needs a supply to the spray ball and a return from the cone.
 ## True when it had to.
 func _show_join() -> bool:
 	var end := CipLines.end_of(_tank)
@@ -250,13 +251,14 @@ func _show_join() -> bool:
 		return true
 	if CipLines.reaches(_path, end):
 		return false
-	if not get_node("/root/TankAutomation").pathway(_path)["hoses"]:
-		_add_label("Pathway %d isn't connected to this tank. It needs cleaning hoses (cheap, moved by hand) or hard pipe (expensive, always connected). Press E at the pathway." % _path, 14, Color(1.0, 0.8, 0.5))
-		return true
-	var on := CipLines.hose_on(_path)
-	_add_label("Pathway %d's hoses are %s." % [_path, "lying by the skid" if on == "" else "on %s" % CipLines.name_of(on)], 14, Color(1.0, 0.8, 0.5))
-	_add_button("Move the hoses here  (%d min)" % int(CipLines.HOSE_MINUTES), func():
-		CipLines.move_hoses(_path, end)
+	var need := CipLines.missing(_path, end)
+	for line in need:
+		var on := CipLines.hose_on(_path, line)
+		_add_label("No %s from pathway %d. Its %s hose is %s." % [CipLines.LINES[line], _path, CipLines.LINES[line], "lying by the skid" if on == "" else "on %s" % CipLines.name_of(on)], 14, Color(1.0, 0.8, 0.5))
+	var which: String = "both hoses" if need.size() == 2 else "the %s hose" % CipLines.LINES[need[0]]
+	_add_button("Move %s here  (%d min)" % [which, int(CipLines.HOSE_MINUTES) * need.size()], func():
+		for line in need:
+			CipLines.move_hose(_path, line, end)
 		_show_stage()
 	)
 	return true

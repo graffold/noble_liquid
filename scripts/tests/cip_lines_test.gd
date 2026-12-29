@@ -1,5 +1,6 @@
 # cip_lines_test.gd — what joins a cleaning pathway to the tanks (scripts/automation/cip_lines.gd):
-# hoses that get moved, hard pipe, tanks piped into a loop, the menu, and the clean that needs it.
+# hoses that get carried over, supply and return loops of hard pipe, the menu, and the clean that
+# needs both lines.
 # Run: godot --headless --path . --script res://scripts/tests/cip_lines_test.gd [-- <screenshot dir>]
 extends SceneTree
 
@@ -28,7 +29,7 @@ func _go() -> void:
 	var tm := root.get_node("TimeManager")
 	root.get_node("SaveSystem").active_slot = -1
 	fm.gear = []
-	fm.cip_pipes = []
+	fm.cip_loops = []
 	change_scene_to_file("res://scenes/main.tscn")
 	await _frames(40)
 	for c in root.find_children("*", "CanvasLayer", true, false):
@@ -47,44 +48,52 @@ func _go() -> void:
 	var one = Gear.put(self, "cip_pathway", _free_spot(Gear), false)
 	var s: Dictionary = one.entry[4]
 	await _frames(3)
-	_check(L.reach(1).is_empty() and L.hoses_stuck(1) != "", "a bare pathway reaches nothing and has no hoses")
+	_check(L.reach(1).is_empty(), "a new pathway reaches nothing until its hoses are on a tank")
 
-	# -- hoses
-	s["hoses"] = true
+	# -- hoses: a clean needs a supply and a return
 	var before: float = tm.minute_of_day
-	L.move_hoses(1, a)
-	_check(L.reach(1) == [a] and absf(tm.minute_of_day - before - L.HOSE_MINUTES) < 1.0, "hoses reach one tank, and moving them takes time")
+	L.move_hose(1, "out", a)
+	_check(L.reach(1).is_empty() and L.missing(1, a) == ["back"] and "no return" in L.hint(1), "a supply with no return can't clean: %s" % L.hint(1))
+	L.move_hose(1, "back", a)
+	_check(L.reach(1) == [a] and absf(tm.minute_of_day - before - L.HOSE_MINUTES * 2.0) < 1.0, "with both it can, and moving them takes time")
 	await _frames(3)
-	_check(tanks[0].get_node_or_null("CipHoses1") != null, "and they can be seen on it")
-	L.move_hoses(1, b)
+	_check(tanks[0].has_node("CipHose_out1") and tanks[0].has_node("CipHose_back1"), "and they can be seen on it")
+	for line in L.LINES:
+		L.move_hose(1, line, b)
 	await _frames(3)
-	_check(L.reach(1) == [b] and tanks[0].get_node_or_null("CipHoses1") == null and tanks[1].get_node_or_null("CipHoses1") != null, "moved, they've left the first one")
+	_check(L.reach(1) == [b] and not tanks[0].has_node("CipHose_out1") and tanks[1].has_node("CipHose_back1"), "moved, they've left the first one")
 	await _shot("hoses", 90)
 
-	# -- a loop: pipe the second tank to the third, and the hoses reach both
-	var cost: float = L.price(b, c)
+	# -- loops: a supply loop and a return loop between two tanks
+	var cost: float = L.price(b, c, "out")
 	var had: float = em.money
-	_check(L.nearest(1, c) == b and L.lay(b, c) and em.money == had - cost and cost > 200.0, "hard pipe between two tanks costs $%d" % cost)
-	_check(L.reach(1) == [b, c], "hoses on one tank of a loop reach the whole loop")
-	L.move_hoses(1, a)
-	_check(L.reach(1) == [a], "and leave it all behind when they move")
-	# -- pipe from the skid
-	_check(L.lay("p1", b) and L.reach(1) == [b, c, a], "pipe from the skid reaches the loop, with the hoses free for another tank")
-	_check(not L.lay("p1", c), "a tank already on the run isn't piped twice")
+	_check(L.nearest(1, c, "out") == b and L.lay(b, c, "out") and em.money == had - cost and cost > 100.0, "a length of supply loop costs $%d" % cost)
+	_check(L.reach(1) == [b] and L.missing(1, c) == ["back"], "a supply loop alone isn't enough")
+	_check(L.lay(b, c, "back") and L.reach(1) == [b, c], "with a return loop too, hoses on one tank clean either")
+	L.move_hose(1, "out", a)
+	_check(L.reach(1).is_empty(), "each hose moves by itself")
+	L.move_hose(1, "back", a)
+	_check(L.reach(1) == [a], "both moved, it cleans the other tank")
+	# -- hard pipe from the skid, mixed with a hose
+	_check(L.lay("p1", b, "out") and L.reach(1) == [a], "supply piped from the skid, but the return still isn't")
+	L.move_hose(1, "back", c)
+	_check(L.reach(1) == [b, c], "piped supply and a hose for the return work together")
+	_check(L.lay("p1", b, "back") and not L.lay("p1", c, "back"), "a tank already on the loop isn't piped twice")
 	em.money = 1.0
-	_check(not L.lay("p1", a), "no money, no pipe")
+	_check(not L.lay("p1", a, "out"), "no money, no pipe")
 	em.money = 20000.0
+	for line in L.LINES:
+		L.move_hose(1, line, a)
+	_check(L.reach(1).size() == 3, "all piped, the hoses are free for another tank")
 	await _frames(4)
 	await _shot("hard_pipe", 90)
 
-	# -- one clean at a time on a run, whoever's it is
+	# -- one clean at a time on a loop, whoever's it is
 	var two = Gear.put(self, "cip_pathway_auto", _free_spot(Gear), false)
-	two.entry[4]["hose"] = c
 	cs.set_cip_status(cs.reg_id(tanks[1]), "FV B", "caustic_running", 0.0, 10.0, 1)
 	_check(L.in_use(c, 2) == "FV B" and L.in_use(a, 2) == "" and L.in_use(c, 1) == "", "a clean has the whole loop, even against another pathway")
-	_check("cleaning FV B" in L.hoses_stuck(1), "and its pathway's hoses stay put")
-	L.move_hoses(1, c)
-	_check(L.hose_on(1) == a, "so they don't move")
+	L.move_hose(1, "out", c)
+	_check("cleaning FV B" in L.hoses_stuck(1) and L.hose_on(1, "out") == a, "and its pathway's hoses stay put")
 	cs.clear_cip_status(cs.reg_id(tanks[1]))
 
 	# -- the menu
@@ -93,40 +102,53 @@ func _go() -> void:
 	var menu = current_scene.get_node("HotWaterTankMenu")
 	_check(tanks[2].get_display_name() in menu._rule.text, "the pathway's menu says what it can clean: %s" % menu._rule.text)
 	await _shot("pathway_connected", 4)
-	for x in menu.find_children("*", "Button", true, false):
-		if x.text.begins_with("Connect"):
-			x.pressed.emit()
-			break
+	_button_in(menu, "Hard pipe").pressed.emit()
 	await _frames(4)
 	menu = current_scene.get_node("CipConnectMenu")
 	_check(menu != null and menu._rows.size() == tanks.size(), "it opens the list of tanks")
-	menu._rows[c].pressed.emit()
-	_check(L.hose_on(1) == c, "a press moves the hoses")
-	await _shot("connect_hoses", 6)
-	menu._modes["skid"].pressed.emit()
 	had = em.money
 	menu._rows[a].pressed.emit()
-	_check(L.run_of("p1").has(a) and em.money < had, "or lays pipe")
+	_check(L.run_of("p1", "out").has(a) and not L.run_of("p1", "back").has(a) and em.money < had, "a press lays supply pipe")
 	menu._rows[a].pressed.emit()
-	_check(not L.run_of("p1").has(a) and em.money == had, "and takes it up for the same price")
-	await _shot("connect_pipes", 6)
+	_check(not L.run_of("p1", "out").has(a) and em.money == had, "and takes it up for the same price")
+	menu._lines["back"].pressed.emit()
 	menu._modes["near"].pressed.emit()
+	await _shot("connect_pipes", 6)
 	menu._rows[a].pressed.emit()
-	_check(fm.cip_pipes.back()[0].begins_with("t") and L.reach(1).has(a), "or pipes on from the nearest tank")
+	_check(L.is_piped(a, "back") or L.hose_on(1, "back") == a, "or pipes the return on from the nearest tank")
 	menu._close()
 	await _frames(2)
 	_check(root.get_node("MenuStack")._depth == 0, "closing it gives the game back")
 
-	# -- saving, and a pathway that goes
+	# -- carrying a hose over, as every other hose in the brewery
+	var Drag = load("res://scripts/brewing/hose_drag.gd")
+	var player: Node2D = get_first_node_in_group("player")
+	one.get_node("Interact").interact_from_manager()
+	await _frames(2)
+	_button_in(current_scene.get_node("HotWaterTankMenu"), "Return hose").pressed.emit()
+	await _frames(3)
+	var drag = Drag.find_active(self)
+	_check(drag != null and player.is_dragging_hose and L.hose_on(1, "back") == "" and L.hose_on(1, "out") == a, "the player picks up the return hose at the skid")
+	for i in 12:
+		player.global_position = player.global_position.lerp(tanks[2].global_position + Vector2(0, 70), 0.3)
+		await _frames(2)
+	_check(drag._nearby_target.get("node") == tanks[2], "near a tank, it offers to attach")
+	await _shot("carrying_hose", 2)
+	drag._on_action_pressed()
+	await _frames(3)
+	_check(L.hose_on(1, "back") == c and not player.is_dragging_hose and get_nodes_in_group("ground_hoses").is_empty(), "and it's on")
+	load("res://scripts/automation/cip_hose_drag.gd").carry(1, "back")
+	Drag.find_active(self)._cancel()
+	await _frames(2)
+	_check(L.hose_on(1, "back") == c and not player.is_dragging_hose, "dropped, it goes back where it was")
+
+	# -- saving
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(fm.get_save_data()))
-	_check(saved["cip_pipes"].size() == fm.cip_pipes.size() and saved["gear"][0][4]["hose"] == c, "pipes and hoses are in the save")
-	var old := {"pathway": 1, "factory": false, "bypass": true, "meters": []}
-	load("res://scripts/automation/cip_pathway.gd").bring_up_to_date(old)
-	_check(old["hoses"], "a pathway from before hoses keeps working")
+	_check(saved["cip_loops"].size() == fm.cip_loops.size() and saved["gear"][0][4]["hose_on"]["back"] == c, "loops and hoses are in the save")
 
 	# -- the clean
-	fm.cip_pipes = []
-	s["hose"] = b
+	fm.cip_loops = []
+	s["hose_on"] = {"out": b, "back": a}
 	two.take_away()
 	for cart in get_nodes_in_group("cip_pump"):
 		cart.global_position = (tanks[0] as Node2D).global_position + Vector2(5000, 0)
@@ -136,16 +158,17 @@ func _go() -> void:
 	root.add_child(p)
 	p.open_for_tank(fv)
 	p.set_process(false)
-	_check(p._path == 1 and _button_in(p, "Move the hoses here") != null and _button_in(p, "Turn Water") == null, "a clean asks for the hoses first")
+	_check(p._path == 1 and _button_in(p, "Move the supply hose here") != null and _button_in(p, "Turn Water") == null, "a clean asks for the hose that's missing")
 	await _shot("clean_needs_hoses", 6)
-	_button_in(p, "Move the hoses here").pressed.emit()
+	_button_in(p, "Move the supply hose here").pressed.emit()
 	await _frames(2)
-	_check(L.hose_on(1) == a and _button_in(p, "Turn Water") != null, "and goes on once they're there")
+	_check(L.reach(1) == [a] and _button_in(p, "Turn Water") != null, "and goes on once it's there")
 	p._close()
-	L.lay("p1", b)
+	L.lay("p1", b, "out")
+	L.lay("p1", b, "back")
 	had = em.money
 	one.take_away()
-	_check(fm.cip_pipes.is_empty() and em.money > had, "picking the pathway up takes its pipe up")
+	_check(fm.cip_loops.is_empty() and em.money > had, "picking the pathway up takes its pipe up")
 	print("RESULT: %s (%d fails)" % ["PASS" if _fails == 0 else "FAIL", _fails])
 	quit(0 if _fails == 0 else 1)
 

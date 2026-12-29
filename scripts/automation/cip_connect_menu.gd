@@ -1,18 +1,20 @@
-# cip_connect_menu.gd — join a cleaning pathway to vessels: move its hoses, or lay hard pipe.
+# cip_connect_menu.gd — lay hard pipe from a cleaning pathway to vessels, or take it up:
+# a supply loop to their spray balls and a return loop from their cones.
 # Small, and off to the side, so the vessels it's about can be seen (WorldPickHighlight).
 #   CipConnectMenu.open(gear_entry)
 class_name CipConnectMenu
 extends CanvasLayer
 
-const MODES := {"hose": "Move hoses", "skid": "Pipe from skid", "near": "Pipe from nearest"}
+const MODES := {"skid": "From the skid", "near": "From the nearest tank"}
 const TELL := {
-	"hose": "Hoses go on one vessel at a time. Moving them takes %d minutes." % int(CipLines.HOSE_MINUTES),
 	"skid": "Hard pipe costs a lot, but it's always joined. Pipe can be taken up for its full price.",
-	"near": "Pipes on from the nearest vessel this pathway reaches. Vessels piped together are a loop: hoses on one reach them all.",
+	"near": "Pipes on from the nearest tank this line reaches. Tanks piped together are a loop: a hose on one reaches them all.",
 }
 
 var _n := 0
-var _mode := "hose"
+var _mode := "skid"
+var _line := "out"
+var _lines: Dictionary = {}          # line → its button
 var _modes: Dictionary = {}          # mode → its button
 var _rows: Dictionary = {}           # vessel's end → its button
 var _tell: Label
@@ -42,7 +44,11 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 7)
 	panel.add_child(v)
-	_label(v, "Pathway %d: Hoses and Pipes" % _n, 22, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
+	_label(v, "Pathway %d: Hard Pipe" % _n, 22, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
+	var which := HBoxContainer.new()
+	v.add_child(which)
+	for line: String in CipLines.LINES:
+		_lines[line] = _button(which, "%s loop" % CipLines.LINES[line].capitalize(), func() -> void: _line = line)
 	var h := HBoxContainer.new()
 	v.add_child(h)
 	for k: String in MODES:
@@ -62,15 +68,10 @@ func _ready() -> void:
 	scroll.custom_minimum_size.y = minf(38.0 * all.size(), 300.0)
 	_msg = _label(v, "", 14, NLStyle.PEACH)
 	_button(v, "Close", _close)
-	if not _state().get("hoses", false):
-		_mode = "skid"
 	_refresh()
 	WorldPickHighlight.attach(self, panel, all, _rows.values(), all.map(func(t: Node2D) -> String: return t.get_display_name()))
 	if not all.is_empty():
 		_rows.values()[0].grab_focus.call_deferred()
-
-func _state() -> Dictionary:
-	return get_node("/root/TankAutomation").pathway(_n)
 
 func _label(to: Control, text: String, size: int, col: Color) -> Label:
 	var l := Label.new()
@@ -95,46 +96,36 @@ func _button(to: Control, text: String, action: Callable) -> Button:
 
 ## Where pipe to `end` would start ("" = nowhere).
 func _from(end: String) -> String:
-	return "p%d" % _n if _mode == "skid" else CipLines.nearest(_n, end)
+	return "p%d" % _n if _mode == "skid" else CipLines.nearest(_n, end, _line)
 
 func _pick(end: String) -> void:
 	_msg.text = ""
-	if _mode == "hose":
-		_msg.text = CipLines.hoses_stuck(_n)
-		CipLines.move_hoses(_n, end)
-		return
 	var used := CipLines.in_use(end)
 	if used != "":
 		_msg.text = "That pipe is cleaning %s. Wait until it's done." % used
-	elif _piped(end):
-		CipLines.take_up(end)
-	elif not CipLines.lay(_from(end), end):
+	elif CipLines.is_piped(end, _line):
+		CipLines.take_up(end, _line)
+	elif not CipLines.lay(_from(end), end, _line):
 		_msg.text = "You can't afford that yet."
-
-func _piped(end: String) -> bool:
-	return CipLines.pipes().any(func(p: Array) -> bool: return p[0] == end or p[1] == end)
 
 func _refresh() -> void:
 	for k: String in _modes:
 		_modes[k].modulate.a = 1.0 if k == _mode else 0.6
-	_tell.text = TELL[_mode]
-	var reached := CipLines.reach(_n)
+	for line: String in _lines:
+		_lines[line].modulate.a = 1.0 if line == _line else 0.6
+	_tell.text = "%s %s" % ["The supply loop feeds the spray balls." if _line == "out" else "The return loop brings it back from the bottom of the cones.", TELL[_mode]]
+	var reached := CipLines.line_reach(_n, _line)
 	for end: String in _rows:
 		var b: Button = _rows[end]
 		var what := ""
 		b.disabled = false
-		if _mode == "hose":
-			what = "hoses are here" if CipLines.hose_on(_n) == end else ("reached by pipe" if reached.has(end) else "move the hoses here")
-			b.disabled = CipLines.hose_on(_n) == end or not _state().get("hoses", false)
-		elif _piped(end):
-			what = "piped%s, take the pipe up" % ("" if reached.has(end) else " to another run")
+		if CipLines.is_piped(end, _line):
+			what = "piped%s, take the pipe up" % ("" if reached.has(end) else " to another loop")
 		else:
 			var from := _from(end)
-			b.disabled = from == "" 
-			what = "nothing to pipe on from" if from == "" else "pipe from %s  $%d" % [CipLines.name_of(from), int(CipLines.price(from, end))]
+			b.disabled = from == ""
+			what = "nothing to pipe on from" if from == "" else "pipe from %s  $%d" % [CipLines.name_of(from), int(CipLines.price(from, end, _line))]
 		b.text = "%s:  %s" % [CipLines.name_of(end), what]
-	if _mode == "hose" and not _state().get("hoses", false):
-		_tell.text = "This pathway has no hoses yet. Buy them, or make them at the metal shop, in the pathway's menu."
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel"):
