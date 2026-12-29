@@ -4,7 +4,8 @@
 # A pathway does ONE job at a time: a clean, or one caustic / acid tank going round and round
 # through the bypass, which joins the outlet to the return. Tanks say which pathway they're
 # piped to (state "path"). TankAutomation shares the pathways out. The pump cart is still
-# there as a pathway of its own, with no bypass and no return.
+# there as a pathway of its own, with no bypass and no return. CipLines is what joins a
+# pathway to the vessels: its hoses, or hard pipe.
 #
 # Meters go anywhere along either pipe, and only see what flows past them:
 #   skid side of the bypass    a tank going round, and cleans
@@ -15,6 +16,7 @@ class_name CipPathway
 
 const COUNT := 3
 const PARTS := {
+	"hoses": {"name": "Cleaning hoses", "item": "cip_hoses", "buy": 120},
 	"bypass": {"name": "Bypass and valve", "item": "bypass_valve", "buy": 200},
 }
 const METERS := {
@@ -28,7 +30,7 @@ const MOST_METERS := 6
 const BYPASS_AT := 0.76       # where the bypass joins, part of the way along the pipes
 
 static func new_state(number: int, factory: bool) -> Dictionary:
-	var s := {"pathway": number, "factory": factory, "bypass": factory, "meters": []}
+	var s := {"pathway": number, "factory": factory, "hoses": factory, "hose": "", "bypass": factory, "meters": []}
 	if factory:
 		s["meters"] = [new_meter("conductivity", "back", 0.30, true), new_meter("temperature", "back", 0.58, true),
 				new_meter("flow", "out", 0.40, true)]
@@ -40,8 +42,10 @@ static func new_meter(type: String, pipe := "back", at := 0.30, factory := false
 static func is_path(s: Dictionary) -> bool:
 	return s.has("pathway")
 
-## A pathway saved when its one meter was fixed to the return.
+## A pathway saved when hoses were taken for granted, or its one meter was fixed to the return.
 static func bring_up_to_date(s: Dictionary) -> void:
+	if not s.is_empty() and not s.has("hoses"):
+		s["hoses"] = true
 	if s.has("meters"):
 		return
 	s["meters"] = new_state(0, true)["meters"] if s["factory"] else ([new_meter("conductivity")] if s.get("meter", false) else [])

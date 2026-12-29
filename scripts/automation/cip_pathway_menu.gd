@@ -62,6 +62,9 @@ func _build_body(v: Control) -> void:
 	_list_meters()
 
 func _build_buttons(h: Control) -> void:
+	_button(h, "Connect to tanks…", func() -> void:
+		_close()
+		CipConnectMenu.open(_entry))
 	_button(h, "Close", _close)
 
 func _meters() -> Array:
@@ -136,13 +139,17 @@ func _refresh() -> void:
 		var have: int = inv.get_count(m["item"])
 		_add[type].text = "+ %s  (%s)" % [m["name"], "%d on hand" % have if have > 0 else "$%d" % m["buy"]]
 		_add[type].disabled = _meters().size() >= CipPathway.MOST_METERS
+	_rows["hoses"].disabled = _rows["hoses"].disabled or (_s["hoses"] and CipLines.hoses_stuck(n) != "")
+	if not _s["hoses"]:
+		_s["hose"] = ""
 	_tools.visible = not _meters().is_empty()
 	if _tools.visible:
 		_refresh_meter()
 	var on: Array[String] = []
 	for s: Dictionary in works.tanks_on(n):
 		on.append(ChemTank.tank_name(s))
-	_rule.text = "One job at a time. Piped to it: %s." % (", ".join(on) if not on.is_empty() else "no tanks yet. Pick this pathway in a tank's menu")
+	var to: Array = CipLines.reach(n).map(CipLines.name_of)
+	_rule.text = "One job at a time. It can clean: %s. Piped to it: %s." % [", ".join(to) if not to.is_empty() else "nothing yet, connect it to a tank", ", ".join(on) if not on.is_empty() else "no tanks yet. Pick this pathway in a tank's menu"]
 	_hint.text = CipPathway.hint(_s)
 	_tip.text = "Drag a meter anywhere along the two pipes."
 	_tip.visible = _tools.visible

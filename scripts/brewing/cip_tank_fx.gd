@@ -445,7 +445,9 @@ func _draw() -> void:
 	if tank == null or not is_instance_valid(tank):
 		return
 	var cart = _cart()
-	if cart != null:
+	if _on_pathway():
+		pass                 # its own hoses or pipes are always there (CipLinesArt)
+	elif cart != null:
 		# The real wheeled pump draws itself; we only run hoses to its ports —
 		# and only when it's hooked to THIS tank.
 		if int(cart.bound_tank_id()) == CipSupplies.reg_id(tank):
@@ -645,12 +647,12 @@ func _draw_head(running: bool) -> void:
 				var sx := sin(a2) * r_px * 0.85
 				draw_line(pb + Vector2(sx, -r_px * 0.55), pb + Vector2(sx, r_px * 0.15), Color(0.36, 0.38, 0.42), maxf(r_px * 0.09, 0.5), true)
 
+func _on_pathway() -> bool:
+	return tank.get("cip_inputs") is Dictionary and int((tank.get("cip_inputs") as Dictionary).get("path", 0)) > 0
+
 func _cart():
 	if get_tree() == null:
 		return null
-	var path := int((tank.get("cip_inputs") as Dictionary).get("path", 0)) if tank.get("cip_inputs") is Dictionary else 0
-	if path > 0:
-		return CellarGear.pathway_piece(get_tree(), path)
 	var carts: Array = get_tree().get_nodes_in_group("cip_pump")
 	return carts[0] if not carts.is_empty() else null
 

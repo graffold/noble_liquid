@@ -229,8 +229,37 @@ func _pick_pathway() -> bool:
 		return _path > 0 or _cart_ok
 	var works := get_node_or_null("/root/TankAutomation")
 	var free: Array = works.free_pathways() if works else []
-	_path = free[0] if not free.is_empty() else 0
+	var end := CipLines.end_of(_tank)
+	_path = 0
+	var joined := free.filter(func(n: int) -> bool: return CipLines.reaches(n, end) and CipLines.in_use(end, n) == "")
+	if not joined.is_empty():
+		_path = joined[0]
+	elif not _cart_ok and end != "" and not free.is_empty():
+		_path = free[0]                # not joined up yet: _show_join() offers to
 	return _path > 0 or _cart_ok
+
+## Pathway `_path` doesn't reach this vessel: say what would, and offer to move its hoses.
+## True when it had to.
+func _show_join() -> bool:
+	var end := CipLines.end_of(_tank)
+	if _path == 0:
+		return false
+	var used := CipLines.in_use(end, _path)
+	if used != "":
+		_add_label("The pipe to this tank is in use, cleaning %s." % used, 14, Color(1.0, 0.8, 0.5))
+		return true
+	if CipLines.reaches(_path, end):
+		return false
+	if not get_node("/root/TankAutomation").pathway(_path)["hoses"]:
+		_add_label("Pathway %d isn't connected to this tank. It needs cleaning hoses (cheap, moved by hand) or hard pipe (expensive, always connected). Press E at the pathway." % _path, 14, Color(1.0, 0.8, 0.5))
+		return true
+	var on := CipLines.hose_on(_path)
+	_add_label("Pathway %d's hoses are %s." % [_path, "lying by the skid" if on == "" else "on %s" % CipLines.name_of(on)], 14, Color(1.0, 0.8, 0.5))
+	_add_button("Move the hoses here  (%d min)" % int(CipLines.HOSE_MINUTES), func():
+		CipLines.move_hoses(_path, end)
+		_show_stage()
+	)
+	return true
 
 ## The choice of pathway, once the player has built one.
 func _add_path_row() -> void:
@@ -238,7 +267,7 @@ func _add_path_row() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	for n in range(0, CipPathway.COUNT + 1):
-		if n > 0 and (works == null or works.pathway(n).is_empty()):
+		if n > 0 and (works == null or CipLines.end_of(_tank) == "" or works.pathway(n).is_empty()):
 			continue
 		var b := Button.new()
 		var clean: String = works.clean_on(n) if n > 0 else ""
@@ -264,6 +293,8 @@ func _show_fill() -> void:
 	_pick_water_source()
 	_status_label.text = "Step 1 of 4 — Charge just enough water to keep the pump fed"
 	_add_path_row()
+	if _show_join():
+		return
 	_add_label("Water temperature", 13, Color(0.7, 0.8, 0.9))
 	var temp_row := HBoxContainer.new()
 	temp_row.add_theme_constant_override("separation", 8)

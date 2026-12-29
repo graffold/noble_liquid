@@ -134,6 +134,38 @@ def pathway():
     return SIZE
 
 
+# Hard pipe to the tanks: an outlet and a return side by side, low over the floor. The pipe
+# runs on past the picture's edges, so lengths butt together (cip_lines_art.gd).
+def pipe_x():
+    for y, c in ((.09, (.18, .55, .40)), (-.09, (.90, .55, .16))):
+        g.cyl((-3, y, .12), (3, y, .12), .045, g.steel())
+        g.cyl((-.05, y, .12), (.05, y, .12), .056, g.mat("run%s" % y, c, 0, .42))
+    g.box((0, 0, .04), (.07, .36, .08), g.dsteel(), .01)
+    return (1.0, .8)
+
+
+def pipe_y():
+    for x, c in ((-.09, (.18, .55, .40)), (.09, (.90, .55, .16))):
+        g.cyl((x, -3, .12), (x, 3, .12), .045, g.steel())
+        g.cyl((x, -.05, .12), (x, .05, .12), .056, g.mat("run%s" % x, c, 0, .42))
+    g.box((0, 0, .04), (.36, .07, .08), g.dsteel(), .01)
+    return (.8, 1.0)
+
+
+def pipe_joint():
+    """Where a run turns or meets another: a steel valve block."""
+    g.box((0, 0, .11), (.40, .40, .20), g.dsteel(), .03)
+    g.cyl((0, 0, .20), (0, 0, .27), .10, g.steel(), bev=.01)
+    g.box((0, 0, .29), (.26, .05, .04), g.blue(), .01)
+    return (.9, .9)
+
+
+def pipe_up():
+    """One pipe going up to a tank's port."""
+    g.cyl((0, 0, -3), (0, 0, 4), .045, g.steel())
+    return (.3, .5)
+
+
 def bypass():
     """Joins the outlet to the return, with a valve, so a tank can go round on its own."""
     st, x = g.steel(), .44
@@ -280,6 +312,9 @@ if __name__ == "__main__":
     for f in (valve, control_box, sensor, empty_sensor, radar, doser, heater, bypass, return_meter, temp_meter, flow_meter, turb_meter):
         if not want or f.__name__ in want:
             big("part_" + f.__name__, f, False)
+    for f in (pipe_x, pipe_y, pipe_joint, pipe_up):
+        if not want or f.__name__ in want:
+            big(f.__name__, f, f is not pipe_up)
     if not want or "ready" in want:
         ready_made("hot_water_tank")
         ready_made("cold_water_tank")
