@@ -1,7 +1,19 @@
-# cip_pathway_menu.gd — a cleaning pathway's menu: what it's doing, which tanks are on it,
-# and its bypass and meter.   CipPathwayMenu.open(gear_entry)
+# cip_pathway_menu.gd — a cleaning pathway's menu: what it's doing, its bypass, and the
+# meters, which slide anywhere along either pipe (drag them, or use the slider).
+#   CipPathwayMenu.open(gear_entry)
 class_name CipPathwayMenu
 extends HotWaterTankMenu
+
+var _add: Dictionary = {}            # meter type → its button
+var _picks: HBoxContainer
+var _picked := 0                     # which fitted meter the controls below move
+var _tools: VBoxContainer
+var _name: Label
+var _pipes: Dictionary = {}          # pipe → its button
+var _off: Button
+var _along: HSlider
+var _use: Label
+var _dragging := false
 
 static func open(entry: Array) -> void:
 	_show(CipPathwayMenu.new(), entry)
@@ -9,15 +21,98 @@ static func open(entry: Array) -> void:
 func _build_body(v: Control) -> void:
 	for part: String in CipPathway.PARTS:
 		_part_row(v, part)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	v.add_child(grid)
+	for type: String in CipPathway.METERS:
+		_add[type] = _button(grid, "", _fit.bind(type))
 	v.add_child(HSeparator.new())
-	_rule = _label(v, "", 15, NLStyle.CHALK_SOFT)
-	_hint = _label(v, "", 15, NLStyle.PEACH)
+	_picks = HBoxContainer.new()
+	_picks.add_theme_constant_override("separation", 6)
+	v.add_child(_picks)
+	_tools = VBoxContainer.new()
+	_tools.add_theme_constant_override("separation", 7)
+	v.add_child(_tools)
+	_name = _label(_tools, "", 16, NLStyle.GOLD)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	_tools.add_child(h)
+	for pipe: String in CipPathway.PIPES:
+		_pipes[pipe] = _button(h, "On the %s" % CipPathway.PIPES[pipe], func() -> void: _meter()["pipe"] = pipe)
+	_off = _button(h, "Take off", _take_off)
+	_along = HSlider.new()
+	_along.max_value = 1.0
+	_along.step = 0.01
+	_along.value_changed.connect(func(x: float) -> void:
+		_meter()["at"] = x
+		_refresh())
+	_tools.add_child(_along)
+	_use = _label(_tools, "", 15, NLStyle.CHALK_SOFT)
+	v.add_child(HSeparator.new())
+	_rule = _label(v, "", 14, NLStyle.CHALK_SOFT)
+	_hint = _label(v, "", 14, NLStyle.PEACH)
+	_list_meters()
 
 func _build_buttons(h: Control) -> void:
 	_button(h, "Close", _close)
 
-func _on_view_input(_e: InputEvent) -> void:
-	pass
+func _meters() -> Array:
+	return _s["meters"]
+
+func _meter() -> Dictionary:
+	return _meters()[_picked]
+
+func _fit(type: String) -> void:
+	var m: Dictionary = CipPathway.METERS[type]
+	var em := get_node("/root/EconomyManager")
+	_msg.text = ""
+	if not get_node("/root/CraftingInventory").remove(m["item"]):
+		if not em.can_afford(float(m["buy"])):
+			_msg.text = "You can't afford that yet. You can make one at the metal shop."
+			return
+		em.spend_money(float(m["buy"]))
+	_meters().append(CipPathway.new_meter(type, "back", _gap()))
+	_picked = _meters().size() - 1
+	_list_meters()
+
+## Somewhere on the return that's clear of the other meters there.
+func _gap() -> float:
+	for at: float in [0.05, 0.33, 0.58, 1.0]:
+		if _meters().all(func(m: Dictionary) -> bool: return m["pipe"] != "back" or absf(float(m["at"]) - at) > 0.2):
+			return at
+	return 0.2
+
+func _take_off() -> void:
+	get_node("/root/CraftingInventory").add(CipPathway.METERS[_meter()["type"]]["item"])
+	_meters().remove_at(_picked)
+	_picked = maxi(_picked - 1, 0)
+	_list_meters()
+	get_node("/root/MenuStack").focus_first_control(self)
+
+## One button per fitted meter, to pick which one the controls move.
+func _list_meters() -> void:
+	for c in _picks.get_children():
+		_picks.remove_child(c)
+		c.queue_free()
+	for i in _meters().size():
+		_button(_picks, str(_meters()[i]["type"]).capitalize(), func() -> void: _picked = i).add_theme_font_size_override("font_size", 12)
+
+func _on_view_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		_dragging = false
+		var best := GRAB * 1.4
+		if e.pressed:
+			for i in _meters().size():
+				var d: float = (_art.position + HotWaterTankArt.meter_spot(_meters()[i]) * zoom).distance_to(e.position)
+				if d < best:
+					best = d
+					_picked = i
+					_dragging = true
+			_refresh()
+	elif e is InputEventMouseMotion and _dragging:
+		_meter().merge(HotWaterTankArt.pipe_at((e.position - _art.position) / zoom), true)
+		_refresh()
 
 func _process(_delta: float) -> void:
 	_refresh()
@@ -28,11 +123,31 @@ func _refresh() -> void:
 	var job: String = works.job_on(n)
 	_status.text = "Free" if job == "" else job.left(1).to_upper() + job.substr(1)
 	_refresh_parts()
+	var inv := get_node("/root/CraftingInventory")
+	for type: String in _add:
+		var m: Dictionary = CipPathway.METERS[type]
+		var have: int = inv.get_count(m["item"])
+		_add[type].text = "+ %s  (%s)" % [m["name"], "%d on hand" % have if have > 0 else "$%d" % m["buy"]]
+		_add[type].disabled = _meters().size() >= CipPathway.MOST_METERS
+	_tools.visible = not _meters().is_empty()
+	if _tools.visible:
+		_refresh_meter()
 	var on: Array[String] = []
 	for s: Dictionary in works.tanks_on(n):
 		on.append(ChemTank.tank_name(s))
-	_rule.text = "One job at a time: a clean, or one tank going round through the bypass.\nPiped to it: %s." % (", ".join(on) if not on.is_empty() else "no tanks yet. Pick this pathway in a tank's menu")
-	var hint := CipPathway.hint(_s)
-	_hint.text = hint if hint != "" else "It mixes, reads the strength, and sends caustic back to its tank after a clean."
-	_hint.add_theme_color_override("font_color", NLStyle.PEACH if hint != "" else NLStyle.MINT)
-	_tip.text = "Outlet on top, return below."
+	_rule.text = "One job at a time. Piped to it: %s." % (", ".join(on) if not on.is_empty() else "no tanks yet. Pick this pathway in a tank's menu")
+	_hint.text = CipPathway.hint(_s)
+	_tip.text = "Drag a meter anywhere along the two pipes."
+	_tip.visible = _tools.visible
+
+func _refresh_meter() -> void:
+	var m := _meter()
+	_name.text = CipPathway.METERS[m["type"]]["name"]
+	for i in _picks.get_child_count():
+		_picks.get_child(i).modulate.a = 1.0 if i == _picked else 0.55
+	for pipe: String in _pipes:
+		_pipes[pipe].modulate.a = 1.0 if m["pipe"] == pipe else 0.55
+	_off.disabled = m["factory"]
+	_off.text = "Factory fitted" if m["factory"] else "Take off"
+	_along.set_value_no_signal(m["at"])
+	_use.text = CipPathway.use_of(m)

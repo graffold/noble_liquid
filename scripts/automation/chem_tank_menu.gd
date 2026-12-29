@@ -13,6 +13,7 @@ var _dials: Dictionary = {}          # state key → {label, slider, text}
 var _reads: Label
 var _chem_hint: Label
 var _loop: Button
+var _heat: Button
 var _jugs: Array[Button] = []
 
 static func open(entry: Array) -> void:
@@ -65,6 +66,7 @@ func _build_chem(v: Control) -> void:
 	_dial(v, "rate", "Dose %.0f oz a minute", ChemTank.RATE_MIN, ChemTank.RATE_MAX, 1.0)
 	if _s["chem"] == "caustic":
 		_dial(v, "heat_to", "Heat to %.0f°F", ChemTank.HEAT_MIN, ChemTank.HEAT_MAX, 5.0)
+		_heat = _button(v, "", func() -> void: _s["heat_on"] = not _s["heat_on"])
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	v.add_child(h)
@@ -110,9 +112,9 @@ func _refresh() -> void:
 		_hint.text = "It's waiting for water, and there's none to take from a %s water tank. Fill one, or use the supply." % _s["source"]
 		_hint.add_theme_color_override("font_color", NLStyle.PEACH)
 	var pct := ChemTank.reading(_s)
-	var read := "The meter reads %.2f%%" % pct if pct >= 0.0 else ("The tank has to go round for the meter to read" if _s["meters"] else "Nothing reads the strength")
-	_reads.text = "%s  ·  %.0f°F  ·  %.0f oz on the shelf%s" % [read, _s["temp"], _stock(), "  ·  Dosing" if _s["dosing"] else ""]
-	var on := {"target": ChemTank.doses_itself(_s), "rate": ChemTank.doses_itself(_s), "heat_to": _s["heater"]}
+	var read := "The meter reads %.2f%%" % pct if pct >= 0.0 else ("The tank has to go round for the meter to read" if _s["meters"] != "" else "Nothing reads the strength")
+	_reads.text = "%s  ·  %s  ·  %.0f oz on the shelf%s" % [read, ChemTank.heat_text(_s), _stock(), "  ·  Dosing" if _s["dosing"] else ""]
+	var on := {"target": ChemTank.doses_itself(_s), "rate": ChemTank.doses_itself(_s), "heat_to": ChemTank.holds_heat(_s)}
 	for k: String in _dials:
 		_dials[k]["label"].text = _dials[k]["text"] % _s[k]
 		_dials[k]["label"].modulate.a = 1.0 if on[k] else 0.45
@@ -122,6 +124,9 @@ func _refresh() -> void:
 		_jugs[i].disabled = _stock() < JUGS[i] or float(_s["gal"]) <= 0.0
 	_loop.text = "Stop going round" if _s["loop_on"] else "Go round"
 	_loop.disabled = not _s["loops"]
+	if _heat:
+		_heat.disabled = not _s["heater"] or ChemTank.holds_heat(_s)
+		_heat.text = "The temperature meter runs the heater" if ChemTank.holds_heat(_s) else ("Switch the heater off" if _s["heat_on"] else "Switch the heater on")
 	var hint := ChemTank.hint(_s)
 	_chem_hint.text = hint if hint != "" else ("Dosing a little at a time while it goes round and mixes." if _s["dosing"] else "Mixed and at the right strength. Ready to clean with.")
 	_chem_hint.add_theme_color_override("font_color", NLStyle.PEACH if hint != "" else NLStyle.MINT)

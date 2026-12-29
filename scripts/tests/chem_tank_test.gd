@@ -25,12 +25,14 @@ func _frames(n: int) -> void:
 func _near(a: float, b: float, by: float) -> bool:
 	return absf(a - b) <= by
 
-## A tank with water in it, on a pathway with a bypass and meter if `factory`, then `change`d.
+## A tank with water in it, on a pathway with a bypass and both meters if `factory`, then `change`d.
 func _tank(kind: String, factory: bool, change := {}) -> Dictionary:
 	var s: Dictionary = CT.new_state(kind, factory)
 	s["gal"] = 80.0
 	s["loops"] = factory
-	s["meters"] = factory
+	s["meters"] = "back" if factory else ""
+	for sees in ["feels", "can_read", "can_feel"]:
+		s[sees] = factory
 	s.merge(change, true)
 	return s
 
@@ -95,7 +97,33 @@ func _water() -> void:
 	_check(before < 90.0 and _near(s["temp"], 150.0, 0.5), "from the supply it's cold, and the heater warms it (%.0f F)" % s["temp"])
 	s = _tank("caustic", true, {"high": false, "oz": 100.0, "mixed": 100.0, "doser": false, "low_at": 0.95})
 	_check(CT.step(s, 10.0, {}, 0.0)["spilled"] and s["oz"] < 100.0, "overflowing washes chemical away")
+	# the heater
+	s = _tank("caustic", true, {"can_feel": false, "feels": false, "oz": 204.8, "mixed": 204.8})
+	CT.step(s, 60.0, {}, 0.0)
+	_check(s["temp"] <= 70.0 and "heater is off" in CT.hint(s) and "Feels" in CT.heat_text(s), "with no temperature meter the heater is only a switch: %s" % CT.hint(s))
+	s["heat_on"] = true
+	CT.step(s, 90.0, {}, 0.0)
+	_check(s["temp"] > CT.TOO_HOT and "far too hot" in CT.hint(s), "left on, it goes far too hot (%.0f F)" % s["temp"])
+	s = _tank("caustic", true, {"doser": false, "oz": 204.8, "mixed": 204.8})
+	_check(CT.wants_loop(s), "a cold tank asks to go round, so its temperature can be read")
+	s["temp"] = 148.0
+	_check(not CT.wants_loop(s), "a warm one leaves the pathway free")
 	_check(not CT.parts_for(_tank("acid", true)).has("heater") and not _tank("acid", true)["heater"], "an acid tank has no heater")
+
+## A meter only sees what flows past the spot it's in.
+func _meters(CP) -> void:
+	var s: Dictionary = CP.new_state(1, false)
+	s["bypass"] = true
+	for at in [["back", 0.1, true, true, false], ["out", 0.1, true, false, true], ["back", 0.9, false, true, false], ["out", 0.9, false, false, true]]:
+		s["meters"] = [CP.new_meter("conductivity", at[0], at[1])]
+		var sees := [CP.has_meter(s, "conductivity", "round"), CP.has_meter(s, "conductivity", "back"), CP.has_meter(s, "conductivity", "out")]
+		_check(sees == [at[2], at[3], at[4]] and not CP.has_meter(s, "flow", at[0]), "a meter %d%% along the %s: a tank going round %s, coming back %s, going out %s" % [roundi(at[1] * 100.0), CP.PIPES[at[0]], sees[0], sees[1], sees[2]])
+	_check("skid side" in CP.hint(s), "past the bypass it can't dose a tank, and the menu says so")
+	var old := {"pathway": 1, "factory": false, "bypass": true, "meter": true}
+	CP.bring_up_to_date(old)
+	_check(CP.has_meter(old, "conductivity", "back") and CP.has_meter(old, "conductivity", "round") and not old.has("meter"), "a pathway saved with its one meter keeps it, on the return")
+	var out := _tank("caustic", true, {"meters": "out", "gal": 80.0, "oz": 100.0})
+	_check(CT.reading(out) > CT.strength(out), "on the outlet it reads high until the tank has mixed")
 
 ## Caustic coming back from a clean.
 func _returns() -> void:
@@ -127,7 +155,8 @@ func _go() -> void:
 	root.get_node("SaveSystem").active_slot = -1
 	fm.gear = []
 	var CP = load("res://scripts/automation/cip_pathway.gd")
-	for parts in [CT.PARTS, CP.PARTS]:
+	_meters(CP)
+	for parts in [CT.PARTS, CP.PARTS, CP.METERS]:
 		for part in parts:
 			_check(DB.find_recipe("metal", parts[part]["item"]) != null, "the metal shop makes the %s" % parts[part]["name"])
 
@@ -180,8 +209,31 @@ func _go() -> void:
 	await _frames(2)
 	menu = current_scene.get_node("HotWaterTankMenu")
 	menu._rows["bypass"].pressed.emit()
-	menu._rows["meter"].pressed.emit()
-	_check(path.entry[4]["bypass"] and path.entry[4]["meter"] and "caustic tank" in menu._rule.text, "a pathway takes a bypass and a meter, and lists its tanks")
+	for type in ["conductivity", "temperature"]:
+		inv.add(CP.METERS[type]["item"])
+		menu._add[type].pressed.emit()
+	var fitted: Array = path.entry[4]["meters"]
+	_check(fitted.size() == 2 and inv.get_count("flow_meter") == 0 and root.get_node("EconomyManager").money == 5000.0, "meters from the metal shop go on for free")
+	menu._add["flow"].pressed.emit()
+	_check(fitted.size() == 3 and root.get_node("EconomyManager").money == 5000.0 - CP.METERS["flow"]["buy"], "or are bought")
+	menu._pipes["out"].pressed.emit()
+	menu._along.value = 0.4
+	_check(fitted[2]["pipe"] == "out" and _near(fitted[2]["at"], 0.4, 0.001) and "runs dry" in menu._use.text, "the picked meter moves with the buttons and slider")
+	var Art = load("res://scripts/automation/hot_water_tank_art.gd")
+	var drag := InputEventMouseButton.new()
+	drag.button_index = MOUSE_BUTTON_LEFT
+	drag.pressed = true
+	drag.position = menu._art.position + Art.meter_spot(fitted[2]) * menu.zoom
+	menu._on_view_input(drag)
+	var move := InputEventMouseMotion.new()
+	move.position = menu._art.position + Art.meter_spot(CP.new_meter("flow", "back", 0.95)) * menu.zoom
+	menu._on_view_input(move)
+	_check(menu._picked == 2 and fitted[2]["pipe"] == "back" and _near(fitted[2]["at"], 0.95, 0.02), "or gets dragged to the other pipe")
+	drag.pressed = false
+	menu._on_view_input(drag)
+	menu._off.pressed.emit()
+	_check(fitted.size() == 2 and inv.get_count("flow_meter") == 1, "and comes off again")
+	_check(path.entry[4]["bypass"] and "caustic tank" in menu._rule.text, "a pathway takes a bypass and meters, and lists its tanks")
 	await _shot("pathway_menu")
 	menu._close()
 	await _frames(2)
@@ -246,6 +298,19 @@ func _clean(caustic: Dictionary, acid: Dictionary, cs: Node) -> void:
 	p._show_stage()
 	_check(_near(p._caustic_pct, 2.0, 0.1) and _near(p._temp_f, 150.0, 5.0) and p._caustic_oz_poured == 0.0 and cs.caustic_oz == shelf, "at the tank's own strength and heat, with nothing more off the shelf")
 	await _shot("clean_caustic")
+	# meters on the pathway: a flow meter stops the fill, a turbidity meter ends the rinse
+	var CP = load("res://scripts/automation/cip_pathway.gd")
+	var meters: Array = works.pathway(1)["meters"]
+	meters.append(CP.new_meter("flow", "out", 0.4))
+	caustic["gal"] = 90.0
+	p._stage = p.Stage.FILL
+	p._water_gal = p._fill_target - 1.0
+	p._water_on = true
+	p._show_stage()
+	p._process(1.0)
+	_check(not p._water_on and p._flow_stopped and p._water_gal >= p._fill_target, "a flow meter on the outlet stops the fill at the right amount (%.0f gal)" % p._water_gal)
+	await _shot("clean_flow_meter")
+	meters.pop_back()
 	caustic["gal"] = LC.EMPTY_GAL + 1.0
 	p._stage = p.Stage.FILL
 	p._water_on = true
@@ -253,6 +318,10 @@ func _clean(caustic: Dictionary, acid: Dictionary, cs: Node) -> void:
 	p._process(1.0)
 	_check(not p._water_on, "when the caustic tank runs out the fill stops, it isn't thinned")
 	fv.start_cip_caustic(30, p._collect_inputs())
+	for type in ["temperature", "flow", "turbidity"]:
+		meters.append(CP.new_meter(type, "back", 0.9))
+	var back: String = p._coming_back("caustic_running")
+	_check("% caustic" in back and "°F" in back and "gal/min" in back and "cloudy" in back, "the meters on the return show the clean: %s" % back)
 	_check(works.clean_on(1) == fv.get_display_name() and get_first_node_in_group("cip_pump").bound_tank_id() == -1, "the clean has the pathway, and the cart stays free")
 	await _frames(3)
 	await _shot("clean_running")

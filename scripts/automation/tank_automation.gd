@@ -109,6 +109,9 @@ func share_out(first: Dictionary = {}) -> void:
 		var p := pathway(n)
 		var tanks := tanks_on(n).filter(func(s: Dictionary) -> bool: return ChemTank.is_chem(s))
 		var clean := clean_on(n)
+		for s: Dictionary in tanks:
+			s["can_read"] = p.get("bypass", false) and CipPathway.has_meter(p, "conductivity", "round")
+			s["can_feel"] = p.get("bypass", false) and CipPathway.has_meter(p, "temperature", "round")
 		var turn := {}
 		if not p.is_empty() and p["bypass"] and clean == "":
 			turn = _whose_turn(tanks, first)
@@ -118,7 +121,9 @@ func share_out(first: Dictionary = {}) -> void:
 		for s: Dictionary in tanks:
 			var mine := is_same(s, turn)
 			s["loops"] = mine
-			s["meters"] = mine and p["meter"]
+			s["feels"] = mine and s["can_feel"]
+			var reads: Dictionary = CipPathway.meter(p, "conductivity", "round") if mine else {}
+			s["meters"] = reads.get("pipe", "")
 			s["busy_with"] = "" if mine else job
 
 func _whose_turn(tanks: Array, first: Dictionary) -> Dictionary:

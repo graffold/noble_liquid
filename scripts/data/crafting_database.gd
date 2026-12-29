@@ -179,6 +179,9 @@ static func _build() -> void:
 		_make("Control Box",          "control_box",          AP, "2 copper + 1 iron bar + 1 plank — listens to the sensors and works the valve"),
 		_make("Bypass and Valve",     "bypass_valve",         AP, "3 pipes + 1 valve + 1 copper + 2 gaskets — joins a cleaning pathway's outlet to its return, so a tank can go round and mix"),
 		_make("Conductivity Meter",   "conductivity_meter",   AP, "1 stainless bar + 1 copper + 1 graphite + 1 silicon — reads how strong the chemical going past it is"),
+		_make("Temperature Meter",    "temperature_meter",    AP, "1 stainless bar + 1 copper — goes anywhere on a cleaning pathway; reads how hot what goes past it is"),
+		_make("Flow Meter",           "flow_meter",           AP, "1 pipe + 1 copper + 1 spring — goes anywhere on a cleaning pathway; counts the gallons going past it"),
+		_make("Turbidity Meter",      "turbidity_meter",      AP, "1 sight glass + 1 copper + 1 silicon — goes anywhere on a cleaning pathway; sees how cloudy what goes past it is"),
 		_make("Dosing Pump",          "dosing_pump",          AP, "1 pipe + 1 spring + 1 copper + 1 gasket — feeds chemical into a caustic or acid tank as it goes round, a little at a time"),
 		_make("Tank Heater",          "tank_heater",          AP, "1 heating coil + 1 copper + 1 gasket — keeps a caustic tank hot"),
 

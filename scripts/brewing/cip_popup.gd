@@ -21,6 +21,8 @@ signal cip_complete()
 
 # Visible-fill time compression (bigger tanks still take visibly longer).
 const FILL_TIME_SCALE: float = 6.0
+const CLEAR_RINSE: float = 0.6       # share of a rinse it takes, if something sees it run clear
+const RETURN_COOLS: float = 6.0      # °F lost on the way round a vessel
 const COLD_F: float = 70.0
 const HOT_F: float = 150.0
 const VESSEL_SIZE_PCT: float = 3.0   # caustic measuring vessel holds a 3% dose of the charge
@@ -44,6 +46,7 @@ var _pulling_air: bool = false     # ...with no empty sensor to stop the pump
 var _path: int = 0                  # the cleaning pathway in use (0 = the pump cart)
 var _cart_ok: bool = true
 var _went_back: float = 0.0         # gallons of caustic back in their tank
+var _flow_stopped: bool = false     # the flow meter has stopped this fill at the right amount
 var _from_caustic: bool = false     # filling with ready-mixed caustic from the caustic tank
 var _premix_oz: float = 0.0         # the caustic that has come with that water
 var _acid_washed: bool = false
@@ -303,6 +306,8 @@ func _show_fill() -> void:
 	_add_label("Spray ball throws %.0f gal/min — keep enough in %s that the pump never runs dry.  Prime %.1f gal · aim ~%.1f gal · %s holds %.0f gal." % [_spray_gpm, sump_name, _min_water, _fill_target, sump_name, _cone_full], 12, Color(0.65, 0.7, 0.6))
 	_source_label = _add_label(_source_text(), 12, Color(0.95, 0.68, 0.52) if not _feed_tank.is_empty() else Color(0.65, 0.7, 0.6))
 
+	if _pathway_has("flow", "out"):
+		_add_label("The flow meter stopped it at the right amount." if _flow_stopped else "The flow meter will stop the fill at %.1f gal." % _fill_target, 12, Color(0.6, 0.85, 0.95))
 	var fill_btn := Button.new()
 	fill_btn.text = "Turn Water OFF" if _water_on else "Turn Water ON"
 	fill_btn.custom_minimum_size = Vector2(0, 44)
@@ -462,6 +467,9 @@ func _show_rinse() -> void:
 	_add_label("Rinse the caustic before sanitizing. Skip it and leftover caustic neutralises the acid sanitizer.", 13)
 	var cold := _tank_with(true)
 	var need: float = _fill_target if _rinse_left < 0.0 else _rinse_left
+	if _rinse_left < 0.0 and _pathway_has("turbidity", "back"):
+		need *= CLEAR_RINSE
+		_add_label("The turbidity meter on the return sees the water run clear, so the rinse stops sooner.", 12, Color(0.6, 0.85, 0.95))
 	if _rinse_left > 0.0:
 		_add_label("The cold water tank emptied part way and the pump pulled air. An empty sensor would have changed over in time.", 12, Color(1.0, 0.6, 0.4))
 	if cold.is_empty():
@@ -470,7 +478,7 @@ func _show_rinse() -> void:
 		_add_label("%.0f gal of cold water, from your cold water tank (%.0f gal in it)." % [need, float(cold["gal"])], 12, Color(0.6, 0.85, 0.95))
 	if _rinse_left < 0.0 and not _home_tank().is_empty():
 		_add_label("The caustic goes back to its tank. The meter on the return sees where it ends and the rinse water starts." if _metered()
-				else "The caustic goes back to its tank, but with no meter on the return you're guessing where it ends: some is lost and some rinse water gets in.", 12, Color(0.8, 0.72, 0.95))
+				else "The caustic goes back to its tank, but with no conductivity meter on the return you're guessing where it ends: some is lost and some rinse water gets in.", 12, Color(0.8, 0.72, 0.95))
 	_add_button("Rinse Out Caustic" if _rinse_left < 0.0 else "Finish the Rinse", func():
 		_rinse(cold, need)
 		_show_stage()
@@ -491,7 +499,12 @@ func _home_tank() -> Dictionary:
 	return {}
 
 func _metered() -> bool:
-	return get_node("/root/TankAutomation").pathway(_path).get("meter", false)
+	return _pathway_has("conductivity", "back")
+
+## Does this clean's pathway have a `type` meter that sees "out" (going to it) or "back"?
+func _pathway_has(type: String, what: String) -> bool:
+	var works := get_node_or_null("/root/TankAutomation")
+	return _path > 0 and works != null and CipPathway.has_meter(works.pathway(_path), type, what)
 
 func _send_back() -> void:
 	var home := _home_tank()
@@ -599,6 +612,9 @@ func _show_running(phase: String) -> void:
 	pb.custom_minimum_size = Vector2(0, 26)
 	_content.add_child(pb)
 	_add_label("About %d min left." % _tank.cip_minutes_left(), 14, Color(0.85, 0.85, 0.7))
+	var back := _coming_back(phase)
+	if back != "":
+		_add_label(back, 13, Color(0.6, 0.85, 0.95))
 	_add_label("Leave it running — it keeps going on the clock even if you head to the cave or forest. Come back when it's done.", 12, Color(0.7, 0.75, 0.6))
 	if phase == "caustic_running":
 		_add_button("Stop Cycle Early ⚠", func():
@@ -608,6 +624,24 @@ func _show_running(phase: String) -> void:
 			_stage = Stage.RINSE
 			_show_stage()
 		)
+
+## What the meters on the return see while a cycle runs ("" = there are none).
+func _coming_back(phase: String) -> String:
+	var d = _tank.get("cip_inputs")
+	if not (d is Dictionary):
+		return ""
+	_path = int(d.get("path", 0))
+	var caustic := phase == "caustic_running"
+	var seen: Array[String] = []
+	if caustic and _pathway_has("conductivity", "back"):
+		seen.append("%.2f%% caustic" % float(d.get("caustic_pct_target", 0.0)))
+	if _pathway_has("temperature", "back"):
+		seen.append("%.0f°F" % (maxf(float(d.get("temp_f", COLD_F)) - RETURN_COOLS, COLD_F) if caustic else COLD_F))
+	if _pathway_has("flow", "back"):
+		seen.append("%.0f gal/min" % CipSession.spray_flow_gpm(_tank, String(d.get("sprayball", "static"))))
+	if _pathway_has("turbidity", "back"):
+		seen.append("cloudy" if caustic else "clear")
+	return "" if seen.is_empty() else "Coming back on pathway %d: %s." % [_path, ", ".join(seen)]
 
 # ── Stage 5: Result ──
 func _show_result() -> void:
@@ -862,10 +896,14 @@ func _process(_delta: float) -> void:
 		_water_gal += got
 		if got < want and not _pulling_air:      # the tank ran out part way
 			_feed_ran_out = true
-			_pulling_air = not LevelControl.is_guarded(_feed_tank)
+			_pulling_air = not LevelControl.is_guarded(_feed_tank) and not _pathway_has("flow", "out")
 			if _from_caustic and not _pulling_air:
 				_water_on = false      # plain water would thin it, so that's the player's call
 			_show_stage()          # an empty sensor changes over to the next source by itself
+		if _pathway_has("flow", "out") and not _flow_stopped and _water_gal >= _fill_target:
+			_flow_stopped = true       # once: after that it's the player's call
+			_water_on = false
+			_show_stage()
 		# Water can't rise past the manway — it pours out the door instead.
 		if _water_gal >= _manway_max:
 			_water_gal = _manway_max
@@ -909,7 +947,7 @@ func _source_text() -> String:
 		var strength := "the meter reads %.2f%%" % read if read >= 0.0 else "nothing reads its strength"
 		if _pulling_air:
 			return "Your caustic tank is empty and the pump is pulling air. Turn the water off. An empty sensor would have caught this."
-		return "From your caustic tank: %.0f gal in it at %.0f°F, and %s." % [float(_feed_tank["gal"]), float(_feed_tank["temp"]), strength]
+		return "From your caustic tank: %.0f gal in it. %s, and %s." % [float(_feed_tank["gal"]), ChemTank.heat_text(_feed_tank), strength]
 	var kind := "cold" if _temp_f <= COLD_F else "hot"
 	if _pulling_air:
 		return "Your %s water tank is empty and the pump is pulling air. Turn the water off. An empty sensor would have caught this." % kind
