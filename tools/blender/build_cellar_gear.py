@@ -190,7 +190,7 @@ def trolley():        # stainless parts cart: clamps, gaskets, elbows, sample gl
     box((-.15,0,.38),(.34,.30,.18),mat("crate",(.80,.32,.14),0,.5),.012); return 2.7,2.4
 def render(n, out, make):
     reset(); w,h=make(); sc=bpy.context.scene
-    if n != "glycol" and not n.startswith("drain"):
+    if n not in ("glycol", "bottle") and not n.startswith(("drain", "spirit_")):
         bpy.ops.mesh.primitive_plane_add(size=30); bpy.context.object.is_shadow_catcher=True
     wd=bpy.data.worlds.new("w"); sc.world=wd; wd.use_nodes=True; bg=wd.node_tree.nodes.get("Background"); bg.inputs[0].default_value=(.62,.68,.76,1); bg.inputs[1].default_value=.75
     for e,c,rot,ang in((3.1,(1,.94,.84),(math.radians(38),0,math.radians(-38)),.12),(.9,(.75,.85,1),(math.radians(50),0,math.radians(60)),.6)):

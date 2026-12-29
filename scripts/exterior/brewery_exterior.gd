@@ -27,7 +27,7 @@ const SUN_DIR := Vector3(40, -60, -60)   # keep in sync with ExteriorBuilder.SUN
 const SHADOW_ALPHA := 0.34
 
 ## What this node draws: "brewery" (footprint from ExpansionDefs + SiteGrid
-## squares) or an outbuilding ("malt_house" / "pelletizer" / "sour_warehouse") on
+## squares) or an outbuilding ("malt_house" / "pelletizer" / "sour_warehouse" / "distillery") on
 ## `footprint`. The sour warehouse grows with its SiteGrid bays (east / west).
 @export var kind: String = "brewery"
 ## Identity options for outbuildings (see ExteriorBuilder: roof, color, props, blade, smoke).
@@ -308,6 +308,9 @@ func _apply_plume() -> void:
 func _batch_running() -> bool:
 	if smoke_override >= 0:
 		return smoke_override == 1
+	if kind == "distillery":                 # a wisp of steam on the day it's been run
+		var ds = get_node_or_null("/root/DistilleryState")
+		return ds != null and ds.last_run_day == ds.today()
 	var names: Array = ["MaltHouseState"] if kind == "malt_house" else ["PelletizerState", "PelletPressState"]
 	for n in names:
 		var s = get_node_or_null("/root/" + n)

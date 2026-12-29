@@ -88,6 +88,7 @@ static func _build() -> void:
 		_make("Quarter Barrel (15 gal)", "cask_15", WP, "60 quarts of spirit — middle ground"),
 		_make("Glass Jars",       "mason_jar",        GP, "Empty quart jars — the still fills one per jar"),
 		_make("Glass Jugs",       "glass_jug",        GP, "Empty gallon jugs — 4 quarts of spirit each"),
+		_make("Liquor Bottles",   "liquor_bottle",    GP, "Empty 750 ml bottles, for bottling at the legal distillery"),
 		_make("Settle Plate (plain agar)", "agar_plate", GP, "Open agar dish — set it out in a yeast cavern for 15-60 min, it develops in 3 days: shows yeast, bacteria + mold, all mixed"),
 		_make("Settle Plate (Lin's copper agar)", "lcsm_plate", GP, "Copper agar holds back everything but WILD yeast — a clean colony count in 2 days"),
 

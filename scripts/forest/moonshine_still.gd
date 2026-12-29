@@ -24,8 +24,14 @@ var _msg: Label = null
 func _ms():
 	return get_node_or_null("/root/MoonshineState")
 
+func _group() -> String:
+	return "moonshine_still"
+
+func _title() -> String:
+	return "The Still"
+
 func _ready() -> void:
-	add_to_group("moonshine_still")
+	add_to_group(_group())
 	var col := CollisionShape2D.new()
 	var sh := RectangleShape2D.new()
 	sh.size = Vector2(110, 90)
@@ -101,7 +107,7 @@ func interact_from_manager() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
-	v.add_child(_lbl("The Still", 20, Color(0.9, 0.75, 0.45)))
+	v.add_child(_lbl(_title(), 20, Color(0.9, 0.75, 0.45)))
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", 7)
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -217,23 +223,7 @@ func _rebuild() -> void:
 	if not ms.still_fixed:
 		_build_broken(ms)
 		return
-	# Suspicion
-	var sus := SusMeter.new()
-	sus.value = ms.suspicion
-	sus.custom_minimum_size = Vector2(0, 22)
-	_body.add_child(_lbl("Suspicion: %d / 100" % int(ms.suspicion), 13,
-			Color(1.0, 0.45, 0.35) if ms.suspicion >= 70.0 else Color(0.85, 0.8, 0.7)))
-	_body.add_child(sus)
-	if not ms.suspicion_log.is_empty():
-		var last: Array = ms.suspicion_log.slice(maxi(ms.suspicion_log.size() - 3, 0))
-		var parts: PackedStringArray = []
-		for e in last:
-			parts.append("%s%d %s" % ["+" if float(e.amount) >= 0 else "", int(e.amount), e.why])
-		_body.add_child(_lbl("Lately: " + "  ·  ".join(parts), 11, Color(0.65, 0.62, 0.55)))
-	_build_agent(ms)
-	if not ms.request.is_empty():
-		_body.add_child(_lbl("Hollis wants %s, in %d days. $%d. You have %d." % [ms.request_text(), ms.request_days_left(), int(ms.request.pay), ms.request_have()], 12, Color(0.95, 0.8, 0.5)))
-	_build_water_row(ms)
+	_build_top(ms)
 	_body.add_child(_lbl("On the fire: %s%s" % [str(ms.still().name).to_lower(), " with a thumper" if ms.has_thumper() else ""], 12, Color(0.95, 0.75, 0.5)))
 	_body.add_child(HSeparator.new())
 	# Fermenter
@@ -263,16 +253,39 @@ func _rebuild() -> void:
 		h.add_child(mode_ob)
 		_body.add_child(h)
 		var why: String = ms.can_run(_mode)
-		_body.add_child(_btn("Run the still  (%s · %d charred wood · %d on hand)" % [StillTypes.hours_text(ms.run_minutes()), ms.fuel_per_run(), ms.fuel_on_hand()], _run, why != ""))
+		_body.add_child(_btn("Run the still  (%s · %s)" % [StillTypes.hours_text(ms.run_minutes()), ms.fuel_text()], _run, why != ""))
 		if why != "":
 			_body.add_child(_lbl(why, 11, Color(0.85, 0.65, 0.45)))
 		elif _mode != "natural":
 			_body.add_child(_lbl("A cut under %d★ comes out as plain moonshine." % Moonshine.VODKA_MIN_STAR, 11, Color(0.65, 0.62, 0.55)))
-		if not ms.is_night():
+		if not ms.is_legal() and not ms.is_night():
 			_body.add_child(_lbl("Smoke shows more by day (+%d suspicion) than at night (+%d)." % [int(ms.smoke(false)), int(ms.smoke(true))],
 					11, Color(0.65, 0.62, 0.55)))
 	_build_test_row(ms)
 	_body.add_child(HSeparator.new())
+	_build_stock(ms)
+
+## Above the still: suspicion, the agent, Hollis's request and the water.
+func _build_top(ms) -> void:
+	var sus := SusMeter.new()
+	sus.value = ms.suspicion
+	sus.custom_minimum_size = Vector2(0, 22)
+	_body.add_child(_lbl("Suspicion: %d / 100" % int(ms.suspicion), 13,
+			Color(1.0, 0.45, 0.35) if ms.suspicion >= 70.0 else Color(0.85, 0.8, 0.7)))
+	_body.add_child(sus)
+	if not ms.suspicion_log.is_empty():
+		var last: Array = ms.suspicion_log.slice(maxi(ms.suspicion_log.size() - 3, 0))
+		var parts: PackedStringArray = []
+		for e in last:
+			parts.append("%s%d %s" % ["+" if float(e.amount) >= 0 else "", int(e.amount), e.why])
+		_body.add_child(_lbl("Lately: " + "  ·  ".join(parts), 11, Color(0.65, 0.62, 0.55)))
+	_build_agent(ms)
+	if not ms.request.is_empty():
+		_body.add_child(_lbl("Hollis wants %s, in %d days. $%d. You have %d." % [ms.request_text(), ms.request_days_left(), int(ms.request.pay), ms.request_have()], 12, Color(0.95, 0.8, 0.5)))
+	_build_water_row(ms)
+
+## Under the still: what's been made and the glass to put it in.
+func _build_stock(ms) -> void:
 	var lots: PackedStringArray = []
 	for e in ms.jar_entries():
 		lots.append("%s %d★ × %d" % [e.name, int(e.star), int(e.n)])
@@ -396,7 +409,11 @@ func _build_bill(ms) -> void:
 			_recipe = pick
 			_refresh())
 		rh.add_child(rb)
-	_body.add_child(rh)
+	if ms.is_legal():
+		_recipe = "mixed"        # everything here is on the books
+		rh.free()
+	else:
+		_body.add_child(rh)
 	var total := 0.0
 	var shown := 0
 	for d in Moonshine.INGREDIENTS:
@@ -451,14 +468,13 @@ func _build_bill(ms) -> void:
 		if _recipe == "all_grain":
 			_body.add_child(_lbl("No off-the-books grain. Skim corn, barley, wheat or rye at harvest.", 12, Color(0.85, 0.7, 0.55)))
 		else:
-			_body.add_child(_lbl("Nothing to mash. Grow or buy corn, grow beets or grain, forage, or plant a hidden patch.", 12, Color(0.85, 0.7, 0.55)))
+			_body.add_child(_lbl("Nothing to mash. Grow or buy corn, grow beets or grain, forage%s." % ("" if ms.is_legal() else ", or plant a hidden patch"), 12, Color(0.85, 0.7, 0.55)))
 	elif total > 0.0:
 		var st: Dictionary = Moonshine.natural_style(_bill)
 		var note: String = str((Moonshine.STYLES.get(st.style, {}) as Dictionary).get("note", ""))
 		_body.add_child(_lbl("Makes: %s  (%s)%s" % [st.name, st.why, ("  — " + note) if note != "" else ""], 13, Color(0.75, 0.9, 0.7)))
 	var malt: float = Moonshine.malt_needed(_bill)
-	_body.add_child(_lbl("Needs %.0f lb of off-books malt to convert the starch (%.0f stashed)." % [
-			malt, ms.malt_on_hand()], 11, Color(0.7, 0.7, 0.65)))
+	_body.add_child(_lbl(ms.malt_text(malt), 11, Color(0.7, 0.7, 0.65)))
 	if total > 0.0:
 		_build_water_and_notebook(ms)
 	var why: String = ms.can_mash(_bill, _recipe, _water_gal())
@@ -486,7 +502,7 @@ func _build_test_row(ms) -> void:
 		_body.add_child(_lbl("Test jug: %s. Fermenting, ready in about %d h." % [what, ceili(ms.ferment_hours_left(ms.test_wash))], 12, Color(0.85, 0.8, 0.7)))
 		return
 	_body.add_child(_lbl("Test jug: %s. Ready." % what, 12, Color(0.6, 0.9, 0.6)))
-	_body.add_child(_btn("Run the test  (+%d suspicion, no charred wood)" % int(Moonshine.SUS_TEST_RUN), _run_test))
+	_body.add_child(_btn("Run the test" if ms.is_legal() else "Run the test  (+%d suspicion, no charred wood)" % int(Moonshine.SUS_TEST_RUN), _run_test))
 
 func _run_test() -> void:
 	var ms = _ms()
@@ -510,12 +526,14 @@ func _on_test_done(res: Dictionary) -> void:
 func _open_stills() -> void:
 	_close()
 	var shop := StillShop.new()
+	shop.state = _ms()
 	shop.on_close = interact_from_manager
 	get_tree().current_scene.add_child(shop)
 
 func _open_notes() -> void:
 	_close()
 	var nb := StillNotebook.new()
+	nb.state = _ms()
 	nb.on_use = _use_note
 	nb.on_close = interact_from_manager
 	get_tree().current_scene.add_child(nb)
@@ -575,9 +593,9 @@ func _on_cut_done(res: Dictionary, mode: String) -> void:
 		gm.show_toast(str(out.error), 3.0)
 		return
 	var gl: Dictionary = out.get("glass", {})
-	gm.show_toast("Kept %.1f gal at ~%d proof → %d quarts of %d★ %s (%s)%s. Into %d jugs + %d jars. Tossed ~%.1f gal of heads, ~%.1f gal of tails.%s" % [
+	gm.show_toast("Kept %.1f gal at ~%d proof → %d quarts of %d★ %s (%s)%s. %s Tossed ~%.1f gal of heads, ~%.1f gal of tails.%s" % [
 			float(out.get("kept_gal", 0.0)), int(out.get("proof", 0.0)), int(out.jars), int(out.star), out.style_name, out.style_why,
-			" + cave limestone water" if out.has("water_bonus") else "", int(gl.get("jugs", 0)), int(gl.get("jars", 0)),
+			" + cave limestone water" if out.has("water_bonus") else "", "Into the tank." if ms.is_legal() else "Into %d jugs + %d jars." % [int(gl.get("jugs", 0)), int(gl.get("jars", 0))],
 			float(out.get("heads_tossed_gal", 0.0)), float(out.get("tails_tossed_gal", 0.0)),
 			("  Ran out of glass: %d quarts lost." % int(out.short_jars)) if out.has("short_jars") else ""], 7.0)
 
@@ -610,7 +628,7 @@ func _build_water_and_notebook(ms) -> void:
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 8)
 	var l := Label.new()
-	l.text = "Water from the header tank  (the pot takes up to %d gal)" % int(ms.pot_gal())
+	l.text = "Water from the %s  (the pot takes up to %d gal)" % ["town main" if ms.is_legal() else "header tank", int(ms.pot_gal())]
 	l.custom_minimum_size = Vector2(330, 0)
 	h.add_child(l)
 	var minus := Button.new()

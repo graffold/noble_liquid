@@ -56,11 +56,14 @@ func tick_day() -> void:
 
 
 func _generate_bill(today: int) -> void:
+	var ds = get_node_or_null("/root/DistilleryState")
+	var spirits_tax: float = float(ds.take_tax()) if ds else 0.0
 	current_bill = {
 		"generated_day": today,
 		"due_day": today + DUE_OFFSET_DAYS,
 		"base_amount": BASE_BILL_AMOUNT,
-		"amount_owed": BASE_BILL_AMOUNT,
+		"amount_owed": BASE_BILL_AMOUNT + spirits_tax,
+		"spirits_tax": spirits_tax,
 		"late_fee_applied": false,
 		"paid": false,
 	}
@@ -107,7 +110,9 @@ func status_summary() -> String:
 	var tm = get_node_or_null("/root/TimeManager")
 	var today: int = tm.total_day_count() if tm else int(current_bill.get("due_day", 0))
 	var days_left: int = int(current_bill.get("due_day", 0)) - today
-	return "$%.2f due in %d day%s" % [owed, days_left, "" if days_left == 1 else "s"]
+	var tax: float = float(current_bill.get("spirits_tax", 0.0))
+	return "$%.2f due in %d day%s%s" % [owed, days_left, "" if days_left == 1 else "s",
+			"  ($%.2f of it is spirits tax)" % tax if tax > 0.0 else ""]
 
 # ── Actions ───────────────────────────────────────────────────────────────────
 

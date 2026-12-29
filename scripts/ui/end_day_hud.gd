@@ -842,6 +842,10 @@ func _advance_offscene_day_systems(tm) -> void:
 	var moon = get_node_or_null("/root/MoonshineState")
 	if moon and moon.has_method("_on_day_changed"):
 		moon._on_day_changed(tm.day, tm.month, tm.year)
+	# The legal distillery: the permit comes through, the builders finish.
+	var dist = get_node_or_null("/root/DistilleryState")
+	if dist and dist.has_method("_on_day_changed"):
+		dist._on_day_changed(tm.day, tm.month, tm.year)
 	# Cave cellar: a chimney cap near a trail gets noticed (CaveCellarState).
 	var cellar = get_node_or_null("/root/CaveCellarState")
 	if cellar and cellar.has_method("_on_day_changed"):

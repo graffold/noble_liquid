@@ -6490,8 +6490,8 @@ func _build_general_store_section(page: VBoxContainer) -> void:
 	hdr.add_theme_color_override("font_color", Color(0.7, 0.65, 0.55))
 	hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(hdr)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
 	var gm = get_node_or_null("/root/GameManager")
 	var em = get_node_or_null("/root/EconomyManager")
 	var bp := Button.new()
@@ -6543,6 +6543,17 @@ func _build_general_store_section(page: VBoxContainer) -> void:
 			gm.show_toast("%d empty gallon jugs delivered." % STORE_JUGS, 2.5)
 		_refresh_supplies_tab())
 	row.add_child(jg)
+	var ds = get_node_or_null("/root/DistilleryState")
+	if ds and ds.still_fixed:
+		var lb := Button.new()
+		lb.custom_minimum_size = Vector2(0, 34)
+		lb.text = "Liquor bottles ×%d ($%d)" % [Distillery.GLASS_CASE, int(Distillery.GLASS_CASE_PRICE)]
+		lb.pressed.connect(func():
+			var err: String = ds.buy_glass(false)
+			if gm:
+				gm.show_toast(err if err != "" else "%d empty liquor bottles delivered." % Distillery.GLASS_CASE, 2.5)
+			_refresh_supplies_tab())
+		row.add_child(lb)
 	page.add_child(row)
 
 # --- Tab: Trails ---------------------------------------------------------------

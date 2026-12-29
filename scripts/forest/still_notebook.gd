@@ -9,6 +9,7 @@ const DIM := Color(0.7, 0.68, 0.6)
 const GOLD := Color(0.9, 0.75, 0.45)
 const PERFECT := Color(0.6, 0.9, 1.0)
 
+var state: Node = null                    # whose notes (DistilleryState), or the hidden still's
 var on_use: Callable = Callable()        # called with the note, to put its recipe in the pot
 var on_close: Callable = Callable()
 var _detail: VBoxContainer
@@ -55,7 +56,7 @@ func _ready() -> void:
 	close.pressed.connect(_close)
 	v.add_child(close)
 
-	var ms = get_node_or_null("/root/MoonshineState")
+	var ms = state if state else get_node_or_null("/root/MoonshineState")
 	var notes: Array = ms.recipe_notes.values()
 	notes.sort_custom(func(a, b): return int(a.day) > int(b.day))
 	for n in notes:

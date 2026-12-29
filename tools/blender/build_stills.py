@@ -4,7 +4,7 @@
 #
 # Same view, scale, light and helpers as build_cellar_gear.py: drawn at half size, the picture's
 # centre is the spot on the ground. Writes assets/forest/stills/<name>.png, and <name>_lit.png with the
-# fire going: pot_50, pot_100, pot_200, alembic_25, alembic_50, column_50, column_100 (each also with
+# fire going: pot_50, pot_100, pot_200, alembic_25, alembic_50, column_50, column_100, column_200 (each also with
 # "_thump": a thumper barrel in the line; the column has none), plus "broken", the old still as it's
 # found, "fermenter", the barrel the wash sits in, and "stump", the drop-off by the road
 # ("stump_jars" with jars in it, "stump_cash" with the money tin).
@@ -150,7 +150,7 @@ def alembic(size, lit, thump):
 
 
 def column(size, lit, _thump):
-    k = {50: 1.0, 100: 1.28}[size]
+    k = {50: 1.0, 100: 1.28, 200: 1.6}[size]
     r, fh = .38 * k, .26 * k
     z = fh
     furnace(r * 1.08, fh, lit)
@@ -253,7 +253,7 @@ def names():
     out = {"broken": ("broken",), "fermenter": ("fermenter",)}
     for holds in ("", "jars", "cash"):
         out["stump" + ("_" + holds if holds else "")] = ("stump", holds)
-    for kind, sizes in (("pot", (50, 100, 200)), ("alembic", (25, 50)), ("column", (50, 100))):
+    for kind, sizes in (("pot", (50, 100, 200)), ("alembic", (25, 50)), ("column", (50, 100, 200))):
         for size in sizes:
             for thump in ((False,) if kind == "column" else (False, True)):
                 for lit in (False, True):

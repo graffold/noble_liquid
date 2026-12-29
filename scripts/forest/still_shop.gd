@@ -17,8 +17,10 @@ var _thump: VBoxContainer
 var _msg: Label
 var _pick: String = ""
 
+var state: Node = null                    # whose stills (DistilleryState), or the hidden one's
+
 func _ms():
-	return get_node_or_null("/root/MoonshineState")
+	return state if state else get_node_or_null("/root/MoonshineState")
 
 func _ready() -> void:
 	layer = 91
@@ -72,7 +74,7 @@ func _refresh() -> void:
 			box.remove_child(c)
 			c.queue_free()
 	var group := ButtonGroup.new()
-	for id in StillTypes.STILLS:
+	for id in ms.still_choices():
 		var s := StillTypes.get_still(id)
 		var b := Button.new()
 		var tag := "on the fire" if id == ms.still_id else ("yours" if id in ms.stills_owned else "$%d" % int(s.price))
@@ -130,14 +132,14 @@ func _show() -> void:
 	var layers: Array = [{"values": mine, "color": GOLD, "fill": true, "width": 2.0}]
 	if _pick != ms.still_id:
 		layers.append({"values": StillTypes.spokes(ms.still()), "color": NOW, "dashed": true})
-	chart.set_chart(StillTypes.SPOKES, layers, 1.0)
+	chart.set_chart(StillTypes.SPOKES.filter(func(k): return k != "low_smoke" or not ms.is_legal()), layers, 1.0)
 	mid.add_child(chart)
 	_detail.add_child(_lbl("Gold is this still%s. Further out is better." % (", the dashed line is the one on the fire" if _pick != ms.still_id else ""), 11, DIM))
 	var two := HBoxContainer.new()
 	two.add_theme_constant_override("separation", 14)
 	_detail.add_child(two)
-	two.add_child(_points("Good", StillTypes.pros(s), GOOD))
-	two.add_child(_points("Not so good", StillTypes.cons(s), BAD))
+	two.add_child(_points("Good", StillTypes.pros(s, ms.is_legal()), GOOD))
+	two.add_child(_points("Not so good", StillTypes.cons(s, ms.is_legal()), BAD))
 	var why: String = ms.still_block_reason(_pick)
 	var b := Button.new()
 	b.text = "Set it on the fire  (1 h)" if _pick in ms.stills_owned else "Buy it and set it on the fire  ($%d · 1 h)" % int(s.price)

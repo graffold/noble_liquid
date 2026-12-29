@@ -265,6 +265,7 @@ func save_game() -> void:
 		"inspections":            "/root/InspectionState",
 		"pumps":                  "/root/PumpState",
 		"moonshine":              "/root/MoonshineState",
+		"distillery":             "/root/DistilleryState",
 		"water":                  "/root/WaterState",
 		"trails":                 "/root/TrailState",
 		"patio":                  "/root/PatioState",
@@ -831,6 +832,7 @@ func load_game() -> bool:
 		"inspections":            "/root/InspectionState",
 		"pumps":                  "/root/PumpState",
 		"moonshine":              "/root/MoonshineState",
+		"distillery":             "/root/DistilleryState",
 		"water":                  "/root/WaterState",
 		"trails":                 "/root/TrailState",
 		"patio":                  "/root/PatioState",
@@ -866,6 +868,9 @@ func load_game() -> bool:
 	var msh = get_node_or_null("/root/MoonshineState")
 	if msh and not data.has("moonshine") and msh.has_method("reset"):
 		msh.reset()
+	var dst = get_node_or_null("/root/DistilleryState")
+	if dst and not data.has("distillery") and dst.has_method("reset"):
+		dst.reset()
 	var wst = get_node_or_null("/root/WaterState")
 	if wst and not data.has("water") and wst.has_method("reset"):
 		wst.reset()
