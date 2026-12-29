@@ -12,7 +12,10 @@
 # empty bright tank to carbonate and package. Barrels of one brew go in together, so a woody one can
 # be softened with a mild one. SourFinish scores the result.
 #
-# A barrel: { batch, gal, days, felt, damp, dry, musty } + { start_day, last_wiped } on a rack.
+# Used barrels go first: one that held a spirit does a stout good (BarrelWood). New ones come next, and
+# ones that held beer last.
+#
+# A barrel: { batch, gal, days, felt, damp, dry, musty, wood } + { start_day, last_wiped } on a rack.
 # days / felt / damp / dry / musty are what it has been through on earlier racks.
 class_name BeerBarrels
 
@@ -46,6 +49,29 @@ static func fill_count(cc, tank) -> int:
 		n += 1
 	return mini(n, cc.barrels_on_hand(SIZE))
 
+## The barrels the next `n` fills would take, best for a stout first: a place in used_barrels, or -1 for a new one.
+static func next_barrels(cc, n: int) -> Array:
+	var spirit: Array = []
+	var beer: Array = []
+	for i in cc.used_barrels.size():
+		var u: Dictionary = cc.used_barrels[i]
+		if int(u.size_gal) == SIZE:
+			(spirit if BarrelWood.is_spirit(u) else beer).append(i)
+	for l in [spirit, beer]:      # the fewer times it's been filled, the better
+		l.sort_custom(func(a, b): return BarrelWood.fills(cc.used_barrels[a]) < BarrelWood.fills(cc.used_barrels[b]))
+	var fresh: Array = []
+	fresh.resize(cc.new_barrels(SIZE))
+	fresh.fill(-1)
+	return (spirit + fresh + beer).slice(0, n)
+
+## "2 that held bourbon, 1 new"
+static func next_text(cc, n: int) -> String:
+	var by := {}
+	for i in next_barrels(cc, n):
+		var t := BarrelWood.text({} if i < 0 else cc.used_barrels[i])
+		by[t] = int(by.get(t, 0)) + 1
+	return ", ".join(PackedStringArray(by.keys().map(func(t): return "%d %s%s" % [by[t], "" if t == "new" else "that ", t])))
+
 ## Put the beer in the barrels the player filled (BarrelFillMinigame): `gals` in each, `lost_gal`
 ## foamed away on the floor. The rest stays in the tank. Returns how many.
 static func fill_from(cc, tank, gals: Array, lost_gal: float = 0.0) -> int:
@@ -53,10 +79,18 @@ static func fill_from(cc, tank, gals: Array, lost_gal: float = 0.0) -> int:
 		return 0
 	var total: float = gals.reduce(func(a, b): return a + b, 0.0)
 	var beer: Dictionary = tank.rack_off(minf(total + lost_gal, tank.rackable_gal()))
-	for g in gals:
-		cc._take_barrel(SIZE)
-		cc.beer_waiting.append({"batch": beer.duplicate(true), "gal": float(g),
-				"days": 0, "felt": 0.0, "damp": 0.0, "dry": 0.0, "musty": false})
+	var picks := next_barrels(cc, gals.size())
+	var woods := picks.map(func(i): return {} if i < 0 else cc.used_barrels[i])
+	for i in picks.size():
+		if picks[i] < 0:
+			cc._take_barrel(SIZE)
+		cc.beer_waiting.append({"batch": beer.duplicate(true), "gal": float(gals[i]),
+				"days": 0, "felt": 0.0, "damp": 0.0, "dry": 0.0, "musty": false, "wood": woods[i]})
+	picks.sort()
+	picks.reverse()      # last first, so the others keep their place
+	for i in picks:
+		if i >= 0:
+			cc.used_barrels.remove_at(i)
 	cc._spend(FILL_MIN * gals.size())
 	cc.changed.emit()
 	return gals.size()
@@ -98,11 +132,11 @@ static func now(cc, b: Dictionary, c: Vector3i) -> Dictionary:
 	var exposure: float = cc.swing_exposure(c)
 	var hum: String = cc.humidity(c)
 	out["days"] = int(b.days) + days
-	out["felt"] = float(b.felt) + (cc._outdoor_swing(int(b.start_day)) * exposure + CaveAging.STILL_CAVE_SWING_F * days) * CaveAging.size_mult(SIZE)
+	out["felt"] = float(b.felt) + (cc._outdoor_swing(int(b.start_day)) * exposure + CaveAging.STILL_CAVE_SWING_F * days) * CaveAging.size_mult(SIZE) * BarrelWood.oak_speed(b.get("wood", {}))
 	out["damp"] = float(b.damp) + (float(days) if hum == "damp" else 0.0)
 	out["dry"] = float(b.dry) + (float(days) if hum == "dry" else 0.0)
 	out["musty"] = bool(b.musty) or (hum == "damp" and cc._today() - int(b.last_wiped) > CaveAging.MOLD_DAYS)
-	out["gal"] = float(b.gal) * (1.0 - CaveAging.angels_share(days, hum, exposure, clampf(float(b.gal) / SIZE, 0.0, 1.0), SIZE))
+	out["gal"] = float(b.gal) * (1.0 - CaveAging.angels_share(days, hum, exposure, clampf(float(b.gal) / SIZE, 0.0, 1.0), SIZE, BarrelWood.fills(b.get("wood", {})) > 0))
 	return out
 
 static func oak(b: Dictionary) -> float:
@@ -115,20 +149,28 @@ static func air(b: Dictionary) -> float:
 ## What SourFinish scores a barrel (or several, by volume) on, merged into the beer.
 static func batch_of(barrels: Array) -> Dictionary:
 	var gal := 0.0
-	var sums := {"oak_days": 0.0, "oak": 0.0, "oak_air": 0.0}
+	var sums := {"oak_days": 0.0, "oak": 0.0, "oak_air": 0.0, "oak_spirit": 0.0}
+	var last := {}
 	for b in barrels:
 		var g := float(b.gal)
 		gal += g
 		sums["oak_days"] += float(b.days) * g
 		sums["oak"] += oak(b) * g
 		sums["oak_air"] += air(b) * g
+		var wood: Dictionary = b.get("wood", {})
+		sums["oak_spirit"] += (clampf(int(b.days) / BarrelWood.CARRY_DAYS, 0.0, 1.0) if BarrelWood.is_spirit(wood) else 0.0) * g
+		var from_wood := BarrelWood.carried(wood, int(b.days))
+		for k in from_wood:
+			last[k] = float(last.get(k, 0.0)) + float(from_wood[k]) * g
 	var d: Dictionary = (barrels[0].batch as Dictionary).duplicate(true)
 	for k in sums:
 		d[k] = sums[k] / maxf(gal, 0.01)
 	var notes := {}
 	for k in NOTES:
 		notes[k] = float(NOTES[k]) * float(d["oak"])
-	d["flavor_profile"] = FlavorProfile.merged(d.get("flavor_profile", {}), [notes])
+	for k in last:
+		last[k] /= maxf(gal, 0.01)
+	d["flavor_profile"] = FlavorProfile.merged(d.get("flavor_profile", {}), [notes, last])
 	d["barrel_aged"] = true
 	d["conditioning_days"] = int(d.get("conditioning_days", 0)) + int(d["oak_days"])      # it drops clear in there
 	d["current_bbl"] = gal / 31.0
@@ -140,8 +182,9 @@ static func taste(b: Dictionary) -> String:
 
 ## "Old Bear: 52 gal, 40 days in the barrel, oak 31%"
 static func line(b: Dictionary) -> String:
-	return "%s: %.0f gal, %d days in the barrel, oak %d%%%s" % [str(b.batch.get("recipe_name", "Beer")), float(b.gal), int(b.days),
-			int(round(oak(b) * 100.0)), ", musty" if bool(b.musty) else ""]
+	var wood: Dictionary = b.get("wood", {})
+	return "%s: %.0f gal, %d days in the barrel%s, oak %d%%%s" % [str(b.batch.get("recipe_name", "Beer")), float(b.gal), int(b.days),
+			" (%s)" % BarrelWood.text(wood) if BarrelWood.fills(wood) > 0 else "", int(round(oak(b) * 100.0)), ", musty" if bool(b.musty) else ""]
 
 ## The waiting barrels to choose from, one row for those that are the same: [{ i, text }].
 static func waiting_rows(cc) -> Array:
@@ -214,9 +257,8 @@ static func pour_into(cc, tank, picks: Array) -> int:
 		bl.get_batch(int(barrels[0].batch.get("brew_id", -1))).merge({"status": "Conditioning", "fermentation_phase": "Transferred to BBT", "current_vessel": "BT #%d" % tank.tank_id}, true)
 	used.reverse()      # last first, so the others keep their place
 	for i in used:
+		var b: Dictionary = cc.beer_waiting[i]
+		cc._keep_used(SIZE, BarrelWood.after(b.get("wood", {}), "stout", "beer", b.batch.get("flavor_profile", {})))
 		cc.beer_waiting.remove_at(i)
-	var fi = cc._fi()
-	if fi and fi.has_method("add_to_storage"):
-		fi.add_to_storage(str(CaveAging.SIZES[SIZE].item), used.size())
 	cc.changed.emit()
 	return used.size()

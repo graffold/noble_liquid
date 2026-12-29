@@ -23,6 +23,7 @@
 # Racks: up to RACK_BARRELS per hollow cell. A barrel = a crafted Wooden Barrel,
 # charred (charred wood) and filled with BARREL_JARS jars of a spirit. Empty it
 # for "Barrel-aged …" jars (better star, more per jar; fewer jars to the angels).
+# An emptied barrel waits by the cellar door and remembers what it held (BarrelWood).
 # Sample with the nail any time (a little time; tells you oak, proof, loss, mold).
 class_name CaveAging
 extends Node
@@ -75,6 +76,7 @@ var racks: Dictionary = {}       # "c,r,d" → [barrel, …]
 var chimneys: Dictionary = {}    # "c,r,d" → true
 var beer_racks: Dictionary = {}  # "c,r,d" → [beer barrel] (BeerBarrels)
 var beer_waiting: Array = []     # beer barrels by the cellar door, not on a rack
+var used_barrels: Array = []     # empty ones that held something: BarrelWood + size_gal
 var brew_racks: Dictionary = {}  # barrel racks on the brewery floor (BeerRack): id → {x, y, exposure, humidity}
 var doors: Dictionary = {}       # opening id ("entrance" | "back_exit") → {"closed": bool}
 var vat: Dictionary = {}         # the Blending Vat: {} = not built, else {"parts": [SpiritBlend part, …]}
@@ -330,7 +332,11 @@ func slots_used(c: Vector3i) -> int:
 func slots_free(c: Vector3i) -> int:
 	return RACK_SLOTS - slots_used(c)
 
+## Every empty barrel of a size, new and used.
 func barrels_on_hand(size: int = 53) -> int:
+	return new_barrels(size) + used_barrels.filter(func(u): return int(u.size_gal) == size).size()
+
+func new_barrels(size: int = 53) -> int:
 	var it: String = str((SIZES.get(size, SIZES[53]) as Dictionary).item)
 	var fi = _fi()
 	var n := int(fi.in_storage(it)) if fi and fi.has_method("in_storage") else 0
@@ -338,6 +344,26 @@ func barrels_on_hand(size: int = 53) -> int:
 	if ci:
 		n += int(ci.get_count(it))
 	return n
+
+## The empty barrels to choose from, the same ones together: [{ size_gal, used (-1 = new, else its place
+## in used_barrels), wood, n }].
+func barrel_choices() -> Array:
+	var out: Array = []
+	for sz in SIZE_ORDER:
+		if new_barrels(sz) > 0:
+			out.append({"size_gal": sz, "used": -1, "wood": {}, "n": new_barrels(sz)})
+	for i in used_barrels.size():
+		var u: Dictionary = used_barrels[i]
+		var alike := out.filter(func(o): return int(o.used) >= 0 and BarrelWood.same(o.wood, u))
+		if alike.is_empty():
+			out.append({"size_gal": int(u.size_gal), "used": i, "wood": u, "n": 1})
+		else:
+			alike[0].n += 1
+	return out
+
+func _keep_used(size: int, wood: Dictionary) -> void:
+	wood["size_gal"] = size
+	used_barrels.append(wood)
 
 func _take_barrel(size: int = 53) -> bool:
 	var it: String = str((SIZES.get(size, SIZES[53]) as Dictionary).item)
@@ -391,7 +417,7 @@ func fill_plan(style: String, star: int = -1, want: int = -1, size: int = LEGACY
 	var got := limit - left
 	return {"n": got, "star": (pts / got) if got > 0 else 0, "take": take, "capacity": cap}
 
-func fill_block_reason(c: Vector3i, style: String, star: int = -1, want: int = -1, size: int = LEGACY_SIZE) -> String:
+func fill_block_reason(c: Vector3i, style: String, star: int = -1, want: int = -1, size: int = LEGACY_SIZE, used: int = -1) -> String:
 	if not _hollow(c):
 		return "Stand in the open cave to set a rack."
 	if not SIZES.has(size):
@@ -406,24 +432,30 @@ func fill_block_reason(c: Vector3i, style: String, star: int = -1, want: int = -
 	if int(fill_plan(style, star, want, size).n) < min_fill_quarts(size):
 		return "A %s needs at least %d quarts (%.1f gal); it holds %d." % [size_name(size), min_fill_quarts(size),
 				float(min_fill_quarts(size)) * Moonshine.QUART_GAL, capacity_quarts(size)]
-	if barrels_on_hand(size) <= 0:
+	if used >= 0:
+		return "" if used < used_barrels.size() and int(used_barrels[used].size_gal) == size else "No such barrel."
+	if new_barrels(size) <= 0:
 		return "You need a %s (wood bench)." % size_name(size)
 	var ci = get_node_or_null("/root/CraftingInventory")
 	if ci == null or int(ci.get_count("charred_wood")) < int(SIZES[size].char):
 		return "Charring a fresh %s takes %d charred wood." % [size_name(size), int(SIZES[size].char)]
 	return ""
 
-## Char a fresh barrel of `size` gal, pour up to `want` quarts of `style` into it
+## Char a fresh barrel of `size` gal (or take `used`, its place in used_barrels, as it is), pour up to `want` quarts of `style` into it
 ## (best first, or only `star`; -1 = fill it) and rack it here. A part-filled
 ## barrel has HEADSPACE: more air on the spirit → it oaks a bit faster and the
 ## angels take more.
-func fill_barrel(c: Vector3i, style: String, star: int = -1, want: int = -1, size: int = LEGACY_SIZE) -> String:
-	var why := fill_block_reason(c, style, star, want, size)
+func fill_barrel(c: Vector3i, style: String, star: int = -1, want: int = -1, size: int = LEGACY_SIZE, used: int = -1) -> String:
+	var why := fill_block_reason(c, style, star, want, size, used)
 	if why != "":
 		return why
 	var plan := fill_plan(style, star, want, size)
-	_take_barrel(size)
-	get_node_or_null("/root/CraftingInventory").remove("charred_wood", int(SIZES[size].char))
+	var wood := {}
+	if used >= 0:
+		wood = used_barrels.pop_at(used)
+	else:
+		_take_barrel(size)
+		get_node_or_null("/root/CraftingInventory").remove("charred_wood", int(SIZES[size].char))
 	var ms = get_node("/root/MoonshineState")
 	var flavor := SpiritFlavor.mix((plan.take as Array).map(func(t): return {"flavor": ms.jar_flavor(style, int(t[0])), "quarts": t[1]}))
 	for t in plan.take:
@@ -433,7 +465,7 @@ func fill_barrel(c: Vector3i, style: String, star: int = -1, want: int = -1, siz
 	ms.changed.emit()
 	var r: Array = rack(c)
 	r.append({"style": style, "star": int(plan.star), "jars": int(plan.n), "flavor": flavor, "size_gal": size, "start_day": _today(), "proof": 120.0,
-			"last_wiped": _today(), "samples": 0})
+			"last_wiped": _today(), "samples": 0, "wood": wood})
 	racks[key(c)] = r
 	_spend(20.0)
 	changed.emit()
@@ -442,7 +474,7 @@ func fill_barrel(c: Vector3i, style: String, star: int = -1, want: int = -1, siz
 # ── The angels' share (user 11-27) ──────────────────────────────────────────
 # Spirit soaks into the wood and breathes out through it as vapour.
 #   • SOAK: a fresh charred barrel DRINKS first — SOAK_SHARE over the first
-#     SOAK_DAYS days, whatever the cellar.
+#     SOAK_DAYS days, whatever the cellar (a used one already has).
 #   • then a steady loss per 30 days by the air: damp cave ANGEL_PER_30.damp
 #     (slow; proof drifts down), normal, dry draft (fast; proof creeps up).
 #   • WIND: every bit of swing exposure (openings, drafts, chimneys) breathes
@@ -455,8 +487,8 @@ static func angels_per_30(hum: String, exposure: float, fill: float, size: int =
 	rate *= 1.0 + HEADSPACE_ANGEL_MULT * (1.0 - clampf(fill, 0.0, 1.0))
 	return rate * size_mult(size)
 
-static func angels_share(days: int, hum: String, exposure: float, fill: float, size: int = LEGACY_SIZE) -> float:
-	var soak: float = SOAK_SHARE * size_mult(size) * clampf(float(days) / float(SOAK_DAYS), 0.0, 1.0)
+static func angels_share(days: int, hum: String, exposure: float, fill: float, size: int = LEGACY_SIZE, soaked: bool = false) -> float:
+	var soak: float = 0.0 if soaked else SOAK_SHARE * size_mult(size) * clampf(float(days) / float(SOAK_DAYS), 0.0, 1.0)
 	var steady_days: float = maxf(float(days - SOAK_DAYS), 0.0)
 	return clampf(soak + angels_per_30(hum, exposure, fill, size) * steady_days / 30.0, 0.0, 0.6)
 
@@ -481,18 +513,27 @@ func barrel_state(c: Vector3i, i: int) -> Dictionary:
 	var size := barrel_size(b)
 	var fill: float = clampf(float(b.jars) / float(capacity_quarts(size)), 0.0, 1.0)
 	var exposure := swing_exposure(c)
-	var felt := (_outdoor_swing(int(b.start_day)) * exposure + STILL_CAVE_SWING_F * days) * (1.0 + HEADSPACE_OAK_MULT * (1.0 - fill)) * size_mult(size)
+	var wood: Dictionary = b.get("wood", {})
+	var felt := (_outdoor_swing(int(b.start_day)) * exposure + STILL_CAVE_SWING_F * days) * (1.0 + HEADSPACE_OAK_MULT * (1.0 - fill)) * size_mult(size) * BarrelWood.oak_speed(wood)
 	var extraction := 1.0 - exp(-felt / OAK_SCALE_F)
 	var harsh := days > 0 and felt / float(days) > HARSH_PER_DAY_F and extraction > 0.85
 	var hum := humidity(c)
 	var drift := PROOF_DRIFT_PER_30 * float(days) / 30.0 * (-1.0 if hum == "damp" else (1.0 if hum == "dry" else 0.0))
-	var lost: float = angels_share(days, hum, exposure, fill, size)
+	var lost: float = angels_share(days, hum, exposure, fill, size, BarrelWood.fills(wood) > 0)
 	var musty: bool = hum == "damp" and _today() - int(b.get("last_wiped", b.start_day)) > MOLD_DAYS
 	var kept: int = int(floor(float(b.jars) * (1.0 - lost)))
-	return {"style": b.style, "star": int(b.star), "days": days, "extraction": extraction, "harsh": harsh,
+	var flavor := SpiritFlavor.aged(b.get("flavor", SpiritFlavor.of(str(b.style), int(b.star))), extraction, harsh, musty)
+	var last := BarrelWood.carried(wood, days)
+	for k in last:
+		flavor[k] = minf(float(flavor.get(k, 0.0)) + float(last[k]), 1.0)
+	return {"style": aged_style(str(b.style), wood), "wood": wood, "star": int(b.star), "days": days, "extraction": extraction, "harsh": harsh,
 			"proof": float(b.proof) + drift, "angels": lost, "jars_left": maxi(kept - int(b.get("drawn", 0)), 0),
 			"musty": musty, "humidity": hum, "fill": fill, "size_gal": size, "angels_per_30": angels_per_30(hum, exposure, fill, size), "angel_jars": int(b.jars) - kept,
-			"flavor": SpiritFlavor.aged(b.get("flavor", SpiritFlavor.of(str(b.style), int(b.star))), extraction, harsh, musty)}
+			"flavor": flavor}
+
+## Bourbon is only bourbon out of a new charred barrel.
+static func aged_style(style: String, wood: Dictionary) -> String:
+	return "corn_whiskey" if style == "bourbon" and BarrelWood.fills(wood) > 0 else style
 
 ## Pull the nail: a sample (5 min). Returns the barrel's state.
 func sample(c: Vector3i, i: int) -> Dictionary:
@@ -541,15 +582,14 @@ func empty_barrel(c: Vector3i, i: int) -> Dictionary:
 
 func _take_off_rack(c: Vector3i, i: int) -> void:
 	var r: Array = rack(c)
-	var size := barrel_size(r[i])
+	var b: Dictionary = r[i]
+	_keep_used(barrel_size(b), BarrelWood.after(b.get("wood", {}), Moonshine.style_name(aged_style(str(b.style), b.get("wood", {}))).to_lower(), "spirit",
+			b.get("flavor", SpiritFlavor.of(str(b.style), int(b.star)))))
 	r.remove_at(i)
 	if r.is_empty():
 		racks.erase(key(c))
 	else:
 		racks[key(c)] = r
-	var fi = _fi()
-	if fi and fi.has_method("add_to_storage"):
-		fi.add_to_storage(str((SIZES.get(size, SIZES[5]) as Dictionary).item), 1)   # the empty barrel comes back (a used barrel)
 
 # ── The Blending Vat (user 12-28) ────────────────────────────────────────────
 # One oak vat for the whole cellar. Pour in any amount from any barrel or jar (SpiritBlend says how
@@ -766,12 +806,13 @@ func _on_day_changed(_d: int = 0, _m: int = 0, _y: int = 0) -> void:
 # ── Save ─────────────────────────────────────────────────────────────────────
 
 func get_save_data() -> Dictionary:
-	return {"racks": racks.duplicate(true), "beer_racks": beer_racks.duplicate(true), "beer_waiting": beer_waiting.duplicate(true), "brew_racks": brew_racks.duplicate(true), "chimneys": chimneys.duplicate(), "doors": doors.duplicate(true), "vat": vat.duplicate(true), "layout": CaveState.LAYOUT_VERSION}
+	return {"racks": racks.duplicate(true), "beer_racks": beer_racks.duplicate(true), "beer_waiting": beer_waiting.duplicate(true), "used_barrels": used_barrels.duplicate(true), "brew_racks": brew_racks.duplicate(true), "chimneys": chimneys.duplicate(), "doors": doors.duplicate(true), "vat": vat.duplicate(true), "layout": CaveState.LAYOUT_VERSION}
 
 func load_save_data(d: Dictionary) -> void:
 	racks = (d.get("racks", {}) as Dictionary).duplicate(true)
 	beer_racks = (d.get("beer_racks", {}) as Dictionary).duplicate(true)
 	beer_waiting = (d.get("beer_waiting", []) as Array).duplicate(true)
+	used_barrels = (d.get("used_barrels", []) as Array).duplicate(true)
 	brew_racks = (d.get("brew_racks", {}) as Dictionary).duplicate(true)
 	chimneys = (d.get("chimneys", {}) as Dictionary).duplicate()
 	doors = (d.get("doors", {}) as Dictionary).duplicate(true)
@@ -785,6 +826,7 @@ func reset() -> void:
 	racks = {}
 	beer_racks = {}
 	beer_waiting = []
+	used_barrels = []
 	brew_racks = {}
 	chimneys = {}
 	doors = {}
