@@ -2,7 +2,8 @@
 # make a brewery a brewery"): hoses, kegs, a pump, a ladder, boots, chiller pipe…
 #
 # For looks only, but for the malt_* pieces: those are real storage (MaltStorage counts them,
-# MaltStorageArt draws what stands on them). Build Mode's Place Gear tool (brewery_build.gd) buys it, puts it down,
+# MaltStorageArt draws what stands on them) and the hot water tanks, which work (their state
+# is a fifth thing in their FixtureMover.gear entry; see scripts/automation/). Build Mode's Place Gear tool (brewery_build.gd) buys it, puts it down,
 # and picks it up again for the full price. What's out lives in FixtureMover.gear.
 # Art: tools/blender/build_cellar_gear.py, drawn at half size; the picture's centre is
 # the spot on the floor.
@@ -23,6 +24,9 @@ const PIPE_SNAP := 26.0
 ## The pieces that hold malt, and how MaltStorageArt draws them.
 const MALT := {"malt_pallet": "pallet", "malt_rack": "rack", "malt_bins": "bins"}
 
+## The pieces that run themselves → true if they come with every part fitted.
+const TANKS := {"hot_water_tank": false, "hot_water_tank_auto": true}
+
 ## foot = the floor it takes (px, from its spot).
 const ITEMS := {
 	"malt_pallet": {"name": "Malt pallet (40 bags)", "price": 40, "kind": "solid", "foot": Rect2(-33, -28, 66, 56)},
@@ -42,10 +46,14 @@ const ITEMS := {
 	"bucket": {"name": "Bucket + brush", "price": 20, "kind": "stand", "foot": Rect2(-9, -9, 42, 20)},
 	"boots": {"name": "Rubber boots", "price": 30, "kind": "stand", "foot": Rect2(-10, -8, 20, 18)},
 	"sign": {"name": "Wet floor sign", "price": 25, "kind": "stand", "foot": Rect2(-8, -11, 16, 22)},
+	"hot_water_tank": {"name": "Hot water tank (empty, add parts)", "price": 350, "kind": "solid", "foot": Rect2(-35, -23, 73, 46)},
+	"hot_water_tank_auto": {"name": "Self-filling hot water tank", "price": 1400, "kind": "solid", "foot": Rect2(-35, -23, 73, 46)},
 }
 
 var item: String = ""
 var flipped: bool = false
+var entry: Array = []                       # its line in FixtureMover.gear
+static var _last_setup: Dictionary = {}     # how the last tank picked up was fitted out
 static var _textures: Dictionary = {}
 static var _images: Dictionary = {}         # item → Image, to tell a click on it from one beside it
 
@@ -77,16 +85,42 @@ static func ensure_all(tree: SceneTree) -> void:
 		return
 	for g: Array in tree.root.get_node("FixtureMover").gear:
 		if g.size() >= 4 and ITEMS.has(str(g[0])):
-			_spawn(tree, str(g[0]), Vector2(float(g[1]), float(g[2])), bool(g[3]))
+			_spawn(tree, g)
 
 static func put(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> CellarGear:
-	tree.root.get_node("FixtureMover").gear.append([id, pos.x, pos.y, flip])
-	var g := _spawn(tree, id, pos, flip)
+	var e := [id, pos.x, pos.y, flip]
+	if TANKS.has(id):
+		e.append(_tank_state(tree, id))
+	tree.root.get_node("FixtureMover").gear.append(e)
+	var g := _spawn(tree, e)
 	if MALT.has(id):
 		tree.root.get_node("MaltStorage").changed.emit()
 	return g
 
+## A new tank's state. One that was just picked up goes back the way it was, as far as the
+## parts in the player's inventory allow.
+static func _tank_state(tree: SceneTree, id: String) -> Dictionary:
+	var s := LevelControl.new_state(TANKS[id])
+	if _last_setup.is_empty() or _last_setup["factory"] != s["factory"]:
+		return s
+	for k: String in ["low_at", "high_at", "start_at", "stop_at"]:
+		s[k] = _last_setup[k]
+	for part: String in LevelControl.PARTS:
+		if _last_setup[part] and not s[part]:
+			s[part] = tree.root.get_node("CraftingInventory").remove(LevelControl.PARTS[part]["item"])
+	_last_setup = {}
+	return s
+
+## Parts the player fitted go back in their inventory.
+func _strip_tank() -> void:
+	_last_setup = (entry[4] as Dictionary).duplicate()
+	for part: String in LevelControl.PARTS:
+		if entry[4][part] and not (entry[4]["factory"] and part != "radar"):
+			get_node("/root/CraftingInventory").add(LevelControl.PARTS[part]["item"])
+
 func take_away() -> void:
+	if TANKS.has(item):
+		_strip_tank()
 	var list: Array = get_tree().root.get_node("FixtureMover").gear
 	for i in list.size():
 		var g: Array = list[i]
@@ -99,13 +133,18 @@ func take_away() -> void:
 		get_node("/root/MaltStorage").changed.emit()
 	queue_free()
 
-static func _spawn(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> CellarGear:
+static func _spawn(tree: SceneTree, e: Array) -> CellarGear:
+	var id := str(e[0])
+	var pos := Vector2(float(e[1]), float(e[2]))
 	var parent := tree.current_scene.get_node_or_null("World/Brewery")
 	if parent == null:
 		return null
 	var g := CellarGear.new()
 	g.item = id
-	g.flipped = flip
+	g.flipped = bool(e[3])
+	if TANKS.has(id) and e.size() < 5:
+		e.append(LevelControl.new_state(TANKS[id]))
+	g.entry = e
 	g.name = "Gear_" + id
 	parent.add_child(g, true)
 	g.global_position = pos
@@ -132,12 +171,31 @@ func _ready() -> void:
 	if MALT.has(item):
 		MaltStorageArt.add_to(self, MALT[item])
 	var foot := foot_at(item, Vector2.ZERO, flipped)
+	if TANKS.has(item):
+		_add_tank_works(foot)
 	var col := CollisionShape2D.new()
 	col.name = "Col"
 	col.shape = RectangleShape2D.new()
 	(col.shape as RectangleShape2D).size = foot.size
 	col.position = foot.get_center()
 	add_child(col)
+
+## The fitted parts on top of the picture, and the zone where E opens the set-up menu.
+func _add_tank_works(foot: Rect2) -> void:
+	var works := HotWaterTankArt.new()
+	works.name = "Works"
+	works.state = entry[4]
+	works.scale.x = -1.0 if flipped else 1.0
+	add_child(works)
+	var zone := Area2D.new()
+	zone.name = "Interact"
+	zone.set_script(load("res://scripts/automation/hot_water_tank_interact.gd"))
+	var shape := CollisionShape2D.new()
+	shape.shape = RectangleShape2D.new()
+	(shape.shape as RectangleShape2D).size = foot.size + Vector2(56, 56)
+	shape.position = foot.get_center()
+	zone.add_child(shape)
+	add_child(zone)
 
 # ─── Placing ─────────────────────────────────────────────────────────────────
 
