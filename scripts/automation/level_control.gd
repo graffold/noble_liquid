@@ -96,6 +96,14 @@ static func step(s: Dictionary, minutes: float) -> bool:
 		s["gal"] = clampf(gal, 0.0, CAPACITY)
 	return overflowed
 
+## Something else in the brewery draws `gal` gallons. Returns how much it really got.
+static func take(s: Dictionary, gal: float) -> float:
+	var got := minf(gal, float(s["gal"]))
+	s["gal"] = float(s["gal"]) - got
+	if got < gal and is_auto(s):
+		s["ran_dry"] = true
+	return got
+
 ## Moving a sensor or changing a part starts the tank's record afresh.
 static func forget_mistakes(s: Dictionary) -> void:
 	s["clicks"] = 0.0

@@ -21,6 +21,7 @@ signal cip_complete()
 
 # Visible-fill time compression (bigger tanks still take visibly longer).
 const FILL_TIME_SCALE: float = 6.0
+const HOT_F: float = 150.0
 const VESSEL_SIZE_PCT: float = 3.0   # caustic measuring vessel holds a 3% dose of the charge
 
 enum Stage { FILL, CAUSTIC, RINSE, SANI, RESULT }
@@ -36,6 +37,9 @@ var _manway_max: float = 28.0      # ceiling (above = over the manway)
 var _cone_full: float = 50.0       # the cone's own volume (above = climbing the body, wasted)
 var _spray_gpm: float = 24.0       # spray-ball flow the cone has to keep fed
 var _flow_gpm: float = 20.0
+var _hot_tank: Dictionary = {}     # the hot water tank feeding this fill ({} = the water line)
+var _hot_ran_out: bool = false     # it emptied during this fill
+var _source_label: Label = null
 var _water_on: bool = false
 var _overflowing: bool = false     # water hit the manway and is pouring out
 var _temp_f: float = 70.0
@@ -205,12 +209,13 @@ func _show_stage() -> void:
 
 # ── Stage 1: Fill ──
 func _show_fill() -> void:
+	_pick_water_source()
 	_status_label.text = "Step 1 of 4 — Charge just enough water to keep the pump fed"
 	_add_label("Water temperature", 13, Color(0.7, 0.8, 0.9))
 	var temp_row := HBoxContainer.new()
 	temp_row.add_theme_constant_override("separation", 8)
 	_content.add_child(temp_row)
-	for opt in [["Cold ~70°F", 70.0], ["Warm ~120°F", 120.0], ["Hot ~150°F", 150.0]]:
+	for opt in [["Cold ~70°F", 70.0], ["Warm ~120°F", 120.0], ["Hot ~150°F", HOT_F]]:
 		var b := Button.new()
 		b.text = String(opt[0])
 		b.toggle_mode = true
@@ -228,7 +233,8 @@ func _show_fill() -> void:
 	match String(CipSession.tank_geometry(_tank)["kind"]):
 		"dish": sump_name = "the dished bottom"
 		"horizontal": sump_name = "the bottom of the tank"
-	_add_label("Spray ball throws %.0f gal/min — keep enough in %s that the pump never runs dry.  Prime %.1f gal · aim ~%.1f gal · %s holds %.0f gal.  (Water line %.0f gal/min.)" % [_spray_gpm, sump_name, _min_water, _fill_target, sump_name, _cone_full, _flow_gpm], 12, Color(0.65, 0.7, 0.6))
+	_add_label("Spray ball throws %.0f gal/min — keep enough in %s that the pump never runs dry.  Prime %.1f gal · aim ~%.1f gal · %s holds %.0f gal." % [_spray_gpm, sump_name, _min_water, _fill_target, sump_name, _cone_full], 12, Color(0.65, 0.7, 0.6))
+	_source_label = _add_label(_source_text(), 12, Color(0.95, 0.68, 0.52) if not _hot_tank.is_empty() else Color(0.65, 0.7, 0.6))
 
 	var fill_btn := Button.new()
 	fill_btn.text = "Turn Water OFF" if _water_on else "Turn Water ON"
@@ -683,7 +689,13 @@ func _process(_delta: float) -> void:
 	# Advance the visible fill while the water's on. (Cycles run on the tank's
 	# game-time background timer, not here.)
 	if _water_on and _stage == Stage.FILL:
-		_water_gal += _flow_gpm / 60.0 * _delta * FILL_TIME_SCALE
+		var want: float = _flow_gpm / 60.0 * _delta * FILL_TIME_SCALE
+		var got: float = want if _hot_tank.is_empty() else LevelControl.take(_hot_tank, want)
+		_water_gal += got
+		if got < want:             # the hot water tank ran out part way
+			_water_on = false
+			_hot_ran_out = true
+			_show_stage()
 		# Water can't rise past the manway — it pours out the door instead.
 		if _water_gal >= _manway_max:
 			_water_gal = _manway_max
@@ -696,12 +708,30 @@ func _process(_delta: float) -> void:
 		_overflowing = false
 		_tank_view.queue_redraw()
 
+## Hot water comes from the fullest hot water tank; everything else, or hot water with no
+## tank to give it, comes off the water line.
+func _pick_water_source() -> void:
+	var works := get_node_or_null("/root/TankAutomation")
+	_hot_tank = works.hot_water() if works and _temp_f >= HOT_F else {}
+	_flow_gpm = CipSession.water_flow_gpm() if _hot_tank.is_empty() else CipSession.TANK_FLOW_GPM
+
+func _source_text() -> String:
+	if not _hot_tank.is_empty():
+		return "From your hot water tank: %.0f gal in it, %.0f gal/min." % [float(_hot_tank["gal"]), _flow_gpm]
+	if _temp_f >= HOT_F and _hot_ran_out:
+		return "Your hot water tank ran dry. Turn the water back on to finish from the water line, %.0f gal/min." % _flow_gpm
+	if _temp_f >= HOT_F:
+		return "From the water line, %.0f gal/min. A hot water tank with water in it fills twice as fast." % _flow_gpm
+	return "From the water line, %.0f gal/min." % _flow_gpm
+
 func _update_fill_status() -> void:
 	if _status_label:
 		if _overflowing:
 			_status_label.text = "⚠ Overflowing the manway — turn the water off!"
 		else:
 			_status_label.text = "Filling… %.1f gal  (prime %.1f · aim ~%.1f · cone %.0f)   %.0f°F water" % [_water_gal, _min_water, _fill_target, _cone_full, _temp_f]
+			if not _hot_tank.is_empty() and is_instance_valid(_source_label):
+				_source_label.text = _source_text()
 
 # ─── Build the scored session ────────────────────────────────────────────────
 
