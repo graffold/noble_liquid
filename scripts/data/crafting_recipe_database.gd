@@ -197,6 +197,7 @@ static func _build() -> void:
 		_r("auto_valve",           "Automatic Valve",      "metal", {"valve": 1, "copper": 1, "iron_bar": 1}),
 		_r("control_box",          "Control Box",          "metal", {"copper": 2, "iron_bar": 1, "plank": 1}),
 		_r("bypass_valve",         "Bypass and Valve",     "metal", {"pipe": 3, "valve": 1, "copper": 1, "gasket": 2}),
+		_r("pipe_heater",          "Pipe Heater",          "metal", {"stainless_bar": 2, "copper": 2, "pipe": 1, "gasket": 2}),
 		_r("conductivity_meter",   "Conductivity Meter",   "metal", {"stainless_bar": 1, "copper": 1, "graphite": 1, "silicon": 1}),
 		_r("temperature_meter",    "Temperature Meter",    "metal", {"stainless_bar": 1, "copper": 1}),
 		_r("flow_meter",           "Flow Meter",           "metal", {"pipe": 1, "copper": 1, "spring": 1}),

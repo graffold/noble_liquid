@@ -178,6 +178,7 @@ static func _build() -> void:
 		_make("Automatic Valve",      "auto_valve",           AP, "1 valve + 1 copper + 1 iron bar — opens and closes when a control box says so"),
 		_make("Control Box",          "control_box",          AP, "2 copper + 1 iron bar + 1 plank — listens to the sensors and works the valve"),
 		_make("Bypass and Valve",     "bypass_valve",         AP, "3 pipes + 1 valve + 1 copper + 2 gaskets — joins a cleaning pathway's outlet to its return, so a tank can go round and mix"),
+		_make("Pipe Heater",          "pipe_heater",          AP, "2 stainless bars + 2 copper + 1 pipe + 2 gaskets — heats what goes round a cleaning pathway"),
 		_make("Conductivity Meter",   "conductivity_meter",   AP, "1 stainless bar + 1 copper + 1 graphite + 1 silicon — reads how strong the chemical going past it is"),
 		_make("Temperature Meter",    "temperature_meter",    AP, "1 stainless bar + 1 copper — goes anywhere on a cleaning pathway; reads how hot what goes past it is"),
 		_make("Flow Meter",           "flow_meter",           AP, "1 pipe + 1 copper + 1 spring — goes anywhere on a cleaning pathway; counts the gallons going past it"),

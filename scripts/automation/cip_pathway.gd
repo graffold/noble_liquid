@@ -17,6 +17,8 @@ class_name CipPathway
 const COUNT := 3
 const PARTS := {
 	"bypass": {"name": "Bypass and valve", "item": "bypass_valve", "buy": 200},
+	"heater": {"name": "Pipe heater", "item": "pipe_heater", "buy": 320},
+	"box": {"name": "Control box", "item": "control_box", "buy": 150},
 }
 const METERS := {
 	"conductivity": {"name": "Conductivity meter", "item": "conductivity_meter", "buy": 240, "pic": "part_return_meter"},
@@ -29,7 +31,8 @@ const MOST_METERS := 6
 const BYPASS_AT := 0.76       # where the bypass joins, part of the way along the pipes
 
 static func new_state(number: int, factory: bool) -> Dictionary:
-	var s := {"pathway": number, "factory": factory, "hose_on": {"out": "", "back": ""}, "bypass": factory, "meters": []}
+	var s := {"pathway": number, "factory": factory, "hose_on": {"out": "", "back": ""}, "bypass": factory, "meters": [],
+			"heater": factory, "box": factory, "heat_on": false, "wash_to": 150.0}
 	if factory:
 		s["meters"] = [new_meter("conductivity", "back", 0.30, true), new_meter("temperature", "back", 0.58, true),
 				new_meter("flow", "out", 0.40, true)]
@@ -83,7 +86,7 @@ static func use_of(m: Dictionary) -> String:
 				return "It reads a tank going round for dosing, and sees caustic coming back from a clean." if round else "It sees caustic coming back from a clean. It can't see a tank going round, because that turns off at the bypass."
 			return "It reads a tank going round for dosing. It can't see what comes back from a clean." if round else "It only sees what goes out to a clean, so it can't dose a tank or catch caustic coming back."
 		"temperature":
-			var clean := " It also shows how hot a clean comes back." if back else ""
+			var clean := " It also shows how hot a clean comes back, so a control box can warm it up first." if back else ""
 			return ("It lets a tank's heater hold the heat you set." if round else "It can't see a tank going round, so it's no help to a heater.") + clean
 		"flow":
 			return "It counts what comes back from a clean. On the outlet it could stop a fill." if back else "It counts what goes out, so a fill stops at the right amount and the pump stops if a tank runs dry."
@@ -97,4 +100,8 @@ static func hint(s: Dictionary) -> String:
 		return "With a bypass, a caustic or acid tank on this pathway can go round on its own and mix."
 	if not has_meter(s, "conductivity", "round"):
 		return "The bypass mixes, but nothing reads the strength of a tank going round. That takes a conductivity meter on the skid side of the bypass."
+	if s["heater"] and not CipHeat.is_watched(s):
+		return "The pipe heater is only a switch, and left on it can get too hot. With a control box and a temperature meter on the return it holds the heat you set."
+	if s["box"] and not s["heater"]:
+		return "The control box can wait for a hot return, but a cold tank takes heat out of the water. A pipe heater puts it back."
 	return ""

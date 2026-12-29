@@ -196,6 +196,28 @@ def bypass():
     return SIZE
 
 
+def path_heater():
+    """The pipe heater: a fat jacket round the outlet where it climbs out of the pump."""
+    x, y = -.50, -.08
+    red = g.mat("heatred", (.85, .16, .10), 0, .4)
+    g.cyl((x, y, .46), (x, y, .86), .100, g.steel(), bev=.02)
+    for z in (.50, .66, .82):
+        g.cyl((x, y, z - .02), (x, y, z + .02), .108, red)
+    g.box((x + .02, y - .13, .67), (.10, .06, .12), g.black(), .01)
+    return SIZE
+
+
+def path_box():
+    """The pathway's control box, on a post in front of the stand."""
+    x, y = .42, -.30
+    g.cyl((x, y + .03, 0), (x, y + .03, .20), .03, g.dsteel())
+    g.box((x, y, .28), (.34, .12, .28), g.mat("boxgrey", (.80, .82, .80), 0, .45), .02)
+    g.box((x, y - .065, .33), (.24, .012, .10), g.mat("lcd", (.45, .85, .70), 0, .3), .004)
+    for i, m in enumerate((g.green(), g.yellow(), g.mat("red", (.85, .12, .10), 0, .3))):
+        g.cyl((x - .08 + i * .08, y - .06, .21), (x - .08 + i * .08, y - .085, .21), .022, m)
+    return SIZE
+
+
 def return_meter():
     """The conductivity meter, drawn on the return: the game slides it along either pipe."""
     x, y, z = .02, -.08, .58
@@ -327,7 +349,7 @@ if __name__ == "__main__":
         big("pathway_big", pathway, True)
         soften(g.GEAR / "cip_pathway.png")
         soften(OUT / "pathway_big.png")
-    for f in (valve, control_box, sensor, empty_sensor, radar, doser, heater, bypass, return_meter, temp_meter, flow_meter, turb_meter):
+    for f in (valve, control_box, sensor, empty_sensor, radar, doser, heater, bypass, path_heater, path_box, return_meter, temp_meter, flow_meter, turb_meter):
         if not want or f.__name__ in want:
             big("part_" + f.__name__, f, False)
     for loop in LOOPS:
@@ -347,4 +369,4 @@ if __name__ == "__main__":
         chem = ("valve", "control_box", "doser")
         ready_made("caustic_tank", chem + ("heater",))
         ready_made("acid_tank", chem)
-        ready_made("cip_pathway", ("bypass", ("return_meter", -.004, 0), ("temp_meter", .254, 0), ("flow_meter", .088, .4)))   # CipPathway.new_state
+        ready_made("cip_pathway", ("bypass", "path_heater", "path_box", ("return_meter", -.004, 0), ("temp_meter", .254, 0), ("flow_meter", .088, .4)))   # CipPathway.new_state

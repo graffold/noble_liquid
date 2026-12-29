@@ -100,6 +100,9 @@ func _draw_pathway() -> void:
 		_put("pathway_big")
 	if state["bypass"]:
 		_put("part_bypass")
+	for part: String in ["heater", "box"]:
+		if state.get(part, false):
+			_put("part_path_" + part)
 	for m: Dictionary in state["meters"]:
 		_put(CipPathway.METERS[m["type"]]["pic"], (PATH_OUT.z if m["pipe"] == "out" else PATH_BACK.z) - PATH_BACK.z, _along(m) - METER_AT)
 	# its number, the right way round on a flipped one too

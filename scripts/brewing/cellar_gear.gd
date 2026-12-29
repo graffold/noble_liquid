@@ -56,7 +56,7 @@ const ITEMS := {
 	"acid_tank": {"name": "Acid tank (empty, add parts)", "price": 450, "kind": "solid", "foot": Rect2(-35, -23, 73, 70)},
 	"acid_tank_auto": {"name": "Self-dosing acid tank", "price": 2100, "kind": "solid", "foot": Rect2(-35, -23, 73, 70)},
 	"cip_pathway": {"name": "Cleaning pathway (outlet and return)", "price": 500, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
-	"cip_pathway_auto": {"name": "Cleaning pathway with bypass and meters", "price": 2100, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
+	"cip_pathway_auto": {"name": "Cleaning pathway with bypass, heater and meters", "price": 2900, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
 }
 
 var item: String = ""

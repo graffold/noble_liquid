@@ -17,6 +17,9 @@ var _flow: Label
 var _use: Label
 var _hoses: Dictionary = {}          # line → its button
 var _dragging := false
+var _heat: Label                     # the warm-up: what the return has to reach
+var _heat_to: HSlider
+var _heat_on: Button
 
 static func open(entry: Array) -> void:
 	_show(CipPathwayMenu.new(), entry)
@@ -29,8 +32,12 @@ func _build_body(v: Control) -> void:
 		_hoses[line] = _button(lines, "", func() -> void:
 			_close()
 			CipHoseDrag.carry(_s["pathway"], line))
+	var parts := HBoxContainer.new()
+	parts.add_theme_constant_override("separation", 8)
+	v.add_child(parts)
 	for part: String in CipPathway.PARTS:
-		_part_row(v, part)
+		_rows[part] = _button(parts, "", _on_part.bind(part))
+	_heat_row(v)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 8)
@@ -68,6 +75,34 @@ func _build_body(v: Control) -> void:
 	_rule = _label(v, "", 14, NLStyle.CHALK_SOFT)
 	_hint = _label(v, "", 14, NLStyle.PEACH)
 	_list_meters()
+
+## The heat a wash is held at, or just the heater's switch.
+func _heat_row(v: Control) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	v.add_child(h)
+	_heat = _label(h, "", 15)
+	_heat.custom_minimum_size.x = 250
+	_heat_to = HSlider.new()
+	_heat_to.min_value = CipHeat.WASH_MIN
+	_heat_to.max_value = CipHeat.WASH_MAX
+	_heat_to.step = 5.0
+	_heat_to.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_heat_to.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_heat_to.value_changed.connect(func(x: float) -> void:
+		_s["wash_to"] = x
+		_refresh())
+	h.add_child(_heat_to)
+	_heat_on = _button(h, "", func() -> void: _s["heat_on"] = not _s["heat_on"])
+
+func _refresh_heat() -> void:
+	var watched := CipHeat.is_watched(_s)
+	_heat.get_parent().visible = watched or _s["heater"]
+	_heat_to.visible = watched
+	_heat_on.visible = not watched
+	_heat.text = "Warm up until it returns at %.0f°F" % _s["wash_to"] if watched else "Heater, for the next wash"
+	_heat_to.set_value_no_signal(_s["wash_to"])
+	_heat_on.text = "On" if _s["heat_on"] else "Off"
 
 func _build_buttons(h: Control) -> void:
 	_button(h, "Pipes and valves…", func() -> void:
@@ -141,6 +176,9 @@ func _refresh() -> void:
 	var job: String = works.job_on(n)
 	_status.text = "Free" if job == "" else job.left(1).to_upper() + job.substr(1)
 	_refresh_parts()
+	for part: String in _rows:
+		_rows[part].text = "%s\n%s" % [CipPathway.PARTS[part]["name"], _rows[part].text]
+	_refresh_heat()
 	var inv := get_node("/root/CraftingInventory")
 	for type: String in _add:
 		var m: Dictionary = CipPathway.METERS[type]
