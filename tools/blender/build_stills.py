@@ -6,7 +6,8 @@
 # centre is the spot on the ground. Writes assets/forest/stills/<name>.png, and <name>_lit.png with the
 # fire going: pot_50, pot_100, pot_200, alembic_25, alembic_50, column_50, column_100 (each also with
 # "_thump": a thumper barrel in the line; the column has none), plus "broken", the old still as it's
-# found, and "fermenter", the barrel the wash sits in.
+# found, "fermenter", the barrel the wash sits in, and "stump", the drop-off by the road
+# ("stump_jars" with jars in it, "stump_cash" with the money tin).
 import math
 import random
 import sys
@@ -213,7 +214,36 @@ def fermenter():
     return 1.4, 1.5
 
 
+def stump(holds):
+    """A hollow stump, open toward the player, with whatever's in it."""
+    rnd = random.Random(11)
+    bark = [mat("bark%d" % i, (.30 + i * .05, .21 + i * .035, .14 + i * .02), 0, .95) for i in range(3)]
+    moss = mat("moss", (.34, .44, .16), 0, .95)
+    for i in range(26):
+        a = 2 * math.pi * i / 26
+        front = abs((a - 1.5 * math.pi + math.pi) % (2 * math.pi) - math.pi) < .75
+        x, y = math.cos(a) * .36, math.sin(a) * .36
+        h = rnd.uniform(.08, .12) if front else rnd.uniform(.46, .62)
+        cyl((x * 1.14, y * 1.14, 0), (x, y, h), .075, bark[i % 3], .05)
+        if i % 4 == 0:
+            cyl((x * 1.1, y * 1.1, .05), (x * 1.75, y * 1.75, 0), .07, bark[i % 3], .02)
+        if not front and i % 3:
+            sph((x, y, h), .06, moss, (1.1, 1.1, .4))
+    cyl((0, 0, 0), (0, 0, .03), .34, soot())
+    if holds == "jars":
+        for x, y in ((-.15, -.1), (.01, -.16), (.16, -.08), (-.07, .06), (.1, .08)):
+            cyl((x, y, .03), (x, y, .23), .068, glass(), bev=.012)
+            cyl((x, y, .23), (x, y, .265), .052, mat("tin", (.75, .75, .72), 1, .4))
+    elif holds == "cash":
+        cyl((0, -.1, .03), (0, -.1, .25), .1, mat("can", (.66, .16, .12), .3, .45), bev=.008)
+        for i in range(3):
+            box((-.04 + i * .04, -.1, .28), (.02, .10, .12), mat("bill", (.45, .60, .38), 0, .8), rot=(0, .15 * (i - 1), .2))
+    return 2.0, 1.9
+
+
 def draw(kind, size=0, lit=False, thump=False):
+    if kind == "stump":
+        return stump(size)
     if kind in ("broken", "fermenter"):
         return broken() if kind == "broken" else fermenter()
     return {"pot": pot, "alembic": alembic, "column": column}[kind](size, lit, thump)
@@ -221,6 +251,8 @@ def draw(kind, size=0, lit=False, thump=False):
 
 def names():
     out = {"broken": ("broken",), "fermenter": ("fermenter",)}
+    for holds in ("", "jars", "cash"):
+        out["stump" + ("_" + holds if holds else "")] = ("stump", holds)
     for kind, sizes in (("pot", (50, 100, 200)), ("alembic", (25, 50)), ("column", (50, 100))):
         for size in sizes:
             for thump in ((False,) if kind == "column" else (False, True)):

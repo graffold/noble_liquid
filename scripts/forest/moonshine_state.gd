@@ -24,7 +24,7 @@
 # cold lets it fall (−4). At 70 Theo warns you; at 100 the agent's coming (see The agent).
 #
 # SELLING: a shady buyer meets you at the still on Fridays + Saturdays and takes
-# up to BUYER_JARS_PER_DAY jars a day. (Delivery-run sales: maybe later — riskier.)
+# up to BUYER_JARS_PER_DAY jars a day. Once he trusts you: special requests, and the drop-off stump.
 class_name Moonshine
 extends Node
 
@@ -110,6 +110,13 @@ var last_run_day: int = -99
 var sold_day: int = -1
 var sold_today: int = 0
 var sold_total: int = 0
+## Hollis's special request: {} or { style, star, n, pay (the lot), due }. SAVED.
+var request: Dictionary = {}
+var next_request_day: int = -1
+var requests_done: int = 0
+## Jars in the drop-off stump: { n, pay, day }; and cash he's left there. SAVED.
+var drop: Dictionary = {}
+var drop_cash: float = 0.0
 ## The still on the fire, the ones you own, and the thumper (StillTypes). SAVED.
 var still_id: String = StillTypes.FIRST
 var stills_owned: Array = [StillTypes.FIRST]
@@ -1374,7 +1381,7 @@ func add_suspicion(amount: float, why: String) -> void:
 	changed.emit()
 	if suspicion >= SUS_WARN and before < SUS_WARN and suspicion < SUS_MAX and not theo_warned:
 		theo_warned = true
-		_theo_text(["Fella in a pressed shirt was at the diner asking who's been buying corn. Let the still sit cold a few days."])
+		_text("Theo", ["Fella in a pressed shirt was at the diner asking who's been buying corn. Let the still sit cold a few days."])
 	elif suspicion < SUS_CALM:
 		theo_warned = false
 	if suspicion >= SUS_MAX and before < SUS_MAX:
@@ -1395,16 +1402,16 @@ const SUS_AFTER_CLEAN := 40.0
 const STRIKE_FADE_DAYS := 91              # a season without trouble and he's forgotten you
 const HIDE_MINUTES := 120.0
 
-func _theo_text(lines: Array) -> void:
+func _text(npc: String, lines: Array) -> void:
 	var lr = get_node_or_null("/root/LessonRunner")
 	if lr:
-		lr.scheduled.append({"due_day": today(), "npc": "Theo", "lines": lines, "id": "theo_agent"})
+		lr.scheduled.append({"due_day": today(), "npc": npc, "lines": lines, "id": npc.to_lower() + "_still"})
 
 func _book_agent() -> void:
 	if agent_day >= 0 or not still_fixed:
 		return
 	agent_day = today() + AGENT_NOTICE_DAYS
-	_theo_text(["It's happening. There's a revenue agent coming up to the still in %d days." % AGENT_NOTICE_DAYS,
+	_text("Theo", ["It's happening. There's a revenue agent coming up to the still in %d days." % AGENT_NOTICE_DAYS,
 			"Fire out, barrels in the cave, no jars, nothing in the fermenter. He can't charge you for an old pot."])
 
 ## What he'd find if he walked in now, for the still's menu and for him.
@@ -1446,7 +1453,7 @@ func _agent_visit() -> void:
 	if found.is_empty():
 		suspicion = SUS_AFTER_CLEAN
 		agent_note = "The agent came by and found a cold still and nothing else. He left empty-handed."
-		_theo_text(["He poked around for an hour and left with muddy shoes. Nicely done."])
+		_text("Theo", ["He poked around for an hour and left with muddy shoes. Nicely done."])
 	else:
 		var em = get_node_or_null("/root/EconomyManager")
 		var fine: float = minf(next_fine(), floorf(maxf(float(em.money), 0.0))) if em else 0.0
@@ -1464,7 +1471,7 @@ func _agent_visit() -> void:
 		if strikes > 1:
 			still_fixed = false
 			agent_note += " He took an axe to the still, too."
-		_theo_text([agent_note, "The barrels in the cave are fine. He never found the way in." if strikes == 1
+		_text("Theo", [agent_note, "The barrels in the cave are fine. He never found the way in." if strikes == 1
 				else "It'll fix. It's been fixed before. Lie low a while."])
 	jars_hidden = false
 	theo_warned = false
@@ -1484,6 +1491,7 @@ func _on_day_changed(_d: int = 0, _m: int = 0, _y: int = 0) -> void:
 		add_suspicion(SUS_OPEN_PATH_DAY, "a cleared path leads to the still")
 	if strikes > 0 and today() - last_strike_day >= STRIKE_FADE_DAYS:
 		strikes = 0
+	_hollis_night()
 	if agent_day >= 0 and today() >= agent_day:
 		_agent_visit()
 	elif suspicion >= SUS_MAX:
@@ -1540,6 +1548,147 @@ func sell(style: String, star: int, count: int) -> String:
 		em.add_money(price_for(star, style) * count)
 	changed.emit()
 	return ""
+
+# ── Once Hollis trusts you ───────────────────────────────────────────────────
+# After HOLLIS_TRUST jars sold he does two more things:
+#   • special requests: a style, a star and a count by a Saturday, for REQUEST_PAY times the usual.
+#     It doesn't use up what he'll take that day. Missing one, or saying no, costs nothing.
+#   • the drop-off: leave up to DROP_MAX jars in a hollow stump by the back road, any day. He empties it
+#     overnight and leaves DROP_PAY times the usual, but every trip gets you noticed (less at night).
+const HOLLIS_TRUST := 60                 # the first of the BUYER_STEPS
+const REQUEST_PAY := 1.5
+const REQUEST_GAP_DAYS := 5              # between one ending and the next
+const DROP_POS := Vector2(290.0, 5510.0) # by the road out, inside the exit's clearing
+const DROP_MAX := 12
+const DROP_PAY := 1.3
+const SUS_DROP_DAY := 8.0
+const SUS_DROP_NIGHT := 4.0
+## What he asks for beyond what you've made: things anyone with the valley can make.
+const REQUEST_STRETCH := ["bourbon", "corn_whiskey", "rye_whiskey", "wheat_whiskey", "peach_brandy", "applejack", "kirsch"]
+
+func hollis_trusts() -> bool:
+	return sold_total >= HOLLIS_TRUST
+
+## Styles you've run before → the best star you got.
+func _made_styles() -> Dictionary:
+	var out := {}
+	for k in recipe_notes:
+		var n: Dictionary = recipe_notes[k]
+		var st := str(n.get("style", ""))
+		if STYLES.has(st):
+			out[st] = maxi(int(out.get(st, 0)), int(n.get("star", 1)))
+	return out
+
+func _new_request() -> void:
+	var made := _made_styles()
+	var stretch: Array = REQUEST_STRETCH.filter(func(x): return STYLES.has(x) and not made.has(x))
+	var style := "moonshine"
+	var star := 3
+	var weeks := 1
+	if not stretch.is_empty() and (made.is_empty() or randf() < 0.3):
+		style = str(stretch.pick_random())   # something new: an easy star and an extra week
+		weeks = 2
+	else:
+		style = str(made.keys().pick_random()) if not made.is_empty() else style
+		star = clampi(int(made.get(style, 3)), 3, 4)
+	var n: int = [6, 8, 10, 12].pick_random()
+	var tm = get_node_or_null("/root/TimeManager")
+	var to_sat: int = posmod(int(BUYER_DAYS[1]) - int(tm.day_of_week()), 7) if tm else 0
+	request = {"style": style, "star": star, "n": n, "due": today() + to_sat + 7 * weeks,
+			"pay": round(price_for(star, style) * REQUEST_PAY) * n}
+	_text("Hollis", ["Got a fella after %s. He'll pay $%d for the lot. You've got till Saturday, %d days off." % [request_text(), int(request.pay), request_days_left()]])
+
+func request_text() -> String:
+	return "" if request.is_empty() else "%d jars of %s, %d★ or better" % [int(request.n), style_name(str(request.style)).to_lower(), int(request.star)]
+
+func request_days_left() -> int:
+	return maxi(int(request.get("due", today())) - today(), 0)
+
+## Jars on hand that would do.
+func request_have() -> int:
+	var n := 0
+	for star in range(int(request.get("star", 9)), 6):
+		n += jars_of(str(request.style), star)
+	return n
+
+func fill_request() -> String:
+	if request.is_empty():
+		return "He's not after anything special."
+	if not buyer_here():
+		return "The buyer only comes out Fridays and Saturdays."
+	if jars_hidden:
+		return "The jars are hidden in the cave until the agent's been."
+	var left := int(request.n)
+	if request_have() < left:
+		return "You've got %d of the %d jars." % [request_have(), left]
+	for star in range(int(request.star), 6):   # the plainest that'll do goes first
+		var k := jar_key(str(request.style), star)
+		var take: int = mini(left, int(jars.get(k, 0)))
+		if take > 0:
+			jars[k] = int(jars[k]) - take
+			left -= take
+	sold_total += int(request.n)
+	requests_done += 1
+	var em = get_node_or_null("/root/EconomyManager")
+	if em:
+		em.add_money(float(request.pay))
+	end_request()
+	return ""
+
+## Done, turned down or run out: he'll have another in a few days.
+func end_request() -> void:
+	request = {}
+	next_request_day = today() + REQUEST_GAP_DAYS
+	changed.emit()
+
+func drop_price(star: int, style: String) -> float:
+	return round(price_for(star, style) * DROP_PAY)
+
+func drop_room() -> int:
+	return DROP_MAX - int(drop.get("n", 0))
+
+func drop_suspicion() -> float:
+	return SUS_DROP_NIGHT if is_night() else SUS_DROP_DAY
+
+## Leave jars in the stump. The first of the day is the trip that gets noticed.
+func leave_jars(style: String, star: int, count: int) -> String:
+	if not hollis_trusts():
+		return "Just a hollow stump."
+	if jars_hidden:
+		return "The jars are hidden in the cave until the agent's been."
+	count = mini(count, mini(jars_of(style, star), drop_room()))
+	if count <= 0:
+		return "The stump's full." if drop_room() <= 0 else "You've none of those."
+	var new_trip := drop.is_empty()
+	if new_trip:
+		drop = {"n": 0, "pay": 0.0, "day": today()}
+	jars[jar_key(style, star)] = jars_of(style, star) - count
+	drop["n"] = int(drop.n) + count
+	drop["pay"] = float(drop.pay) + drop_price(star, style) * count
+	if new_trip:
+		add_suspicion(drop_suspicion(), "a trip to the drop-off" + (" (at night)" if is_night() else ""))
+	changed.emit()
+	return ""
+
+func take_drop_cash() -> float:
+	var got := drop_cash
+	drop_cash = 0.0
+	var em = get_node_or_null("/root/EconomyManager")
+	if em and got > 0.0:
+		em.add_money(got)
+	changed.emit()
+	return got
+
+func _hollis_night() -> void:
+	if not drop.is_empty() and today() > int(drop.day):
+		drop_cash += float(drop.pay)
+		sold_total += int(drop.n)
+		drop = {}
+	if not request.is_empty() and today() > int(request.due):
+		_text("Hollis", ["That fella got tired of waiting. No harm done. I'll find you another."])
+		end_request()
+	elif request.is_empty() and hollis_trusts() and still_fixed and today() >= next_request_day:
+		_new_request()
 
 # ── Hidden forest patches (user 11-19) ───────────────────────────────────────
 # Secret plots tucked into the trees near the still. What grows here is never on
@@ -1631,6 +1780,8 @@ func get_save_data() -> Dictionary:
 			"agent_day": agent_day, "strikes": strikes, "last_strike_day": last_strike_day, "theo_warned": theo_warned,
 			"jars_hidden": jars_hidden, "agent_note": agent_note,
 			"last_run_day": last_run_day, "sold_day": sold_day, "sold_today": sold_today, "sold_total": sold_total,
+			"request": request.duplicate(), "next_request_day": next_request_day, "requests_done": requests_done,
+			"drop": drop.duplicate(), "drop_cash": drop_cash,
 			"still_id": still_id, "stills_owned": stills_owned.duplicate(), "thumper_owned": thumper_owned, "thumper_on": thumper_on,
 			"total_jars_made": total_jars_made, "runs_done": runs_done, "fill_jugs": fill_jugs, "suspicion_log": suspicion_log.duplicate(true),
 			"off_books": off_books.duplicate(), "underreported_lbs": underreported_lbs, "shrink_lbs": shrink_lbs,
@@ -1672,6 +1823,11 @@ func load_save_data(d: Dictionary) -> void:
 	sold_day = int(d.get("sold_day", -1))
 	sold_today = int(d.get("sold_today", 0))
 	sold_total = int(d.get("sold_total", 0))
+	request = (d.get("request", {}) as Dictionary).duplicate()
+	next_request_day = int(d.get("next_request_day", -1))
+	requests_done = int(d.get("requests_done", 0))
+	drop = (d.get("drop", {}) as Dictionary).duplicate()
+	drop_cash = float(d.get("drop_cash", 0.0))
 	still_id = str(d.get("still_id", StillTypes.FIRST))
 	stills_owned = (d.get("stills_owned", [StillTypes.FIRST]) as Array).duplicate()
 	thumper_owned = bool(d.get("thumper_owned", false))
@@ -1739,6 +1895,11 @@ func reset() -> void:
 	sold_day = -1
 	sold_today = 0
 	sold_total = 0
+	request = {}
+	next_request_day = -1
+	requests_done = 0
+	drop = {}
+	drop_cash = 0.0
 	still_id = StillTypes.FIRST
 	stills_owned = [StillTypes.FIRST]
 	thumper_owned = false
