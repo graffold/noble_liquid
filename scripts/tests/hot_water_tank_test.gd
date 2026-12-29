@@ -22,6 +22,7 @@ func _frames(n: int) -> void:
 ## A tank with every part, then `change`d, run for `minutes` with the water running out.
 func _ran(change: Dictionary, minutes := 60.0) -> Dictionary:
 	var s: Dictionary = LC.new_state(true)
+	s["empty"] = false
 	s.merge(change, true)
 	s["draining"] = true
 	s["spilled"] = LC.step(s, minutes)
@@ -53,6 +54,10 @@ func _rules() -> void:
 	_check(not LC.step(s, 60.0), "one overflow is one puddle")
 	s = _ran({"low": false})
 	_check(s["gal"] == 0.0 and "open" in LC.hint(s), "no low sensor: nothing opens the valve")
+	s = _ran({"low": false, "empty": true})
+	_check(s["gal"] > 0.0 and s["gal"] <= LC.EMPTY_GAL and not s["draining"] and LC.usable(s) == 0.0, "the empty sensor stops the water in time (%.1f gal left)" % s["gal"])
+	s = _ran({"low_at": 0.03, "empty": true})
+	_check("empty sensor had to" in LC.hint(s), "and says the refill came too late")
 	s = _ran({"box": false})
 	_check(not s["open"], "no control box: nothing happens by itself")
 
@@ -158,9 +163,32 @@ func _go() -> void:
 	_check(LC.is_auto(f) and f["factory"], "the ready-made one works out of the box")
 	ready_made.take_away()
 	_check(inv.get_count("contact_level_sensor") == 0, "and its parts can't be stripped for free")
+
+	# -- the cold one, and a save from before the empty sensor
+	var cold = Gear.put(self, "cold_water_tank_auto", at2, false)
+	_check(cold.entry[4]["cold"] and cold.entry[4]["empty"] and not s["cold"], "a cold water tank knows it's cold")
+	var works := root.get_node("TankAutomation")
+	s["gal"] = 40.0
+	_check(is_same(works.water_tank(true), cold.entry[4]) and is_same(works.water_tank(false), s), "cleaning finds the right tank for hot and for cold")
+	cold.take_away()
+	await _frames(2)
+	var old: Dictionary = LC.new_state(true)
+	old.erase("empty")
+	old.erase("cold")
+	old["gal"] = 33.0
+	fm.gear.append(["hot_water_tank_auto", at2.x, at2.y, false, old])
+	works.run(fm.gear[-1], 1.0)
+	var back = Gear._spawn(self, fm.gear[-1])
+	_check(old["empty"] and not old["cold"] and old["low"], "an older save's tank gets the newer parts")
+	back.take_away()
+	await _frames(2)
 	if OS.get_cmdline_user_args().size() > 0:
+		cold = Gear.put(self, "cold_water_tank_auto", at2, false)
+		await create_timer(4.0).timeout          # the overflow's toast goes
+		cold.get_node("Interact").interact_from_manager()
 		await _frames(2)
-		Gear.put(self, "hot_water_tank_auto", at2, false)
+		await _shot("cold_menu")
+		current_scene.get_node("HotWaterTankMenu")._close()
 		var pl := get_first_node_in_group("player") as Node2D
 		pl.global_position = where + Vector2(0, 60)
 		await _frames(60)

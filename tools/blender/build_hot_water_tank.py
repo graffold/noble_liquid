@@ -1,4 +1,4 @@
-# build_hot_water_tank.py - the self-filling hot water tank (scripts/automation/).
+# build_hot_water_tank.py - the self-filling hot and cold water tanks (scripts/automation/).
 #
 #   python tools/blender/build_hot_water_tank.py        (needs: pip install bpy pillow)
 #
@@ -30,9 +30,9 @@ def wall_y(x):
     return -math.sqrt(R * R - (x - CX) ** 2)
 
 
-def tank():
+def tank(cold=False):
     s, d = g.steel(), g.dsteel()
-    red = g.mat("hotred", (.80, .25, .17), 0, .42)
+    red = g.mat("coldblue", (.16, .42, .78), 0, .42) if cold else g.mat("hotred", (.80, .25, .17), 0, .42)
     # skid frame on feet
     for y in (-.38, .38):
         g.box((.02, y, .13), (1.30, .07, .08), d, .01)
@@ -97,6 +97,17 @@ def sensor():
     return SIZE
 
 
+def empty_sensor():
+    x, y = CX, -.40
+    g.cyl((x, y, .27), (x, y, .33), .045, g.steel())
+    g.cyl((x, y, .33), (x, y, .43), .042, g.orange() if hasattr(g, "orange") else g.mat("orange", (.95, .45, .10), 0, .4), bev=.01)
+    return SIZE
+
+
+def cold_tank():
+    return tank(cold=True)
+
+
 def radar():
     x, y, z = CX + .14, -.06, Z1 + .10
     g.cyl((x, y, z), (x, y, z + .04), .075, g.steel())
@@ -132,12 +143,12 @@ def soften(path):
     im.save(path)
 
 
-def ready_made():
+def ready_made(kind):
     """The tank you buy finished: the same picture with the valve and control box on it."""
-    im = Image.open(g.GEAR / "hot_water_tank.png").convert("RGBA")
+    im = Image.open(g.GEAR / f"{kind}_water_tank.png").convert("RGBA")
     for part in ("valve", "control_box"):
         im.alpha_composite(Image.open(OUT / f"part_{part}.png").convert("RGBa").resize(im.size, Image.LANCZOS).convert("RGBA"))
-    im.save(g.GEAR / "hot_water_tank_auto.png")
+    im.save(g.GEAR / f"{kind}_water_tank_auto.png")
 
 
 if __name__ == "__main__":
@@ -148,7 +159,13 @@ if __name__ == "__main__":
         big("tank_big", tank, True)
         soften(g.GEAR / "hot_water_tank.png")
         soften(OUT / "tank_big.png")
-    for f in (valve, control_box, sensor, radar):
+        ready_made("hot")
+    if not want or "cold_tank" in want:
+        g.render("cold_water_tank", g.GEAR, cold_tank)
+        big("tank_big_cold", cold_tank, True)
+        soften(g.GEAR / "cold_water_tank.png")
+        soften(OUT / "tank_big_cold.png")
+        ready_made("cold")
+    for f in (valve, control_box, sensor, empty_sensor, radar):
         if not want or f.__name__ in want:
             big("part_" + f.__name__, f, False)
-    ready_made()

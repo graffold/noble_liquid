@@ -25,7 +25,7 @@ const PIPE_SNAP := 26.0
 const MALT := {"malt_pallet": "pallet", "malt_rack": "rack", "malt_bins": "bins"}
 
 ## The pieces that run themselves → true if they come with every part fitted.
-const TANKS := {"hot_water_tank": false, "hot_water_tank_auto": true}
+const TANKS := {"hot_water_tank": false, "hot_water_tank_auto": true, "cold_water_tank": false, "cold_water_tank_auto": true}
 
 ## foot = the floor it takes (px, from its spot).
 const ITEMS := {
@@ -48,6 +48,8 @@ const ITEMS := {
 	"sign": {"name": "Wet floor sign", "price": 25, "kind": "stand", "foot": Rect2(-8, -11, 16, 22)},
 	"hot_water_tank": {"name": "Hot water tank (empty, add parts)", "price": 350, "kind": "solid", "foot": Rect2(-35, -23, 73, 46)},
 	"hot_water_tank_auto": {"name": "Self-filling hot water tank", "price": 1400, "kind": "solid", "foot": Rect2(-35, -23, 73, 46)},
+	"cold_water_tank": {"name": "Cold water tank (empty, add parts)", "price": 300, "kind": "solid", "foot": Rect2(-35, -23, 73, 46)},
+	"cold_water_tank_auto": {"name": "Self-filling cold water tank", "price": 1300, "kind": "solid", "foot": Rect2(-35, -23, 73, 46)},
 }
 
 var item: String = ""
@@ -97,11 +99,14 @@ static func put(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> Cellar
 		tree.root.get_node("MaltStorage").changed.emit()
 	return g
 
+static func _blank_tank(id: String) -> Dictionary:
+	return LevelControl.new_state(TANKS[id], id.begins_with("cold"))
+
 ## A new tank's state. One that was just picked up goes back the way it was, as far as the
 ## parts in the player's inventory allow.
 static func _tank_state(tree: SceneTree, id: String) -> Dictionary:
-	var s := LevelControl.new_state(TANKS[id])
-	if _last_setup.is_empty() or _last_setup["factory"] != s["factory"]:
+	var s := _blank_tank(id)
+	if _last_setup.is_empty() or _last_setup["factory"] != s["factory"] or _last_setup["cold"] != s["cold"]:
 		return s
 	for k: String in ["low_at", "high_at", "start_at", "stop_at"]:
 		s[k] = _last_setup[k]
@@ -142,8 +147,10 @@ static func _spawn(tree: SceneTree, e: Array) -> CellarGear:
 	var g := CellarGear.new()
 	g.item = id
 	g.flipped = bool(e[3])
-	if TANKS.has(id) and e.size() < 5:
-		e.append(LevelControl.new_state(TANKS[id]))
+	if TANKS.has(id):
+		if e.size() < 5:
+			e.append({})
+		(e[4] as Dictionary).merge(_blank_tank(id))    # older saves miss the newer parts
 	g.entry = e
 	g.name = "Gear_" + id
 	parent.add_child(g, true)

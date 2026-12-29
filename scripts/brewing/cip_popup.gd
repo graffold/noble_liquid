@@ -21,6 +21,7 @@ signal cip_complete()
 
 # Visible-fill time compression (bigger tanks still take visibly longer).
 const FILL_TIME_SCALE: float = 6.0
+const COLD_F: float = 70.0
 const HOT_F: float = 150.0
 const VESSEL_SIZE_PCT: float = 3.0   # caustic measuring vessel holds a 3% dose of the charge
 
@@ -37,8 +38,10 @@ var _manway_max: float = 28.0      # ceiling (above = over the manway)
 var _cone_full: float = 50.0       # the cone's own volume (above = climbing the body, wasted)
 var _spray_gpm: float = 24.0       # spray-ball flow the cone has to keep fed
 var _flow_gpm: float = 20.0
-var _hot_tank: Dictionary = {}     # the hot water tank feeding this fill ({} = the water line)
-var _hot_ran_out: bool = false     # it emptied during this fill
+var _feed_tank: Dictionary = {}     # the hot or cold water tank feeding this fill ({} = the water line)
+var _feed_ran_out: bool = false     # it emptied during this fill
+var _pulling_air: bool = false     # ...with no empty sensor to stop the pump
+var _rinse_left: float = -1.0      # gallons the rinse still needs (-1 = not started)
 var _source_label: Label = null
 var _water_on: bool = false
 var _overflowing: bool = false     # water hit the manway and is pouring out
@@ -215,7 +218,7 @@ func _show_fill() -> void:
 	var temp_row := HBoxContainer.new()
 	temp_row.add_theme_constant_override("separation", 8)
 	_content.add_child(temp_row)
-	for opt in [["Cold ~70°F", 70.0], ["Warm ~120°F", 120.0], ["Hot ~150°F", HOT_F]]:
+	for opt in [["Cold ~70°F", COLD_F], ["Warm ~120°F", 120.0], ["Hot ~150°F", HOT_F]]:
 		var b := Button.new()
 		b.text = String(opt[0])
 		b.toggle_mode = true
@@ -225,6 +228,8 @@ func _show_fill() -> void:
 		var t: float = float(opt[1])
 		b.pressed.connect(func():
 			_temp_f = t
+			_water_on = _water_on and not _pulling_air
+			_feed_ran_out = false
 			_show_stage()
 		)
 		temp_row.add_child(b)
@@ -234,7 +239,7 @@ func _show_fill() -> void:
 		"dish": sump_name = "the dished bottom"
 		"horizontal": sump_name = "the bottom of the tank"
 	_add_label("Spray ball throws %.0f gal/min — keep enough in %s that the pump never runs dry.  Prime %.1f gal · aim ~%.1f gal · %s holds %.0f gal." % [_spray_gpm, sump_name, _min_water, _fill_target, sump_name, _cone_full], 12, Color(0.65, 0.7, 0.6))
-	_source_label = _add_label(_source_text(), 12, Color(0.95, 0.68, 0.52) if not _hot_tank.is_empty() else Color(0.65, 0.7, 0.6))
+	_source_label = _add_label(_source_text(), 12, Color(0.95, 0.68, 0.52) if not _feed_tank.is_empty() else Color(0.65, 0.7, 0.6))
 
 	var fill_btn := Button.new()
 	fill_btn.text = "Turn Water OFF" if _water_on else "Turn Water ON"
@@ -381,9 +386,16 @@ func _show_caustic_setup() -> void:
 func _show_rinse() -> void:
 	_status_label.text = "Step 3 of 4 — Rinse the caustic out"
 	_add_label("Rinse the caustic before sanitizing. Skip it and leftover caustic neutralises the acid sanitizer.", 13)
-	_add_button("Rinse Out Caustic", func():
-		_did_rinse = true
-		_stage = Stage.SANI
+	var cold := _tank_with(true)
+	var need: float = _fill_target if _rinse_left < 0.0 else _rinse_left
+	if _rinse_left > 0.0:
+		_add_label("The cold water tank emptied part way and the pump pulled air. An empty sensor would have changed over in time.", 12, Color(1.0, 0.6, 0.4))
+	if cold.is_empty():
+		_add_label("%.0f gal of cold water, from the water line." % need, 12, Color(0.65, 0.7, 0.6))
+	else:
+		_add_label("%.0f gal of cold water, from your cold water tank (%.0f gal in it)." % [need, float(cold["gal"])], 12, Color(0.6, 0.85, 0.95))
+	_add_button("Rinse Out Caustic" if _rinse_left < 0.0 else "Finish the Rinse", func():
+		_rinse(cold, need)
 		_show_stage()
 	)
 	_add_button("Skip Rinse ⚠", func():
@@ -391,6 +403,16 @@ func _show_rinse() -> void:
 		_stage = Stage.SANI
 		_show_stage()
 	)
+
+## Rinses with `need` gallons out of `cold` ({} = the water line). A tank with an empty
+## sensor changes over to the line when it runs out; without one the rinse stops short.
+func _rinse(cold: Dictionary, need: float) -> void:
+	var got: float = need if cold.is_empty() else LevelControl.take(cold, need)
+	if got < need and not LevelControl.is_guarded(cold):
+		_rinse_left = need - got
+		return
+	_did_rinse = true
+	_stage = Stage.SANI
 
 # ── Stage 4: Sani setup ──
 func _show_sani_setup() -> void:
@@ -690,12 +712,12 @@ func _process(_delta: float) -> void:
 	# game-time background timer, not here.)
 	if _water_on and _stage == Stage.FILL:
 		var want: float = _flow_gpm / 60.0 * _delta * FILL_TIME_SCALE
-		var got: float = want if _hot_tank.is_empty() else LevelControl.take(_hot_tank, want)
+		var got: float = want if _feed_tank.is_empty() else LevelControl.take(_feed_tank, want)
 		_water_gal += got
-		if got < want:             # the hot water tank ran out part way
-			_water_on = false
-			_hot_ran_out = true
-			_show_stage()
+		if got < want and not _pulling_air:      # the tank ran out part way
+			_feed_ran_out = true
+			_pulling_air = not LevelControl.is_guarded(_feed_tank)
+			_show_stage()          # an empty sensor changes over to the next source by itself
 		# Water can't rise past the manway — it pours out the door instead.
 		if _water_gal >= _manway_max:
 			_water_gal = _manway_max
@@ -708,20 +730,30 @@ func _process(_delta: float) -> void:
 		_overflowing = false
 		_tank_view.queue_redraw()
 
-## Hot water comes from the fullest hot water tank; everything else, or hot water with no
-## tank to give it, comes off the water line.
+## Hot and cold water come from the fullest tank of their kind; warm water, or water no
+## tank has, comes off the water line. A pump that's pulling air stays on its empty tank
+## until the player turns the water off.
 func _pick_water_source() -> void:
+	if _pulling_air and _water_on:
+		return
+	_pulling_air = false
+	_feed_tank = _tank_with(_temp_f <= COLD_F) if _temp_f <= COLD_F or _temp_f >= HOT_F else {}
+	_flow_gpm = CipSession.water_flow_gpm() if _feed_tank.is_empty() else CipSession.TANK_FLOW_GPM
+
+func _tank_with(cold: bool) -> Dictionary:
 	var works := get_node_or_null("/root/TankAutomation")
-	_hot_tank = works.hot_water() if works and _temp_f >= HOT_F else {}
-	_flow_gpm = CipSession.water_flow_gpm() if _hot_tank.is_empty() else CipSession.TANK_FLOW_GPM
+	return works.water_tank(cold) if works else {}
 
 func _source_text() -> String:
-	if not _hot_tank.is_empty():
-		return "From your hot water tank: %.0f gal in it, %.0f gal/min." % [float(_hot_tank["gal"]), _flow_gpm]
-	if _temp_f >= HOT_F and _hot_ran_out:
-		return "Your hot water tank ran dry. Turn the water back on to finish from the water line, %.0f gal/min." % _flow_gpm
-	if _temp_f >= HOT_F:
-		return "From the water line, %.0f gal/min. A hot water tank with water in it fills twice as fast." % _flow_gpm
+	var kind := "cold" if _temp_f <= COLD_F else "hot"
+	if _pulling_air:
+		return "Your %s water tank is empty and the pump is pulling air. Turn the water off. An empty sensor would have caught this." % kind
+	if not _feed_tank.is_empty():
+		return "From your %s water tank: %.0f gal in it, %.0f gal/min." % [kind, float(_feed_tank["gal"]), _flow_gpm]
+	if _feed_ran_out:
+		return "Your %s water tank is empty. Now on the water line, %.0f gal/min." % [kind, _flow_gpm]
+	if _temp_f <= COLD_F or _temp_f >= HOT_F:
+		return "From the water line, %.0f gal/min. A %s water tank with water in it fills twice as fast." % [_flow_gpm, kind]
 	return "From the water line, %.0f gal/min." % _flow_gpm
 
 func _update_fill_status() -> void:
@@ -730,7 +762,7 @@ func _update_fill_status() -> void:
 			_status_label.text = "⚠ Overflowing the manway — turn the water off!"
 		else:
 			_status_label.text = "Filling… %.1f gal  (prime %.1f · aim ~%.1f · cone %.0f)   %.0f°F water" % [_water_gal, _min_water, _fill_target, _cone_full, _temp_f]
-			if not _hot_tank.is_empty() and is_instance_valid(_source_label):
+			if not _feed_tank.is_empty() and is_instance_valid(_source_label):
 				_source_label.text = _source_text()
 
 # ─── Build the scored session ────────────────────────────────────────────────
