@@ -22,6 +22,8 @@ const PLACES := {
 	"Maple Sugar Shack": ["SugarShack", 1.0, 4.5], "Grange Hall": ["GrangeHall", 1.0, 7.5],
 }
 const SIDE_BARNS := ["Lonely Cloud Brewing Co", "Barn Again Brewing", "Griddle and Silo", "Odd Chirping Brewing", "The Loose Gate"]      # they need a bigger yard
+const EDGE : float = 4.0                 # the fence round the map is this far in
+const HILL_WIDE : float = 66.0           # from the middle of a kit hill to its foot
 const JUMP_UP : float = 7.0              # a jump's mound: metres up, along the top, and down
 const JUMP_TOP : float = 2.5
 const JUMP_DOWN : float = 5.0
@@ -615,11 +617,22 @@ func _on_trail(p: Vector2) -> bool:
 func _build_edges() -> void:
 	for m in [[806, 34, 0.95], [838, 128, 0.7], [842, -78, 1.05], [812, -190, 0.8], [858, 238, 0.95], [838, 350, 1.0], [880, 460, 0.9]]:
 		land.build("Peak", Vector2(m[0], m[1]), m[0] * 0.7, m[2]).position.y -= 2.0      # their feet are well in the ground
-	for i in 34:
-		var a := i * TAU / 34.0
-		var p := Vector2(cos(a) * (SIZE.x + 190.0), sin(a) * (SIZE.y + 190.0))
-		if p.x < 700.0:
-			land.build("Hill", p, a * 3.0, _rng.randf_range(1.2, 2.2), false).position.y -= 3.5
-	for s in [-1.0, 1.0]:
-		land.barrier(Vector2(SIZE.x * s, 0), Vector3(2, 30, SIZE.y * 2.0), 0.0)
-		land.barrier(Vector2(0, SIZE.y * s), Vector3(SIZE.x * 2.0, 30, 2), 0.0)
+	for side in [Vector2.LEFT, Vector2.UP, Vector2.DOWN]:      # nothing stops you driving into these, so they stay outside the wall
+		var long : float = (SIZE.y if side.x else SIZE.x) + 60.0
+		var at := -long
+		while at < (long if side.x else 640.0):
+			var size := _rng.randf_range(1.2, 2.2)
+			var out := HILL_WIDE * size + _rng.randf_range(10.0, 70.0)
+			land.build("Hill", side * (SIZE + Vector2(out, out)) + side.orthogonal().abs() * at, at, size, false).position.y -= 3.5
+			at += HILL_WIDE * size * 1.3
+	for s in [-1.0, 1.0]:                             # a fence all the way round, with the wall just behind it
+		land.barrier(Vector2((SIZE.x - EDGE + 1.0) * s, 0), Vector3(2, 60, SIZE.y * 2.0), 0.0).position.y -= 25.0      # deep enough for the valleys
+		land.barrier(Vector2(0, (SIZE.y - EDGE + 1.0) * s), Vector3(SIZE.x * 2.0, 60, 2), 0.0).position.y -= 25.0
+		for side in [Vector2(s, 0), Vector2(0, s)]:
+			var rails := PackedVector2Array()
+			var half : float = (SIZE.y if side.x else SIZE.x) - EDGE
+			for i in int(half * 2.0 / 4.0):
+				var p : Vector2 = side * (SIZE - Vector2(EDGE, EDGE)) + side.orthogonal().abs() * (i * 4.0 + 2.0 - half)
+				if clear_of_roads(p, 1.5) and not _on_trail(p) and not Geometry2D.is_point_in_polygon(p, _mountain):
+					rails.append(p)
+			land.plant("Fence", rails, _rng, 0.0, [1.0, 1.0], 320.0, true, PI * 0.5 if side.x else 0.0, true)
