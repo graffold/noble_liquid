@@ -78,9 +78,14 @@ func _go() -> void:
 	print("— bottles, labels and tax —")
 	ds.jars = {"bourbon|4": 42, "vodka|2": 8}
 	money = em.money
-	check(ds.bottle("bourbon", 4, 10) == "", "bottled")
+	var ci = root.get_node("CraftingInventory")
+	ci.counts["liquor_bottle"] = 0
+	check(ds.bottle("bourbon", 4, 10) != "", "no bottling without liquor bottles")
+	for i in 5:
+		ds.buy_glass(false)
+	check(ds.bottle("bourbon", 4, 10) == "" and ds.glass() == 10, "bottled, and the glass is used up")
 	check(ds.jars_of("bourbon", 4) == 2 and int(ds.bottles["bourbon|4"]) == 50, "40 quarts make 50 bottles")
-	check(is_equal_approx(em.money, money - 75.0), "$1.50 a bottle")
+	check(is_equal_approx(em.money, money - 85.0), "$1 of glass (10 left over) and 50 cents of cork and label a bottle")
 	check(is_equal_approx(ds.tax_owed, 50 * 2.70 * 0.1585), "tax: $%.2f" % ds.tax_owed)
 	ds.set_label("bourbon", "Old Copper", Color.RED)
 	check(ds.label_for("bourbon").name == "Old Copper" and ds.label_for("rye_whiskey").name.ends_with("Rye whiskey"), "your own label, or the brewery's name")
@@ -91,6 +96,39 @@ func _go() -> void:
 	check(ds.shut_reason() != "" and ds.bottle("bourbon", 4, 1) != "" and ds.maybe_pour(0.0) == 0.0, "an overdue bill shuts the doors")
 	bk.current_bill["paid"] = true
 	check(ds.shut_reason() == "", "paying it opens them")
+
+	print("— the bottling line —")
+	var kept := [ds.jars.duplicate(), ds.bottles.duplicate(), ds.tax_owed]
+	ds.jars["gin|4"] = 100
+	ci.counts["liquor_bottle"] = 0
+	check(ds.start_line("gin", 4, 25) != "" and ds.buy_glass(true) != "", "no line, no pallets of glass")
+	em.money = 6000.0
+	check(ds.buy_line() == "" and em.money == 1500.0 and ds.buy_line() != "", "$4,500, once")
+	check(ds.start_line("gin", 4, 25) != "", "it needs liquor bottles")
+	check(ds.buy_glass(true) == "" and ds.glass() == 240 and em.money == 1332.0, "a pallet of 240 for $168")
+	check(ds.start_line("gin", 4, 25) == "" and ds.glass() == 115 and em.money == 1269.5, "running: 125 bottles, corks and labels off the pile")
+	check(ds.start_line("vodka", 2, 1) != "", "one spirit at a time")
+	ds.run_line(20.0)
+	check(int(ds.bottles["gin|4"]) == 60 and ds.jars_of("gin", 4) == 52, "60 bottles in 20 minutes")
+	var mid: Dictionary = ds.get_save_data()
+	ds.reset()
+	ds.load_save_data(mid)
+	check(ds.line_owned and int(ds.line.left) == 13, "a save keeps the line and what it's doing")
+	ds.stop_line()
+	check(ds.glass() == 180 and em.money == 1302.0 and ds.line.is_empty(), "stop early: 65 empties, corks and labels come back")
+	ds.start_line("gin", 4, 13)
+	check(ds.bottle("gin", 4, 3) == "", "you can still fill some by hand")
+	ds.run_line(500.0)
+	check(ds.line.is_empty() and ds.jars_of("gin", 4) == 0 and int(ds.bottles["gin|4"]) == 125 and ds.glass() == 115, "it finishes the tank, and gives back the glass it didn't need")
+	ds.jars["gin|4"] = 40
+	ds.start_line("gin", 4, 10)
+	tm.spend_minutes(5.0)
+	ds._process(0.0)
+	check(int(ds.line.done) == 15, "it works while you do something else  (%d)" % int(ds.line.done))
+	ds.stop_line()
+	ds.jars = kept[0]
+	ds.bottles = kept[1]
+	ds.tax_owed = kept[2]
 
 	print("— the back bar —")
 	ds.bottles["vodka|2"] = 5

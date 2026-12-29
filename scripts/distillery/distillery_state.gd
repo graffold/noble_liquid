@@ -27,8 +27,15 @@ const SHUT_DAYS := 7                      # after the agent's caught you at the 
 
 const QUARTS_PER_CASE := 4                # ... make BOTTLES_PER_CASE bottles of 750 ml
 const BOTTLES_PER_CASE := 5
-const BOTTLE_COST := 1.5                  # glass, cork and label
-const BOTTLE_MINUTES := 1.0
+const GLASS := "liquor_bottle"            # empty 750s (CraftingInventory): bought, or blown at the glass station
+const GLASS_CASE := 12
+const GLASS_CASE_PRICE := 12.0
+const GLASS_PALLET := 240                 # needs the line: it has the room and the pallet spot
+const GLASS_PALLET_PRICE := 168.0
+const DRESS_COST := 0.5                   # cork and label
+const BOTTLE_MINUTES := 1.0               # each, by hand at the bench
+const LINE_PRICE := 4500.0
+const LINE_SPEED := 3.0                   # bottles a minute, while you do something else
 ## Federal tax for a small distillery: $2.70 a proof gallon. A 750 ml bottle at 80 proof is 0.1585 of one.
 const TAX_PER_BOTTLE := 2.70 * 0.1585
 
@@ -53,6 +60,8 @@ var open_day: int = -1                    # the day the builders finish (-1 = no
 var shut_until: int = -1
 var labels: Dictionary = {}               # style → {name, color}, only the ones you've changed
 var bottles: Dictionary = {}              # "style|star" → count
+var line_owned: bool = false
+var line: Dictionary = {}                 # what the bottling line is running: {key, left (cases), done (bottles), at (minute), part}
 var bar: Dictionary = {}                  # the same, on the taproom's back bar
 var open_bottle: Dictionary = {}          # {key, drinks} the one being poured from
 var tax_owed: float = 0.0                 # goes on the next Monday bill
@@ -255,19 +264,125 @@ func bottle(style: String, star: int, cases: int) -> String:
 	if cases <= 0:
 		return "It takes %d quarts to fill %d bottles." % [QUARTS_PER_CASE, BOTTLES_PER_CASE]
 	var n := cases * BOTTLES_PER_CASE
-	if _short_of(BOTTLE_COST * n) != "":
-		return "Bottles, corks and labels for %d cost $%d." % [n, ceili(BOTTLE_COST * n)]
-	_pay(BOTTLE_COST * n)
-	var k := jar_key(style, star)
+	var why := _dress(n)
+	if why != "":
+		return why
+	_fill(jar_key(style, star), cases)
+	_spend(BOTTLE_MINUTES * n)
+	changed.emit()
+	return ""
+
+func glass() -> int:
+	return int(_craft().get_count(GLASS))
+
+func buy_glass(pallet: bool) -> String:
+	if pallet and not line_owned:
+		return "There's nowhere to stand a pallet until you have the bottling line."
+	var price := GLASS_PALLET_PRICE if pallet else GLASS_CASE_PRICE
+	if _short_of(price) != "":
+		return _short_of(price)
+	_pay(price)
+	_craft().add(GLASS, GLASS_PALLET if pallet else GLASS_CASE)
+	changed.emit()
+	return ""
+
+## Take `n` empty bottles, and pay for their corks and labels. Returns "" on success.
+func _dress(n: int) -> String:
+	if glass() < n:
+		return "You need %d empty liquor bottles (%d here)." % [n, glass()]
+	if _short_of(DRESS_COST * n) != "":
+		return "Corks and labels for %d cost $%d." % [n, ceili(DRESS_COST * n)]
+	_pay(DRESS_COST * n)
+	_craft().remove(GLASS, n)
+	return ""
+
+func _fill(k: String, cases: int) -> void:
 	jars[k] = int(jars[k]) - cases * QUARTS_PER_CASE
 	if int(jars[k]) <= 0:
 		jars.erase(k)
 		jar_flavors.erase(k)
-	_move(bottles, k, n)
-	tax_owed += TAX_PER_BOTTLE * n
-	_spend(BOTTLE_MINUTES * n)
+	_move(bottles, k, cases * BOTTLES_PER_CASE)
+	tax_owed += TAX_PER_BOTTLE * cases * BOTTLES_PER_CASE
+
+
+# ── The bottling line ────────────────────────────────────────────────────────
+# Rinses, fills, corks, labels and boxes by itself while you're off doing something else (drawn by
+# liquor_line.gd). It takes its glass, corks and labels when you start it, and the spirit as it goes.
+
+func buy_line() -> String:
+	if line_owned:
+		return "It's already here."
+	var why := shut_reason() if shut_reason() != "" else _short_of(LINE_PRICE)
+	if why != "":
+		return why
+	_pay(LINE_PRICE)
+	line_owned = true
 	changed.emit()
 	return ""
+
+func start_line(style: String, star: int, cases: int) -> String:
+	if not line_owned:
+		return "You don't have a bottling line."
+	if shut_reason() != "":
+		return shut_reason()
+	if not line.is_empty():
+		return "It's still running the last lot."
+	cases = mini(cases, jars_of(style, star) / QUARTS_PER_CASE)
+	if cases <= 0:
+		return "It takes %d quarts to fill %d bottles." % [QUARTS_PER_CASE, BOTTLES_PER_CASE]
+	var why := _dress(cases * BOTTLES_PER_CASE)
+	if why != "":
+		return why
+	line = {"key": jar_key(style, star), "left": cases, "done": 0, "at": _now(), "part": 0.0}
+	changed.emit()
+	return ""
+
+## Stop early. The glass, corks and labels it hadn't used come back.
+func stop_line() -> void:
+	if line.is_empty():
+		return
+	var n := int(line.left) * BOTTLES_PER_CASE
+	line = {}
+	if n > 0:
+		_craft().add(GLASS, n)
+		var em = get_node_or_null("/root/EconomyManager")
+		if em:
+			em.add_money(DRESS_COST * n)
+	changed.emit()
+
+func line_running() -> bool:
+	return not line.is_empty() and shut_reason() == ""
+
+func _now() -> float:
+	return today() * 1440.0 + _minute()
+
+func _process(_delta: float) -> void:
+	if line.is_empty():
+		return
+	var now := _now()
+	var gone := maxf(now - float(line.at), 0.0)
+	line.at = now
+	if gone > 0.0 and shut_reason() == "":
+		run_line(gone)
+
+## The line works for `minutes`.
+func run_line(minutes: float) -> void:
+	if line.is_empty():
+		return
+	line.part = float(line.part) + minutes * LINE_SPEED / BOTTLES_PER_CASE
+	var s := split_key(str(line.key))
+	var n := mini(int(float(line.part)), int(line.left))
+	n = mini(n, jars_of(str(s.style), int(s.star)) / QUARTS_PER_CASE)
+	if n > 0:
+		line.part = float(line.part) - n
+		line.left = int(line.left) - n
+		line.done = int(line.done) + n * BOTTLES_PER_CASE
+		_fill(str(line.key), n)
+	if int(line.left) <= 0 or jars_of(str(s.style), int(s.star)) < QUARTS_PER_CASE:
+		_toast("The bottling line's done: %d bottles of %s." % [int(line.done), label_for(str(s.style)).name])
+		stop_line()                       # gives back what it didn't need, if you bottled some by hand
+	elif n > 0:
+		changed.emit()
 
 static func _move(into: Dictionary, key: String, n: int) -> void:
 	into[key] = int(into.get(key, 0)) + n
@@ -440,7 +555,7 @@ func _on_day_changed(_d: int = 0, _m: int = 0, _y: int = 0) -> void:
 
 func get_save_data() -> Dictionary:
 	return super().merged({"permit_day": permit_day, "permit_told": permit_told, "open_day": open_day, "shut_until": shut_until, "labels": labels.duplicate(true),
-			"bottles": bottles.duplicate(), "bar": bar.duplicate(), "open_bottle": open_bottle.duplicate(), "tax_owed": tax_owed,
+			"bottles": bottles.duplicate(), "line_owned": line_owned, "line": line.duplicate(), "bar": bar.duplicate(), "open_bottle": open_bottle.duplicate(), "tax_owed": tax_owed,
 			"accounts": accounts.duplicate(true), "bottles_sold": bottles_sold, "drinks_sold": drinks_sold})
 
 func load_save_data(d: Dictionary) -> void:
@@ -450,6 +565,8 @@ func load_save_data(d: Dictionary) -> void:
 	shut_until = int(d.get("shut_until", -1))
 	labels = (d.get("labels", {}) as Dictionary).duplicate(true)
 	bottles = _counts(d.get("bottles", {}))
+	line_owned = bool(d.get("line_owned", false))
+	line = (d.get("line", {}) as Dictionary).duplicate()
 	bar = _counts(d.get("bar", {}))
 	open_bottle = (d.get("open_bottle", {}) as Dictionary).duplicate()
 	tax_owed = float(d.get("tax_owed", 0.0))
@@ -471,6 +588,8 @@ func reset() -> void:
 	shut_until = -1
 	labels = {}
 	bottles = {}
+	line_owned = false
+	line = {}
 	bar = {}
 	open_bottle = {}
 	tax_owed = 0.0

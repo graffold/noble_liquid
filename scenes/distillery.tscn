@@ -1,4 +1,4 @@
-[gd_scene format=3 load_steps=20]
+[gd_scene format=3 load_steps=21]
 
 [ext_resource type="Script" path="res://scripts/player/door.gd" id="1_door"]
 [ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="2_player"]
@@ -8,6 +8,7 @@
 [ext_resource type="Texture2D" path="res://assets/distillery/bench.png" id="6_bench"]
 [ext_resource type="Texture2D" path="res://assets/distillery/board.png" id="7_board"]
 [ext_resource type="Texture2D" path="res://assets/distillery/tanks.png" id="8_tanks"]
+[ext_resource type="Script" path="res://scripts/distillery/liquor_line.gd" id="9_line"]
 
 [sub_resource type="RectangleShape2D" id="RS_player"]
 size = Vector2(28, 56)
@@ -182,6 +183,13 @@ script = ExtResource("5_spot")
 page = "places"
 prompt = "Bars and shops"
 reach = Vector2(170, 150)
+
+[node name="LineSpot" type="Area2D" parent="World"]
+position = Vector2(740, 560)
+script = ExtResource("9_line")
+page = "line"
+prompt = "Bottling line"
+reach = Vector2(500, 150)
 
 [node name="DoorVisual" type="ColorRect" parent="World"]
 offset_left = 520.0

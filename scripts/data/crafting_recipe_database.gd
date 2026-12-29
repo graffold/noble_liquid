@@ -226,6 +226,7 @@ static func _build() -> void:
 		_r("agar_plate",    "Settle Plates (6)",            "glass", {"molten_glass": 1}, 6),                 # plain agar — shows everything (cave seasons)
 		_r("lcsm_plate",    "Lin's Copper Settle Plates (6)", "glass", {"molten_glass": 1, "copper": 1}, 6),   # only wild yeast grows
 		_r("glass_jug",     "Glass Jugs (2)", "glass", {"molten_glass": 1}, 2),   # gallon jugs (user 11-30)
+		_r("liquor_bottle", "Liquor Bottles (4)", "glass", {"molten_glass": 1}, 4),   # 750s for the legal distillery
 	]
 
 	# Blow targets = best-fit zones of the REAL Blender glass shapes (art work/glasses 3d/

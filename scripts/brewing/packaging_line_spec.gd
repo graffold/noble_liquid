@@ -41,6 +41,7 @@ class_name PackagingLineSpec
 const PX_PER_TILE := 50.0
 const CAN := 0      # matches CanningRun.LineType.CAN_LINE
 const BOTTLE := 1   # matches CanningRun.LineType.BOTTLER
+const LIQUOR := 2   # the legal distillery's 750 ml line (Distillery runs it, not CanningRun)
 
 const _CAN_TIERS := [
 	{"bbl": 15, "name": "4-Head Can Line", "heads": 4, "rotary": false, "units_per_min": 24, "depth": 2.0, "price": 0.0, "in_pads": 1, "out_pads": 1,
@@ -69,7 +70,16 @@ const _BOTTLE_TIERS := [
 ]
 
 
+## The distillery's own: a spirit rinse instead of water, corks instead of crowns.
+const _LIQUOR_TIERS := [
+	{"bbl": 0, "name": "6-Spout Liquor Line", "heads": 6, "rotary": false, "units_per_min": 3, "depth": 1.2, "price": 4500.0, "in_pads": 1, "out_pads": 1,
+	 "stations": [["Bottle table", 1.0, "h", "infeed"], ["Spirit rinser", 1.0, "h", "rinser"], ["6-spout filler", 1.5, "f", "filler"], ["Corker", 1.0, "c", "corker"], ["Labeler", 1.0, "l", "labeler"], ["Pack table", 1.0, "p", "pack"]]},
+]
+
+
 static func tiers(line_type: int) -> Array:
+	if line_type == LIQUOR:
+		return _LIQUOR_TIERS
 	return _CAN_TIERS if line_type == CAN else _BOTTLE_TIERS
 
 static func tier_count(line_type: int) -> int:

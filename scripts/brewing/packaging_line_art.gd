@@ -22,6 +22,8 @@ var tier: int = 0
 var running: bool = false
 ## Beer's brand colour (printed cans, case boxes). Alpha < 0 = none yet.
 var brand_color: Color = Color(-1, -1, -1, -1)
+## What's in the bottles on a LIQUOR line.
+var spirit_color: Color = Color(0.80, 0.46, 0.16)
 ## Local centres of the load (empties, north) and unload (cases, south) pallet pads.
 ## The pads themselves are drawn by PalletSlotMarker; the art draws the transfer
 ## aprons that tie each pad to the machine so the whole cell reads as one unit.
@@ -99,6 +101,7 @@ static func _load_meta() -> Dictionary:
 			var d = JSON.parse_string(f.get_as_text())
 			if d is Dictionary:
 				_meta = d
+				_meta.merge(JSON.parse_string(FileAccess.get_file_as_string(ART_DIR + "liquor_meta.json")))   # build_liquor_line.py
 	return _meta
 
 static func _tex(key: String) -> Texture2D:
@@ -110,7 +113,7 @@ static func _tex(key: String) -> Texture2D:
 	return t
 
 func _prefix() -> String:
-	return "can" if line_type == PackagingLineSpec.CAN else "bot"
+	return ["can", "bot", "liq"][line_type]
 
 func _station_key(st: Dictionary) -> String:
 	return "%s_t%d_%s" % [_prefix(), tier, st.art] if st.art != "" else ""
@@ -344,6 +347,15 @@ func _draw_container(tex: Texture2D, base: Vector2, h: float, mod := Color.WHITE
 	return r
 
 func _draw_real_product(p: Vector2, st: Dictionary) -> bool:
+	if line_type == PackagingLineSpec.LIQUOR:
+		_draw_sprite("spirit_empty", p)
+		if st.filled:
+			_draw_sprite("spirit_fill", p, spirit_color)
+		if st.closed:
+			_draw_sprite("spirit_cork", p)
+		if st.labeled:
+			_draw_sprite("spirit_label", p, _print_color())
+		return true
 	if line_type == PackagingLineSpec.CAN:
 		var t: Texture2D = _prod_tex.get("done")
 		if t == null:

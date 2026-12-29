@@ -1,6 +1,7 @@
 # distillery_menu.gd — everything at the legal distillery that isn't the still (DistilleryState).
 #   "lot"      the empty lot in the yard: the permit, then the builders
 #   "bottles"  the bottling bench: fill bottles, design their labels, stock the taproom's back bar
+#   "line"     the bottling line: buy it, order glass, set it running
 #   "places"   the bars and shops on your beer routes: who buys spirits, and pouring them a sample
 class_name DistilleryMenu
 extends CanvasLayer
@@ -11,6 +12,7 @@ const GOLD := Color(0.9, 0.75, 0.45)
 const GOOD := Color(0.6, 0.9, 0.6)
 const BAD := Color(1.0, 0.65, 0.5)
 const NOW := Color(0.6, 0.9, 1.0)
+const FILL_FACTS := "Every %d quarts fill %d bottles. A cork and a label cost %d cents a bottle, and the tax is about %d."
 const BOTTLE_ART := "res://assets/distillery/bottle.png"
 
 var page: String = "bottles"
@@ -33,7 +35,7 @@ func _ready() -> void:
 	dim.color = Color(0, 0, 0, 0.75)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
-	var half := Vector2(280, 210) if page == "lot" else Vector2(500, 310)
+	var half := Vector2(280, 210) if page == "lot" else Vector2(420, 230) if page == "line" else Vector2(500, 310)
 	var panel := PanelContainer.new()
 	panel.anchor_left = 0.5; panel.anchor_top = 0.5; panel.anchor_right = 0.5; panel.anchor_bottom = 0.5
 	panel.offset_left = -half.x; panel.offset_right = half.x; panel.offset_top = -half.y; panel.offset_bottom = half.y
@@ -41,7 +43,7 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
-	v.add_child(_lbl({"lot": "The Distillery Lot", "bottles": "The Bottling Bench", "places": "Bars and Shops"}[page], 20, GOLD))
+	v.add_child(_lbl({"lot": "The Distillery Lot", "bottles": "The Bottling Bench", "line": "The Bottling Line", "places": "Bars and Shops"}[page], 20, GOLD))
 	_body = VBoxContainer.new()
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.add_theme_constant_override("separation", 8)
@@ -53,6 +55,8 @@ func _ready() -> void:
 	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(close)
 	_refresh()
+	if page == "line":
+		_ds().changed.connect(_refresh)   # so the count keeps up while it runs
 
 
 func _refresh() -> void:
@@ -64,6 +68,7 @@ func _refresh() -> void:
 	match page:
 		"lot": _lot()
 		"bottles": _bench()
+		"line": _line()
 		"places": _places()
 	_focus.call_deferred(had)
 
@@ -193,15 +198,16 @@ func _bench() -> void:
 			else "Nobody pays for under %d★. A wider cut of hearts would fix that next time." % Distillery.SELL_STAR, 12, INK))
 	right.add_child(HSeparator.new())
 	# filling
-	var most: int = ds.jars_of(s.style, s.star) / Distillery.QUARTS_PER_CASE
-	right.add_child(_lbl("Every %d quarts fill %d bottles. Glass, cork and label cost $%.2f a bottle, and the tax is about %d cents." % [Distillery.QUARTS_PER_CASE,
-			Distillery.BOTTLES_PER_CASE, Distillery.BOTTLE_COST, roundi(Distillery.TAX_PER_BOTTLE * 100.0)], 12, INK))
+	var most: int = mini(ds.jars_of(s.style, s.star) / Distillery.QUARTS_PER_CASE, ds.glass() / Distillery.BOTTLES_PER_CASE)
+	right.add_child(_lbl(FILL_FACTS % [Distillery.QUARTS_PER_CASE, Distillery.BOTTLES_PER_CASE, roundi(Distillery.DRESS_COST * 100.0),
+			roundi(Distillery.TAX_PER_BOTTLE * 100.0)] + " By hand it takes a minute each.", 12, INK))
+	_glass_row(right)
 	var fill := HBoxContainer.new()
 	fill.alignment = BoxContainer.ALIGNMENT_CENTER
 	fill.add_theme_constant_override("separation", 10)
 	right.add_child(fill)
 	for n in [1, most] if most > 1 else [1]:
-		var b := _btn("Fill %d bottles  ($%.2f)" % [n * Distillery.BOTTLES_PER_CASE, n * Distillery.BOTTLES_PER_CASE * Distillery.BOTTLE_COST], func():
+		var b := _btn("Fill %d bottles  ($%.2f)" % [n * Distillery.BOTTLES_PER_CASE, n * Distillery.BOTTLES_PER_CASE * Distillery.DRESS_COST], func():
 			_done(ds.bottle(s.style, s.star, n), "%d bottles of %s, corked and labeled." % [n * Distillery.BOTTLES_PER_CASE, ds.label_for(s.style).name]))
 		b.set_meta("fk", "fill%d" % mini(n, 2))
 		b.disabled = most < 1 or shut != ""
@@ -222,6 +228,72 @@ func _bench() -> void:
 	var back := _btn("Bring them back", func(): _done(ds.stock_bar(_pick, -int(ds.bar[_pick])), "They're back at the distillery."))
 	back.disabled = int(ds.bar.get(_pick, 0)) <= 0
 	bar.add_child(back)
+
+
+## How many empty liquor bottles there are, and buying more.
+func _glass_row(into: Control) -> void:
+	var ds = _ds()
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	into.add_child(row)
+	var have := _lbl("Empty liquor bottles: %d" % ds.glass(), 13, GOLD)
+	have.autowrap_mode = TextServer.AUTOWRAP_OFF
+	row.add_child(have)
+	row.add_child(_btn("Buy %d  ($%d)" % [Distillery.GLASS_CASE, int(Distillery.GLASS_CASE_PRICE)], func(): _done(ds.buy_glass(false), "They're here.")))
+	if ds.line_owned:
+		row.add_child(_btn("Buy a pallet of %d  ($%d)" % [Distillery.GLASS_PALLET, int(Distillery.GLASS_PALLET_PRICE)], func(): _done(ds.buy_glass(true), "The pallet's at the start of the line.")))
+
+
+# ── The line ─────────────────────────────────────────────────────────────────
+
+func _line() -> void:
+	var ds = _ds()
+	if ds.shut_reason() != "":
+		_body.add_child(_lbl(ds.shut_reason(), 13, BAD))
+	if not ds.line_owned:
+		_body.add_child(_lbl("There's room here for a line made for liquor bottles. Six copper spouts, a press for the corks, and a labeler.", 14, INK))
+		_body.add_child(_lbl("It rinses each bottle with a splash of the spirit, so no water gets in. Then it fills, corks, labels and boxes them on its own, %d a minute, while you do something else. By hand it's one a minute, and you have to stand there." % int(Distillery.LINE_SPEED), 13, INK))
+		_body.add_child(_lbl("With the line you can buy glass by the pallet: %d cents a bottle instead of $%.2f." % [roundi(Distillery.GLASS_PALLET_PRICE / Distillery.GLASS_PALLET * 100.0),
+				Distillery.GLASS_CASE_PRICE / Distillery.GLASS_CASE], 13, INK))
+		_ask("Buy the 6-spout liquor line  ($%d)" % int(Distillery.LINE_PRICE), ds.shut_reason() if ds.shut_reason() != "" else ds._short_of(Distillery.LINE_PRICE),
+				func(): _done(ds.buy_line(), "Set up and ready to go."))
+		return
+	_glass_row(_body)
+	_body.add_child(HSeparator.new())
+	if not ds.line.is_empty():
+		var now := Distillery.split_key(str(ds.line.key))
+		var left := int(ds.line.left) * Distillery.BOTTLES_PER_CASE
+		_body.add_child(_lbl("Bottling %s, %d★" % [ds.label_for(now.style).name, int(now.star)], 17, GOLD))
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(0, 26)
+		bar.max_value = int(ds.line.done) + left
+		bar.value = int(ds.line.done)
+		_body.add_child(bar)
+		_body.add_child(_lbl("%d done, %d to go. About %d minutes. You can leave it to it." % [int(ds.line.done), left, ceili(left / Distillery.LINE_SPEED)], 13, INK))
+		_body.add_child(_btn("Stop the line", func():
+			ds.stop_line()
+			_done("", "Stopped. You keep the glass and corks it hadn't used.")))
+		return
+	_body.add_child(_lbl(FILL_FACTS % [Distillery.QUARTS_PER_CASE, Distillery.BOTTLES_PER_CASE, roundi(Distillery.DRESS_COST * 100.0), roundi(Distillery.TAX_PER_BOTTLE * 100.0)], 12, INK))
+	var lots: Array = ds.jars.keys().filter(func(k): return int(ds.jars[k]) >= Distillery.QUARTS_PER_CASE)
+	lots.sort()
+	if lots.is_empty():
+		_body.add_child(_lbl("The tanks are empty. Run the still, then hook the line up to what it made.", 14, INK))
+		return
+	var list := _scroll(_body, 0)
+	for k in lots:
+		var s := Distillery.split_key(k)
+		var cases: int = mini(int(ds.jars[k]) / Distillery.QUARTS_PER_CASE, ds.glass() / Distillery.BOTTLES_PER_CASE)
+		var n := cases * Distillery.BOTTLES_PER_CASE
+		var b := _btn("%s %d★, %d quarts in the tank\n%s" % [Moonshine.style_name(s.style), int(s.star), int(ds.jars[k]),
+				"Fill %d bottles  ($%.2f, about %d minutes)" % [n, n * Distillery.DRESS_COST, ceili(n / Distillery.LINE_SPEED)] if n > 0 else "No empty bottles to put it in"],
+				func(): _done(ds.start_line(s.style, s.star, cases), "The line's running."))
+		b.set_meta("fk", "run:" + k)
+		b.custom_minimum_size = Vector2(0, 50)
+		b.disabled = n <= 0 or ds.shut_reason() != ""
+		list.add_child(b)
+	_body.add_child(_lbl("Labels are designed at the bench.", 12, DIM))
 
 
 # ── Bars and shops ───────────────────────────────────────────────────────────
