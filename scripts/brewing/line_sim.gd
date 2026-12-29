@@ -11,7 +11,7 @@
 # sized bites, so the belts between them have to hold what's waiting. The slowest machine
 # sets the pace; speed it up and another one becomes the slowest. A belt holds more when it's
 # longer or wide, or has a round table on it. BELT 0 also has to come down from the pallet's
-# top layer to the filler: a ramp if it's a belt all the way, or a lift.
+# top layer to the filler, one of the ways in DROPS.
 #
 # One bottle or can on the belt stands for a whole case of them: the game's clock runs 96
 # times faster than ours, so real ones would be a blur. One second here = 96 game seconds.
@@ -30,7 +30,6 @@ const RAIL_MIN := 5.0
 const RAIL_MAX := 45.0
 const SPEED_MIN := 20.0      # belt speed, px a second
 const SPEED_MAX := 160.0
-const SAFE_SLOPE := [14.0, 10.0]     # can, bottle: a steeper way down from the pallet tips them over
 const SAFE_SPEED := [110.0, 80.0]    # can, bottle: running into a queue faster than this knocks them over
 const JAM_S := 3.0
 const FALL_S := 3.0
@@ -40,8 +39,36 @@ const TABLE_R := 42.0        # a round table's edge, from its middle
 const TABLE_HOLDS := 40      # what can go round on it, waiting
 const TABLE_S := 0.8         # the quickest way round it
 const TABLE_PRICE := 600
-const LIFT_PRICE := 1200     # lowers them straight down from the pallet, instead of a ramp
 const MEMORY := 15.0         # seconds the busy / waiting shares look back over
+
+const DROP_AT := 44.0         # where on the first belt the way down starts
+const RINSED := 0.8           # the filler's time when they come to it already rinsed
+## Ways down from the pallet's top layer. price; pace = the most it lets through a second;
+## holds = how many can be on it; s = how long it takes; long = px of belt it's on;
+## fall = the share that tip over [cans, bottles]; hurry = how much of that is the belt's speed;
+## slope = the steepest it can be [cans, bottles] when it's the belt itself that slopes.
+const DROPS := {
+	"ramp": {"name": "Ramp", "price": 0, "slope": [14.0, 10.0],
+		"about": "The belt slopes all the way. Free, but it needs a long belt or they tip over."},
+	"slide": {"name": "Gravity slide", "price": 150, "pace": 7.0, "holds": 6, "s": 0.5, "long": 44.0, "fall": [0.012, 0.08],
+		"about": "A steel chute with no motor. Cheap and short, but they land hard. Kinder to cans than to glass."},
+	"steps": {"name": "Step drops", "price": 400, "pace": 6.0, "holds": 8, "s": 1.0, "long": 62.0, "fall": [0.05, 0.08], "hurry": true,
+		"about": "Short belts, each a little lower. Steady on a slow belt. On a fast one they topple off the steps."},
+	"twist": {"name": "Twist rinser", "price": 700, "pace": 5.0, "holds": 6, "s": 0.8, "fall": [0.006, 0.30], "rinse": true,
+		"about": "They drop through a cage that turns them over and rinses them, so filling is quicker. Made for cans. Glass is too heavy."},
+	"drum": {"name": "Turning drum", "price": 900, "pace": 2.7, "holds": 8, "s": 2.0,
+		"about": "Each one rides down a rail in its own pocket. Never tips, but it's slow and will hold back a fast line."},
+	"grip": {"name": "Grip lowerator", "price": 1200, "pace": 3.4, "holds": 5, "s": 0.9,
+		"about": "Two soft belts hold the sides and carry them straight down. Gentle on anything, single file."},
+	"vacuum": {"name": "Vacuum ramp", "price": 1600, "slope": [45.0, 14.0],
+		"about": "A ramp with a fan that sucks them onto the belt. Cans hold on when it's very steep. Glass is mostly too heavy."},
+	"switchback": {"name": "Switchback", "price": 2000, "pace": 4.5, "holds": 24, "s": 3.0,
+		"about": "The belt zigzags down like a mountain road. Gentle, and holds 24 spares for the filler."},
+	"grip_rinse": {"name": "Grip lowerator with rinser", "price": 2600, "pace": 3.4, "holds": 5, "s": 0.9, "rinse": true,
+		"about": "The grip lowerator, with sprays on the way down. Filling is quicker, and it's fine with glass."},
+	"spiral": {"name": "Spiral", "price": 4000, "pace": 10.0, "holds": 36, "s": 2.5,
+		"about": "The belt winds down round a post. Gentle, very fast, and holds 36 spares."},
+}
 
 const CAN_PACE := 1.4         # a can case is twice the containers, so each one shown takes longer
 const MACHINES := ["unload", "filler", "labeler", "packer"]
@@ -76,10 +103,10 @@ func _init(state: Dictionary, bottle: bool) -> void:
 	relay()
 
 static func new_belt(pts: Array, across := 1) -> Dictionary:
-	return {"pts": pts, "across": across, "speed": 70.0, "rail": 20.0, "table": -1, "lift": false}   # table = the corner it's on
+	return {"pts": pts, "across": across, "speed": 70.0, "rail": 20.0, "table": -1, "drop": "ramp"}   # table = the corner it's on
 
 static func blank_live() -> Dictionary:
-	return {"belts": [[], [], []], "tables": [[], [], []], "jam": [0.0, 0.0, 0.0], "jams": 0, "falls": 0, "cases": 0,
+	return {"belts": [[], [], []], "tables": [[], [], []], "drop": [], "drop_t": 0.0, "jam": [0.0, 0.0, 0.0], "jams": 0, "falls": 0, "cases": 0,
 		"in": 0, "out": 0, "phase": "load", "t": 0.0, "dry": false, "no_empties": false,
 		"unload_t": 0.0, "label": 0.0, "labelled": false, "roll": ROLL, "roll_t": 0.0,
 		"six": 0, "pack_t": 0.0, "packs": 0, "ready": 0,
@@ -133,8 +160,46 @@ func table_at(i: int) -> float:
 	var n := int(belt(i).get("table", -1))
 	return float(_paths[i]["at"][n]) if n > 0 and n < _paths[i]["at"].size() - 1 else INF
 
+## The way down from the pallet (DROPS).
+func drop_key() -> String:
+	var k := str(belt(0).get("drop", "ramp"))
+	return k if DROPS.has(k) else "ramp"
+
+func drop() -> Dictionary:
+	return DROPS[drop_key()]
+
+## It's a thing on the belt, rather than the belt sloping.
+func has_drop() -> bool:
+	return drop().has("holds")
+
+func drop_out() -> float:
+	return minf(DROP_AT + float(drop().get("long", 14.0)), minf(table_in(0) - 2.0, length(0) - 6.0))
+
+func drop_in() -> float:
+	return maxf(minf(DROP_AT, drop_out() - 8.0), 1.0)
+
+func on_drop() -> Array:
+	if not live.has("drop"):
+		live["drop"] = []
+	return live["drop"]
+
+## The share that tip over on it.
+func drop_falls() -> float:
+	if not drop().has("fall"):
+		return 0.0
+	var share_: float = drop()["fall"][1 if is_bottle else 0]
+	return share_ * clampf((float(belt(0)["speed"]) - 75.0) / 40.0, 0.0, 2.0) if drop().get("hurry", false) else share_
+
+## Swap the way down. What was on the old one goes back to the start of the belt.
+func set_drop(key: String) -> void:
+	for c in on_drop():
+		on_belt(0).append([0.0, 0.0, 0.0])
+	on_drop().clear()
+	belt(0)["drop"] = key
+
+## How many are waiting on a round table or the way down.
 func on_table(i: int) -> int:
-	return live["tables"][i].size()
+	return live["tables"][i].size() + (on_drop().size() if i == 0 else 0)
 
 func is_empty(i: int) -> bool:
 	return on_belt(i).is_empty() and on_table(i) == 0
@@ -155,18 +220,22 @@ func lanes(i: int, s: float) -> int:
 
 func capacity(i: int) -> int:
 	var room := rails_from(i) * across(i) + length(i) - rails_from(i) if across(i) > 1 else length(i)
+	var extra := 0
+	if i == 0 and has_drop():
+		room -= (drop_out() - drop_in()) * across(0)
+		extra = int(drop()["holds"])
 	if table_at(i) == INF:
-		return int(room / GAP)
-	return int((room - TABLE_R * 2.0 * across(i)) / GAP) + TABLE_HOLDS
+		return int(room / GAP) + extra
+	return extra + int((room - TABLE_R * 2.0 * across(i)) / GAP) + TABLE_HOLDS
 
 ## The way down from the pallet, in degrees.
 func slope() -> float:
-	if belt(0).get("lift", false):
+	if has_drop():
 		return 0.0
 	return rad_to_deg(atan(DROP / maxf(length(0), 1.0)))
 
 func safe_slope() -> float:
-	return SAFE_SLOPE[1 if is_bottle else 0]
+	return drop().get("slope", DROPS["ramp"]["slope"])[1 if is_bottle else 0]
 
 func safe_speed() -> float:
 	return SAFE_SPEED[1 if is_bottle else 0]
@@ -189,10 +258,13 @@ func _lane(i: int, n: int) -> float:
 func _run_belt(i: int, dt: float) -> void:
 	var on := on_belt(i)
 	var v: float = belt(i)["speed"]
-	var t_in := table_in(i)
-	var t_out := table_out(i)
-	if t_in != INF:
-		_run_table(i, t_in, t_out, dt)
+	var gates: Array = []         # [on, off]: where something takes them off the belt and puts them back
+	if i == 0 and has_drop():
+		gates.append([drop_in(), drop_out()])
+		_run_drop(dt)
+	if table_at(i) != INF:
+		gates.append([table_in(i), table_out(i)])
+		_run_table(i, dt)
 	var end := length(i)
 	var steep := float(belt(i)["rail"]) - SAFE_RAIL
 	var tip := maxf(slope() - safe_slope(), 0.0) / 20.0 * 0.05 if i == 0 else 0.0
@@ -213,8 +285,10 @@ func _run_belt(i: int, dt: float) -> void:
 		var ahead := k - lanes(i, s)
 		if ahead >= 0:
 			limit = float(on[ahead][0]) - GAP
-		if s <= t_in and t_in != INF:
-			limit = t_in if ahead < 0 or float(on[ahead][0]) >= t_out else minf(limit, t_in)
+		for g: Array in gates:
+			if s <= g[0]:
+				limit = g[0] if ahead < 0 or float(on[ahead][0]) >= g[1] else minf(limit, g[0])
+				break
 		var want := s + v * dt
 		var got := maxf(s, minf(want, limit))
 		c[0] = got
@@ -238,22 +312,37 @@ func _run_belt(i: int, dt: float) -> void:
 
 ## On at one side of the round table while there's room, off at the other when the belt has room.
 ## On the table: [seconds it's been there, which ring it goes round on].
-func _run_table(i: int, t_in: float, t_out: float, dt: float) -> void:
+func _run_table(i: int, dt: float) -> void:
+	_hold(i, live["tables"][i], table_in(i), table_out(i), TABLE_HOLDS, TABLE_S, dt)
+
+func _run_drop(dt: float) -> void:
+	live["drop_t"] = maxf(float(live.get("drop_t", 0.0)) - dt, 0.0)
+	var c := _hold(0, on_drop(), drop_in(), drop_out(), int(drop()["holds"]), drop()["s"], dt, float(live["drop_t"]) <= 0.0)
+	if not c.is_empty():
+		live["drop_t"] = 1.0 / float(drop()["pace"])
+		if rng.randf() < drop_falls():
+			_fall(c)
+
+## Takes them off belt `i` at `t_in`, keeps each at least `secs`, puts them back at `t_out`.
+## Returns the one it put back, if it did.
+func _hold(i: int, held: Array, t_in: float, t_out: float, holds: int, secs: float, dt: float, may := true) -> Array:
 	var on := on_belt(i)
-	var held: Array = live["tables"][i]
+	var back: Array = []
 	for c: Array in held:
 		c[0] = float(c[0]) + dt
 	var past := 0                # how many are already beyond it
 	while past < on.size() and float(on[past][0]) >= t_out:
 		past += 1
 	var n := lanes(i, t_out)
-	if not held.is_empty() and float(held[0][0]) >= TABLE_S and (past < n or float(on[past - n][0]) - t_out >= GAP):
+	if may and not held.is_empty() and float(held[0][0]) >= secs and (past < n or float(on[past - n][0]) - t_out >= GAP):
 		held.pop_front()
-		on.insert(past, [t_out, _lane(i, past), 0.0])
+		back = [t_out, _lane(i, past), 0.0]
+		on.insert(past, back)
 		past += 1
-	while past < on.size() and float(on[past][0]) >= t_in - 0.5 and held.size() < TABLE_HOLDS and float(on[past][2]) <= 0.0:
+	while past < on.size() and float(on[past][0]) >= t_in - 0.5 and held.size() < holds and float(on[past][2]) <= 0.0:
 		on.remove_at(past)
 		held.append([0.0, held.size() / 10])
+	return back
 
 func _fall(c: Array) -> void:
 	c[2] = FALL_S
@@ -276,7 +365,8 @@ func bite(m: String) -> int:
 	return LEVELS[m][level(m)][2]
 
 func takes(m: String) -> float:
-	return LEVELS[m][level(m)][3] * (1.0 if is_bottle else CAN_PACE)
+	var rinsed := RINSED if m == "filler" and drop().get("rinse", false) else 1.0
+	return LEVELS[m][level(m)][3] * (1.0 if is_bottle else CAN_PACE) * rinsed
 
 ## The most this machine can do on its own, in containers a second.
 func top_speed(m: String) -> float:
@@ -288,6 +378,13 @@ func top_speed(m: String) -> float:
 		"labeler":
 			return minf(ROLL / (ROLL * takes(m) + ROLL_S), minf(float(belt(1)["speed"]), float(belt(2)["speed"]) * across(2)) / GAP)
 	return minf(bite(m) / takes(m), float(belt(2)["speed"]) / GAP)
+
+## The way down lets through less than any machine could do.
+func drop_is_slowest() -> bool:
+	return drop_pace() < top_speed(slowest())
+
+func drop_pace() -> float:
+	return float(drop().get("pace", INF))
 
 func slowest() -> String:
 	var out := "unload"
@@ -488,7 +585,11 @@ func hint() -> String:
 		return "Out of empties. Bring a pallet of empty %s to the unload table." % thing()
 	var lots := 1.0 + float(live["ran"]) / 40.0
 	if slope() > safe_slope() and float(live["falls"]) > lots:
-		return "The way down from the pallet is steep (%d°), so %s tip over. A longer first belt makes the ramp gentler, and a lift does away with it." % [roundi(slope()), thing()]
+		return "The way down from the pallet is steep (%d°), so %s tip over. A longer first belt makes it gentler, or pick another way down." % [roundi(slope()), thing()]
+	if drop_falls() > 0.0 and float(live["falls"]) > lots:
+		if drop().get("hurry", false):
+			return "The first belt is too fast for the step drops, so %s topple off them. Slow it down, or pick another way down." % thing()
+		return "%s knock each other over coming off the %s. A gentler way down would stop that." % [thing().capitalize(), str(drop()["name"]).to_lower()]
 	for i in 3:
 		if float(belt(i)["speed"]) > safe_speed() and float(live["falls"]) > lots:
 			return "A belt is so fast that %s fall over when they run into the queue. Slow it down." % thing()
@@ -500,6 +601,8 @@ func hint() -> String:
 	if float(live["ran"]) < 12.0:
 		return "Let it run for a moment to see where it slows down."
 	var slow := slowest()
+	if drop_is_slowest():
+		return "Bottleneck: the %s can't let them down any faster. Pick a quicker way down." % str(drop()["name"]).to_lower()
 	var why := {"unload": "The unload table can't keep up, so the filler waits for empties.",
 		"filler": "The filler is the slowest now, which is how most breweries want it: everything else keeps up with it.",
 		"labeler": "The labeler is the slowest. The filler ends up standing still with full %s." % thing(),

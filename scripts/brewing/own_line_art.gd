@@ -3,7 +3,7 @@
 # Takes the place of PackagingLineArt on the PackagingLine (whose position is the middle of the
 # filler). Everything is placed on the FLOOR, in px from there, and drawn as high above that as
 # the belt is at that point: BELT everywhere, but the first belt starts at the height of the
-# pallet's top layer and comes down (ramp or lift). Pictures: tools/blender/build_own_line.py.
+# pallet's top layer and comes down (LineSim.DROPS). Pictures: tools/blender/build_own_line.py.
 #
 # own["unload" | "labeler" | "packer"] = [x, y, flip]: its middle, and whether the line runs left
 # through it. own["belts"]: see LineSim.
@@ -23,7 +23,8 @@ const UNLOAD_DEEP := 26.0
 const LANE_HALF := 22.0            # floor a belt takes either side of its middle
 const PAD := HALF + 6.0 + PackagingLineSpec.PAD_W * 0.5     # a machine's middle → the pallet beside it
 const CASE_PADS := 1               # pallets for cases at the end
-const LIFT_AT := 44.0              # where the lift stands on the first belt
+const STEPS := 4
+const TOWERS := ["twist", "drum", "grip", "grip_rinse", "switchback", "spiral"]    # ways down with a picture of their own
 const OWN_DIR := "res://assets/brewery/own_line/"
 const LAMP := [Color(0.35, 0.90, 0.45), Color(0.98, 0.80, 0.25), Color(0.95, 0.32, 0.26)]    # busy, waiting, stuck
 
@@ -133,8 +134,16 @@ func _profile(i: int) -> Array:
 	var total := sim.length(i)
 	if i > 0 or total < 60.0:
 		return [Vector2(0, HIGH if i == 0 else BELT), Vector2(maxf(total, 1.0), HIGH if i == 0 else BELT)]
-	if sim.belt(0)["lift"]:
-		return [Vector2(0, HIGH), Vector2(LIFT_AT, HIGH), Vector2(LIFT_AT + 14.0, BELT), Vector2(total, BELT)]
+	if sim.has_drop():
+		var a := sim.drop_in()
+		var b := sim.drop_out()
+		var down := [Vector2(0, HIGH), Vector2(a, HIGH)]
+		if sim.drop_key() == "steps":
+			for n in range(1, STEPS + 1):
+				var s := lerpf(a, b, float(n) / STEPS)
+				down.append(Vector2(s - 1.0, lerpf(HIGH, BELT, float(n - 1) / STEPS)))
+				down.append(Vector2(s, lerpf(HIGH, BELT, float(n) / STEPS)))
+		return down + [Vector2(b, BELT), Vector2(total, BELT)]
 	var level: Array = [Vector2(0, HALF + 1.0)]
 	var hw := width(0) * 0.5
 	for s in _corners_at(0):
@@ -227,6 +236,7 @@ func _draw() -> void:
 			var p: Vector2 = a[0] + side
 			_add(p.y, _container.bind(p, height_at(i, float(c[0])), i, float(c[2]) > 0.0))
 		_on_table(i)
+	_on_drop()
 	_items.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 	for it: Array in _items:
 		(it[2] as Callable).call()
@@ -257,10 +267,17 @@ func _lay_belt(i: int) -> void:
 			else:
 				var name_: String = ("e" if maxf(pts[k - 1].x, pts[k + 1].x) > pts[k].x + 1.0 else "w") + ("n" if minf(pts[k - 1].y, pts[k + 1].y) < pts[k].y - 1.0 else "s")
 				_add(pts[k].y - hw - 5.0, _corner.bind(i, name_, pts[k], height_at(i, at[k])))
-	if i == 0 and sim.belt(0)["lift"] and last > 0:
-		_add((along(0, LIFT_AT)[0] as Vector2).y - 0.3, _centred.bind("lift", along(0, LIFT_AT + 6.0)[0]))
+	if i == 0 and last > 0:
+		if sim.drop_key() in TOWERS:
+			_add(_tower().y - 0.3, _centred.bind(sim.drop_key(), _tower()))
+		elif sim.drop_key() == "vacuum":
+			var fan: Vector2 = along(0, minf(74.0, sim.length(0) * 0.6))[0]
+			_add(fan.y - hw - 1.0, _centred.bind("vacuum", fan))
 	if last > 0:
 		_lay_rails(i)
+
+func _tower() -> Vector2:
+	return along(0, (sim.drop_in() + sim.drop_out()) * 0.5)[0]
 
 func _centred(key: String, at: Vector2, flip := false) -> void:
 	var t := pic(key)
@@ -283,13 +300,14 @@ func _leg(foot: Vector2, h: float) -> void:
 ## A straight stretch from floor point `a` (`sa` along the belt) to `b`, sloping if it does.
 func _strip(i: int, sa: float, sb: float, a: Vector2, b: Vector2) -> void:
 	var w := width(i)
-	var k := "w" if w == WIDTH_W else "n"
+	var chute := i == 0 and sim.drop_key() == "slide" and sa > sim.drop_in() - 0.5 and sb < sim.drop_out() + 0.5
+	var k := ("w" if w == WIDTH_W else "n") + ("_slide" if chute else "")
 	var ha := height_at(i, sa + 0.01)
 	var hb := height_at(i, sb - 0.01)
 	var from := a - Vector2(0, ha)
 	var to := b - Vector2(0, hb)
 	var runs := absf(a.x - b.x) > absf(a.y - b.y)
-	var legs := maxi(1, int(a.distance_to(b) / 70.0))
+	var legs := maxi(1, int(a.distance_to(b) / 70.0)) if a.distance_to(b) > 12.0 else 0       # none under a step
 	for n in legs:
 		var f := (n + 0.5) / legs
 		_leg(a.lerp(b, f) + (Vector2(0, w * 0.5) if runs else Vector2(w * 0.5 - 2.0, 0)), lerpf(ha, hb, f))
@@ -318,7 +336,7 @@ func _strip(i: int, sa: float, sb: float, a: Vector2, b: Vector2) -> void:
 	var along_ := (to - from) / maxf(sb - sa, 0.01)
 	var across_ := Vector2(0, w * 0.5 - 4.0) if runs else Vector2(w * 0.5 - 3.0, 0)
 	var s := ceilf((sa - fmod(_t * float(sim.belt(i)["speed"]), 9.0)) / 9.0) * 9.0 + fmod(_t * float(sim.belt(i)["speed"]), 9.0)
-	while s < sb:
+	while s < sb and not chute:
 		var p := from + along_ * (s - sa)
 		draw_line(p - across_, p + across_, Color(0.30, 0.31, 0.34, 0.8), 1.0)
 		s += 9.0
@@ -370,6 +388,44 @@ func _on_table(i: int) -> void:
 		var a: float = start + float(c[0]) * float(sim.belt(i)["speed"]) / 34.0 + int(c[1]) * 0.6
 		var p := mid + Vector2(cos(a), sin(a)) * r
 		_add(p.y, _container.bind(p, BELT, i))
+
+## Those on the way down: one behind the other, each as far along as it's had time for.
+func _on_drop() -> void:
+	if sim.own["belts"].is_empty() or not sim.has_drop() or sim.length(0) < 60.0:
+		return
+	var key := sim.drop_key()
+	var held := sim.on_drop()
+	var holds := float(sim.drop()["holds"])
+	for k in held.size():
+		var u := minf(float(held[k][0]) / float(sim.drop()["s"]), 1.0 - k / holds)
+		var h := lerpf(HIGH, BELT, u)
+		var off := Vector2.ZERO
+		match key:
+			"slide", "steps":
+				var s := lerpf(sim.drop_in(), sim.drop_out(), u)
+				var p: Vector2 = along(0, s)[0]
+				_add(p.y, _container.bind(p, height_at(0, s), 0))
+				continue
+			"twist":
+				_add(_tower().y - 0.2, _tumbling.bind(_tower() - Vector2(0, h), u * TAU))
+				continue
+			"spiral":
+				off = Vector2.from_angle(PI * 0.5 + u * TAU * 2.0) * 17.0
+			"drum":
+				off = Vector2.from_angle(-PI * 0.5 + u * TAU) * 15.0
+			"switchback":
+				var run := minf(u * 4.0, 3.999)
+				off = Vector2((-15.0 + 30.0 * fmod(run, 1.0)) * (1.0 if int(run) % 2 == 0 else -1.0), -13.5 + 9.0 * int(run))
+				h = lerpf(HIGH, BELT, int(run) / 3.0)
+		var at := _tower() + off
+		_add(_tower().y + (-0.35 if off.y < -3.0 and (key == "drum" or (key == "spiral" and u > 0.5)) else 0.1 + off.y * 0.001), _container.bind(at, h, 0))
+
+## Turning over as it drops, about its own middle.
+func _tumbling(at: Vector2, angle: float) -> void:
+	draw_set_transform(at - Vector2(0, 8), angle, Vector2.ONE)
+	if not _draw_real_product(Vector2(0, 8), {"filled": false, "closed": false, "labeled": false}):
+		_draw_sprite("can_open" if line_type == PackagingLineSpec.CAN else "bottle_empty", Vector2(0, 8))
+	draw_set_transform(Vector2.ZERO)
 
 # ── Containers ────────────────────────────────────────────────────
 

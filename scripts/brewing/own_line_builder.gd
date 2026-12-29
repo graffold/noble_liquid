@@ -395,7 +395,7 @@ static func price(d: Dictionary) -> int:
 		for k in range(1, pts.size()):
 			n += Vector2(float(pts[k][0]), float(pts[k][1])).distance_to(Vector2(float(pts[k - 1][0]), float(pts[k - 1][1]))) * BELT_PRICE
 		n += LineSim.TABLE_PRICE if int(b["table"]) >= 0 else 0
-		n += LineSim.LIFT_PRICE if b["lift"] else 0
+		n += int(LineSim.DROPS.get(b.get("drop", "ramp"), {}).get("price", 0))
 	for m: String in d["levels"]:
 		for k in int(d["levels"][m]):
 			n += LineSim.LEVELS[m][k + 1][1]
@@ -424,7 +424,7 @@ func _finish() -> void:
 	draft.erase("at")
 	if draft.has("live"):                 # what was on the belts stays on them
 		for i in 3:
-			var long := OwnLineBuilder.price({"belts": [{"pts": draft["belts"][i]["pts"], "table": -1, "lift": false}], "levels": {}}) / BELT_PRICE
+			var long := OwnLineBuilder.price({"belts": [{"pts": draft["belts"][i]["pts"], "table": -1}], "levels": {}}) / BELT_PRICE
 			for c: Array in draft["live"]["belts"][i]:
 				c[0] = minf(float(c[0]), long)
 			if int(draft["belts"][i]["table"]) < 0:

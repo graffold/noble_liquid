@@ -19,7 +19,7 @@ func _line(lens: Array, lv := {}, opts := {}) -> LineSim:
 		b["speed"] = float(opts.get("speed", 75.0))
 		b["rail"] = float(opts.get("rail", 12.0))
 		belts.append(b)
-	belts[0]["lift"] = opts.get("lift", false)
+	belts[0]["drop"] = opts.get("drop", "ramp")
 	if opts.has("table"):
 		belts[1]["pts"] = [[0, 0], [lens[1] / 2.0, 0], [lens[1], 0]]
 		belts[1]["table"] = 1
@@ -28,11 +28,11 @@ func _line(lens: Array, lv := {}, opts := {}) -> LineSim:
 	return s
 
 ## Bottles a game minute, once it's been going a while.
-func _rate(what: String, s: LineSim) -> float:
-	s.step(40.0)
+func _rate(what: String, s: LineSim, secs := 150.0) -> float:
+	s.step(minf(40.0, secs))
 	var from: int = s.live["cases"]
-	s.step(150.0)
-	var r := s.per_minute((int(s.live["cases"]) - from) / 150.0)
+	s.step(secs)
+	var r := s.per_minute((int(s.live["cases"]) - from) / secs)
 	print("  %-26s %.1f/min  slowest %s  falls %d  jams %d  | %s" % [what, r, s.slowest(), s.live["falls"], s.live["jams"], s.hint()])
 	return r
 
@@ -69,16 +69,43 @@ func _init() -> void:
 	var steep := _line([100, 200, 100], {"labeler": 1, "packer": 1})
 	_rate("steep ramp", steep)
 	_check(int(steep.live["falls"]) > 5 and "steep" in steep.hint(), "a short ramp tips bottles over, and it says so")
-	var lift := _line([100, 200, 100], {"labeler": 1, "packer": 1}, {"lift": true})
-	_rate("same, with a lift", lift)
-	_check(int(lift.live["falls"]) == 0, "a lift gets them down without tipping")
+	var lift := _line([100, 200, 100], {"labeler": 1, "packer": 1}, {"drop": "grip"})
+	_rate("same, grip lowerator", lift)
+	_check(int(lift.live["falls"]) == 0, "a grip lowerator gets them down without tipping")
+	# ── Every way down has its own strengths ──
+	var lv := {"labeler": 1, "packer": 1}
+	var got := {}
+	for cans: bool in [false, true]:
+		for key: String in LineSim.DROPS:
+			var w := _line([140, 200, 100], lv, {"drop": key, "cans": cans, "across": [3, 3, 1]})
+			got[[key, cans]] = [_rate("%s, %s" % [key, "cans" if cans else "bottles"], w, 60.0), int(w.live["falls"]), w]
+	_check(got[["slide", false]][1] > got[["slide", true]][1], "a slide is harder on glass than on cans")
+	_check(got[["twist", false]][0] < got[["ramp", false]][0], "a twist rinser is a bad idea for bottles")
+	_check(got[["twist", true]][1] < 8 and got[["twist", true]][2].takes("filler") < got[["grip", true]][2].takes("filler"), "...and good with cans, which come to the filler rinsed")
+	_check(got[["vacuum", true]][1] == 0 and got[["vacuum", false]][1] > 0 and got[["ramp", true]][1] > 0, "suction holds cans on a steep ramp, not glass")
+	for key: String in ["drum", "grip", "grip_rinse", "switchback", "spiral"]:
+		_check(got[[key, false]][1] == 0 and got[[key, true]][1] == 0, "%s never tips them" % key)
+	_check(got[["steps", false]][1] == 0, "step drops are steady on a slow belt")
+	var hurry := _line([140, 200, 100], lv, {"drop": "steps", "speed": 110.0})
+	_rate("steps, belts at 110", hurry)
+	_check(int(hurry.live["falls"]) > 5, "...and not on a fast one")
+	var quick := {"labeler": 2, "packer": 2, "filler": 2, "unload": 2}
+	var rinsed := _rate("fast labeler, grip + rinser", _line([240, 300, 100], {"labeler": 2, "packer": 2}, {"drop": "grip_rinse", "across": [3, 3, 1]}))
+	_check(rinsed > _rate("fast labeler, grip", _line([240, 300, 100], {"labeler": 2, "packer": 2}, {"drop": "grip", "across": [3, 3, 1]})), "rinsing on the way down makes filling quicker")
+	var held := _line([240, 300, 100], quick, {"drop": "drum", "across": [3, 3, 1]})
+	var wound := _line([240, 300, 100], quick, {"drop": "spiral", "across": [3, 3, 1]})
+	_check(_rate("fast line, drum", held) < _rate("fast line, spiral", wound) and held.drop_is_slowest() and "drum" in held.hint(), "a drum holds back a fast line, and it says so")
+	_check(wound.capacity(0) > held.capacity(0) + 20, "a spiral holds spares")
+	held.set_drop("ramp")
+	_check(held.on_drop().is_empty(), "swapping it leaves nothing behind")
+
 	var fast := _line([240, 200, 100], {"labeler": 1, "packer": 1}, {"speed": 150.0})
 	_check(_rate("belts at 150", fast) < both and "fast" in fast.hint(), "belts too fast knock bottles over")
 	_check(_rate("belts at 25", _line([240, 200, 100], {"labeler": 1, "packer": 1}, {"speed": 25.0})) < both, "belts too slow starve the filler")
 	_rate("cans, new line", _line([240, 100, 100], {}, {"cans": true}))
 
 	# ── Nothing goes missing ──
-	for shape: Dictionary in [{}, {"table": true}, {"across": [3, 3, 2]}, {"rail": 45.0, "speed": 120.0}]:
+	for shape: Dictionary in [{}, {"table": true}, {"across": [3, 3, 2]}, {"rail": 45.0, "speed": 120.0}, {"drop": "slide"}, {"drop": "spiral", "table": true}, {"drop": "drum"}]:
 		var z := _line([240, 200, 100], {}, shape)
 		var n := {"empties": 100, "beer": 0, "cases": 0}
 		z.take_empty = func() -> bool:

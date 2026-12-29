@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dq2s3ftkpqqpi"
-path="res://.godot/imported/lift.png-7530d535ba71af354d27e14a7fc9d06f.ctex"
+uid="uid://c6644k05vje2r"
+path="res://.godot/imported/belt_n_slide_v.png-962889e2dc915e4fa8112111f3c9168d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/brewery/own_line/lift.png"
-dest_files=["res://.godot/imported/lift.png-7530d535ba71af354d27e14a7fc9d06f.ctex"]
+source_file="res://assets/brewery/own_line/belt_n_slide_v.png"
+dest_files=["res://.godot/imported/belt_n_slide_v.png-962889e2dc915e4fa8112111f3c9168d.ctex"]
 
 [params]
 

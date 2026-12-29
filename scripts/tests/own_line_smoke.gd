@@ -123,9 +123,14 @@ func _run() -> void:
 	panel._rail.value = 12
 	_check(bot.own["belts"][0]["speed"] == 90.0 and bot.own["belts"][0]["rail"] == 12.0, "belt speed and railings")
 	var before: float = em.money
-	panel._toggle_lift()
-	_check(before - em.money == LineSim.LIFT_PRICE and bot.own_art().sim.slope() == 0.0, "a lift instead of a ramp")
-	panel._toggle_lift()
+	panel._show_ways(true)
+	_check(panel._way_rows.size() == LineSim.DROPS.size() and not panel._main.visible, "a list of ways down")
+	for key: String in LineSim.DROPS:
+		panel._set_drop(key)
+		await _wait(2)
+		_check(bot.own["belts"][0]["drop"] == key and before - em.money == LineSim.DROPS[key]["price"], "%s fitted and paid for" % key)
+	panel._set_drop("ramp")
+	panel._show_ways(false)
 	_check(em.money == before, "...and its money back")
 	panel._upgrade("labeler")
 	_check(int(bot.own["levels"]["labeler"]) == 1 and em.money < before, "a better labeler")

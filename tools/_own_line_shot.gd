@@ -1,6 +1,7 @@
 # Pictures of a line the player lays out themselves, in the starting brewery (needs a window):
 #   Godot --path . --fixed-fps 60 -s res://tools/_own_line_shot.gd -- out=<dir>/ [can]
-# Writes own_line_laying.png (half laid), own_line_panel.png (running, being tuned), own_line_floor.png.
+# Writes own_line_laying.png (half laid), own_line_panel.png (running, being tuned), own_line_ways.png
+# (the list of ways down from the pallet), own_line_floor.png.
 # render_loop_enabled is off between pictures to save time: it needs --fixed-fps, and has to go if
 # the brewery gets GPU particles.
 extends SceneTree
@@ -85,6 +86,12 @@ func _process(_dt: float) -> bool:
 	if _f == 415: RenderingServer.render_loop_enabled = true
 	if _f == 420:
 		_shot("own_line_panel")
+		_pl.own_art().sim.set_drop("spiral")
+		_pl.own_art().relay()
+		current_scene.get_node("OwnLinePanel")._show_ways(true)
+	if _f == 424: RenderingServer.render_loop_enabled = true
+	if _f == 427:
+		_shot("own_line_ways")
 		var p = current_scene.get_node("OwnLinePanel")
 		p.visible = false
 		p._cam.position.x -= 192.0 / p._cam.zoom.x

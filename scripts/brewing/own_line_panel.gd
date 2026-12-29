@@ -21,11 +21,15 @@ var _rail: HSlider
 var _speed_lbl: Label
 var _rail_lbl: Label
 var _belt_lbl: Label
-var _lift: Button
+var _main: Control
+var _ways: Control                 # the list of ways down, in place of the rest
+var _way_btn: Button
+var _way_rows: Dictionary = {}     # way down → its button
 var _rate: Label
 var _hint: Label
 var _run_btn: Button
 var _msg: Label
+var _ways_msg: Label
 var _cam: Camera2D
 var _cam_was: Camera2D
 
@@ -56,6 +60,7 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 5)
 	panel.add_child(v)
+	_main = v
 	_label(v, "Your %s line" % ("bottling" if _sim().is_bottle else "canning"), 22, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
 	_rate = _label(v, "", 14)
 	for m: String in LineSim.MACHINES:
@@ -75,6 +80,7 @@ func _ready() -> void:
 	h = _row(v)
 	_button(h, "Take it apart", _take_apart)
 	_button(h, "Close", _close)
+	_ways_down(panel)
 	_refresh()
 	_look_at_line()
 	get_node("/root/MenuStack").focus_first_control(v)
@@ -137,10 +143,9 @@ func _machine_row(v: Control, m: String) -> void:
 	_ups[m] = b
 
 func _belt_rows(v: Control) -> void:
-	_label(v, "Belts", 15, NLStyle.GOLD)
 	var h := _row(v)
 	for i in 3:
-		_tabs.append(_button(h, ["1st", "2nd", "3rd"][i], func() -> void: _at = i))
+		_tabs.append(_button(h, ["1st belt", "2nd belt", "3rd belt"][i], func() -> void: _at = i))
 	_belt_lbl = _label(v, "", 13, NLStyle.CHALK_SOFT)
 	h = _row(v)
 	_speed_lbl = _label(h, "", 13)
@@ -153,7 +158,7 @@ func _belt_rows(v: Control) -> void:
 		_wide.append(_button(h, "%d wide" % n, _set_across.bind(n)))
 	h = _row(v)
 	_button(h, "Lay this belt again", _again)
-	_lift = _button(h, "", _toggle_lift)
+	_way_btn = _button(h, "Ways down", _show_ways.bind(true))
 
 func _slider(to: Control, from: float, upto: float, step: float, key: String) -> HSlider:
 	var s := HSlider.new()
@@ -188,9 +193,41 @@ func _pay(change: Callable, undo: Callable) -> void:
 		undo.call()
 		_msg.text = "You can't afford that yet."
 
-func _toggle_lift() -> void:
-	var flip := func() -> void: _sim().belt(0)["lift"] = not _sim().belt(0)["lift"]
-	_pay(flip, flip)
+## Every way of getting them down from the pallet, with what it's good and bad at.
+func _ways_down(panel: Control) -> void:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	v.visible = false
+	panel.add_child(v)
+	_ways = v
+	_label(v, "Ways down from the pallet", 20, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
+	_label(v, "The pallet's top layer is higher than the filler. Try any of them: you get the old one's price back.", 12, NLStyle.CHALK_SOFT)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	v.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 3)
+	scroll.add_child(list)
+	for key: String in LineSim.DROPS:
+		_way_rows[key] = _button(list, "", _set_drop.bind(key))
+		_label(list, LineSim.DROPS[key]["about"], 12)
+	_ways_msg = _label(v, "", 13, NLStyle.GOLD)
+	_button(v, "Back", _show_ways.bind(false))
+
+func _show_ways(on: bool) -> void:
+	_ways.visible = on
+	_main.visible = not on
+	get_node("/root/MenuStack").focus_first_control(_ways if on else _main)
+
+func _set_drop(key: String) -> void:
+	var was := _sim().drop_key()
+	if key == was:
+		return
+	_pay(_sim().set_drop.bind(key), _sim().set_drop.bind(was))
+	_ways_msg.text = _msg.text if _msg.text != "" else "%s fitted." % LineSim.DROPS[key]["name"]
 
 func _upgrade(m: String) -> void:
 	var n := _sim().level(m)
@@ -242,7 +279,7 @@ func _refresh() -> void:
 		var top := s.per_minute(s.top_speed(m))
 		_busy_lbls[m].text = "%s: up to %.0f a min\n%s" % [LineSim.NAMES[m], top,
 			"%s, %d%% busy" % [STATES[now], roundi(s.share(m, LineSim.BUSY) * 100.0)] if on else str(LineSim.LEVELS[m][s.level(m)][0])]
-		_busy_lbls[m].add_theme_color_override("font_color", NLStyle.GOLD if m == slow else NLStyle.CHALK)
+		_busy_lbls[m].add_theme_color_override("font_color", NLStyle.GOLD if m == slow and not s.drop_is_slowest() else NLStyle.CHALK)
 		var next := s.level(m) + 1
 		var more: bool = next < LineSim.LEVELS[m].size()
 		_ups[m].text = "%s\n$%d" % [LineSim.LEVELS[m][next][0], LineSim.LEVELS[m][next][1]] if more else "Best there is"
@@ -260,20 +297,27 @@ func _refresh_belt(s: LineSim) -> void:
 		_wide[n].modulate.a = 1.0 if n + 1 == s.across(_at) else 0.55
 	_belt_lbl.text = "%s: %d of %d %s" % [BELT_NAMES[_at], s.on_belt(_at).size() + s.on_table(_at), s.capacity(_at), s.thing()]
 	if _at == 0:
-		_belt_lbl.text += ". Comes down by lift" if b["lift"] else ". Slopes %d°" % roundi(s.slope())
+		_belt_lbl.text += "\n%s, %s" % [s.drop()["name"], "up to %.0f a min" % s.per_minute(s.drop_pace()) if s.has_drop() else "%d° steep" % roundi(s.slope())]
+	_belt_lbl.add_theme_color_override("font_color", NLStyle.GOLD if _at == 0 and s.drop_is_slowest() else NLStyle.CHALK_SOFT)
+	for key: String in _way_rows:
+		var mine := key == s.drop_key()
+		_way_rows[key].text = "%s  %s" % [LineSim.DROPS[key]["name"], "(fitted)" if mine else ("$%d" % LineSim.DROPS[key]["price"] if LineSim.DROPS[key]["price"] > 0 else "free")]
+		_way_rows[key].modulate.a = 1.0 if mine else 0.8
 	_speed_lbl.text = "Speed %d" % int(b["speed"])
 	_rail_lbl.text = "Railings %d°" % int(b["rail"])
 	_speed.set_value_no_signal(float(b["speed"]))
 	_rail.set_value_no_signal(float(b["rail"]))
 	_rail.editable = s.across(_at) > 1
 	_rail_lbl.modulate.a = 1.0 if _rail.editable else 0.45
-	_lift.disabled = _at != 0
-	_lift.text = "Back to a ramp" if s.belt(0)["lift"] else "Fit a lift $%d" % LineSim.LIFT_PRICE
+	_way_btn.disabled = _at != 0
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		_close()
+		if _ways.visible:
+			_show_ways(false)
+		else:
+			_close()
 
 func _close() -> void:
 	if is_queued_for_deletion():
