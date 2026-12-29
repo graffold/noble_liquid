@@ -25,7 +25,8 @@ const PIPE_SNAP := 26.0
 const MALT := {"malt_pallet": "pallet", "malt_rack": "rack", "malt_bins": "bins"}
 
 ## The pieces that run themselves → true if they come with every part fitted.
-const TANKS := {"hot_water_tank": false, "hot_water_tank_auto": true, "cold_water_tank": false, "cold_water_tank_auto": true}
+const TANKS := {"hot_water_tank": false, "hot_water_tank_auto": true, "cold_water_tank": false, "cold_water_tank_auto": true,
+		"caustic_tank": false, "caustic_tank_auto": true, "acid_tank": false, "acid_tank_auto": true, "cip_pathway": false, "cip_pathway_auto": true}
 
 ## foot = the floor it takes (px, from its spot).
 const ITEMS := {
@@ -50,6 +51,12 @@ const ITEMS := {
 	"hot_water_tank_auto": {"name": "Self-filling hot water tank", "price": 1400, "kind": "solid", "foot": Rect2(-35, -23, 73, 46)},
 	"cold_water_tank": {"name": "Cold water tank (empty, add parts)", "price": 300, "kind": "solid", "foot": Rect2(-35, -23, 73, 46)},
 	"cold_water_tank_auto": {"name": "Self-filling cold water tank", "price": 1300, "kind": "solid", "foot": Rect2(-35, -23, 73, 46)},
+	"caustic_tank": {"name": "Caustic tank (empty, add parts)", "price": 450, "kind": "solid", "foot": Rect2(-35, -23, 73, 70)},
+	"caustic_tank_auto": {"name": "Self-dosing caustic tank", "price": 2400, "kind": "solid", "foot": Rect2(-35, -23, 73, 70)},
+	"acid_tank": {"name": "Acid tank (empty, add parts)", "price": 450, "kind": "solid", "foot": Rect2(-35, -23, 73, 70)},
+	"acid_tank_auto": {"name": "Self-dosing acid tank", "price": 2100, "kind": "solid", "foot": Rect2(-35, -23, 73, 70)},
+	"cip_pathway": {"name": "Cleaning pathway (outlet and return)", "price": 500, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
+	"cip_pathway_auto": {"name": "Cleaning pathway with bypass and meter", "price": 1700, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
 }
 
 var item: String = ""
@@ -99,29 +106,75 @@ static func put(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> Cellar
 		tree.root.get_node("MaltStorage").changed.emit()
 	return g
 
+## The lowest pathway number nobody has yet (0 = they're all built).
+static func _free_number(tree: SceneTree) -> int:
+	for n in range(1, CipPathway.COUNT + 1):
+		if tree.root.get_node("TankAutomation").pathway(n).is_empty():
+			return n
+	return 0
+
 static func _blank_tank(id: String) -> Dictionary:
-	return LevelControl.new_state(TANKS[id], id.begins_with("cold"))
+	var kind := id.get_slice("_", 0)
+	if kind == "cip":
+		return CipPathway.new_state(1, TANKS[id])
+	return ChemTank.new_state(kind, TANKS[id]) if ChemTank.KINDS.has(kind) else LevelControl.new_state(TANKS[id], kind == "cold")
 
 ## A new tank's state. One that was just picked up goes back the way it was, as far as the
 ## parts in the player's inventory allow.
 static func _tank_state(tree: SceneTree, id: String) -> Dictionary:
 	var s := _blank_tank(id)
-	if _last_setup.is_empty() or _last_setup["factory"] != s["factory"] or _last_setup["cold"] != s["cold"]:
+	if CipPathway.is_path(s):
+		s["pathway"] = _free_number(tree)
 		return s
-	for k: String in ["low_at", "high_at", "start_at", "stop_at"]:
-		s[k] = _last_setup[k]
-	for part: String in LevelControl.PARTS:
+	if _last_setup.is_empty() or _last_setup["factory"] != s["factory"] or _last_setup["cold"] != s["cold"] or _last_setup.get("chem", "") != s.get("chem", ""):
+		return s
+	for k: String in ["low_at", "high_at", "start_at", "stop_at", "source", "target", "rate", "heat_to", "path"]:
+		if s.has(k):
+			s[k] = _last_setup[k]
+	var parts := ChemTank.parts_for(s)
+	for part: String in parts:
 		if _last_setup[part] and not s[part]:
-			s[part] = tree.root.get_node("CraftingInventory").remove(LevelControl.PARTS[part]["item"])
+			s[part] = tree.root.get_node("CraftingInventory").remove(parts[part]["item"])
 	_last_setup = {}
 	return s
 
 ## Parts the player fitted go back in their inventory.
 func _strip_tank() -> void:
-	_last_setup = (entry[4] as Dictionary).duplicate()
-	for part: String in LevelControl.PARTS:
+	if not CipPathway.is_path(entry[4]):
+		_last_setup = (entry[4] as Dictionary).duplicate()
+	var parts := ChemTank.parts_for(entry[4])
+	for part: String in parts:
 		if entry[4][part] and not (entry[4]["factory"] and part != "radar"):
-			get_node("/root/CraftingInventory").add(LevelControl.PARTS[part]["item"])
+			get_node("/root/CraftingInventory").add(parts[part]["item"])
+
+## Why it can't be picked up ("" = it can).
+func busy_reason() -> String:
+	if not TANKS.has(item) or not CipPathway.is_path(entry[4]):
+		return ""
+	var clean: String = get_node("/root/TankAutomation").clean_on(entry[4]["pathway"])
+	return "" if clean == "" else "This pathway is cleaning %s. Finish that clean first." % clean
+
+## The piece that is pathway `n`, or null.
+static func pathway_piece(tree: SceneTree, n: int) -> CellarGear:
+	for g: CellarGear in tree.get_nodes_in_group(GROUP):
+		if TANKS.has(g.item) and g.entry[4].get("pathway", 0) == n:
+			return g
+	return null
+
+## The vessel this pathway is cleaning (-1 = none), as CipPumpCart.
+func bound_tank_id() -> int:
+	var cips: Dictionary = get_node("/root/CipSupplies").active_cips
+	for id in cips:
+		if int(cips[id].get("path", 0)) == entry[4]["pathway"]:
+			return int(id)
+	return -1
+
+# A pathway's ends, for the hoses CipTankFx runs to the vessel it cleans.
+func outlet_global() -> Vector2:
+	return to_global(HotWaterTankArt.spot(HotWaterTankArt.PATH_OUT) * Vector2(-1.0 if flipped else 1.0, 1.0))
+
+func inlet_global() -> Vector2:
+	return to_global(HotWaterTankArt.spot(HotWaterTankArt.PATH_BACK) * Vector2(-1.0 if flipped else 1.0, 1.0))
 
 func take_away() -> void:
 	if TANKS.has(item):
@@ -249,6 +302,8 @@ static func settle(tree: SceneTree, id: String, pos: Vector2) -> Vector2:
 ## Why something is in the way at `pos` ("" = nothing). Whether that's brewery floor at
 ## all is Build Mode's to say.
 static func blocked(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> String:
+	if id.begins_with("cip_pathway") and _free_number(tree) == 0:
+		return "There's only room for %d cleaning pathways" % CipPathway.COUNT
 	if ITEMS[id]["kind"] == "flat":
 		return ""
 	var foot := foot_at(id, pos, flip)

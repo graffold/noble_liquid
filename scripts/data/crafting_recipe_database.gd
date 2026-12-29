@@ -196,6 +196,10 @@ static func _build() -> void:
 		_r("radar_level_sensor",   "Radar Level Sensor",   "metal", {"stainless_bar": 1, "copper": 2, "silicon": 1}),
 		_r("auto_valve",           "Automatic Valve",      "metal", {"valve": 1, "copper": 1, "iron_bar": 1}),
 		_r("control_box",          "Control Box",          "metal", {"copper": 2, "iron_bar": 1, "plank": 1}),
+		_r("bypass_valve",         "Bypass and Valve",     "metal", {"pipe": 3, "valve": 1, "copper": 1, "gasket": 2}),
+		_r("conductivity_meter",   "Conductivity Meter",   "metal", {"stainless_bar": 1, "copper": 1, "graphite": 1, "silicon": 1}),
+		_r("dosing_pump",          "Dosing Pump",          "metal", {"pipe": 1, "spring": 1, "copper": 1, "gasket": 1}),
+		_r("tank_heater",          "Tank Heater",          "metal", {"heating_coil": 1, "copper": 1, "gasket": 1}),
 		# ── Molds (Glass Station tools — owned, not consumed per use) ──
 		_r("handle_mold",       "Handle Mold",       "metal", {"iron_bar": 2, "steel_sheet": 1}),
 		_r("can_mold",          "Can Mold",          "metal", {"iron_bar": 2, "steel_sheet": 1}),

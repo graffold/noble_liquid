@@ -648,6 +648,9 @@ func _draw_head(running: bool) -> void:
 func _cart():
 	if get_tree() == null:
 		return null
+	var path := int((tank.get("cip_inputs") as Dictionary).get("path", 0)) if tank.get("cip_inputs") is Dictionary else 0
+	if path > 0:
+		return CellarGear.pathway_piece(get_tree(), path)
 	var carts: Array = get_tree().get_nodes_in_group("cip_pump")
 	return carts[0] if not carts.is_empty() else null
 

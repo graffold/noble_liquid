@@ -1608,7 +1608,7 @@ func _sync_cip_registry() -> void:
 		if cs.has_method("clear_cip_status"):
 			cs.clear_cip_status(tank_id)
 	elif cs.has_method("set_cip_status"):
-		cs.set_cip_status(tank_id, get_display_name(), cip_phase, cip_start_gm, cip_end_gm)
+		cs.set_cip_status(tank_id, get_display_name(), cip_phase, cip_start_gm, cip_end_gm, int(cip_inputs.get("path", 0)))
 
 ## Start the caustic cycle running in the background for `minutes` game-minutes.
 func start_cip_caustic(minutes: int, inputs: Dictionary) -> void:
@@ -1681,6 +1681,8 @@ func apply_cip(result: Dictionary) -> void:
 	var cleanliness: float = float(result.get("cleanliness", 0.0))
 	# clean() resets the vessel to EMPTY/clean and clears batch data. It does NOT
 	# touch the sanitation fields below, so set them afterward.
+	if not is_clean:
+		beer_stone = minf(beer_stone + CipSession.BEER_STONE_PER_BATCH, 1.0)   # acid takes it off
 	clean()
 	pending_infection_chance = float(result.get("infection_chance", 0.5))
 	last_cip_band = String(result.get("band", ""))

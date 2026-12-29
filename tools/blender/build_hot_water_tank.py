@@ -1,4 +1,4 @@
-# build_hot_water_tank.py - the self-filling hot and cold water tanks (scripts/automation/).
+# build_hot_water_tank.py - the cleaning tanks: hot and cold water, caustic and acid (scripts/automation/).
 #
 #   python tools/blender/build_hot_water_tank.py        (needs: pip install bpy pillow)
 #
@@ -30,9 +30,12 @@ def wall_y(x):
     return -math.sqrt(R * R - (x - CX) ** 2)
 
 
-def tank(cold=False):
+BANDS = {"hot": (.80, .25, .17), "cold": (.16, .42, .78), "caustic": (.46, .24, .66), "acid": (.18, .58, .30)}
+
+
+def tank(kind="hot"):
     s, d = g.steel(), g.dsteel()
-    red = g.mat("coldblue", (.16, .42, .78), 0, .42) if cold else g.mat("hotred", (.80, .25, .17), 0, .42)
+    red = g.mat("band_" + kind, BANDS[kind], 0, .42)
     # skid frame on feet
     for y in (-.38, .38):
         g.box((.02, y, .13), (1.30, .07, .08), d, .01)
@@ -104,8 +107,72 @@ def empty_sensor():
     return SIZE
 
 
-def cold_tank():
-    return tank(cold=True)
+def pathway():
+    """A stand with a pump, the outlet pipe to the tank being cleaned (top) and the return (below)."""
+    st, d = g.steel(), g.dsteel()
+    for x in (-.66, .66):
+        g.box((x, .12, .60), (.06, .06, 1.20), d, .01)
+        g.box((x, 0, .04), (.08, .62, .06), d, .01)
+    g.box((0, .12, .10), (1.32, .05, .05), d, .01)
+    g.box((0, .12, 1.19), (1.38, .07, .06), d, .01)
+    # pump and motor on a plate
+    g.box((-.30, -.06, .12), (.62, .30, .04), d, .01)
+    g.cyl((-.52, -.08, .27), (-.42, -.08, .27), .12, st, bev=.015)
+    g.cyl((-.42, -.08, .27), (-.10, -.08, .27), .085, g.blue(), bev=.02)
+    # outlet: out of the pump, up and across to the right
+    out = g.mat("out", (.18, .55, .40), 0, .42)
+    g.tube([(-.50, -.08, .38), (-.50, -.08, .70), (-.50, -.08, .90), (-.44, -.08, .97), (-.30, -.08, .98), (.30, -.08, .98), (.92, -.08, .98)], .036, st)
+    g.cyl((.70, -.08, .98), (.78, -.08, .98), .052, out)
+    g.cyl((.92, -.08, .98), (.95, -.08, .98), .060, d)
+    # return: in from the right, along, and down to the pump's inlet
+    back = g.mat("back", (.90, .55, .16), 0, .42)
+    g.tube([(.92, -.08, .58), (.30, -.08, .58), (-.60, -.08, .58), (-.72, -.08, .56), (-.76, -.08, .46), (-.76, -.08, .34), (-.70, -.08, .27), (-.54, -.08, .27)], .036, st)
+    g.cyl((.70, -.08, .58), (.78, -.08, .58), .052, back)
+    g.cyl((.92, -.08, .58), (.95, -.08, .58), .060, d)
+    # number plate on the top rail
+    g.box((0, .06, 1.33), (.30, .03, .22), g.white(), .02)
+    return SIZE
+
+
+def bypass():
+    """Joins the outlet to the return, with a valve, so a tank can go round on its own."""
+    st, x = g.steel(), .44
+    g.cyl((x, -.08, .60), (x, -.08, .96), .034, st)
+    for z in (.63, .93):
+        g.cyl((x, -.08, z - .015), (x, -.08, z + .015), .058, g.dsteel())
+    g.cyl((x, -.08, .72), (x, -.08, .84), .055, g.dsteel())
+    g.cyl((x, -.12, .78), (x, -.20, .78), .025, st)
+    g.box((x, -.24, .78), (.17, .10, .15), g.yellow(), .02)
+    return SIZE
+
+
+def return_meter():
+    """The conductivity meter, on the return."""
+    x, y, z = .02, -.08, .58
+    g.cyl((x - .07, y, z), (x + .07, y, z), .055, g.dsteel())
+    g.cyl((x, y - .04, z), (x, y - .13, z), .034, g.steel())
+    g.box((x, y - .18, z + .03), (.24, .10, .24), g.white(), .02)
+    g.box((x, y - .235, z + .06), (.17, .012, .10), g.mat("lcd2", (.35, .75, .95), 0, .3), .004)
+    return SIZE
+
+
+def doser():
+    """A jug of chemical with a little pump on it, feeding the tank's outlet."""
+    x, y = .34, -.74
+    g.cyl((x, y, 0), (x, y, .30), .13, g.mat("jug", (.88, .90, .86), 0, .4), bev=.03)
+    g.cyl((x, y, .10), (x, y, .20), .132, g.yellow())
+    g.box((x, y, .37), (.17, .14, .13), g.mat("doserbox", (.18, .30, .52), 0, .4), .02)
+    g.cyl((x, y - .07, .38), (x, y - .085, .38), .035, g.white())
+    g.tube([(x + .08, y, .38), (x + .16, y + .02, .42), (x + .10, y + .16, .40), (CX + .04, -.46, .27)], .013, g.black())
+    return SIZE
+
+
+def heater():
+    x, z = -.17, .56
+    y = wall_y(x)
+    g.cyl((x, y + .03, z), (x, y - .03, z), .075, g.steel())
+    g.cyl((x, y - .03, z), (x, y - .17, z), .062, g.mat("heatred", (.85, .16, .10), 0, .4), bev=.015)
+    return SIZE
 
 
 def radar():
@@ -143,12 +210,12 @@ def soften(path):
     im.save(path)
 
 
-def ready_made(kind):
+def ready_made(name, parts=("valve", "control_box")):
     """The tank you buy finished: the same picture with the valve and control box on it."""
-    im = Image.open(g.GEAR / f"{kind}_water_tank.png").convert("RGBA")
-    for part in ("valve", "control_box"):
+    im = Image.open(g.GEAR / f"{name}.png").convert("RGBA")
+    for part in parts:
         im.alpha_composite(Image.open(OUT / f"part_{part}.png").convert("RGBa").resize(im.size, Image.LANCZOS).convert("RGBA"))
-    im.save(g.GEAR / f"{kind}_water_tank_auto.png")
+    im.save(g.GEAR / f"{name}_auto.png")
 
 
 if __name__ == "__main__":
@@ -159,13 +226,24 @@ if __name__ == "__main__":
         big("tank_big", tank, True)
         soften(g.GEAR / "hot_water_tank.png")
         soften(OUT / "tank_big.png")
-        ready_made("hot")
-    if not want or "cold_tank" in want:
-        g.render("cold_water_tank", g.GEAR, cold_tank)
-        big("tank_big_cold", cold_tank, True)
-        soften(g.GEAR / "cold_water_tank.png")
-        soften(OUT / "tank_big_cold.png")
-        ready_made("cold")
-    for f in (valve, control_box, sensor, empty_sensor, radar):
+    for kind, name in (("cold", "cold_water_tank"), ("caustic", "caustic_tank"), ("acid", "acid_tank")):
+        if not want or kind + "_tank" in want:
+            g.render(name, g.GEAR, lambda: tank(kind))
+            big("tank_big_" + kind, lambda: tank(kind), True)
+            soften(g.GEAR / f"{name}.png")
+            soften(OUT / f"tank_big_{kind}.png")
+    if not want or "pathway" in want:
+        g.render("cip_pathway", g.GEAR, pathway)
+        big("pathway_big", pathway, True)
+        soften(g.GEAR / "cip_pathway.png")
+        soften(OUT / "pathway_big.png")
+    for f in (valve, control_box, sensor, empty_sensor, radar, doser, heater, bypass, return_meter):
         if not want or f.__name__ in want:
             big("part_" + f.__name__, f, False)
+    if not want or "ready" in want:
+        ready_made("hot_water_tank")
+        ready_made("cold_water_tank")
+        chem = ("valve", "control_box", "doser")
+        ready_made("caustic_tank", chem + ("heater",))
+        ready_made("acid_tank", chem)
+        ready_made("cip_pathway", ("bypass", "return_meter"))

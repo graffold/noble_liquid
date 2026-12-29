@@ -1,4 +1,4 @@
-# hot_water_tank_menu.gd — set up a hot or cold water tank: fit parts, place the sensors, try it.
+# hot_water_tank_menu.gd — set up a hot or cold water tank (ChemTankMenu adds the chemical): fit parts, place the sensors, try it.
 #   HotWaterTankMenu.open(gear_entry)
 # The tank keeps running while this is open (the rest of the game waits), so the player
 # sees at once what a change does.
@@ -6,9 +6,10 @@ class_name HotWaterTankMenu
 extends CanvasLayer
 
 const MINUTES_PER_SEC := 1.5   # game minutes per real second while the menu is open
-const ZOOM := 4.4
 const GRAB := 34.0             # px round a sensor that picks it up
 
+var zoom := 4.4
+var _art_at := Vector2(208, 400)
 var _entry: Array
 var _s: Dictionary
 var _art: HotWaterTankArt
@@ -22,13 +23,17 @@ var _msg: Label
 var _supply: Button
 var _drain: Button
 var _rows: Dictionary = {}     # part → its button
+var _paths: Array[Button] = []
 var _sliders: Dictionary = {}  # "low" / "high" → {label, slider}
 
 static func open(entry: Array) -> void:
+	_show(HotWaterTankMenu.new(), entry)
+
+static func _show(m: HotWaterTankMenu, entry: Array) -> void:
 	var scene := (Engine.get_main_loop() as SceneTree).current_scene
 	if entry.size() < 5 or scene == null or scene.get_node_or_null("HotWaterTankMenu") != null:
+		m.free()
 		return
-	var m := HotWaterTankMenu.new()
 	m.name = "HotWaterTankMenu"
 	m._entry = entry
 	m._s = entry[4]
@@ -55,17 +60,10 @@ func _ready() -> void:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 7)
 	cols.add_child(v)
-	_label(v, "Cold Water Tank" if _s["cold"] else "Hot Water Tank", 24, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
+	_label(v, ChemTank.tank_name(_s).capitalize(), 24, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
 	_status = _label(v, "", 15)
 	v.add_child(HSeparator.new())
-	for part: String in LevelControl.PARTS:
-		_part_row(v, part)
-	v.add_child(HSeparator.new())
-	for k: String in ["high", "low"]:
-		_slider_row(v, k)
-	_rule = _label(v, "", 15, NLStyle.CHALK_SOFT)
-	_hint = _label(v, "", 15, NLStyle.PEACH)
-	_hint.custom_minimum_size.y = 44
+	_build_body(v)
 	var fill := Control.new()
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(fill)
@@ -73,11 +71,36 @@ func _ready() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
 	v.add_child(h)
+	_build_buttons(h)
+	_refresh()
+	get_node("/root/MenuStack").focus_first_control(v)
+
+func _build_buttons(h: Control) -> void:
 	_drain = _button(h, "", func() -> void: _s["draining"] = not _s["draining"])
 	_supply = _button(h, "", func() -> void: LevelControl.set_open(_s, not _s["open"]))
 	_button(h, "Close", _close)
-	_refresh()
-	get_node("/root/MenuStack").focus_first_control(v)
+
+## Which cleaning pathway the tank is piped to.
+func _path_row(v: Control) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	v.add_child(h)
+	_label(h, "On pathway", 15).custom_minimum_size.x = 100
+	for n in range(1, CipPathway.COUNT + 1):
+		_paths.append(_button(h, "", func() -> void: _s["path"] = n))
+
+## The parts, the sensor heights, the rule and the hint.
+func _build_body(v: Control) -> void:
+	for part: String in LevelControl.PARTS:
+		_part_row(v, part)
+	if not ChemTank.is_chem(_s):
+		_path_row(v)
+	v.add_child(HSeparator.new())
+	for k: String in ["high", "low"]:
+		_slider_row(v, k)
+	_rule = _label(v, "", 15, NLStyle.CHALK_SOFT)
+	_hint = _label(v, "", 15, NLStyle.PEACH)
+	_hint.custom_minimum_size.y = 44
 
 func _build_view(cols: Control) -> void:
 	_view = Control.new()
@@ -88,8 +111,8 @@ func _build_view(cols: Control) -> void:
 	_art = HotWaterTankArt.new()
 	_art.state = _s
 	_art.with_tank = true
-	_art.scale = Vector2.ONE * ZOOM
-	_art.position = Vector2(208, 400)
+	_art.scale = Vector2.ONE * zoom
+	_art.position = _art_at
 	_view.add_child(_art)
 	_tip = _label(_view, "Drag a sensor up or down the tank.", 14, NLStyle.CHALK_SOFT)
 	_tip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -120,7 +143,7 @@ func _button(to: Control, text: String, action: Callable) -> Button:
 func _part_row(v: Control, part: String) -> void:
 	var h := HBoxContainer.new()
 	v.add_child(h)
-	_label(h, LevelControl.PARTS[part]["name"], 15).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label(h, ChemTank.parts_for(_s)[part]["name"], 15).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var b := _button(h, "", _on_part.bind(part))
 	b.custom_minimum_size.x = 250
 	b.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -156,7 +179,7 @@ func _set_level(k: String, x: float) -> void:
 func _on_part(part: String) -> void:
 	var inv := get_node("/root/CraftingInventory")
 	var em := get_node("/root/EconomyManager")
-	var p: Dictionary = LevelControl.PARTS[part]
+	var p: Dictionary = ChemTank.parts_for(_s)[part]
 	_msg.text = ""
 	if _s[part]:
 		_s[part] = false
@@ -176,30 +199,43 @@ func _on_view_input(e: InputEvent) -> void:
 		if e.pressed and not _s["radar"]:
 			var best := GRAB
 			for k: String in ["low", "high"]:
-				var d: float = (_art.position + HotWaterTankArt.sensor_spot(_s[k + "_at"]) * ZOOM).distance_to(e.position)
+				var d: float = (_art.position + HotWaterTankArt.sensor_spot(_s[k + "_at"]) * zoom).distance_to(e.position)
 				if _s[k] and d < best:
 					best = d
 					_held = k
 	elif e is InputEventMouseMotion and _held != "":
-		_set_level(_held, HotWaterTankArt.height_at((e.position.y - _art.position.y) / ZOOM))
+		_set_level(_held, HotWaterTankArt.height_at((e.position.y - _art.position.y) / zoom))
 
 func _process(delta: float) -> void:
-	get_node("/root/TankAutomation").run(_entry, delta * MINUTES_PER_SEC)
+	var works := get_node("/root/TankAutomation")
+	works.share_out(_s)
+	works.run(_entry, delta * MINUTES_PER_SEC)
 	_refresh()
 
 func _refresh() -> void:
 	var doing := "Filling" if _s["open"] else "Supply closed"
 	_status.text = "%d of %d gallons  ·  %s%s" % [roundi(_s["gal"]), int(LevelControl.CAPACITY), doing, "  ·  Water running out" if _s["draining"] else ""]
+	_refresh_parts()
+	_refresh_levels()
+
+func _refresh_parts() -> void:
+	for i in _paths.size():
+		var built: bool = not get_node("/root/TankAutomation").pathway(i + 1).is_empty()
+		_paths[i].text = str(i + 1) if built else "%d (not built)" % (i + 1)
+		_paths[i].modulate.a = 1.0 if _s["path"] == i + 1 else 0.55
 	var inv := get_node("/root/CraftingInventory")
+	var parts := ChemTank.parts_for(_s)
 	for part: String in _rows:
 		var b: Button = _rows[part]
-		var p: Dictionary = LevelControl.PARTS[part]
+		var p: Dictionary = parts[part]
 		var have: int = inv.get_count(p["item"])
 		b.disabled = _s["factory"] and _s[part]
 		if _s[part]:
 			b.text = "Fitted at the factory" if _s["factory"] else "Take off"
 		else:
 			b.text = "Fit  (%d on hand)" % have if have > 0 else "Buy and fit  $%d" % p["buy"]
+
+func _refresh_levels() -> void:
 	for k: String in _sliders:
 		var at: float = _s[_level_key(k)]
 		var on: bool = _s["radar"] or _s[k]
