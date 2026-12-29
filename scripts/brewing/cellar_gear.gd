@@ -1,7 +1,8 @@
 # cellar_gear.gd — brewery gear the player sets out on the floor (user 12-28: "things that
 # make a brewery a brewery"): hoses, kegs, a pump, a ladder, boots, chiller pipe…
 #
-# For looks only. Build Mode's Place Gear tool (brewery_build.gd) buys it, puts it down,
+# For looks only, but for the malt_* pieces: those are real storage (MaltStorage counts them,
+# MaltStorageArt draws what stands on them). Build Mode's Place Gear tool (brewery_build.gd) buys it, puts it down,
 # and picks it up again for the full price. What's out lives in FixtureMover.gear.
 # Art: tools/blender/build_cellar_gear.py, drawn at half size; the picture's centre is
 # the spot on the floor.
@@ -19,8 +20,14 @@ const FLAT_GROUP := "floor_flat"            # TankFloor paints these under what 
 const PIPE_LEN := 218.75                    # one length of chiller pipe
 const PIPE_SNAP := 26.0
 
+## The pieces that hold malt, and how MaltStorageArt draws them.
+const MALT := {"malt_pallet": "pallet", "malt_rack": "rack", "malt_bins": "bins"}
+
 ## foot = the floor it takes (px, from its spot).
 const ITEMS := {
+	"malt_pallet": {"name": "Malt pallet (40 bags)", "price": 40, "kind": "solid", "foot": Rect2(-33, -28, 66, 56)},
+	"malt_rack": {"name": "Specialty malt rack (30 slots)", "price": 150, "kind": "solid", "foot": Rect2(-63, -13, 126, 26)},
+	"malt_bins": {"name": "Sealed malt bins (4)", "price": 120, "kind": "solid", "foot": Rect2(-24, -23, 48, 46)},
 	"coil_wine": {"name": "Coiled red hose", "price": 60, "kind": "flat", "foot": Rect2(-58, -26, 84, 52)},
 	"coil_blue": {"name": "Coiled blue hose", "price": 50, "kind": "flat", "foot": Rect2(-20, -20, 76, 46)},
 	"hose_run": {"name": "Long red hose", "price": 80, "kind": "flat", "foot": Rect2(-146, -16, 292, 32)},
@@ -74,7 +81,10 @@ static func ensure_all(tree: SceneTree) -> void:
 
 static func put(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> CellarGear:
 	tree.root.get_node("FixtureMover").gear.append([id, pos.x, pos.y, flip])
-	return _spawn(tree, id, pos, flip)
+	var g := _spawn(tree, id, pos, flip)
+	if MALT.has(id):
+		tree.root.get_node("MaltStorage").changed.emit()
+	return g
 
 func take_away() -> void:
 	var list: Array = get_tree().root.get_node("FixtureMover").gear
@@ -85,6 +95,8 @@ func take_away() -> void:
 			break
 	remove_from_group(GROUP)
 	collision_layer = 0
+	if MALT.has(item):
+		get_node("/root/MaltStorage").changed.emit()
 	queue_free()
 
 static func _spawn(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> CellarGear:
@@ -115,7 +127,10 @@ func _ready() -> void:
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	art.scale = Vector2.ONE * 0.5
 	art.flip_h = flipped
+	art.visible = not MALT.has(item)
 	add_child(art)
+	if MALT.has(item):
+		MaltStorageArt.add_to(self, MALT[item])
 	var foot := foot_at(item, Vector2.ZERO, flipped)
 	var col := CollisionShape2D.new()
 	col.name = "Col"

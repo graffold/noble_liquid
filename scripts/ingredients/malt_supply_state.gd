@@ -104,9 +104,9 @@ func _is_base(grain_var: String) -> bool:
 
 # ── Ordering ──────────────────────────────────────────────────────────────────
 
-## Buy `sacks` × 50 lb of `grain_var` from `supplier`. Returns "" on success or a
+## Buy `sacks` × 50 lb of `grain_var` from `supplier`, as bags or blown into a silo. Returns "" on success or a
 ## reason it couldn't be placed.
-func place_order(supplier: String, grain_var: String, sacks: int) -> String:
+func place_order(supplier: String, grain_var: String, sacks: int, silo_id: int = -1) -> String:
 	if not SUPPLIERS.has(supplier):
 		return "Unknown supplier."
 	if sacks <= 0 or sacks > MAX_SACKS_PER_ORDER:
@@ -115,12 +115,16 @@ func place_order(supplier: String, grain_var: String, sacks: int) -> String:
 		return "They don't sell that."
 	var cost := quote(supplier, grain_var, sacks)
 	var em = get_node_or_null("/root/EconomyManager")
-	if em == null or not em.spend_money(cost):
+	if em == null or not em.can_afford(cost):
 		return "Not enough money (need $%.0f)." % cost
+	var why := room_problem(grain_var, SACK_LBS * sacks, silo_id)
+	if why != "":
+		return why
+	em.spend_money(cost)
 
 	var star_lbs := _roll_sack_stars(supplier, sacks)
 	var order := { "supplier": supplier, "var": grain_var, "lbs": SACK_LBS * sacks,
-		"star_lbs": star_lbs, "cost": cost }
+		"star_lbs": star_lbs, "cost": cost, "silo": silo_id }
 	var days := delivery_days(supplier)
 	if days <= 0:
 		_deliver(order)
@@ -130,6 +134,21 @@ func place_order(supplier: String, grain_var: String, sacks: int) -> String:
 		pending_orders.append(order)
 	orders_changed.emit()
 	return ""
+
+## Why this much malt can't be delivered there ("" = it fits).
+func room_problem(grain_var: String, lbs: float, silo_id: int = -1) -> String:
+	if silo_id < 0:
+		return get_node("/root/MaltStorage").room_for(grain_var, lbs)
+	var sm = get_node("/root/SiloManager")
+	if not sm.takes(silo_id, grain_var):
+		return "That silo can't take this malt."
+	var room: float = sm.room_in(silo_id)
+	for o in pending_orders:
+		if int(o.get("silo", -1)) == silo_id:
+			if str(o["var"]) != grain_var:
+				return "%s is already on its way to that silo." % grain_display(str(o["var"]))
+			room -= float(o["lbs"])
+	return "" if lbs <= room + 0.1 else "That silo only has room for %d lb more." % int(maxf(room, 0.0))
 
 ## How the sacks grade out: { "star": lbs } (JSON-safe keys). Only Clonewood varies.
 func _roll_sack_stars(supplier: String, sacks: int) -> Dictionary:
@@ -150,6 +169,12 @@ func _deliver(order: Dictionary) -> void:
 	var star_lbs: Dictionary = order.get("star_lbs", {})
 	for sk in star_lbs:
 		var lbs := float(star_lbs[sk])
+		var silo_id := int(order.get("silo", -1))
+		if silo_id >= 0:                    # whatever the silo won't take comes in bags
+			var q: float = MaltQuality.PURCHASED if int(sk) == 3 else MaltQuality.quality_for_star(int(sk))
+			lbs -= get_node("/root/SiloManager").fill(silo_id, v, lbs, q, false)
+			if lbs <= 0.0:
+				continue
 		if int(sk) == 3:
 			# Riverbend = the plain purchased stock every system already reads.
 			inv.set(v, float(inv.get(v)) + lbs)

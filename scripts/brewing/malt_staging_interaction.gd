@@ -75,15 +75,15 @@ func _open_staging_info() -> void:
 	overlay.add_child(bg)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(460, 420)
+	panel.custom_minimum_size = Vector2(760, 580)
 	panel.anchor_left   = 0.5
 	panel.anchor_top    = 0.5
 	panel.anchor_right  = 0.5
 	panel.anchor_bottom = 0.5
-	panel.offset_left   = -230
-	panel.offset_top    = -210
-	panel.offset_right  = 230
-	panel.offset_bottom = 210
+	panel.offset_left   = -380
+	panel.offset_top    = -290
+	panel.offset_right  = 380
+	panel.offset_bottom = 290
 	overlay.add_child(panel)
 
 	var vbox := VBoxContainer.new()
@@ -127,56 +127,30 @@ func _open_staging_info() -> void:
 			var sep := HSeparator.new()
 			vbox.add_child(sep)
 
-	# ── Inventory section ──
+	# ── What's stored, where, and how fresh ──
+	var store = get_node("/root/MaltStorage")
 	var subtitle := Label.new()
-	subtitle.text = "50 lb bags on hand:"
-	subtitle.add_theme_font_size_override("font_size", 14)
+	subtitle.add_theme_font_size_override("font_size", 13)
 	subtitle.add_theme_color_override("font_color", Color(0.7, 0.65, 0.55))
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(subtitle)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
 	vbox.add_child(scroll)
-
 	var list_vbox := VBoxContainer.new()
+	list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list_vbox.add_theme_constant_override("separation", 4)
 	scroll.add_child(list_vbox)
-
-	for grain in GrainDatabase.all_grains():
-		if grain.inventory_var == "":
-			continue
-		var lbs = inv.get(grain.inventory_var)
-		if lbs == null or lbs <= 0.0:
-			continue
-
-		var bags = int(floor(lbs / 50.0))
-		var loose = fmod(lbs, 50.0)
-
-		var row := HBoxContainer.new()
-		list_vbox.add_child(row)
-
-		var name_label := Label.new()
-		name_label.text = grain.display_name
-		name_label.custom_minimum_size = Vector2(180, 0)
-		row.add_child(name_label)
-
-		var amount_label := Label.new()
-		var partial_str = _loose_to_fraction(loose)
-		if bags > 0 and partial_str != "":
-			amount_label.text = "%d bags + %s bag  (%.1f lbs)" % [bags, partial_str, lbs]
-		elif bags > 0:
-			amount_label.text = "%d bags  (%.1f lbs)" % [bags, lbs]
-		elif partial_str != "":
-			amount_label.text = "%s bag  (%.1f lbs)" % [partial_str, lbs]
-		else:
-			amount_label.text = "%.1f lbs loose" % lbs
-		row.add_child(amount_label)
+	_fill_list(store, list_vbox, subtitle)
 
 	# Silo status
 	var fi = get_node_or_null("/root/FloorInventory")
-	if fi != null and fi.placed("malt_silo") > 0:
+	if fi != null and fi.total("malt_silo") > 0:
 		var silo_label := Label.new()
-		silo_label.text = "\nMalt Silo: INSTALLED — base malt auto-dispenses during weighing!"
+		silo_label.text = "Malt Silo: INSTALLED — base malt weighs itself out!"
 		silo_label.add_theme_color_override("font_color", Color(0.4, 1.0, 0.4))
 		vbox.add_child(silo_label)
 
@@ -197,6 +171,56 @@ func _open_staging_info() -> void:
 		var ms = overlay.get_node_or_null("/root/MenuStack")
 		if ms: ms.pop())
 	get_tree().current_scene.add_child(overlay)
+
+## One row per malt: its colour, how much, where it stands, how fresh, and its sealed bin.
+func _fill_list(store: Node, box: VBoxContainer, head: Label) -> void:
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+	var p: Dictionary = store.plan()
+	var used: int = p["pallets"].filter(func(x): return not x.is_empty()).size()
+	head.text = "Pallets in use: %d of %d   ·   Rack slots: %d of %d   ·   Sealed bins: %d of %d\nA pallet holds 40 bags of one malt, 32 of two or 24 of three. The rack takes malts with up to 2 bags. Pale malt costs a beer 1 point from 28 days old and 2 from 56, dark malt less. Sealed malt stays fresh. More pallets, racks and bins: Build Mode, Place Gear." % [
+		used, store.pallet_count(), p["rack"].size(), store.rack_count() * store.RACK_SLOTS, store.sealed().size(), store.bin_count()]
+	var vars: Array = store.grain_vars().filter(func(v): return store.bagged_lbs(v) > 0.05)
+	vars.sort_custom(func(a, b): return store.bagged_lbs(a) > store.bagged_lbs(b))
+	for v: String in vars:
+		var lbs: float = store.bagged_lbs(v)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		box.add_child(row)
+		var dot := ColorRect.new()
+		dot.color = MaltStorageArt.malt_colour(v)
+		dot.custom_minimum_size = Vector2(14, 14)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(dot)
+		var bags := int(floor(lbs / 50.0))
+		var part := _loose_to_fraction(fmod(lbs, 50.0))
+		var amount := "%d lb" % int(round(lbs))
+		if bags > 0 or part != "":
+			amount = "%s bag%s (%s)" % [("%d %s" % [bags, part]).strip_edges() if bags > 0 else part, "" if bags <= 1 and (bags == 0 or part == "") else "s", amount]
+		var fresh: String = store.freshness(v)
+		for cell in [[SiloManager.grain_display(v), 150], [amount, 150], [store.where(v, p), 190], [fresh, 90]]:
+			var l := Label.new()
+			l.text = cell[0]
+			l.custom_minimum_size = Vector2(cell[1], 0)
+			l.clip_text = true
+			l.add_theme_font_size_override("font_size", 13)
+			row.add_child(l)
+			if cell[0] == fresh and fresh != "Fresh":
+				l.add_theme_color_override("font_color", Color(1.0, 0.72, 0.30))
+		if store.bin_count() > 0:
+			var on: bool = store.is_sealed(v)
+			var b := Button.new()
+			b.text = "Unseal" if on else "Seal"
+			b.disabled = not on and store.sealed().size() >= store.bin_count()
+			b.pressed.connect(func():
+				var at := row.get_index()
+				store.set_sealed(v, not on)
+				_fill_list(store, box, head)
+				var again := box.get_child(at).get_child(-1) as Button
+				if again and not again.disabled:
+					again.grab_focus())
+			row.add_child(b)
 
 ## Convert loose lbs (remainder after full 50 lb bags) to the nearest
 ## fraction label: ¼, ½, ¾. Returns "" if under ~6 lbs (negligible).

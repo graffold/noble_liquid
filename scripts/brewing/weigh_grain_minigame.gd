@@ -123,17 +123,9 @@ var panel: PanelContainer
 var _tick_container: Control
 var _tick_labels: Array = []   # Array of Label nodes for 5,10,15,20,25
 
-# Bag tilt visual
-var _bag_visual_container: Control
-var _bag_rect: ColorRect
-var _bag_degree_label: Label
+# The bag, bucket and scale
+var _view: WeighScaleView
 var _bag_tilt_angle: float = 10.0   # current visual tilt in degrees
-
-# Bucket visual
-var _bucket_outer: ColorRect       # bucket walls
-var _bucket_inner: ColorRect       # bucket interior (dark)
-var _bucket_fill: ColorRect        # grain fill level inside bucket
-var _bucket_fill_max_h: float = 38.0  # max height the fill can reach
 
 # Reweigh confirmation popup
 var _confirm_overlay: CanvasLayer = null
@@ -158,15 +150,15 @@ func _build_ui() -> void:
 
 	# Centered panel — wider to fit list + scale side by side
 	panel = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(700, 500)
+	panel.custom_minimum_size = Vector2(790, 540)
 	panel.anchor_left   = 0.5
 	panel.anchor_top    = 0.5
 	panel.anchor_right  = 0.5
 	panel.anchor_bottom = 0.5
-	panel.offset_left   = -350
-	panel.offset_top    = -250
-	panel.offset_right  = 350
-	panel.offset_bottom = 250
+	panel.offset_left   = -395
+	panel.offset_top    = -270
+	panel.offset_right  = 395
+	panel.offset_bottom = 270
 	add_child(panel)
 
 	var outer_vbox := VBoxContainer.new()
@@ -188,7 +180,7 @@ func _build_ui() -> void:
 
 	# ── Left: grain list ──
 	var left_vbox := VBoxContainer.new()
-	left_vbox.custom_minimum_size = Vector2(240, 0)
+	left_vbox.custom_minimum_size = Vector2(330, 0)
 	split.add_child(left_vbox)
 
 	var list_title := Label.new()
@@ -321,55 +313,10 @@ func _build_ui() -> void:
 	accuracy_label.visible = false
 	_right_vbox.add_child(accuracy_label)
 
-	# ── Bag + Bucket tilt visual ──
-	_bag_visual_container = Control.new()
-	_bag_visual_container.custom_minimum_size = Vector2(0, 130)
-	_bag_visual_container.visible = false
-	_right_vbox.add_child(_bag_visual_container)
-
-	# The bag rectangle — pivots from the bottom-LEFT (the pouring spout)
-	# Back of bag (right side) tilts UP when player presses W
-	_bag_rect = ColorRect.new()
-	_bag_rect.color = Color(0.55, 0.40, 0.22)  # burlap brown
-	_bag_rect.custom_minimum_size = Vector2(120, 36)
-	_bag_rect.size = Vector2(120, 36)
-	_bag_rect.position = Vector2(120, 30)
-	_bag_rect.pivot_offset = Vector2(0, 36)  # pivot at bottom-left (spout)
-	_bag_visual_container.add_child(_bag_rect)
-
-	# Bucket — sits below the bag's spout (left side)
-	_bucket_outer = ColorRect.new()
-	_bucket_outer.color = Color(0.4, 0.4, 0.45)  # steel gray
-	_bucket_outer.position = Vector2(95, 70)
-	_bucket_outer.size = Vector2(56, 48)
-	_bucket_outer.custom_minimum_size = Vector2(56, 48)
-	_bag_visual_container.add_child(_bucket_outer)
-
-	# Bucket inner (dark interior)
-	_bucket_inner = ColorRect.new()
-	_bucket_inner.color = Color(0.12, 0.11, 0.1)  # dark interior
-	_bucket_inner.position = Vector2(99, 74)
-	_bucket_inner.size = Vector2(48, 44)
-	_bucket_inner.custom_minimum_size = Vector2(48, 44)
-	_bag_visual_container.add_child(_bucket_inner)
-
-	# Bucket fill — grain rising from the bottom of the bucket interior
-	_bucket_fill = ColorRect.new()
-	_bucket_fill.color = Color(0.72, 0.58, 0.3)  # golden grain color
-	_bucket_fill.position = Vector2(99, 118)  # starts at the bottom
-	_bucket_fill.size = Vector2(48, 0)  # starts empty
-	_bucket_fill.custom_minimum_size = Vector2(48, 0)
-	_bag_visual_container.add_child(_bucket_fill)
-
-	# Degree label — shows current tilt angle
-	_bag_degree_label = Label.new()
-	_bag_degree_label.text = "10°"
-	_bag_degree_label.add_theme_font_size_override("font_size", 14)
-	_bag_degree_label.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7))
-	_bag_degree_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_bag_degree_label.position = Vector2(120, 2)
-	_bag_degree_label.custom_minimum_size = Vector2(120, 20)
-	_bag_visual_container.add_child(_bag_degree_label)
+	# ── Bag, bucket and scale ──
+	_view = WeighScaleView.new()
+	_view.visible = false
+	left_vbox.add_child(_view)
 
 	# Button row
 	var btn_row := HBoxContainer.new()
@@ -703,9 +650,10 @@ func _do_silo_pull_from(silo_id: int) -> void:
 		return
 	var need := _current_total_lbs
 	var silo_q: float = float(sm.avg_quality(silo_id))
+	var home: bool = sm.next_homegrown(silo_id)
 	var pulled: float = sm.pull_grain(_current_inventory_var, need, silo_id)
 	_current_silo_lbs = pulled
-	_note_malt(pulled, silo_q, true)
+	_note_malt(pulled, silo_q, home)
 	if pulled >= need - 0.01:
 		_complete_current_grain(1.0)
 	else:
@@ -723,6 +671,10 @@ func _begin_weigh_phases() -> void:
 
 	if _current_total_lbs <= 0.01:
 		# Fully covered by silo (or nothing to weigh)
+		_complete_current_grain(1.0)
+	elif _has_malt_silo and _current_is_base:
+		# The indoor Malt Silo drops base malt itself: no bags, no scale.
+		_consume_from_inventory(_current_total_lbs)
 		_complete_current_grain(1.0)
 	elif _bags_needed > 0:
 		_enter_bag_phase()
@@ -876,7 +828,8 @@ func _enter_scale_phase() -> void:
 	accuracy_label.visible = false
 	bags_label.text = ""
 	flow_label.visible = true
-	_bag_visual_container.visible = true
+	_view.set_malt(_current_inventory_var)
+	_view.visible = true
 	_update_flow_label()
 	_update_bag_tilt()
 	_update_tick_marks()
@@ -938,7 +891,7 @@ func _finish_bucket_fill() -> void:
 	dump_button.visible = true
 	pour_button.visible = false
 	flow_label.visible = false
-	_bag_visual_container.visible = false
+	_view.visible = false
 
 func _on_dump_button_pressed() -> void:
 	if _phase == Phase.DUMP_WAIT:
@@ -1049,7 +1002,7 @@ func _auto_next(i: int) -> void:
 func _hide_weighing_ui() -> void:
 	scale_bar.visible = false
 	_tick_container.visible = false
-	_bag_visual_container.visible = false
+	_view.visible = false
 	target_marker.visible = false
 	weight_label.visible = false
 	dump_button.visible = false
@@ -1200,6 +1153,9 @@ func _consume_from_inventory(amount_lbs: float) -> void:
 	if inv == null:
 		print("[WEIGH] WARNING: IngredientInventory not found!")
 		return
+	# Old malt has lost some of its quality (asked before the bags leave the pile).
+	var store = get_node_or_null("/root/MaltStorage")
+	var loss: float = store.loss_of(_current_inventory_var, amount_lbs) if store else 0.0
 	# farm_bag → the chosen star band of home-grown bags; regular → purchased bags.
 	# (Silo pulls already deducted SiloManager; their remainder weighs as "regular".)
 	if _current_source == "farm_bag":
@@ -1208,7 +1164,7 @@ func _consume_from_inventory(amount_lbs: float) -> void:
 		inv.consume_bought_malt_band(_current_inventory_var, _current_supplier_star, amount_lbs)
 	else:
 		inv.consume(_current_inventory_var, amount_lbs)
-	_note_malt(amount_lbs, _current_source_q, _current_source == "farm_bag")
+	_note_malt(amount_lbs, maxf(0.0, _current_source_q - loss), _current_source == "farm_bag")
 	print("[WEIGH] Consumed %.2f lbs of '%s' from %s" % [
 		amount_lbs, _current_grain_name, _current_source])
 
@@ -1290,45 +1246,18 @@ func _update_tick_marks() -> void:
 		lbl.custom_minimum_size = Vector2(24, 18)
 
 func _update_bag_tilt() -> void:
-	if _bag_visual_container == null or _bag_rect == null:
+	if _view == null:
 		return
-	# Map pour speed (1..15) to tilt angle (5°..55°)
+	# Map pour speed (1..15) to tilt angle (5°..50°): the bag's back end tips up
 	var speed_frac = (_current_pour_speed - POUR_SPEED_MIN) / (POUR_SPEED_MAX - POUR_SPEED_MIN)
-	_bag_tilt_angle = lerp(5.0, 55.0, speed_frac)
-	# Negative rotation (CCW) around bottom-left pivot = right/back end tilts UP
-	_bag_rect.rotation = deg_to_rad(-_bag_tilt_angle)
-	# Update degree label
-	_bag_degree_label.text = "Tilt: %.0f°" % _bag_tilt_angle
-	# Color the label based on tilt: gentle=blue, medium=yellow, steep=red
-	if speed_frac < 0.35:
-		_bag_degree_label.add_theme_color_override("font_color", Color(0.5, 0.7, 1.0))
-	elif speed_frac < 0.65:
-		_bag_degree_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
-	else:
-		_bag_degree_label.add_theme_color_override("font_color", Color(1.0, 0.5, 0.3))
-
-	# Update bucket fill level
-	_update_bucket_fill()
-
-func _update_bucket_fill() -> void:
-	if _bucket_fill == null:
-		return
-	# Fill fraction: how full the bucket is relative to target (or capacity)
-	var fill_max = _scale_target_lbs if _scale_target_lbs > 0.0 else BUCKET_CAPACITY
-	var fill_frac = clampf(_bucket_lbs / fill_max, 0.0, 1.15)
-	var fill_h = fill_frac * _bucket_fill_max_h
-	# Grow upward from the bottom of the bucket interior
-	# Bucket inner bottom is at y=74+44=118, so fill goes from 118-fill_h to 118
-	_bucket_fill.position.y = 118.0 - fill_h
-	_bucket_fill.size.y = fill_h
-	_bucket_fill.custom_minimum_size.y = fill_h
-	# Color shifts: golden → amber as it fills past target
+	_bag_tilt_angle = lerp(5.0, 50.0, speed_frac)
+	# The read-out: green on target, red when it's over
+	var col := Color(0.75, 0.95, 0.80)
 	if _bucket_lbs > _scale_target_lbs + GOOD_TOLERANCE:
-		_bucket_fill.color = Color(0.9, 0.35, 0.2)  # overfilled — reddish
-	elif _bucket_lbs > _scale_target_lbs - PERFECT_TOLERANCE:
-		_bucket_fill.color = Color(0.5, 0.85, 0.4)  # near target — green
-	else:
-		_bucket_fill.color = Color(0.72, 0.58, 0.3)  # normal — golden grain
+		col = Color(1.0, 0.45, 0.35)
+	elif absf(_bucket_lbs - _scale_target_lbs) <= PERFECT_TOLERANCE:
+		col = Color(0.35, 1.0, 0.45)
+	_view.show_state(_bucket_lbs, _bag_tilt_angle, _pouring, col)
 
 func _update_flow_label() -> void:
 	if flow_label == null:

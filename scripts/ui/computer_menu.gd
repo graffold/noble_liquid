@@ -1449,6 +1449,7 @@ func _build_chem_supplies_section(page: VBoxContainer) -> void:
 var _malt_supplier_sel: String = "riverbend"
 var _malt_grain_sel: String = "two_row_lbs"
 var _malt_sacks_sel: int = 4
+var _malt_silo_sel: int = -1            # deliver to this silo, or -1 = as bags
 
 func _build_malt_suppliers_section(page: VBoxContainer) -> void:
 	var mss = get_node_or_null("/root/MaltSupplyState")
@@ -1509,6 +1510,21 @@ base $%.2f/lb · specialty $%.2f/lb
 	sacks.value = _malt_sacks_sel
 	sacks.suffix = "sacks"
 	row.add_child(sacks)
+	# Bags to the storage, or loose into a silo that takes this malt.
+	var to_opt := OptionButton.new()
+	row.add_child(to_opt)
+	var fill_to := func():
+		var sm = get_node_or_null("/root/SiloManager")
+		to_opt.clear()
+		to_opt.add_item("Deliver as bags", 0)
+		for s in (sm.silos_accepting(_malt_grain_sel) if sm else []):
+			to_opt.add_item("Into %s" % sm.display_name_for(int(s["id"])), int(s["id"]))
+		var at := to_opt.get_item_index(_malt_silo_sel) if _malt_silo_sel > 0 else 0
+		if at < 0:
+			at = 0
+			_malt_silo_sel = -1
+		to_opt.select(at)
+	fill_to.call()
 
 	var quote_lbl := Label.new()
 	quote_lbl.add_theme_font_size_override("font_size", 13)
@@ -1522,6 +1538,7 @@ base $%.2f/lb · specialty $%.2f/lb
 	order_btn.custom_minimum_size = Vector2(0, 38)
 	page.add_child(order_btn)
 	var msg_lbl := Label.new()
+	msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg_lbl.add_theme_color_override("font_color", Color(1.0, 0.55, 0.45))
 	page.add_child(msg_lbl)
 
@@ -1537,11 +1554,18 @@ base $%.2f/lb · specialty $%.2f/lb
 					MaltQuality.stars(MaltQuality.quality_for_star(int(sk))), int(float(bands[sk]))])
 		stock_lbl.text = "On hand: " + "  ·  ".join(parts)
 		var can_afford: bool = em == null or em.can_afford(cost)
+		var full: String = mss.room_problem(_malt_grain_sel, _malt_sacks_sel * MaltSupplyState.SACK_LBS, _malt_silo_sel)
+		msg_lbl.text = full
 		order_btn.text = "Order for $%.0f" % cost
-		order_btn.disabled = not can_afford
+		order_btn.disabled = not can_afford or full != ""
 		order_btn.tooltip_text = "" if can_afford else "Not enough money"
+	to_opt.item_selected.connect(func(i: int):
+		_malt_silo_sel = to_opt.get_item_id(i) if i > 0 else -1
+		refresh_quote.call()
+	)
 	grain_opt.item_selected.connect(func(idx: int):
 		_malt_grain_sel = str(grains[idx]["var"])
+		fill_to.call()
 		refresh_quote.call()
 	)
 	sacks.value_changed.connect(func(v: float):
@@ -1549,7 +1573,7 @@ base $%.2f/lb · specialty $%.2f/lb
 		refresh_quote.call()
 	)
 	order_btn.pressed.connect(func():
-		var err: String = mss.place_order(_malt_supplier_sel, _malt_grain_sel, _malt_sacks_sel)
+		var err: String = mss.place_order(_malt_supplier_sel, _malt_grain_sel, _malt_sacks_sel, _malt_silo_sel)
 		if err != "":
 			msg_lbl.text = err
 		else:
@@ -2920,7 +2944,7 @@ func _build_weigh_malt_tab() -> void:
 	var fi = get_node_or_null("/root/FloorInventory")
 	var has_scale = fi != null and fi.placed("grain_scale") > 0
 	var has_staging = fi != null and fi.placed("malt_staging_area") > 0
-	var has_silo = fi != null and fi.placed("malt_silo") > 0
+	var has_silo = fi != null and fi.total("malt_silo") > 0
 	_weigh_has_silo = has_silo
 
 	var status_label := Label.new()

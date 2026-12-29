@@ -1,7 +1,7 @@
 # silo_manager.gd — Autoload "SiloManager".
 #
 # Grain silos store finished malt in bulk (one grain type per silo). A silo is
-# filled from the malt house (or, later, by supplier delivery) and is drained by
+# filled from the malt house, by a supplier delivery, or by tipping bags in, and is drained by
 # brewing — when you weigh out a recipe, any malt that's sitting in a silo can be
 # "pulled" instantly at 100% accuracy instead of moving 50 lb bags on the scale.
 #
@@ -120,7 +120,7 @@ func silos_accepting(grain_var: String) -> Array:
 # ─── Fill / drain ────────────────────────────────────────────────────────────
 ## Put grain into a silo. Assigns the type if the silo is empty; rejects a
 ## mismatched type. Returns lbs ACCEPTED (caller bags any overflow).
-func fill(id: int, grain_var: String, lbs: float, quality: float = MaltQuality.PURCHASED) -> float:
+func fill(id: int, grain_var: String, lbs: float, quality: float = MaltQuality.PURCHASED, homegrown: bool = true) -> float:
 	var s := get_silo(id)
 	if s.is_empty() or lbs <= 0.0 or grain_var == "":
 		return 0.0
@@ -133,15 +133,24 @@ func fill(id: int, grain_var: String, lbs: float, quality: float = MaltQuality.P
 	s["grain_var"] = grain_var
 	var layers: Array = s["layers"]
 	# Merge into the top layer if it's the same star band, else stack a new layer.
-	if not layers.is_empty() and MaltQuality.star_count(float(layers[-1]["quality"])) == MaltQuality.star_count(quality):
+	if not layers.is_empty() and bool(layers[-1].get("home", true)) == homegrown and MaltQuality.star_count(float(layers[-1]["quality"])) == MaltQuality.star_count(quality):
 		var last: Dictionary = layers[-1]
 		last["quality"] = MaltQuality.blend(float(last["quality"]), float(last["lbs"]), quality, accept)
 		last["lbs"] = float(last["lbs"]) + accept
 	else:
-		layers.append({ "lbs": accept, "quality": quality })
+		layers.append({ "lbs": accept, "quality": quality, "home": homegrown })
 	s["lbs"] = float(s["lbs"]) + accept
 	changed.emit()
 	return accept
+
+## Would this silo take the grain (empty, or already holding it with room left)?
+func takes(id: int, grain_var: String) -> bool:
+	return silos_accepting(grain_var).any(func(s): return int(s["id"]) == id)
+
+## Is the next grain out from your own malt house?
+func next_homegrown(id: int) -> bool:
+	var layers: Array = get_silo(id).get("layers", [])
+	return not layers.is_empty() and bool(layers[0].get("home", true))
 
 ## Quality of the NEXT grain out (bottom/oldest FIFO layer).
 func next_quality(id: int) -> float:

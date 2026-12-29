@@ -169,6 +169,7 @@ func _ready() -> void:
 	PatioArea.ensure(self)       # OUTDOOR taproom past the patio door: container bar, picnic tables, fence (user 12-04)
 	ServingStation.ensure(self)  # bar mat + brace rails where poured pints wait (no stool in front)
 	GlassStorageArt.ensure(self) # 3D glass storage (per style) showing the stored glasses
+	MaltStorageArt.ensure(self)  # Blender malt rack + pallets (the real stock) and the grain scale
 	HopStorageArt.ensure(self)   # cold room: Blender hop shelf (shows hop stock) + hop scale, rotatable
 	BrewersDeskArt.ensure(self)  # Blender desk + computer + radio in the chosen styles
 	PartsSinkArt.ensure(self)    # Blender stainless parts sink
