@@ -70,7 +70,7 @@ func _build_body(v: Control) -> void:
 	_list_meters()
 
 func _build_buttons(h: Control) -> void:
-	_button(h, "Hard pipe…", func() -> void:
+	_button(h, "Pipes and valves…", func() -> void:
 		_close()
 		CipConnectMenu.open(_entry))
 	_button(h, "Close", _close)

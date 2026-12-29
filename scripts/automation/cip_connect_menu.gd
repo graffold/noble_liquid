@@ -1,14 +1,15 @@
-# cip_connect_menu.gd — lay hard pipe from a cleaning pathway to vessels, or take it up:
+# cip_connect_menu.gd — lay hard pipe from a cleaning pathway to vessels, or take it up, and fit automatic valves:
 # a supply loop to their spray balls and a return loop from their cones.
 # Small, and off to the side, so the vessels it's about can be seen (WorldPickHighlight).
 #   CipConnectMenu.open(gear_entry)
 class_name CipConnectMenu
 extends CanvasLayer
 
-const MODES := {"skid": "From the skid", "near": "From the nearest tank"}
+const MODES := {"skid": "From the skid", "near": "From the nearest tank", "valve": "Valves"}
 const TELL := {
 	"skid": "Hard pipe costs a lot, but it's always joined. Pipe can be taken up for its full price.",
 	"near": "Pipes on from the nearest tank this line reaches. Tanks piped together are a loop: a hose on one reaches them all.",
+	"valve": "An automatic valve opens only while its own tank is cleaned. Hand valves have to be set before every clean.",
 }
 
 var _n := 0
@@ -44,7 +45,7 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 7)
 	panel.add_child(v)
-	_label(v, "Pathway %d: Hard Pipe" % _n, 22, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
+	_label(v, "Pathway %d: Pipes and Valves" % _n, 22, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
 	var which := HBoxContainer.new()
 	v.add_child(which)
 	for line: String in CipLines.LINES:
@@ -103,6 +104,11 @@ func _pick(end: String) -> void:
 	var used := CipLines.in_use(end)
 	if used != "":
 		_msg.text = "That pipe is cleaning %s. Wait until it's done." % used
+	elif _mode == "valve":
+		if CipLines.is_auto(end, _line):
+			CipLines.take_off_auto(end, _line)
+		elif not CipLines.fit_auto(end, _line):
+			_msg.text = "You can't afford that yet. You can make one at the metal shop."
 	elif CipLines.is_piped(end, _line):
 		CipLines.take_up(end, _line)
 	elif not CipLines.lay(_from(end), end, _line):
@@ -119,13 +125,21 @@ func _refresh() -> void:
 		var b: Button = _rows[end]
 		var what := ""
 		b.disabled = false
-		if CipLines.is_piped(end, _line):
+		if _mode == "valve":
+			what = _valve_text(end)
+		elif CipLines.is_piped(end, _line):
 			what = "piped%s, take the pipe up" % ("" if reached.has(end) else " to another loop")
 		else:
 			var from := _from(end)
 			b.disabled = from == ""
 			what = "nothing to pipe on from" if from == "" else "pipe from %s  $%d" % [CipLines.name_of(from), int(CipLines.price(from, end, _line))]
 		b.text = "%s:  %s" % [CipLines.name_of(end), what]
+
+func _valve_text(end: String) -> String:
+	if CipLines.is_auto(end, _line):
+		return "automatic, %s. Take it off" % ("open" if CipLines.is_open(end, _line) else "shut")
+	var have: int = get_node("/root/CraftingInventory").get_count(CipLines.AUTO_VALVE["item"])
+	return "by hand, %s. Fit automatic  %s" % ["open" if CipLines.is_open(end, _line) else "shut", "(%d on hand)" % have if have > 0 else "$%d" % CipLines.AUTO_VALVE["buy"]]
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel"):

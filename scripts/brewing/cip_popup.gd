@@ -250,7 +250,7 @@ func _show_join() -> bool:
 		_add_label("The pipe to this tank is in use, cleaning %s." % used, 14, Color(1.0, 0.8, 0.5))
 		return true
 	if CipLines.reaches(_path, end):
-		return false
+		return _show_valves(end)
 	var need := CipLines.missing(_path, end)
 	for line in need:
 		var on := CipLines.hose_on(_path, line)
@@ -261,6 +261,24 @@ func _show_join() -> bool:
 			CipLines.move_hose(_path, line, end)
 		_show_stage()
 	)
+	return true
+
+## Hand valves that would keep the clean out of this tank, or let it into another one.
+func _show_valves(end: String) -> bool:
+	var wrong := CipLines.valves_wrong(_path, end)
+	if wrong.is_empty():
+		return false
+	for w: Array in wrong:
+		var valve := "supply valve" if w[1] == "out" else "cone valve"
+		if w[2]:
+			_add_label("This tank's %s is shut." % valve, 14, Color(1.0, 0.8, 0.5))
+		else:
+			_add_label("%s's %s is open%s." % [CipLines.name_of(w[0]), valve, ", and it's full of beer. Caustic would get into it" if CipLines.has_beer(w[0]) else ""], 14, Color(1.0, 0.6, 0.4))
+	_add_button("Set the valves by hand  (%d min)" % int(CipLines.VALVE_MINUTES * wrong.size()), func():
+		CipLines.set_by_hand(wrong)
+		_show_stage()
+	)
+	_add_label("Automatic valves do this by themselves. Fit them in the pathway's Pipes and valves menu.", 12, Color(0.65, 0.7, 0.6))
 	return true
 
 ## The choice of pathway, once the player has built one.

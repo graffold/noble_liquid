@@ -30,6 +30,7 @@ func _go() -> void:
 	root.get_node("SaveSystem").active_slot = -1
 	fm.gear = []
 	fm.cip_loops = []
+	fm.cip_valves = {}
 	change_scene_to_file("res://scenes/main.tscn")
 	await _frames(40)
 	for c in root.find_children("*", "CanvasLayer", true, false):
@@ -102,7 +103,7 @@ func _go() -> void:
 	var menu = current_scene.get_node("HotWaterTankMenu")
 	_check(tanks[2].get_display_name() in menu._rule.text, "the pathway's menu says what it can clean: %s" % menu._rule.text)
 	await _shot("pathway_connected", 4)
-	_button_in(menu, "Hard pipe").pressed.emit()
+	_button_in(menu, "Pipes and valves").pressed.emit()
 	await _frames(4)
 	menu = current_scene.get_node("CipConnectMenu")
 	_check(menu != null and menu._rows.size() == tanks.size(), "it opens the list of tanks")
@@ -169,8 +170,74 @@ func _go() -> void:
 	had = em.money
 	one.take_away()
 	_check(fm.cip_loops.is_empty() and em.money > had, "picking the pathway up takes its pipe up")
+	await _valves(Gear, a, b, c)
 	print("RESULT: %s (%d fails)" % ["PASS" if _fails == 0 else "FAIL", _fails])
 	quit(0 if _fails == 0 else 1)
+
+## A loop with beer in one tank while another is cleaned.
+func _valves(Gear, a: String, b: String, c: String) -> void:
+	var fm := root.get_node("FixtureMover")
+	var cs := root.get_node("CipSupplies")
+	var inv := root.get_node("CraftingInventory")
+	var em := root.get_node("EconomyManager")
+	fm.cip_loops = []
+	fm.cip_valves = {}
+	await _frames(2)
+	var one = Gear.put(self, "cip_pathway", _free_spot(Gear), false)
+	for line in L.LINES:
+		L.lay("p1", a, line)
+		_check(L.valves_wrong(1, a).is_empty(), "alone on the %s, a tank has nobody to keep out" % L.LINES[line])
+	for line in L.LINES:
+		L.lay(a, b, line)
+	_check(L.valves_wrong(1, a) == [[a, "out", true], [a, "back", true]], "on a loop, hand valves start shut and this tank's two must open")
+	L.set_by_hand(L.valves_wrong(1, a))
+	_check(L.valves_wrong(1, a).is_empty() and L.is_open(a, "out") and not L.is_open(b, "back"), "set by hand, only this tank is open")
+	# now tank A is full of beer, and tank B is to be cleaned
+	var beer: Dictionary = L.vessel(a).batch_data
+	L.vessel(a).batch_data = {"recipe_name": "Test Ale"}
+	_check(L.valves_wrong(1, b).size() == 4 and L.has_beer(a), "tank A's valves were left open, so cleaning tank B would reach its beer")
+	var fv = L.vessel(b)
+	fv.is_clean = false
+	var p = load("res://scripts/brewing/cip_popup.gd").new()
+	root.add_child(p)
+	p.open_for_tank(fv)
+	p.set_process(false)
+	_check(_button_in(p, "Set the valves") != null and _button_in(p, "Turn Water") == null, "the clean won't start until they're right")
+	await _shot("valves_by_hand", 6)
+	_button_in(p, "Set the valves").pressed.emit()
+	await _frames(2)
+	_check(not L.is_open(a, "out") and not L.is_open(a, "back") and L.is_open(b, "out") and _button_in(p, "Turn Water") != null, "tank A shut, tank B open, and it goes on")
+	p._close()
+	# automatic valves
+	# a new game starts with one
+	var had: float = em.money
+	_check(L.fit_auto(a, "out") and em.money == had and inv.get_count("auto_valve") == 0, "an automatic valve on hand goes on")
+	for x in [[a, "back"], [b, "out"], [b, "back"]]:
+		L.fit_auto(x[0], x[1])
+	_check(em.money == had - 3.0 * L.AUTO_VALVE["buy"], "or is bought")
+	_check(L.valves_wrong(1, a).is_empty() and L.valves_wrong(1, b).is_empty(), "with automatic valves either tank can be cleaned, with nothing to set")
+	_check(not L.is_open(a, "out") and not L.is_open(b, "out"), "they're shut while nothing is cleaned")
+	cs.set_cip_status(cs.reg_id(fv), "FV B", "caustic_running", 0.0, 99999.0, 1)
+	_check(L.is_open(b, "out") and L.is_open(b, "back") and not L.is_open(a, "out") and not L.is_open(a, "back"), "during tank B's clean its two are open, and the tank of beer stays shut")
+	L.lay(b, c, "out")
+	await _shot("auto_valves", 60)
+	cs.clear_cip_status(cs.reg_id(fv))
+	_check(not L.is_open(b, "out"), "and they shut when it's done")
+	one.get_node("Interact").interact_from_manager()
+	await _frames(2)
+	_button_in(current_scene.get_node("HotWaterTankMenu"), "Pipes and valves").pressed.emit()
+	await _frames(3)
+	var menu = current_scene.get_node("CipConnectMenu")
+	menu._modes["valve"].pressed.emit()
+	menu._rows[c].pressed.emit()
+	_check(L.is_auto(c, "out"), "the menu fits them")
+	await _shot("valve_menu", 6)
+	menu._rows[c].pressed.emit()
+	_check(not L.is_auto(c, "out") and inv.get_count("auto_valve") == 1, "and takes them off")
+	menu._close()
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(fm.get_save_data()))
+	_check(saved["cip_valves"]["%s out" % a]["auto"], "valves are in the save")
+	L.vessel(a).batch_data = beer
 
 func _button_in(p: Node, text: String) -> Button:
 	for x: Button in p.find_children("*", "Button", true, false):

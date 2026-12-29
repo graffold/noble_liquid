@@ -33,6 +33,8 @@ var agvs: Array = []
 var gear: Array = []
 ## Hard pipe from the cleaning pathways to the vessels (CipLines): [end, end, price, line] each. Persisted.
 var cip_loops: Array = []
+## The valves where they meet the vessels (CipLines): "t3 out" → {auto, open}. Persisted.
+var cip_valves: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -198,7 +200,7 @@ func apply_saved_spot(n: Node2D) -> void:
 # ── Save / Load ───────────────────────────────────────────────────────────────
 
 func get_save_data() -> Dictionary:
-	return { "taproom_layout_v": TAPROOM_LAYOUT_V, "positions": _positions.duplicate(true), "facings": _facings.duplicate(true), "added_taps": added_taps.duplicate(true), "back_tap_row_x": back_tap_row_x, "packaging_lines": packaging_lines.duplicate(true), "agvs": agvs.duplicate(true), "gear": gear.duplicate(true), "cip_loops": cip_loops.duplicate(true) }
+	return { "taproom_layout_v": TAPROOM_LAYOUT_V, "positions": _positions.duplicate(true), "facings": _facings.duplicate(true), "added_taps": added_taps.duplicate(true), "back_tap_row_x": back_tap_row_x, "packaging_lines": packaging_lines.duplicate(true), "agvs": agvs.duplicate(true), "gear": gear.duplicate(true), "cip_loops": cip_loops.duplicate(true), "cip_valves": cip_valves.duplicate(true) }
 
 func load_save_data(data: Dictionary) -> void:
 	_positions = data.get("positions", {})
@@ -209,6 +211,7 @@ func load_save_data(data: Dictionary) -> void:
 	agvs = data.get("agvs", [])
 	gear = data.get("gear", [])
 	cip_loops = data.get("cip_loops", [])
+	cip_valves = data.get("cip_valves", {})
 	if int(data.get("taproom_layout_v", 1)) < TAPROOM_LAYOUT_V:
 		for nm in ["GlassStorage", "Dishwasher"]:
 			_positions.erase(nm)

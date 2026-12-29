@@ -6,6 +6,7 @@ extends Node2D
 
 const TILE := 54.7                 # px per length of pipe
 const PIC := 1.0 / 6.0             # as HotWaterTankArt
+const VALVE_DOWN := 18.0           # px from a port to the middle of its valve's picture
 
 var _was := []
 var _risers: Array[Node2D] = []
@@ -26,7 +27,7 @@ func _process(_delta: float) -> void:
 				on.add_child(CipHose.of(n, line, on))
 	var now := []
 	for p: Array in CipLines.pipes():
-		now.append([p[3], CipLines.floor_spot(p[0], p[3]), CipLines.floor_spot(p[1], p[3])])
+		now.append([p[3], CipLines.floor_spot(p[0], p[3]), CipLines.floor_spot(p[1], p[3]), _valve_pic(p[0], p[3]), _valve_pic(p[1], p[3])])
 	if now != _was:                # laid, taken up, or something it's joined to was moved
 		_was = now
 		_put_up_risers()
@@ -76,11 +77,21 @@ func _put_up_risers() -> void:
 				continue
 			done[end + p[3]] = true
 			var r := Node2D.new()
-			r.draw.connect(_draw_riser.bind(r, at.to_local(CipLines.port_spot(end, p[3])), at.to_local(CipLines.floor_spot(end, p[3]))))
+			r.draw.connect(_draw_riser.bind(r, _valve_pic(end, p[3]), at.to_local(CipLines.port_spot(end, p[3])), at.to_local(CipLines.floor_spot(end, p[3]))))
 			at.add_child(r)
 			_risers.append(r)
 
-func _draw_riser(r: Node2D, port: Vector2, foot: Vector2) -> void:
+## A vessel's valve ("" = the skid has none).
+func _valve_pic(end: String, line: String) -> String:
+	if end.begins_with("p"):
+		return ""
+	return "pipe_valve_%s_%s" % ["auto" if CipLines.is_auto(end, line) else "hand", "open" if CipLines.is_open(end, line) else "shut"]
+
+func _draw_riser(r: Node2D, valve: String, port: Vector2, foot: Vector2) -> void:
 	var up := HotWaterTankArt._pic("pipe_up")
 	var wide := up.get_width() * PIC
 	r.draw_texture_rect(up, Rect2(foot.x - wide * 0.5, port.y, wide, maxf(foot.y - port.y, 0.0)), false)
+	if valve != "":
+		var t := HotWaterTankArt._pic(valve)
+		var at := Vector2(foot.x, port.y + VALVE_DOWN)
+		r.draw_texture_rect(t, Rect2(at - t.get_size() * PIC * 0.5, t.get_size() * PIC), false)

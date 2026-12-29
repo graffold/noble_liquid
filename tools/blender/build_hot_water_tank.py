@@ -159,6 +159,25 @@ def pipe_joint(loop):
     return (.6, .6)
 
 
+def pipe_valve(auto, is_open):
+    """On a tank's supply or cone: a hand lever (along the pipe = open), or a self-working
+    valve with a lamp (green = open)."""
+    s = g.steel()
+    g.cyl((0, 0, .22), (0, 0, .48), .062, s)
+    for z in (.22, .46):
+        g.cyl((0, 0, z), (0, 0, z + .03), .085, s)
+    if auto:
+        g.box((0, -.13, .37), (.20, .14, .22), g.mat("actuator", (.95, .72, .15), 0, .42), .02)
+        lamp = (.20, .90, .35) if is_open else (.90, .14, .10)
+        g.cyl((0, -.19, .38), (0, -.22, .38), .05, g.mat("lamp%d" % is_open, lamp, 0, .3))
+    else:
+        g.cyl((0, -.05, .36), (0, -.12, .36), .04, g.dsteel())
+        size = (.055, .03, .30) if is_open else (.30, .03, .055)
+        at = (0, -.13, .46) if is_open else (.11, -.13, .36)
+        g.box(at, size, g.blue(), .01)
+    return (.6, .9)
+
+
 def pipe_up():
     """One pipe going up to a tank's port."""
     g.cyl((0, 0, -3), (0, 0, 4), .045, g.steel())
@@ -316,6 +335,10 @@ if __name__ == "__main__":
             big(f"pipe_x_{loop}", lambda: pipe("x", loop), True)
             big(f"pipe_y_{loop}", lambda: pipe("y", loop), True)
             big(f"pipe_joint_{loop}", lambda: pipe_joint(loop), True)
+    for auto in (False, True):
+        for is_open in (False, True):
+            if not want or "pipe_valves" in want:
+                big(f"pipe_valve_{'auto' if auto else 'hand'}_{'open' if is_open else 'shut'}", lambda: pipe_valve(auto, is_open), False)
     if not want or "pipe_up" in want:
         big("pipe_up", pipe_up, False)
     if not want or "ready" in want:

@@ -11,6 +11,10 @@
 #              vessel, so vessels piped to each other are a loop (a supply loop or a return
 #              loop): a hose on any one of them reaches them all.
 #
+# Every vessel has a valve on each line, or a clean would push caustic into its neighbours'
+# beer. Only the vessel being cleaned may have its two open. Automatic valves see to that by
+# themselves; hand valves stay as the player left them, and have to be right to start.
+#
 # A clean needs both lines. A loop carries one clean at a time, whichever pathway it's from.
 # Ends are "p1" (pathway 1) and "t3" (the vessel whose CipSupplies.reg_id() is 3). Pipes are
 # [end, end, price paid, line] in FixtureMover.cip_loops; the pathway's "hose_on" is line →
@@ -21,6 +25,8 @@ const LINES := {"out": "supply", "back": "return"}
 const HOSE_MINUTES := 5.0
 const PIPE_CONNECT := 75.0         # valves and clamps at the vessel
 const PIPE_PER_FT := 15.0
+const AUTO_VALVE := {"item": "auto_valve", "buy": 130}     # as LevelControl.PARTS
+const VALVE_MINUTES := 1.0         # to walk over and turn one by hand
 const PX_PER_FT := 54.7 / 3.28
 
 static func _root() -> Node:
@@ -186,6 +192,11 @@ static func take_up(end: String, line := "") -> void:
 static func tidy() -> void:
 	_refund(func(p: Array) -> bool:
 		return port_spot(p[0], p[3]) == Vector2.INF or port_spot(p[1], p[3]) == Vector2.INF)
+	for key: String in _valves().keys():
+		var end := key.get_slice(" ", 0)
+		if vessel(end) == null:
+			take_off_auto(end, key.get_slice(" ", 1))
+			_valves().erase(key)
 
 static func _refund(which: Callable) -> void:
 	var list := pipes()
@@ -193,6 +204,60 @@ static func _refund(which: Callable) -> void:
 		if which.call(list[i]):
 			_root().get_node("EconomyManager").refund(float(list[i][2]))
 			list.remove_at(i)
+
+# ─── Valves ──────────────────────────────────────────────────────────────────
+
+static func _valves() -> Dictionary:
+	return _root().get_node("FixtureMover").cip_valves
+
+static func _valve(end: String, line: String) -> Dictionary:
+	return _valves().get("%s %s" % [end, line], {"auto": false, "open": false})
+
+static func is_auto(end: String, line: String) -> bool:
+	return _valve(end, line)["auto"]
+
+static func is_open(end: String, line: String) -> bool:
+	return _being_cleaned(end) if is_auto(end, line) else _valve(end, line)["open"]
+
+static func _being_cleaned(end: String) -> bool:
+	return int((_root().get_node("CipSupplies").active_cips.get(int(end.substr(1)), {}) as Dictionary).get("path", 0)) > 0
+
+## Fits an automatic valve, out of the inventory or bought. False = can't afford it.
+static func fit_auto(end: String, line: String) -> bool:
+	var em := _root().get_node("EconomyManager")
+	if not _root().get_node("CraftingInventory").remove(AUTO_VALVE["item"]):
+		if not em.can_afford(float(AUTO_VALVE["buy"])):
+			return false
+		em.spend_money(float(AUTO_VALVE["buy"]))
+	_valves()["%s %s" % [end, line]] = {"auto": true, "open": false}
+	return true
+
+static func take_off_auto(end: String, line: String) -> void:
+	if is_auto(end, line):
+		_valves().erase("%s %s" % [end, line])
+		_root().get_node("CraftingInventory").add(AUTO_VALVE["item"])
+
+## The hand valves that are wrong for cleaning `end` through pathway `n`: [vessel, line,
+## should it be open]. A line with only one vessel on it has nobody to keep out.
+static func valves_wrong(n: int, end: String) -> Array:
+	var wrong := []
+	for line: String in LINES:
+		var on_it := line_reach(n, line)
+		if on_it.size() < 2:
+			continue
+		for e in on_it:
+			if not is_auto(e, line) and is_open(e, line) != (e == end):
+				wrong.append([e, line, e == end])
+	return wrong
+
+static func set_by_hand(wrong: Array) -> void:
+	for w: Array in wrong:
+		_valves()["%s %s" % [w[0], w[1]]] = {"auto": false, "open": w[2]}
+	_root().get_node("TimeManager").spend_minutes(VALVE_MINUTES * wrong.size())
+
+static func has_beer(end: String) -> bool:
+	var t := vessel(end)
+	return t != null and not (t.get("batch_data") as Dictionary).is_empty()
 
 ## A vessel with only one of its two lines, in words ("" = there's none).
 static func hint(n: int) -> String:
