@@ -4,9 +4,11 @@
 #
 # FLOW:
 #   1. Player sees a clickable list of all hop additions (left side).
-#   2. Click a hop to start weighing it on the scale.
+#   2. Click a hop to start weighing it. Up to 20 lb is poured on the table scale;
+#      more goes to the floor scale, like the malt: whole 44 lb boxes are carried
+#      over unopened and only what's left is poured.
 #   3. Hold pour (button or E), adjust flow with W/S keys.
-#   4. Release to stop — see accuracy grade + color-changing bucket.
+#   4. Release to stop — see accuracy grade + color-changing read-out.
 #   5. Click "Confirm" to lock in and move to next hop.
 #   6. Clicking a greyed-out hop asks "Throw out & reweigh?" confirmation.
 #   7. Player can weigh in any order. "Done" button appears when all weighed.
@@ -21,8 +23,7 @@ signal all_hops_weighed(average_accuracy: float)
 
 # ─── Constants ───────────────────────────────────────────────────────────────
 
-const BAG_WEIGHT_LBS: float    = 11.0   # each hop bag is 11 lbs
-const BUCKET_CAPACITY: float   = 11.0   # lbs max on the scale
+const BOX_LBS: float           = 44.0   # floor scale: an unopened box (4 x 11 lb bags)
 const PERFECT_TOLERANCE: float = 0.05   # lbs (~0.8 oz)
 const GOOD_TOLERANCE: float    = 0.2    # lbs (~3.2 oz)
 const MAX_PENALTY_LBS: float   = 0.75   # lbs — beyond this = 0% accuracy
@@ -31,6 +32,8 @@ const POUR_SPEED_BASE: float  = 1.5     # lbs/sec default
 const POUR_SPEED_MIN: float   = 0.3     # lbs/sec minimum
 const POUR_SPEED_MAX: float   = 5.0     # lbs/sec maximum
 const FLOW_CHANGE_RATE: float = 2.5     # how fast W/S adjusts per second
+const CONE_SPEED: float       = 0.6     # whole cones come out slower than pellets
+const EXTRACT_SPEED: float    = 0.25    # extract is a thick syrup
 const AUTO_NEXT_DELAY: float = 1.0      # seconds the score shows before the next hop starts
 
 ## BrewBoil (brew-day hops) / CellarDryHop (dry hop) Speed skill tree:
@@ -43,7 +46,7 @@ func _speed_forgiveness_mult(pour_speed: float) -> float:
 	var speed_pct: float = SkillTreeDatabase.max_effect(tree_key, "SPEED", "percent", SkillTreeProgress.unlocked)
 	if speed_pct <= 0.0:
 		return 1.0
-	var fast_frac: float = clampf((pour_speed - POUR_SPEED_BASE) / (POUR_SPEED_MAX - POUR_SPEED_BASE), 0.0, 1.0)
+	var fast_frac: float = clampf((pour_speed - _speed_base()) / (_speed_max() - _speed_base()), 0.0, 1.0)
 	return 1.0 - (speed_pct / 100.0) * fast_frac
 
 # ─── Mode ────────────────────────────────────────────────────────────────────
@@ -57,6 +60,11 @@ enum Phase { IDLE, BAGS, SCALE_POUR, DONE_WAIT }
 
 var _phase: int = Phase.IDLE
 var _weigh_mode: int = WeighMode.BREW
+
+## The hop being weighed is over 20 lb: floor scale, with the malt's speeds and tolerances.
+var _on_floor: bool = false
+var _pour_time: float = 0.0        # seconds of pouring, drives the whole cones' clumps
+var _surge: float = 1.0
 
 var _hop_queue: Array = []         # Array of { "hop": String, "oz": float, "timing": String }
 var _status: Array = []            # Per-hop: { "weighed": bool, "accuracy": float }
@@ -97,7 +105,7 @@ var _pouring: bool = false
 var _pour_button_held: bool = false
 var _current_pour_speed: float = POUR_SPEED_BASE
 
-# Bag-moving state (for hops > 11 lbs)
+# Box-moving state (floor scale, 44 lb or more)
 var _bags_needed: int = 0
 var _bags_moved: int = 0
 var _remaining_to_weigh: float = 0.0
@@ -135,17 +143,9 @@ var panel: PanelContainer
 var _tick_container: Control
 var _tick_labels: Array = []
 
-# Bag tilt visual
-var _bag_visual_container: Control
-var _bag_rect: ColorRect
-var _bag_degree_label: Label
+# The bag, tub and scale
+var _view: HopScaleView
 var _bag_tilt_angle: float = 10.0
-
-# Bucket visual
-var _bucket_outer: ColorRect
-var _bucket_inner: ColorRect
-var _bucket_fill: ColorRect
-var _bucket_fill_max_h: float = 38.0
 
 var _confirm_overlay: CanvasLayer = null
 
@@ -169,15 +169,16 @@ func _build_ui() -> void:
 
 	# Centered panel
 	panel = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(700, 500)
+	panel.custom_minimum_size = Vector2(790, 540)
 	panel.anchor_left   = 0.5
 	panel.anchor_top    = 0.5
 	panel.anchor_right  = 0.5
 	panel.anchor_bottom = 0.5
-	panel.offset_left   = -350
-	panel.offset_top    = -250
-	panel.offset_right  = 350
-	panel.offset_bottom = 250
+	panel.offset_left   = -395
+	panel.offset_top    = -270
+	panel.offset_right  = 395
+	panel.offset_bottom = 270
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(panel)
 
 	var outer_vbox := VBoxContainer.new()
@@ -199,7 +200,7 @@ func _build_ui() -> void:
 
 	# ── Left: hop list ──
 	var left_vbox := VBoxContainer.new()
-	left_vbox.custom_minimum_size = Vector2(240, 0)
+	left_vbox.custom_minimum_size = Vector2(330, 0)
 	split.add_child(left_vbox)
 
 	var list_title := Label.new()
@@ -216,6 +217,10 @@ func _build_ui() -> void:
 			_on_hop_selected(i))
 	_hop_list.item_activated.connect(_on_hop_selected)
 	left_vbox.add_child(_hop_list)
+
+	_view = HopScaleView.new()
+	_view.visible = false
+	left_vbox.add_child(_view)
 
 	# ── Right: weighing area ──
 	_right_vbox = VBoxContainer.new()
@@ -255,7 +260,7 @@ func _build_ui() -> void:
 
 	# Bag move button
 	bag_move_button = Button.new()
-	bag_move_button.text = "Move Bag to Scale"
+	bag_move_button.text = "Move Box to Kettle"
 	bag_move_button.custom_minimum_size = Vector2(200, 44)
 	bag_move_button.visible = false
 	bag_move_button.pressed.connect(_on_bag_move_pressed)
@@ -328,55 +333,6 @@ func _build_ui() -> void:
 	accuracy_label.visible = false
 	_right_vbox.add_child(accuracy_label)
 
-	# ── Bag + Bucket tilt visual ──
-	_bag_visual_container = Control.new()
-	_bag_visual_container.custom_minimum_size = Vector2(0, 130)
-	_bag_visual_container.visible = false
-	_right_vbox.add_child(_bag_visual_container)
-
-	# The bag rectangle — pivots from the bottom-LEFT (the pouring spout)
-	_bag_rect = ColorRect.new()
-	_bag_rect.color = Color(0.35, 0.50, 0.30)  # green hop bag
-	_bag_rect.custom_minimum_size = Vector2(120, 36)
-	_bag_rect.size = Vector2(120, 36)
-	_bag_rect.position = Vector2(120, 30)
-	_bag_rect.pivot_offset = Vector2(0, 36)  # pivot at bottom-left (spout)
-	_bag_visual_container.add_child(_bag_rect)
-
-	# Bucket — sits below the bag's spout (left side)
-	_bucket_outer = ColorRect.new()
-	_bucket_outer.color = Color(0.4, 0.4, 0.45)  # steel gray
-	_bucket_outer.position = Vector2(95, 70)
-	_bucket_outer.size = Vector2(56, 48)
-	_bucket_outer.custom_minimum_size = Vector2(56, 48)
-	_bag_visual_container.add_child(_bucket_outer)
-
-	# Bucket inner (dark interior)
-	_bucket_inner = ColorRect.new()
-	_bucket_inner.color = Color(0.12, 0.11, 0.1)
-	_bucket_inner.position = Vector2(99, 74)
-	_bucket_inner.size = Vector2(48, 44)
-	_bucket_inner.custom_minimum_size = Vector2(48, 44)
-	_bag_visual_container.add_child(_bucket_inner)
-
-	# Bucket fill — hops rising from the bottom of the bucket interior
-	_bucket_fill = ColorRect.new()
-	_bucket_fill.color = Color(0.45, 0.65, 0.25)  # green hop color
-	_bucket_fill.position = Vector2(99, 118)  # starts at the bottom
-	_bucket_fill.size = Vector2(48, 0)  # starts empty
-	_bucket_fill.custom_minimum_size = Vector2(48, 0)
-	_bag_visual_container.add_child(_bucket_fill)
-
-	# Degree label — shows current tilt angle
-	_bag_degree_label = Label.new()
-	_bag_degree_label.text = "10°"
-	_bag_degree_label.add_theme_font_size_override("font_size", 14)
-	_bag_degree_label.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7))
-	_bag_degree_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_bag_degree_label.position = Vector2(120, 2)
-	_bag_degree_label.custom_minimum_size = Vector2(120, 20)
-	_bag_visual_container.add_child(_bag_degree_label)
-
 	# Button row
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -392,7 +348,7 @@ func _build_ui() -> void:
 	btn_row.add_child(pour_button)
 
 	dump_button = Button.new()
-	dump_button.text = "Dump into Kettle"
+	dump_button.text = "Empty the Tub"
 	dump_button.custom_minimum_size = Vector2(160, 48)
 	dump_button.visible = false
 	dump_button.pressed.connect(_on_dump_button_pressed)
@@ -625,8 +581,9 @@ func _start_weighing(index: int) -> void:
 
 ## Set up bag + scale phases for a target (already penalty-adjusted for whole cone).
 func _begin_weigh_phases(total_lbs: float) -> void:
-	_bags_needed = int(floor(total_lbs / BAG_WEIGHT_LBS))
-	_remaining_to_weigh = fmod(total_lbs, BAG_WEIGHT_LBS)
+	_on_floor = total_lbs > HopScaleView.TABLE_MAX_LBS + 0.005 and _current_form != "extract"
+	_bags_needed = int(floor(total_lbs / BOX_LBS)) if _on_floor else 0
+	_remaining_to_weigh = total_lbs - _bags_needed * BOX_LBS
 	_bags_moved = 0
 	if _bags_needed > 0:
 		_enter_bag_phase()
@@ -780,8 +737,8 @@ func _pick_source(src: Dictionary) -> void:
 func _enter_bag_phase() -> void:
 	_phase = Phase.BAGS
 
-	phase_label.text = "Move Hop Bags"
-	instruction_label.text = "Click the button (or press E) to move an 11 lb bag to the kettle."
+	phase_label.text = "Floor scale: move the full boxes"
+	instruction_label.text = "Click the button (or press E) to move an unopened 44 lb box to the kettle."
 	_update_bags_display()
 
 	bag_move_button.visible = true
@@ -792,11 +749,11 @@ func _enter_bag_phase() -> void:
 	dump_button.visible = false
 	confirm_button.visible = false
 	bucket_label.visible = false
-	_bag_visual_container.visible = false
+	_view.visible = false
 	target_label.text = ""
 
 func _update_bags_display() -> void:
-	bags_label.text = "Bags: %d / %d moved" % [_bags_moved, _bags_needed]
+	bags_label.text = "Boxes: %d / %d moved" % [_bags_moved, _bags_needed]
 	if _remaining_to_weigh > 0.0:
 		bags_label.text += "  (+ %.2f lbs to weigh after)" % _remaining_to_weigh
 
@@ -807,13 +764,12 @@ func _on_bag_move_pressed() -> void:
 
 func _move_one_bag() -> void:
 	_bags_moved += 1
-	# Consume 11 lbs (176 oz) from inventory for this bag
-	_consume_from_inventory(BAG_WEIGHT_LBS * 16.0)
+	_consume_from_inventory(BOX_LBS * 16.0)
 	_update_bags_display()
 
 	if _bags_moved >= _bags_needed:
 		bag_move_button.visible = false
-		bags_label.text = "All %d bags moved!" % _bags_needed
+		bags_label.text = "All %d boxes moved!" % _bags_needed
 		if _remaining_to_weigh > 0.0:
 			_current_target_lbs = _remaining_to_weigh
 			_enter_scale_phase()
@@ -828,30 +784,30 @@ func _enter_scale_phase() -> void:
 	_current_lbs = 0.0
 	_pouring = false
 	_pour_button_held = false
-	_current_pour_speed = POUR_SPEED_BASE
+	_current_pour_speed = _speed_base()
+	_pour_time = 0.0
+	_surge = 1.0
 
-	# CO₂ extract is a sticky resin — you SCOOP small dabs with a spoon, not pour.
 	var is_extract: bool = _current_source == "extract"
-	if is_extract:
-		_current_pour_speed = 0.35   # slow, small dabs
 
 	var still_need = _remaining_to_weigh - _weighed_so_far
-	_current_target_lbs = min(still_need, BUCKET_CAPACITY)
+	_current_target_lbs = min(still_need, _tub("ask"))
 
-	phase_label.text = "Scoop Extract" if is_extract else "Weigh Hops"
-	instruction_label.text = "Hold 'Scoop' or E to scoop small dabs — W faster, S slower  (pad: hold A, either stick ▲▼ for speed)" if is_extract else "Hold 'Pour' or E to pour — W to speed up, S to slow down  (pad: hold A to pour, either stick ▲ faster / ▼ slower)"
-	if pour_button:
-		pour_button.text = "Hold to Scoop" if is_extract else "Hold to Pour"
+	phase_label.text = "Table scale: hop extract" if is_extract else "%s: %s" % [
+		"Floor scale" if _on_floor else "Table scale",
+		"whole cones" if _current_form == "whole_cone" else "pellets"]
+	instruction_label.text = "Extract is a thick syrup: hold 'Pour' or E for a steady, slow pour — W faster, S slower  (pad: hold A, either stick ▲▼ for speed)" if is_extract else "Hold 'Pour' or E to pour — W to speed up, S to slow down  (pad: hold A to pour, either stick ▲ faster / ▼ slower)"
 	target_label.text = "Target: %.2f lbs" % _current_target_lbs
 
-	if still_need > BUCKET_CAPACITY:
-		bucket_label.text = "Will need multiple bucket fills"
+	var tubs: int = ceili(still_need / _tub("ask") - 0.001)
+	if tubs > 1:
+		bucket_label.text = ("Whole cones are fluffy: %d tubs to go" if _current_form == "whole_cone" else "%d tubs to go") % tubs
 		bucket_label.visible = true
 	else:
 		bucket_label.text = ""
 		bucket_label.visible = false
 
-	var bar_max = min(max(_current_target_lbs * 1.5, 0.5), BUCKET_CAPACITY)
+	var bar_max = min(max(_current_target_lbs * 1.5, 0.5), _tub("full"))
 	scale_bar.max_value = bar_max
 	scale_bar.value = 0.0
 	scale_bar.visible = true
@@ -870,23 +826,26 @@ func _enter_scale_phase() -> void:
 	confirm_button.visible = false
 	accuracy_label.visible = false
 	flow_label.visible = true
-	_bag_visual_container.visible = true
+	_view.visible = true
+	_view.set_hop(_current_hop_name, _current_form, _on_floor, _source_crop_age())
 	_rebuild_tick_labels()
 	_update_flow_label()
-	_update_bag_tilt()
+	_update_view()
 	_update_tick_marks()
 
 func _do_pour(delta: float) -> void:
 	if _phase != Phase.SCALE_POUR:
 		return
 	_pouring = true
-	_current_lbs += _current_pour_speed * delta
+	_pour_time += delta
+	_surge = clump(_pour_time) if _current_form == "whole_cone" else 1.0
+	_current_lbs += _current_pour_speed * _surge * delta
 	scale_bar.value = _current_lbs
 	_update_weight_display()
 	_update_flow_label()
 
 	# Cap at 150% of target (or bucket capacity) to prevent infinite overpour
-	var cap = min(_current_target_lbs * 1.5, BUCKET_CAPACITY)
+	var cap = min(_current_target_lbs * 1.5, _tub("full"))
 	if _current_lbs >= cap:
 		_current_lbs = cap
 		scale_bar.value = _current_lbs
@@ -905,7 +864,7 @@ func _stop_pour() -> void:
 	var more_buckets: bool = _more_buckets_after_this()
 	dump_button.visible = more_buckets
 	confirm_button.visible = not more_buckets
-	var btn_name: String = "Dump into Kettle" if more_buckets else "Confirm Weight"
+	var btn_name: String = "Empty the Tub" if more_buckets else "Confirm Weight"
 	instruction_label.text = "Paused at %.2f / %.2f lbs — hold Pour/E to add more, or '%s' (Q / pad X) when you're on target" % [_current_lbs, _current_target_lbs, btn_name]
 
 ## True when the total still to weigh is more than this bucket's target
@@ -928,7 +887,7 @@ func _finish_weigh() -> void:
 
 	var diff = abs(_current_lbs - _current_target_lbs)
 	diff *= _speed_forgiveness_mult(_current_pour_speed)
-	var accuracy = _calc_accuracy(diff)
+	var accuracy = _accuracy(diff)
 
 	var grade: String
 	var col: Color
@@ -952,7 +911,7 @@ func _finish_weigh() -> void:
 	# Check if there's more to weigh (multi-fill bucket scenario)
 	var still_need_after = (_remaining_to_weigh - _weighed_so_far) - _current_lbs
 	if still_need_after > 0.1:
-		instruction_label.text = "Click 'Dump into Kettle' to continue filling"
+		instruction_label.text = "Click 'Empty the Tub' to continue filling"
 		dump_button.visible = true
 		confirm_button.visible = false
 	else:
@@ -977,7 +936,7 @@ func _on_dump_button_pressed() -> void:
 	# Record this bucket fill's accuracy
 	var diff = abs(_current_lbs - _current_target_lbs)
 	diff *= _speed_forgiveness_mult(_current_pour_speed)
-	var accuracy = _calc_accuracy(diff)
+	var accuracy = _accuracy(diff)
 	_current_fill_scores.append(accuracy)
 
 	# Consume the poured amount from inventory (inventory is in oz)
@@ -992,7 +951,7 @@ func _on_dump_button_pressed() -> void:
 func _do_confirm() -> void:
 	var diff = abs(_current_lbs - _current_target_lbs)
 	diff *= _speed_forgiveness_mult(_current_pour_speed)
-	var accuracy = _calc_accuracy(diff)
+	var accuracy = _accuracy(diff)
 	_current_fill_scores.append(accuracy)
 
 	# Consume the poured amount from inventory (inventory is in oz)
@@ -1008,7 +967,7 @@ func _do_confirm() -> void:
 
 	# If bags were moved, blend in perfect bag accuracy
 	if _bags_needed > 0:
-		var bag_weight: float = float(_bags_needed) * BAG_WEIGHT_LBS
+		var bag_weight: float = float(_bags_needed) * BOX_LBS
 		var pour_weight: float = _remaining_to_weigh
 		var total_weight: float = bag_weight + pour_weight
 		# Bags are assumed perfect (1.0), weighted average by lbs
@@ -1081,7 +1040,7 @@ func _auto_next(i: int) -> void:
 func _hide_weighing_ui() -> void:
 	scale_bar.visible = false
 	_tick_container.visible = false
-	_bag_visual_container.visible = false
+	_view.visible = false
 	target_marker.visible = false
 	weight_label.visible = false
 	confirm_button.visible = false
@@ -1164,27 +1123,23 @@ func _process(delta: float) -> void:
 	if _phase == Phase.SCALE_POUR:
 		# W/S to adjust flow speed
 		if Input.is_key_pressed(KEY_W):
-			_current_pour_speed = min(_current_pour_speed + FLOW_CHANGE_RATE * delta, POUR_SPEED_MAX)
+			_current_pour_speed = minf(_current_pour_speed + _speed_change() * delta, _speed_max())
 			_update_flow_label()
 		elif Input.is_key_pressed(KEY_S):
-			_current_pour_speed = max(_current_pour_speed - FLOW_CHANGE_RATE * delta, POUR_SPEED_MIN)
+			_current_pour_speed = maxf(_current_pour_speed - _speed_change() * delta, _speed_min())
 			_update_flow_label()
 		# Controller works like W/S: either stick UP = faster flow, DOWN = slower;
 		# further = changes quicker. Hold A to pour at the set flow.
 		var up: float = PadUI.pour_stick()
 		if up != 0.0:
-			_current_pour_speed = clampf(_current_pour_speed + up * FLOW_CHANGE_RATE * delta, POUR_SPEED_MIN, POUR_SPEED_MAX)
+			_current_pour_speed = clampf(_current_pour_speed + up * _speed_change() * delta, _speed_min(), _speed_max())
 			_update_flow_label()
-		# Update bag tilt visual every frame
-		_update_bag_tilt()
-		# Update bucket fill every frame
-		_update_bucket_fill()
-
 		var e_held = Input.is_action_pressed("interact")
 		if e_held or _pour_button_held:
 			_do_pour(delta)
 		elif _pouring:
 			_stop_pour()
+		_update_view()
 
 # ─── Input ───────────────────────────────────────────────────────────────────
 
@@ -1243,6 +1198,41 @@ static func _calc_accuracy(diff: float) -> float:
 		return lerp(0.7, 0.0, (diff - GOOD_TOLERANCE) / (MAX_PENALTY_LBS - GOOD_TOLERANCE))
 	return 0.0
 
+## The floor scale reads heavier loads and forgives like the malt's.
+func _accuracy(diff: float) -> float:
+	return WeighGrainMinigame._calc_accuracy(diff) if _on_floor else _calc_accuracy(diff)
+
+func _perfect() -> float:
+	return WeighGrainMinigame.PERFECT_TOLERANCE if _on_floor else PERFECT_TOLERANCE
+
+func _good() -> float:
+	return WeighGrainMinigame.GOOD_TOLERANCE if _on_floor else GOOD_TOLERANCE
+
+# ─── How this hop pours ──────────────────────────────────────────────────────
+
+func _tub(what: String) -> float:
+	return HopScaleView.tub(_current_form, _on_floor, what)
+
+func _form_speed() -> float:
+	return float({"whole_cone": CONE_SPEED, "extract": EXTRACT_SPEED}.get(_current_form, 1.0))
+
+func _speed_min() -> float:
+	return POUR_SPEED_MIN * (EXTRACT_SPEED if _current_form == "extract" else 1.0)
+
+func _speed_base() -> float:
+	return (WeighGrainMinigame.POUR_SPEED_BASE if _on_floor else POUR_SPEED_BASE) * _form_speed()
+
+func _speed_max() -> float:
+	return (WeighGrainMinigame.POUR_SPEED_MAX if _on_floor else POUR_SPEED_MAX) * _form_speed()
+
+func _speed_change() -> float:
+	return (WeighGrainMinigame.FLOW_CHANGE_RATE if _on_floor else FLOW_CHANGE_RATE) * _form_speed()
+
+## Whole cones catch in the mouth of the sack and let go in clumps: 0 = stuck, 1 = the set
+## flow, up to about 2 when a clump drops. Evens out to the set flow.
+static func clump(t: float) -> float:
+	return maxf(0.0, 0.95 + 0.75 * sin(t * 8.0) + 0.45 * sin(t * 19.0 + 1.0))
+
 # ─── Visual Update Helpers ──────────────────────────────────────────────────
 
 func _rebuild_tick_labels() -> void:
@@ -1255,8 +1245,11 @@ func _rebuild_tick_labels() -> void:
 	if bar_max <= 0.0:
 		return
 
-	# Build ticks at 0.5 lb increments up to bar_max
 	var step := 0.5
+	if bar_max > 12.0:
+		step = 5.0
+	elif bar_max > 5.0:
+		step = 1.0
 	var val := step
 	while val <= bar_max:
 		var tick := Label.new()
@@ -1301,48 +1294,22 @@ func _update_tick_marks() -> void:
 		lbl.position = Vector2(x_pos - 12, 0)
 		lbl.custom_minimum_size = Vector2(24, 18)
 
-func _update_bag_tilt() -> void:
-	if _bag_visual_container == null or _bag_rect == null:
-		return
-	# Map pour speed (min..max) to tilt angle (5°..55°)
-	var speed_frac = (_current_pour_speed - POUR_SPEED_MIN) / (POUR_SPEED_MAX - POUR_SPEED_MIN)
-	_bag_tilt_angle = lerp(5.0, 55.0, speed_frac)
-	# Negative rotation (CCW) around bottom-left pivot = right/back end tilts UP
-	_bag_rect.rotation = deg_to_rad(-_bag_tilt_angle)
-	# Update degree label
-	_bag_degree_label.text = "Tilt: %.0f°" % _bag_tilt_angle
-	# Color the label based on tilt: gentle=blue, medium=yellow, steep=red
-	if speed_frac < 0.35:
-		_bag_degree_label.add_theme_color_override("font_color", Color(0.5, 0.7, 1.0))
-	elif speed_frac < 0.65:
-		_bag_degree_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
-	else:
-		_bag_degree_label.add_theme_color_override("font_color", Color(1.0, 0.5, 0.3))
-
-func _update_bucket_fill() -> void:
-	if _bucket_fill == null:
-		return
-	# Fill fraction: how full the bucket is relative to target
-	var fill_max = _current_target_lbs if _current_target_lbs > 0.0 else 1.0
-	var fill_frac = clampf(_current_lbs / fill_max, 0.0, 1.5)
-	var fill_h = fill_frac * _bucket_fill_max_h
-	# Grow upward from the bottom of the bucket interior
-	# Bucket inner bottom is at y=74+44=118, so fill goes from 118-fill_h to 118
-	_bucket_fill.position.y = 118.0 - fill_h
-	_bucket_fill.size.y = fill_h
-	_bucket_fill.custom_minimum_size.y = fill_h
-	# Color shifts: green → bright green near target → red if overfilled
-	if _current_lbs > _current_target_lbs + GOOD_TOLERANCE:
-		_bucket_fill.color = Color(0.9, 0.35, 0.2)  # overfilled — reddish
-	elif _current_lbs > _current_target_lbs - PERFECT_TOLERANCE:
-		_bucket_fill.color = Color(0.4, 0.9, 0.35)  # near target — bright green
-	else:
-		_bucket_fill.color = Color(0.45, 0.65, 0.25)  # normal — hop green
+func _update_view() -> void:
+	# Pour speed (min..max) tips the bag's back end up
+	var speed_frac: float = (_current_pour_speed - _speed_min()) / (_speed_max() - _speed_min())
+	_bag_tilt_angle = lerpf(4.0, 42.0, clampf(speed_frac, 0.0, 1.0))
+	# The read-out: green on target, red when it's over
+	var col := Color(0.75, 0.95, 0.80)
+	if _current_lbs > _current_target_lbs + _good():
+		col = Color(1.0, 0.45, 0.35)
+	elif absf(_current_lbs - _current_target_lbs) <= _perfect():
+		col = Color(0.35, 1.0, 0.45)
+	_view.show_state(_current_lbs, _bag_tilt_angle, _pouring, _surge, col)
 
 func _update_flow_label() -> void:
 	if flow_label == null:
 		return
-	var pct = (_current_pour_speed - POUR_SPEED_MIN) / (POUR_SPEED_MAX - POUR_SPEED_MIN) * 100.0
+	var pct = maxf(0.0, (_current_pour_speed - _speed_min()) / (_speed_max() - _speed_min()) * 100.0)
 	flow_label.text = "Flow: %.0f%%  (W ▲ / S ▼ · pad: either stick ▲▼, hold A to pour)" % pct
 	# Color shifts from blue (slow) to yellow (medium) to red (fast)
 	if pct < 50.0:
@@ -1355,9 +1322,9 @@ func _update_flow_label() -> void:
 func _update_weight_display() -> void:
 	weight_label.text = "%.2f lbs" % _current_lbs
 	var diff = abs(_current_lbs - _current_target_lbs)
-	if diff <= PERFECT_TOLERANCE:
+	if diff <= _perfect():
 		weight_label.add_theme_color_override("font_color", Color(0.3, 0.9, 0.3))
-	elif diff <= GOOD_TOLERANCE:
+	elif diff <= _good():
 		weight_label.add_theme_color_override("font_color", Color(0.9, 0.85, 0.3))
 	elif _current_lbs > _current_target_lbs:
 		weight_label.add_theme_color_override("font_color", Color(1.0, 0.5, 0.3))
@@ -1415,22 +1382,22 @@ func _note_hops(oz: float) -> void:
 	if oz <= 0.0:
 		return
 	var q: float = MaltQuality.PURCHASED
-	var age: int = 5
-	var hss = get_node_or_null("/root/HopSupplyState")
-	if hss:
-		age = hss.crop_age_for_star(3)
-	match _current_source:
-		"supplier":
-			q = MaltQuality.quality_for_star(_current_star)
-			if hss:
-				age = hss.crop_age_for_star(_current_star)
-		"home":
-			q = MaltQuality.quality_for_star(_current_star)
-			age = HopSupplyState.HOME_CROP_AGE_MONTHS
-			_used_homegrown = true
+	if _current_source == "supplier" or _current_source == "home":
+		q = MaltQuality.quality_for_star(_current_star)
+	if _current_source == "home":
+		_used_homegrown = true
 	_hop_q_oz += oz * q
-	_hop_age_oz += oz * float(age)
+	_hop_age_oz += oz * float(_source_crop_age())
 	_hop_oz += oz
+
+## Crop age in months of the hops being weighed now.
+func _source_crop_age() -> int:
+	if _current_source == "home":
+		return HopSupplyState.HOME_CROP_AGE_MONTHS
+	var hss = get_node_or_null("/root/HopSupplyState")
+	if hss == null:
+		return 5
+	return hss.crop_age_for_star(_current_star if _current_source == "supplier" else 3)
 
 ## Oz-weighted grade of everything weighed (bought 3★ if none).
 func weighed_hop_quality() -> float:
