@@ -135,7 +135,7 @@ func _hills() -> void:
 	_check(steep[0][0] < 0.22, "the steepest is %s, %d in 100" % [steep[0][3], steep[0][0] * 100])
 	var off := []
 	for b in land.buildings:
-		if b.mesh == land.parts["Peak"] or b.mesh == land.parts["Hill"]:
+		if b.mesh in [land.parts["Peak"], land.parts["Hill"], land.parts["RangeA"], land.parts["RangeB"], land.parts["RangeC"]]:
 			continue                                   # these are the scenery round the edge
 		var box : AABB = b.mesh.get_aabb()
 		for x in 3:

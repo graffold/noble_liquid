@@ -613,18 +613,32 @@ func _on_trail(p: Vector2) -> bool:
 	return false
 
 
+## Scenery past the wall: `at` metres along that side of the map and `out` metres beyond it. It never fades out, however far off you are.
+func _backdrop(part: String, side: Vector2, at: float, out: float, yaw: float, size: float) -> void:
+	var it : Node3D = land.build(part, side * (SIZE + Vector2(out, out)) + side.orthogonal().abs() * at, yaw, size, false)
+	it.position.y -= 3.5
+	(it as GeometryInstance3D).visibility_range_end = 0.0
+
+
 ## The mountain, the hills all round, and a wall you can't see where the map stops.
 func _build_edges() -> void:
 	for m in [[806, 34, 0.95], [838, 128, 0.7], [842, -78, 1.05], [812, -190, 0.8], [858, 238, 0.95], [838, 350, 1.0], [880, 460, 0.9]]:
 		land.build("Peak", Vector2(m[0], m[1]), m[0] * 0.7, m[2]).position.y -= 2.0      # their feet are well in the ground
-	for side in [Vector2.LEFT, Vector2.UP, Vector2.DOWN]:      # nothing stops you driving into these, so they stay outside the wall
-		var long : float = (SIZE.y if side.x else SIZE.x) + 60.0
-		var at := -long
-		while at < (long if side.x else 640.0):
-			var size := _rng.randf_range(1.2, 2.2)
-			var out := HILL_WIDE * size + _rng.randf_range(10.0, 70.0)
-			land.build("Hill", side * (SIZE + Vector2(out, out)) + side.orthogonal().abs() * at, at, size, false).position.y -= 3.5
-			at += HILL_WIDE * size * 1.3
+	for side in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:      # nothing stops you driving into these, so they stay outside the wall
+		var long : float = SIZE.y if side.x else SIZE.x
+		var at := -long - 40.0
+		while side != Vector2.RIGHT and at < (long + 40.0 if side.x else 640.0):      # green hills in front, shoulder to shoulder
+			var size := _rng.randf_range(1.0, 1.7)
+			_backdrop("Hill", side, at, HILL_WIDE * size + _rng.randf_range(10.0, 50.0), at, size)
+			at += HILL_WIDE * size * 0.95
+		var n := 0
+		at = -long - 200.0
+		while at < long + 260.0:                      # one long line of mountains behind, each piece running into the next
+			var size := _rng.randf_range(1.0, 1.25)
+			var out := (120.0 if side == Vector2.RIGHT else 250.0) + _rng.randf_range(0.0, 40.0)
+			_backdrop(["RangeA", "RangeB", "RangeC"][n % 3], side, at, out, atan2(-side.x, -side.y) + _rng.randf_range(-0.08, 0.08), size)
+			at += 205.0 * size
+			n += 1
 	for s in [-1.0, 1.0]:                             # a fence all the way round, with the wall just behind it
 		land.barrier(Vector2((SIZE.x - EDGE + 1.0) * s, 0), Vector3(2, 60, SIZE.y * 2.0), 0.0).position.y -= 25.0      # deep enough for the valleys
 		land.barrier(Vector2(0, (SIZE.y - EDGE + 1.0) * s), Vector3(SIZE.x * 2.0, 60, 2), 0.0).position.y -= 25.0
