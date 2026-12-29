@@ -48,6 +48,7 @@ func _go() -> void:
 	var store := root.get_node("MaltStorage")
 	var inv := root.get_node("IngredientInventory")
 	await _open("res://scenes/main.tscn")
+	root.get_node("TimeManager").spend_minutes(360)     # 6 AM to noon, so white reads as white
 	_camera(Vector2(610, 250), 2.6)
 	current_scene.find_child("Player", true, false).global_position = Vector2(690, 380)
 	await _shot("floor-new-game")

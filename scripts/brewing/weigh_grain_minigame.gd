@@ -1248,9 +1248,9 @@ func _update_tick_marks() -> void:
 func _update_bag_tilt() -> void:
 	if _view == null:
 		return
-	# Map pour speed (1..15) to tilt angle (5°..55°): the bag's back end tips up
+	# Map pour speed (1..15) to tilt angle (5°..50°): the bag's back end tips up
 	var speed_frac = (_current_pour_speed - POUR_SPEED_MIN) / (POUR_SPEED_MAX - POUR_SPEED_MIN)
-	_bag_tilt_angle = lerp(5.0, 55.0, speed_frac)
+	_bag_tilt_angle = lerp(5.0, 50.0, speed_frac)
 	# The read-out: green on target, red when it's over
 	var col := Color(0.75, 0.95, 0.80)
 	if _bucket_lbs > _scale_target_lbs + GOOD_TOLERANCE:

@@ -44,10 +44,25 @@ static func anchor(n: String) -> Vector2:
 	var a: Array = meta().get(n, {}).get("anchor", [0, 0])
 	return Vector2(float(a[0]), float(a[1]))
 
+## What the kernels look like at each roast (degrees Lovibond). Beer's own colour scale
+## goes black at 40, which would make C-40 and Black Patent the same.
+const KERNEL := [[1.5, "#ead29a"], [3.5, "#dfbf80"], [8.0, "#d3a862"], [12.0, "#c6924c"], [20.0, "#b67a3a"],
+	[25.0, "#a96c33"], [40.0, "#8f5128"], [60.0, "#723a1f"], [80.0, "#5e2d1b"], [120.0, "#4a2218"],
+	[165.0, "#3e1d16"], [300.0, "#341e17"], [400.0, "#2a1914"], [450.0, "#2b1510"], [525.0, "#1a1311"]]
+## Grains that aren't malted barley have a colour of their own.
+const KERNEL_OWN := {"rice_lbs": "#f1ebdb", "flaked_corn_lbs": "#eec653", "oats_lbs": "#e6d5b0",
+	"flaked_wheat_lbs": "#e8d3a4", "wheat_malt_lbs": "#dfb878", "rye_malt_lbs": "#bfa873"}
+
 static func malt_colour(v: String) -> Color:
+	if KERNEL_OWN.has(v):
+		return Color.html(KERNEL_OWN[v])
 	for g in GrainDatabase.all_grains():
 		if g.inventory_var == v:
-			return BarPintRail._srm_to_color(maxf(1.5, g.lovibond)).lerp(Color(0.5, 0.42, 0.3), 0.35)
+			for i in range(1, KERNEL.size()):
+				if g.lovibond <= KERNEL[i][0]:
+					var t := clampf(inverse_lerp(KERNEL[i - 1][0], KERNEL[i][0], g.lovibond), 0.0, 1.0)
+					return Color.html(KERNEL[i - 1][1]).lerp(Color.html(KERNEL[i][1]), t)
+			return Color.html(KERNEL[-1][1])
 	return Color.html("#c9a54a")
 
 ## Dress the scene's Malt Staging spot and Grain Scale (once). Called from main_scene._ready.

@@ -131,7 +131,11 @@ func _go() -> void:
 	var black: float = ms.loss_of("black_patent_lbs", 50.0)
 	print("  a year old: pilsner -%.1f, munich -%.1f, C-60 -%.1f, black patent -%.1f (of 100)" % [pale, amber, red, black])
 	_check(pale > amber and amber > red and red > black and black > 0.0, "the darker the malt, the less it loses")
-	_check(pale <= ms.MAX_LOSS and ms.loss_at("pilsner_malt_lbs", 28) == 0.0, "nothing in the first month, a star at most")
+	var Calc = load("res://scripts/beer/beer_quality_calculator.gd")
+	var points: Array = []
+	for days in [27, 28, 55, 56, 364]:
+		points.append(snappedf(-Calc.malt_quality_adj(MaltQuality.PURCHASED - ms.loss_at("two_row_lbs", days)), 0.001))
+	_check(points == [0.0, 1.0, 1.0, 2.0, 2.0], "pale malt costs a beer 1 point at 28 days, 2 at 56, and never more %s" % [points])
 	inv.pilsner_malt_lbs += 100.0
 	inv.inventory_changed.emit()
 	_check(is_equal_approx(ms.loss_of("pilsner_malt_lbs", 200.0), pale) and ms.loss_of("pilsner_malt_lbs", 300.0) < pale, "the oldest bags are used first")
@@ -172,6 +176,22 @@ func _go() -> void:
 	var host := Node.new()
 	root.add_child(host)
 	current_scene = host
+	print("— malt colours —")
+	var Art = load("res://scripts/brewing/malt_storage_art.gd")
+	var last := 2.0
+	for v in ["pilsner_malt_lbs", "maris_otter_lbs", "munich_lbs", "c10_lbs", "c20_lbs", "c40_lbs", "crystal_60_lbs", "c80_lbs", "c120_lbs", "special_b_lbs", "chocolate_malt_lbs", "black_patent_lbs"]:
+		var lum: float = Art.malt_colour(v).get_luminance()
+		_check(lum < last - 0.004, "%s is darker than the one before" % v)
+		last = lum
+	var view = load("res://scripts/brewing/weigh_scale_view.gd").new()
+	root.add_child(view)
+	for g in GrainDatabase.all_grains():
+		view.set_malt(g.inventory_var)
+		var c: Color = Art.malt_colour(g.inventory_var)
+		if view._grain.modulate != c or view._stream.color != c or view._bag_grain.modulate != c or view._bag_name.text != g.display_name:
+			_check(false, "%s pours its own colour" % g.display_name)
+	_check(view._bag_name.text != "", "every malt is one colour in the bag, the stream and the bucket")
+	view.queue_free()
 	var Weigh = load("res://scripts/brewing/weigh_grain_minigame.gd")
 	var game = Weigh.new()
 	root.add_child(game)

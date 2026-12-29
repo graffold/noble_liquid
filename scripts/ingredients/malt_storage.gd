@@ -10,8 +10,8 @@
 # "malt_*" piece of CellarGear you've set out. Malt that doesn't fit is never lost: it waits
 # on the floor, and you just can't order more until there's room.
 #
-# FRESHNESS: malt is good for FRESH_DAYS, then slowly loses quality until STALE_DAYS. The
-# darker the malt, the smaller the loss. The oldest bags are used first. Silos keep malt fresh.
+# FRESHNESS: pale malt costs a beer 1 point once it's 28 days old and 2 points in all from
+# day 56, then no more. The darker the malt, the smaller the loss. The oldest bags are used first. Silos keep malt fresh.
 extends Node
 
 signal changed
@@ -26,8 +26,8 @@ const BIN_LBS := 100.0
 const START_PALLETS := 2
 const START_RACKS := 1
 const FRESH_DAYS := 28.0
-const STALE_DAYS := 140.0
-const MAX_LOSS := 20.0          # quality points (of 100) the palest malt can lose = one star
+const STALE_DAYS := 56.0
+const STEP_LOSS := 16.0         # malt quality lost at each age: 1 beer point (1 / BeerQualityCalculator.MALT_QUALITY_PTS)
 
 ## grain_var -> [[lbs, day it came in], …], oldest first. Kept in step with the inventory by sync().
 var lots: Dictionary = {}
@@ -215,13 +215,14 @@ static func _lovibond(v: String) -> float:
 			return g.lovibond
 	return 2.0
 
-## How hard age hits this malt: near 1 for the palest, near 0 for black malts.
+## How hard age hits this malt: 1 for pale malts (up to 4 L), near 0 for black ones.
 static func age_hit(v: String) -> float:
-	return 1.0 / (1.0 + _lovibond(v) / 25.0)
+	return 1.0 / (1.0 + maxf(0.0, _lovibond(v) - 4.0) / 25.0)
 
 ## Quality points lost by malt `v` after `days`.
 static func loss_at(v: String, days: float) -> float:
-	return MAX_LOSS * age_hit(v) * clampf((days - FRESH_DAYS) / (STALE_DAYS - FRESH_DAYS), 0.0, 1.0)
+	var steps := 0.0 if days < FRESH_DAYS else (1.0 if days < STALE_DAYS else 2.0)
+	return STEP_LOSS * age_hit(v) * steps
 
 ## Quality points lost by the next `lbs` you'd use (the oldest bags go first).
 func loss_of(v: String, lbs: float) -> float:
@@ -241,9 +242,9 @@ func loss_of(v: String, lbs: float) -> float:
 
 func freshness(v: String) -> String:
 	var l := loss_of(v, bagged_lbs(v))
-	if l < 0.5:
+	if l < 2.0:
 		return "Fresh"
-	return "Getting old" if l < 14.0 else "Stale"
+	return "Getting old" if l < 24.0 else "Stale"
 
 ## Bring the lots in step with the stock: more malt came in today, less was used oldest first.
 func sync() -> void:

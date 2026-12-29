@@ -179,7 +179,7 @@ func _fill_list(store: Node, box: VBoxContainer, head: Label) -> void:
 		c.queue_free()
 	var p: Dictionary = store.plan()
 	var used: int = p["pallets"].filter(func(x): return not x.is_empty()).size()
-	head.text = "Pallets in use: %d of %d   ·   Rack slots: %d of %d   ·   Sealed bins: %d of %d\nA pallet holds 40 bags of one malt, 32 of two or 24 of three. The rack takes malts with up to 2 bags. Sealed malt stays fresh, and dark malt ages the least. More pallets, racks and bins: Build Mode, Place Gear." % [
+	head.text = "Pallets in use: %d of %d   ·   Rack slots: %d of %d   ·   Sealed bins: %d of %d\nA pallet holds 40 bags of one malt, 32 of two or 24 of three. The rack takes malts with up to 2 bags. Pale malt costs a beer 1 point from 28 days old and 2 from 56, dark malt less. Sealed malt stays fresh. More pallets, racks and bins: Build Mode, Place Gear." % [
 		used, store.pallet_count(), p["rack"].size(), store.rack_count() * store.RACK_SLOTS, store.sealed().size(), store.bin_count()]
 	var vars: Array = store.grain_vars().filter(func(v): return store.bagged_lbs(v) > 0.05)
 	vars.sort_custom(func(a, b): return store.bagged_lbs(a) > store.bagged_lbs(b))

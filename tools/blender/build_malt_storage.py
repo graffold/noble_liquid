@@ -9,11 +9,14 @@
 #                   stripe, in white, so the game can tint it with the malt's colour
 #   grain_scale     the floor scale with its bucket and an open bag
 #   weigh_back / weigh_grain / weigh_front / weigh_bag   the close-up for weighing: the scale, the
-#                   grain in the bucket (it slides up as the bucket fills), the see-through bucket, the bag
+#                   grain in the bucket (it slides up as the bucket fills), the see-through bucket
+#   weigh_bag (+ _band, _grain)   the bag being poured; its printed band and its grain get the malt's colour
 #   rack_floor / rack_shelf   the specialty rack, one shelf at a time (the game stacks three, with sacks between)
 #   rack_sack, bin + their _band   a small sack on the rack, a sealed bin; the stripe is tinted like the bags'
 #   silo_small/_medium/_large      the silos outside; "gauge" in meta.json is the slot the game fills with grain
 # and, for Build Mode, malt_pallet / malt_rack / malt_bins into assets/brewery/cellar_gear/.
+# and sack_a / sack_b (+ _band), the malt house's own bags, into assets/malting/.
+# All malt bags are white woven polypropylene.
 # meta.json has each picture's size and the pixel of its anchor (floor centre; for weigh_bag, the lip).
 import json
 import math
@@ -35,12 +38,55 @@ BAG_L, BAG_W, BAG_H = .60, .40, .13      # five make a layer: three deep ones, t
 PALLET_W, PALLET_D, DECK = 1.20, 1.00, .14
 CLOSE_PXM, CLOSE_ELEV = 400, math.radians(12)
 
-kraft = lambda: mat("kraft", (.74, .57, .37), 0, .85)
-kraft2 = lambda: mat("kraft2", (.62, .46, .29), 0, .85)
-label = lambda: mat("label", (.95, .94, .90), 0, .6)
-stitch = lambda: mat("stitch", (.93, .90, .80), 0, .7)
+FLOOR_TAPE, CLOSE_TAPE = .045, .012       # metres; far wider than real tapes, or they'd blur away at game size
+# the brewery's daytime light brightens everything on the floor, so floor bags are painted a little darker
+poly = lambda tape=FLOOR_TAPE: woven("poly", *(((.75, .76, .77), (.52, .55, .59)) if tape == FLOOR_TAPE else ((.85, .85, .84), (.70, .72, .74))), tape)
+hem = lambda: mat("hem", (.70, .73, .76), 0, .5)
+label = lambda tape=FLOOR_TAPE: woven("label", (.95, .94, .90), (.84, .83, .79), tape)
+printed = lambda tape=FLOOR_TAPE: woven("print", (.84, .60, .22), (.68, .46, .15), tape)
+stitch = lambda: mat("stitch", (.24, .42, .62), 0, .7)
 wood = lambda i=0: mat("pw%d" % (i % 3), [(.70, .52, .33), (.64, .46, .28), (.74, .57, .38)][i % 3], 0, .75)
 grain = lambda i=0: mat("gr%d" % (i % 3), [(.86, .72, .46), (.78, .62, .36), (.92, .80, .56)][i % 3], 0, .7)
+
+
+def woven(n, over, gap, tape):
+    """Woven polypropylene: flat plastic tapes going over and under each other, with a slight shine."""
+    m = bpy.data.materials.get(n)
+    if m:
+        return m
+    m = mat(n, over, 0, .42)
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+
+    def math_node(op, a, b=None):
+        nd = nt.nodes.new("ShaderNodeMath")
+        nd.operation = op
+        for i, v in enumerate((a, b)):
+            if isinstance(v, (int, float)):
+                nd.inputs[i].default_value = v
+            elif v is not None:
+                nt.links.new(v, nd.inputs[i])
+        return nd.outputs[0]
+    xyz = nt.nodes.new("ShaderNodeSeparateXYZ")
+    nt.links.new(nt.nodes.new("ShaderNodeTexCoord").outputs["Object"], xyz.inputs[0])
+    # x one way; y and z together the other way, so the weave runs on down the bag's front
+    a = math_node("SINE", math_node("MULTIPLY", xyz.outputs[0], math.pi / tape))
+    b = math_node("SINE", math_node("MULTIPLY", math_node("ADD", xyz.outputs[1], xyz.outputs[2]), math.pi / tape))
+    first = math_node("GREATER_THAN", math_node("MULTIPLY", a, b), 0.)
+    height = math_node("ADD", math_node("MULTIPLY", first, math_node("ABSOLUTE", a)),
+                       math_node("MULTIPLY", math_node("SUBTRACT", 1., first), math_node("ABSOLUTE", b)))
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].color = (*[c ** 2.2 for c in gap], 1)
+    ramp.color_ramp.elements[1].color = (*[c ** 2.2 for c in over], 1)
+    ramp.color_ramp.elements[1].position = .75
+    nt.links.new(height, ramp.inputs[0])
+    nt.links.new(ramp.outputs[0], bsdf.inputs["Base Color"])
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = .35
+    bump.inputs["Distance"].default_value = tape * .12
+    nt.links.new(height, bump.inputs["Height"])
+    nt.links.new(bump.outputs[0], bsdf.inputs["Normal"])
+    return m
 
 
 def holdout():
@@ -74,25 +120,38 @@ def pillow(c, size, m, puff=.5, seed=1, rot=(0, 0, 0)):
     return g.fin(o, m, 0.0001)
 
 
-def bag(deep, band_only=False):
-    """Lying flat, its label stripe across the middle. Stitched shut at both ends."""
-    body = pillow((0, 0, BAG_H / 2), (BAG_L - .015, BAG_W - .012, BAG_H), kraft(), seed=3 + deep)
-    # the label is the same skin a hair bigger, kept only where the stripe runs
+def stripe_of(body, m, cuts, grow=(1, 1.012, 1.03)):
+    """A printed panel: the bag's own skin a hair bigger, cut straight at cuts = {axis: (from, to)}."""
+    import bmesh
     skin = body.copy()
     skin.data = body.data.copy()
     bpy.context.collection.objects.link(skin)
     skin.data.materials.clear()
-    skin.data.materials.append(label())
-    import bmesh
+    skin.data.materials.append(m)
     bm = bmesh.new()
     bm.from_mesh(skin.data)
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not .055 < f.calc_center_median().x < .20], context="FACES")
+    for axis, ends in cuts.items():
+        for at, side in zip(ends, (-1, 1)):
+            n = [0, 0, 0]
+            n[axis] = side
+            co = [0, 0, 0]
+            co[axis] = at
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=n, clear_outer=True)
     bm.to_mesh(skin.data)
-    skin.scale = (1, 1.012, 1.03)
+    bm.free()
+    skin.scale = grow
+    return skin
+
+
+def bag(deep, band_only=False, length=BAG_L, width=BAG_W, stripe=(.055, .20)):
+    """Lying flat, its label stripe across the middle. Stitched shut at both ends."""
+    body = pillow((0, 0, BAG_H / 2), (length - .015, width - .012, BAG_H), poly(), seed=3 + deep)
+    # the label is the same skin a hair bigger, kept only where the stripe runs
+    skin = stripe_of(body, label(), {0: stripe})
     for s in (-1, 1):
-        box((s * (BAG_L / 2 - .016), 0, BAG_H * .42), (.022, BAG_W * .86, .022), kraft2(), .004)
+        box((s * (length / 2 - .016), 0, BAG_H * .42), (.022, width * .86, .022), hem(), .004)
         for i in range(9):
-            box((s * (BAG_L / 2 - .016), (i - 4) * .037, BAG_H * .42 + .012), (.006, .02, .004), stitch(), .001)
+            box((s * (length / 2 - .016), (i - 4) * width * .0925, BAG_H * .42 + .012), (.006, .02, .004), stitch(), .001)
     if band_only:
         for o in bpy.data.objects:
             if o.type == "MESH" and o != skin:
@@ -103,7 +162,7 @@ def bag(deep, band_only=False):
         turn = Matrix.Rotation(math.pi / 2, 4, "Z")
         for o in list(bpy.data.objects):
             o.matrix_world = turn @ o.matrix_world
-    return (.62, .86) if deep else (.82, .66)
+    return (width + .22, length + .26) if deep else (length + .22, width + .26)
 
 
 def pallet(layers):
@@ -117,7 +176,7 @@ def pallet(layers):
         box((0, -.445 + i * .1483, .125), (PALLET_W, .115, .022), wood(i * 2 + 1), .004)
     if layers:
         h = layers * BAG_H
-        o = box((0, 0, DECK + h / 2), (PALLET_W - .06, PALLET_D - .06, h), kraft(), .05)
+        o = box((0, 0, DECK + h / 2), (PALLET_W - .06, PALLET_D - .06, h), poly(), .05)
         o.visible_camera = False
     return 3.0, 2.9
 
@@ -138,11 +197,10 @@ def kernels(c, r, n, seed, z=0., size=.012):
 def standing_bag(c, h=.52, seed=6):
     """An open bag stood on end, its top rolled down over the grain."""
     x, y, z = c
-    pillow((x, y, z + h / 2), (.34, .24, h), kraft(), .25, seed)
-    s = cyl((x, y, z + h * .55), (x, y, z + h * .72), .172, label())
-    s.scale.y = .74
+    body = pillow((x, y, z + h / 2), (.34, .24, h), poly(), .25, seed)
+    stripe_of(body, printed(), {2: (-h * .12, h * .10)}, (1.02, 1.03, 1))
     for i in range(3):
-        t = tor((x, y, z + h - .01 + i * .016), .150 - i * .004, .017, kraft2() if i % 2 else kraft())
+        t = tor((x, y, z + h - .01 + i * .016), .150 - i * .004, .017, hem() if i % 2 else poly())
         t.scale.y = .74
     e = cyl((x, y, z + h - .02), (x, y, z + h + .012), .14, grain())
     e.scale.y = .72
@@ -266,42 +324,42 @@ def weigh_front():
     tube([(BX - BR - .015, 0, BZ + BH - .06), (BX - BR * .75, -BR * .9, BZ + BH - .15), (BX, -BR - .02, BZ + BH - .19), (BX + BR * .75, -BR * .9, BZ + BH - .15), (BX + BR + .015, 0, BZ + BH - .06)], .005, g.dsteel())
 
 
-def weigh_bag():
-    """Lying on its side with the open mouth to the left; origin = the bottom lip."""
+def weigh_bag(part="bag"):
+    """Its wide printed front to the player, the open mouth to the left; origin = the bottom lip.
+    The grain and the printed band are pictures of their own, tinted with the malt's colour."""
     import bmesh
-    o = pillow((.33, 0, .105), (.62, .30, .20), kraft(), .55, 5)
+    h = .40
+    body = pillow((.36, 0, h / 2), (.68, h, .18), poly(CLOSE_TAPE), .45, 5, (math.pi / 2, 0, 0))
+    band = stripe_of(body, label(CLOSE_TAPE), {0: (-.21, .29), 1: (-.125, -.015), 2: (0, 1)}, (1, 1, 1.015))
     bm = bmesh.new()
-    bm.from_mesh(o.data)
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().x < -.27], context="FACES")
-    bm.to_mesh(o.data)
-    skin = o.copy()
-    skin.data = o.data.copy()
-    bpy.context.collection.objects.link(skin)
-    skin.data.materials.clear()
-    skin.data.materials.append(label())
-    bm = bmesh.new()
-    bm.from_mesh(skin.data)
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not -.06 < f.calc_center_median().x < .13], context="FACES")
-    bm.to_mesh(skin.data)
-    skin.scale = (1, 1.012, 1.02)
-    # an ear of barley on the label
+    bm.from_mesh(body.data)
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(-.305, 0, 0), plane_no=(-1, 0, 0), clear_outer=True)
+    bm.to_mesh(body.data)
+    # an ear of barley printed over the band
     ink = mat("ear", (.42, .30, .16), 0, .6)
-    y = -.158
-    cyl((.365, y, .045), (.365, y, .17), .003, ink)
-    for i in range(5):
-        for s in (-1, 1):
-            e = sph((.365 + s * .011, y, .098 + i * .016), .010, ink, (.55, .4, 1.1))
-            e.rotation_euler = (0, s * .5, 0)
-    # rolled-back mouth with grain in it
+    y, x = -.097, .40
+    cyl((x, y, .205), (x, y, .35), .004, ink)
+    for i in range(6):
+        for sd in (-1, 1):
+            e = sph((x + sd * .015, y, .245 + i * .019), .013, ink, (.55, .3, 1.1))
+            e.rotation_euler = (0, sd * .5, 0)
+    # rolled-back mouth, and the grain in it
     for i in range(3):
-        t = tor((.045 + i * .013, 0, .105), .074 + i * .003, .012, kraft2() if i % 2 else kraft(), (0, math.pi / 2, 0))
-        t.scale = (1, 1.5, 1)
-    for i in range(3, 6):
-        box((.62, (i - 4) * .07, .105), (.02, .05, .02), stitch(), .004)
+        t = tor((.045 + i * .014, 0, h / 2), .176 + i * .004, .012, hem() if i % 2 else poly(CLOSE_TAPE), (0, math.pi / 2, 0))
+        t.scale = (1, .42, 1)
+    cols = [mat("wg%d" % i, (k, k * .985, k * .95), 0, .75) for i, k in enumerate((.94, .80, .70))]
+    heap = [sph((.045, 0, h / 2), .16, cols[2], (.16, .40, 1))]
     rnd = random.Random(3)
-    for i in range(260):
+    for i in range(800):
         a, d = rnd.uniform(0, 6.283), math.sqrt(rnd.random())
-        sph((.045 - .02 * (1 - d) - rnd.uniform(0, .008), math.cos(a) * d * .10, .085 + math.sin(a) * d * .052), .0085, grain(i), (1.7, .9, .8))
+        k = sph((.040 - .032 * math.sqrt(1 - d * d), math.cos(a) * d * .066, h / 2 + math.sin(a) * d * .162), .0085, cols[i % 3], (1.7, .9, .8))
+        k.rotation_euler = [rnd.uniform(0, 3) for _ in range(3)]
+        heap.append(k)
+    if part == "bag":
+        for o in heap + [band]:
+            bpy.data.objects.remove(o)
+    else:
+        only(heap if part == "grain" else [band])
 
 
 RACK_W, RACK_D, PITCH = 2.30, .46, .40
@@ -340,11 +398,11 @@ def rack_shelf(z=0.):
 
 def rack_sack(at=(0, 0, 0), band_only=False, m=None):
     x, y, z = at
-    pillow((x, y, z + .12), (.29, .30, .24), kraft(), .4, 11)
-    pillow((x, y, z + .245), (.13, .07, .06), kraft2(), .2, 4)
+    pillow((x, y, z + .12), (.29, .30, .24), poly(), .4, 11)
+    pillow((x, y, z + .245), (.13, .07, .06), hem(), .2, 4)
     t = tor((x, y, z + .225), .045, .010, stitch())
     b = box((x, y - .149, z + .115), (.17, .012, .10), m or label(), .004, (-.05, 0, 0))
-    c = box((x, y - .05, z + .236), (.12, .10, .012), m or label(), .004, (.12, 0, 0))
+    c = box((x, y - .05, z + .278), (.12, .10, .012), m or label(), .004, (.12, 0, 0))
     if band_only:
         only([b, c])
     return .8, .9
@@ -519,6 +577,13 @@ JOBS["rack_floor"] = lambda: g.render("rack_floor", OUT, rack_floor)
 JOBS["bin_floor"] = lambda: g.render("bin_floor", OUT, bin_floor)
 for size in SILOS:
     JOBS["silo_" + size] = lambda size=size: g.render("silo_" + size, OUT, lambda: silo(size))
+# the malt house's own finished-malt pallets (malt_machine_art.gd): two across, three deep
+MALTING = g.ROOT / "assets/malting"
+SACKS = {"sack_a": (True, .54, .57), "sack_b": (False, .57, .54)}
+for k, (deep, ln, wd) in SACKS.items():
+    for band in (False, True):
+        n = k + "_band" * band
+        JOBS[n] = lambda n=n, a=(deep, band, ln, wd, (.11, .22)): no_catcher(n, lambda: bag(*a))
 GEAR = {"malt_pallet": lambda: pallet(0), "malt_bins": malt_bins}
 for n in GEAR:
     JOBS[n] = lambda n=n: g.render(n, g.GEAR, GEAR[n])
@@ -527,7 +592,9 @@ WINDOW = ((1.6, 1.2), (0, .52))
 JOBS["weigh_back"] = lambda: close_up("weigh_back", weigh_back, *WINDOW, CLOSE_ELEV, True)
 JOBS["weigh_grain"] = lambda: close_up("weigh_grain", weigh_grain, *WINDOW, CLOSE_ELEV, False)
 JOBS["weigh_front"] = lambda: close_up("weigh_front", weigh_front, *WINDOW, CLOSE_ELEV, False)
-JOBS["weigh_bag"] = lambda: close_up("weigh_bag", weigh_bag, (.76, .34), (.33, .12), 0., False)
+BAG_WINDOW = ((.84, .52), (.34, .20))
+for n, part in (("weigh_bag", "bag"), ("weigh_bag_band", "band"), ("weigh_bag_grain", "grain")):
+    JOBS[n] = lambda n=n, part=part: close_up(n, lambda: weigh_bag(part), *BAG_WINDOW, 0., False)
 
 
 def trim(n):
@@ -535,9 +602,10 @@ def trim(n):
     p = OUT / f"{n}.png"
     im = Image.open(p).convert("RGBA")
     ax, ay = im.width / 2, im.height / 2
-    if n == "weigh_bag":
-        ax, ay = (.76 / 2 - .33 + .035) * CLOSE_PXM, (.34 / 2 + .12 - .03) * CLOSE_PXM
-    if not n.startswith("weigh_") or n == "weigh_bag":
+    if n.startswith("weigh_bag"):
+        (w, h), (cx, cz) = BAG_WINDOW
+        ax, ay = (w / 2 - cx + .035) * CLOSE_PXM, (h / 2 + cz - .03) * CLOSE_PXM
+    if not n.startswith("weigh_"):
         x0, y0, x1, y1 = im.getchannel("A").point(lambda a: 255 if a > 3 else 0).getbbox()
         im = im.crop((x0, y0, x1, y1))
         im.save(p)
@@ -548,10 +616,25 @@ def trim(n):
     return out
 
 
+def ship_sacks():
+    """Cut each malt house sack and its stripe to the same frame, and note the anchor there."""
+    path = MALTING / "malt_equipment_meta.json"
+    meta = json.loads(path.read_text())
+    for k in SACKS:
+        im = Image.open(OUT / f"{k}.png")
+        box_ = im.getchannel("A").point(lambda a: 255 if a > 3 else 0).getbbox()
+        for n in (k, k + "_band"):
+            Image.open(OUT / f"{n}.png").crop(box_).save(MALTING / f"{n}.png")
+            (OUT / f"{n}.png").unlink()
+        meta[k] = {"w": box_[2] - box_[0], "h": box_[3] - box_[1],
+                   "anchor": [round(im.width / 2 - box_[0], 2), round(im.height / 2 - box_[1], 2)]}
+    path.write_text(json.dumps(meta, indent=1) + "\n" * path.read_text().endswith("\n"))
+
+
 def job(n):
     """Each picture gets its own Blender: a forked one hangs."""
     subprocess.run([sys.executable, __file__, "--one", n], check=True, stdout=subprocess.DEVNULL)
-    return n, None if n in GEAR else trim(n)
+    return n, None if n in GEAR or n.startswith("sack_") else trim(n)
 
 
 if __name__ == "__main__":
@@ -566,3 +649,5 @@ if __name__ == "__main__":
     path.write_text(json.dumps(dict(sorted(meta.items())), indent=1) + "\n")
     if not sys.argv[1:] or any(n.startswith("rack") for n in sys.argv[1:]):
         stock_rack()
+    if not sys.argv[1:] or any(n.startswith("sack_") for n in sys.argv[1:]):
+        ship_sacks()                      # give all four sack_* names together
