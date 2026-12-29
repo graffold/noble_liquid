@@ -19,7 +19,7 @@ static func ensure(parent: Node) -> void:
 		parent.add_child(a)
 
 func _process(_delta: float) -> void:
-	for n in range(1, CipPathway.COUNT + 1):
+	for n: int in get_node("/root/TankAutomation").numbers():
 		for line: String in CipLines.LINES:
 			var end := CipLines.hose_on(n, line)
 			var on := CipLines.vessel(end) if end != "" else null

@@ -47,7 +47,12 @@ func _build_body(v: Control) -> void:
 	v.add_child(HSeparator.new())
 	_picks = HBoxContainer.new()
 	_picks.add_theme_constant_override("separation", 6)
-	v.add_child(_picks)
+	var row := ScrollContainer.new()         # as many meters as they like, on one line
+	row.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	row.follow_focus = true
+	_picks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_picks)
+	v.add_child(row)
 	_tools = VBoxContainer.new()
 	_tools.add_theme_constant_override("separation", 7)
 	v.add_child(_tools)
@@ -100,7 +105,7 @@ func _refresh_heat() -> void:
 	_heat.get_parent().visible = watched or _s["heater"]
 	_heat_to.visible = watched
 	_heat_on.visible = not watched
-	_heat.text = "Warm up until it returns at %.0f°F" % _s["wash_to"] if watched else "Heater, for the next wash"
+	_heat.text = "Warm up first, to %.0f°F" % _s["wash_to"] if watched else "Heater, for the next wash"
 	_heat_to.set_value_no_signal(_s["wash_to"])
 	_heat_on.text = "On" if _s["heat_on"] else "Off"
 
@@ -137,6 +142,8 @@ func _gap() -> float:
 	return 0.2
 
 func _take_off() -> void:
+	_msg.text = ""
+	_unpack()
 	get_node("/root/CraftingInventory").add(CipPathway.METERS[_meter()["type"]]["item"])
 	_meters().remove_at(_picked)
 	_picked = maxi(_picked - 1, 0)
@@ -184,7 +191,6 @@ func _refresh() -> void:
 		var m: Dictionary = CipPathway.METERS[type]
 		var have: int = inv.get_count(m["item"])
 		_add[type].text = "+ %s  (%s)" % [m["name"], "%d on hand" % have if have > 0 else "$%d" % m["buy"]]
-		_add[type].disabled = _meters().size() >= CipPathway.MOST_METERS
 	for line: String in _hoses:
 		var end := CipLines.hose_on(n, line)
 		_hoses[line].text = "%s hose: %s" % [CipLines.LINES[line].capitalize(), "carry to a tank" if end == "" else "on %s, move it" % CipLines.name_of(end)]
@@ -195,8 +201,8 @@ func _refresh() -> void:
 	var on: Array[String] = []
 	for s: Dictionary in works.tanks_on(n):
 		on.append(ChemTank.tank_name(s))
-	var to: Array = CipLines.reach(n).map(CipLines.name_of)
-	_rule.text = "One job at a time. It can clean: %s. Piped to it: %s." % [", ".join(to) if not to.is_empty() else "nothing yet. A tank needs a supply and a return", ", ".join(on) if not on.is_empty() else "no tanks yet. Pick this pathway in a tank's menu"]
+	var to: Array = CipLines.line_reach(n, "out").map(CipLines.name_of)
+	_rule.text = "One job at a time. It can clean: %s. Piped to it: %s." % [", ".join(to) if not to.is_empty() else "nothing yet. A tank needs a supply, and best a return too", ", ".join(on) if not on.is_empty() else "no tanks yet. Pick this pathway in a tank's menu"]
 	_hint.text = CipLines.hint(n)
 	if _hint.text == "":
 		_hint.text = CipPathway.hint(_s)
@@ -210,8 +216,6 @@ func _refresh_meter() -> void:
 		_picks.get_child(i).modulate.a = 1.0 if i == _picked else 0.55
 	for pipe: String in _pipes:
 		_pipes[pipe].modulate.a = 1.0 if m["pipe"] == pipe else 0.55
-	_off.disabled = m["factory"]
-	_off.text = "Factory fitted" if m["factory"] else "Take off"
 	_along.set_value_no_signal(m["at"])
 	_use.text = CipPathway.use_of(m)
 	_count.visible = m["type"] == "flow"

@@ -108,7 +108,7 @@ func _water() -> void:
 	_check(CT.wants_loop(s), "a cold tank asks to go round, so its temperature can be read")
 	s["temp"] = 148.0
 	_check(not CT.wants_loop(s), "a warm one leaves the pathway free")
-	_check(not CT.parts_for(_tank("acid", true)).has("heater") and not _tank("acid", true)["heater"], "an acid tank has no heater")
+	_check(CT.parts_for(_tank("acid", true)).has("heater") and not _tank("acid", true)["heater"], "an acid tank can have a heater, but doesn't come with one")
 
 ## A meter only sees what flows past the spot it's in.
 func _meters(CP) -> void:
@@ -200,9 +200,12 @@ func _go() -> void:
 	await _frames(2)
 	tank = Gear.put(self, "caustic_tank_auto", at, false)
 	s = fm.gear[0][4]
+	s["gal"] = 0.0
 	works.share_out()
 	works.run(fm.gear[0], 5.0)
-	_check(s["oz"] == 0.0 and not s["loops"], "with no pathway built it can't go round, so it doses nothing")
+	_check(not s["loops"] and s["gal"] > 0.0 and is_equal_approx(CT.pct_of(s["oz"], s["gal"]), s["target"]), "with no pathway built it can't go round, so it doses by the water that came in")
+	_check(s["mixed"] < s["oz"] and "coming in" in CT.hint(s), "unmixed and unchecked, and it says so")
+	s.merge({"gal": 0.0, "oz": 0.0, "mixed": 0.0}, true)
 	var path = Gear.put(self, "cip_pathway", _free_spot(Gear, "cip_pathway"), false)
 	inv.add("bypass_valve")
 	path.get_node("Interact").interact_from_manager()

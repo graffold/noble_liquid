@@ -23,7 +23,7 @@ var _msg: Label
 var _supply: Button
 var _drain: Button
 var _rows: Dictionary = {}     # part → its button
-var _paths: Array[Button] = []
+var _paths: Dictionary = {}    # pathway number → its button
 var _sliders: Dictionary = {}  # "low" / "high" → {label, slider}
 
 static func open(entry: Array) -> void:
@@ -82,12 +82,12 @@ func _build_buttons(h: Control) -> void:
 
 ## Which cleaning pathway the tank is piped to.
 func _path_row(v: Control) -> void:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
+	var h := HFlowContainer.new()
 	v.add_child(h)
 	_label(h, "On pathway", 15).custom_minimum_size.x = 100
-	for n in range(1, CipPathway.COUNT + 1):
-		_paths.append(_button(h, "", func() -> void: _s["path"] = n))
+	var works := get_node("/root/TankAutomation")
+	for n: int in ([1] if works.numbers().is_empty() else works.numbers()):
+		_paths[n] = _button(h, "", func() -> void: _s["path"] = n)
 
 ## The parts, the sensor heights, the rule and the hint.
 func _build_body(v: Control) -> void:
@@ -182,6 +182,7 @@ func _on_part(part: String) -> void:
 	var p: Dictionary = ChemTank.parts_for(_s)[part]
 	_msg.text = ""
 	if _s[part]:
+		_unpack()
 		_s[part] = false
 		inv.add(p["item"])
 	elif inv.remove(p["item"]):
@@ -192,6 +193,12 @@ func _on_part(part: String) -> void:
 	else:
 		_msg.text = "You can't afford that yet. You can make one at the metal shop."
 	LevelControl.forget_mistakes(_s)
+
+## The first part to come off a ready-made one.
+func _unpack() -> void:
+	if _s["factory"]:
+		CellarGear.unpack(get_tree(), _entry)
+		_msg.text = "It's a plain one with parts on it now, and it's priced as that if you sell it."
 
 func _on_view_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
@@ -219,19 +226,18 @@ func _refresh() -> void:
 	_refresh_levels()
 
 func _refresh_parts() -> void:
-	for i in _paths.size():
-		var built: bool = not get_node("/root/TankAutomation").pathway(i + 1).is_empty()
-		_paths[i].text = str(i + 1) if built else "%d (not built)" % (i + 1)
-		_paths[i].modulate.a = 1.0 if _s["path"] == i + 1 else 0.55
+	for n: int in _paths:
+		var built: bool = not get_node("/root/TankAutomation").pathway(n).is_empty()
+		_paths[n].text = str(n) if built else "%d (not built)" % n
+		_paths[n].modulate.a = 1.0 if _s["path"] == n else 0.55
 	var inv := get_node("/root/CraftingInventory")
 	var parts := ChemTank.parts_for(_s)
 	for part: String in _rows:
 		var b: Button = _rows[part]
 		var p: Dictionary = parts[part]
 		var have: int = inv.get_count(p["item"])
-		b.disabled = _s["factory"] and _s[part]
 		if _s[part]:
-			b.text = "Fitted at the factory" if _s["factory"] else "Take off"
+			b.text = "Take off"
 		else:
 			b.text = "Fit  (%d on hand)" % have if have > 0 else "Buy and fit  $%d" % p["buy"]
 

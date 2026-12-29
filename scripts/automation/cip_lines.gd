@@ -13,9 +13,11 @@
 #
 # Every vessel has a valve on each line, or a clean would push caustic into its neighbours'
 # beer. Only the vessel being cleaned may have its two open. Automatic valves see to that by
-# themselves; hand valves stay as the player left them, and have to be right to start.
+# themselves; hand valves stay as the player left them. The player can start with some wrong,
+# and lose whatever beer that lets the caustic into (spill()).
 #
-# A clean needs both lines. A loop carries one clean at a time, whichever pathway it's from.
+# A clean needs a supply. Without a return it runs once through the vessel and down the floor
+# drain ("one way"): that takes a lot more, and nothing comes back. A loop carries one clean at a time, whichever pathway it's from.
 # Ends are "p1" (pathway 1) and "t3" (the vessel whose CipSupplies.reg_id() is 3). Pipes are
 # [end, end, price paid, line] in FixtureMover.cip_loops; the pathway's "hose_on" is line →
 # the vessel that hose is on.
@@ -243,7 +245,7 @@ static func valves_wrong(n: int, end: String) -> Array:
 	var wrong := []
 	for line: String in LINES:
 		var on_it := line_reach(n, line)
-		if on_it.size() < 2:
+		if on_it.size() < 2 or not on_it.has(end):
 			continue
 		for e in on_it:
 			if not is_auto(e, line) and is_open(e, line) != (e == end):
@@ -255,6 +257,18 @@ static func set_by_hand(wrong: Array) -> void:
 		_valves()["%s %s" % [w[0], w[1]]] = {"auto": false, "open": w[2]}
 	_root().get_node("TimeManager").spend_minutes(VALVE_MINUTES * wrong.size())
 
+## Caustic goes through the open valves of these other vessels ([vessel, line, …] as from
+## valves_wrong()): the beer in them is lost. Returns their names.
+static func spill(wrong: Array) -> Array[String]:
+	var lost: Array[String] = []
+	for w: Array in wrong:
+		if not w[2] and has_beer(w[0]):
+			lost.append(name_of(w[0]))
+			var t := vessel(w[0])
+			t.apply_cip({"band": "skipped", "cleanliness": 0.0, "infection_chance": CipSession.INFECT_SKIPPED_STEP})
+			t.is_clean = false
+	return lost
+
 static func has_beer(end: String) -> bool:
 	var t := vessel(end)
 	return t != null and not (t.get("batch_data") as Dictionary).is_empty()
@@ -265,5 +279,5 @@ static func hint(n: int) -> String:
 		for e in line_reach(n, line):
 			var need := missing(n, e)
 			if not need.is_empty():
-				return "%s has a %s but no %s, so it can't be cleaned yet." % [name_of(e), LINES[line], LINES[need[0]]]
+				return "%s has a return but no supply, so nothing gets to it." % name_of(e) if need[0] == "out" else "%s has a supply but no return. It can be cleaned, but the wash goes down the drain and takes a lot more." % name_of(e)
 	return ""

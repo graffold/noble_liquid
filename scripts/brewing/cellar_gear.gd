@@ -106,12 +106,12 @@ static func put(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> Cellar
 		tree.root.get_node("MaltStorage").changed.emit()
 	return g
 
-## The lowest pathway number nobody has yet (0 = they're all built).
+## The lowest pathway number nobody has yet.
 static func _free_number(tree: SceneTree) -> int:
-	for n in range(1, CipPathway.COUNT + 1):
-		if tree.root.get_node("TankAutomation").pathway(n).is_empty():
-			return n
-	return 0
+	var n := 1
+	while not tree.root.get_node("TankAutomation").pathway(n).is_empty():
+		n += 1
+	return n
 
 static func _blank_tank(id: String) -> Dictionary:
 	var kind := id.get_slice("_", 0)
@@ -137,6 +137,24 @@ static func _tank_state(tree: SceneTree, id: String) -> Dictionary:
 			s[part] = tree.root.get_node("CraftingInventory").remove(parts[part]["item"])
 	_last_setup = {}
 	return s
+
+## Takes a ready-made tank or pathway apart: from here on it's the plain one with its parts
+## fitted by hand, so any of them can come off. (Its price goes down to the plain one's too, or
+## picking it up would give the parts twice.)
+static func unpack(tree: SceneTree, e: Array) -> void:
+	if not e[4]["factory"]:
+		return
+	var piece: CellarGear = null
+	for g: CellarGear in tree.get_nodes_in_group(GROUP):
+		if is_same(g.entry, e):
+			piece = g
+	e[0] = str(e[0]).trim_suffix("_auto")
+	e[4]["factory"] = false
+	for m: Dictionary in e[4].get("meters", []) if CipPathway.is_path(e[4]) else []:
+		m["factory"] = false
+	if piece != null:
+		piece.item = e[0]
+		(piece.get_node("Art") as Sprite2D).texture = texture_of(piece.item)
 
 ## Parts the player fitted go back in their inventory.
 func _strip_tank() -> void:
@@ -311,8 +329,6 @@ static func settle(tree: SceneTree, id: String, pos: Vector2) -> Vector2:
 ## Why something is in the way at `pos` ("" = nothing). Whether that's brewery floor at
 ## all is Build Mode's to say.
 static func blocked(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> String:
-	if id.begins_with("cip_pathway") and _free_number(tree) == 0:
-		return "There's only room for %d cleaning pathways" % CipPathway.COUNT
 	if ITEMS[id]["kind"] == "flat":
 		return ""
 	var foot := foot_at(id, pos, flip)
