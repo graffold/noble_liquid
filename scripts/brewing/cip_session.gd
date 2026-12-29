@@ -66,6 +66,8 @@ const CAUSTIC_PCT_AMBIENT: float = 2.0
 const FL_OZ_PER_GAL: float = 128.0
 const CAUSTIC_OZ_PER_GAL_PER_PCT: float = FL_OZ_PER_GAL / 100.0   # 1.28
 # Sani (Star San / PAA): 1 oz per 5 gallons = 0.2 oz/gal, run COLD.
+const ACID_PCT: float = 1.0              # an acid wash at this strength strips all the beer stone
+const BEER_STONE_PER_BATCH: float = 0.02 # how much each batch leaves behind
 const SANI_OZ_PER_GAL: float = 0.2
 
 # ── Temperature (Sinner's "T"/Action) ───────────────────────────────────────
@@ -405,6 +407,8 @@ func compute() -> Dictionary:
 
 	var cleanliness: float = clampf(caustic_power, 0.0, 1.0) * lerpf(0.55, 1.0, sani_effect)
 
+	if beer_stone > 0.1:
+		notes.append("Beer stone is building up (%.0f%%). An acid wash takes it off." % (beer_stone * 100.0))
 	if run_frac < 1.0:
 		notes.append("Caustic cut short — ran %d of %d min." % [caustic_run_minutes, req])
 	if water_gallons < min_water_gallons:

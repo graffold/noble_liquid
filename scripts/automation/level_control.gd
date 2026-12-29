@@ -37,9 +37,9 @@ const PARTS := {
 static func new_state(factory: bool, cold := false) -> Dictionary:
 	return {
 		"gal": 15.0, "open": false, "open_for": 0.0, "draining": false,
-		"cold": cold, "factory": factory, "empty": factory, "low": factory, "high": factory, "radar": false, "valve": factory, "box": factory,
+		"cold": cold, "path": 1, "factory": factory, "empty": factory, "low": factory, "high": factory, "radar": false, "valve": factory, "box": factory,
 		"low_at": 0.30, "high_at": 0.85, "start_at": 0.30, "stop_at": 0.90,
-		"clicks": 0.0, "spilling": false, "ran_dry": false,
+		"clicks": 0.0, "spilling": false, "ran_dry": false, "came": 0.0,
 	}
 
 static func fill(s: Dictionary) -> float:
@@ -85,7 +85,8 @@ static func _decide(s: Dictionary) -> void:
 		set_open(s, true)
 
 ## Runs the tank for `minutes` of game time. Returns true if it has just started to overflow.
-static func step(s: Dictionary, minutes: float) -> bool:
+## `source` = the tank its water comes from ({} = the brewery supply).
+static func step(s: Dictionary, minutes: float, source: Dictionary = {}) -> bool:
 	var overflowed := false
 	while minutes > 0.0:
 		var dt := minf(minutes, STEP)
@@ -93,10 +94,12 @@ static func step(s: Dictionary, minutes: float) -> bool:
 		s["clicks"] = float(s["clicks"]) * exp(-dt / CLICK_MEMORY)
 		_decide(s)
 		var gal: float = s["gal"]
+		s["came"] = 0.0
 		if s["open"]:
 			s["open_for"] = float(s["open_for"]) + dt
 			if float(s["open_for"]) > PIPE_LAG:
-				gal += FILL_RATE * dt
+				s["came"] = FILL_RATE * dt if source.is_empty() else take(source, FILL_RATE * dt)
+				gal += float(s["came"])
 		if s["draining"]:
 			gal -= DRAIN_RATE * dt
 			if is_guarded(s) and gal <= EMPTY_GAL:

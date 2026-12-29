@@ -109,10 +109,10 @@ func _go() -> void:
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
-	press.position = menu._art.position + Art.sensor_spot(s["high_at"]) * menu.ZOOM
+	press.position = menu._art.position + Art.sensor_spot(s["high_at"]) * menu.zoom
 	menu._on_view_input(press)
 	var move := InputEventMouseMotion.new()
-	move.position = menu._art.position + Art.sensor_spot(0.60) * menu.ZOOM
+	move.position = menu._art.position + Art.sensor_spot(0.60) * menu.zoom
 	menu._on_view_input(move)
 	press.pressed = false
 	menu._on_view_input(press)

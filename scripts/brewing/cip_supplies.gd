@@ -321,19 +321,19 @@ func _check_chem_delivery() -> void:
 		_pending_chem_order = {}
 
 # ── Active-CIP registry (drives the CIP hub from ANY scene) ─────────────────
-# tank_id -> { name, phase, start_gm, end_gm }. Tanks write here on start/stop/
+# tank_id -> { name, phase, start_gm, end_gm, path } (path 0 = the pump cart). Tanks write here on start/stop/
 # finish so the hub can show running CIPs even while their scene is unloaded.
 var active_cips: Dictionary = {}
 
-func set_cip_status(tank_id: int, tank_name: String, phase: String, start_gm: float, end_gm: float) -> void:
+func set_cip_status(tank_id: int, tank_name: String, phase: String, start_gm: float, end_gm: float, path: int = 0) -> void:
 	# Normal pump wear: each caustic / sani cycle that STARTS runs the CIP pump (PumpState).
 	var prev: String = str((active_cips.get(tank_id, {}) as Dictionary).get("phase", ""))
-	if phase.ends_with("_running") and phase != prev:
+	if phase.ends_with("_running") and phase != prev and path == 0:
 		var ps = get_node_or_null("/root/PumpState")
 		if ps:
 			var cart = _pump_cart()
 			ps.add_use_wear("cip_pump", 1.0, (cart as Node2D).global_position if cart is Node2D else null)
-	active_cips[tank_id] = { "name": tank_name, "phase": phase, "start_gm": start_gm, "end_gm": end_gm }
+	active_cips[tank_id] = { "name": tank_name, "phase": phase, "start_gm": start_gm, "end_gm": end_gm, "path": path }
 
 func clear_cip_status(tank_id: int) -> void:
 	active_cips.erase(tank_id)

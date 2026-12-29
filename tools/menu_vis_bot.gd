@@ -320,6 +320,17 @@ func _pass() -> void:
 			var state: Dictionary = load("res://scripts/automation/level_control.gd").new_state(kind.ends_with("auto"), kind.begins_with("cold"))
 			load("res://scripts/automation/hot_water_tank_menu.gd").open([kind, 0.0, 0.0, false, state])
 			return current_scene.get_node("HotWaterTankMenu"))
+	for page in [0, 1]:
+		await _run("set up caustic tank, page %d" % page, "res://scripts/automation/chem_tank_menu.gd", func():
+			var state: Dictionary = load("res://scripts/automation/chem_tank.gd").new_state("caustic", false)
+			load("res://scripts/automation/chem_tank_menu.gd").open(["caustic_tank", 0.0, 0.0, false, state])
+			var m = current_scene.get_node("HotWaterTankMenu")
+			m._show_page(page)
+			return m)
+	await _run("cleaning pathway", "res://scripts/automation/cip_pathway_menu.gd", func():
+		var state: Dictionary = load("res://scripts/automation/cip_pathway.gd").new_state(1, false)
+		load("res://scripts/automation/cip_pathway_menu.gd").open(["cip_pathway", 0.0, 0.0, false, state])
+		return current_scene.get_node("HotWaterTankMenu"))
 	for state in ["the pot is empty", "a wash and a test are ready"]:
 		await _run("moonshine still: " + state, "res://scripts/forest/moonshine_still.gd", func():
 			var sh = _stock_still(state != "the pot is empty")

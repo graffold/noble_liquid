@@ -158,9 +158,9 @@ func bound_tank_id() -> int:
 	var cs = get_node_or_null("/root/CipSupplies")
 	if cs == null or not (cs.active_cips is Dictionary) or cs.active_cips.is_empty():
 		return -1
-	var ids: Array = cs.active_cips.keys()
+	var ids: Array = cs.active_cips.keys().filter(func(id): return int(cs.active_cips[id].get("path", 0)) == 0)   # the rest are on pathways
 	ids.sort()
-	return int(ids[0])
+	return int(ids[0]) if not ids.is_empty() else -1
 
 ## PumpState id + service menu (seal / gaskets).
 func pump_id() -> String:

@@ -221,6 +221,9 @@ func _gear_block(pos: Vector2) -> String:
 func _do_gear(pos: Vector2) -> void:
 	var em = get_node_or_null("/root/EconomyManager")
 	var there := CellarGear.at(get_tree(), pos)
+	if there != null and there.busy_reason() != "":
+		_flash(there.busy_reason())
+		return
 	if there != null:                       # pick it up: it's in hand for the next click
 		_gear_pick.select(CellarGear.ITEMS.keys().find(there.item))
 		_gear_flip = there.flipped
