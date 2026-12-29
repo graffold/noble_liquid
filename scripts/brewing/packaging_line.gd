@@ -75,6 +75,64 @@ var _col_shape: RectangleShape2D = null
 var _area_shape: RectangleShape2D = null
 var _brand_refresh: float = 0.0
 
+# ── A line the player laid out (LineSim runs it, OwnLineArt draws it) ─────────
+## {} = the ready-made machine. Otherwise this node is only the filler, and the unload
+## table, belts, labeler and packing table stand where the player put them.
+var own: Dictionary = {}
+## A layout the player hasn't finished, to pick up again (OwnLineBuilder).
+var unfinished: Dictionary = {}
+var drafting := false            # being laid out right now: nothing to bump into, no pallets
+var _pieces: Array[Node] = []
+
+func is_own() -> bool:
+	return not own.is_empty()
+
+## Can the player lay this line out themselves? The small ones, while they stand still.
+func can_build() -> bool:
+	return is_tiered() and tier == 0
+
+## Show `layout` as this line ({} = the ready-made machine), finished or not.
+func show_own(layout: Dictionary) -> void:
+	own = layout
+	_apply_tier_geometry()
+
+## The layout is finished (or taken apart): run it and remember it.
+func keep_own(layout: Dictionary) -> void:
+	show_own(layout)
+	_run.use_sim((_art as OwnLineArt).sim if is_own() else null)
+	_store_tier_state()
+
+## Back to the ready-made machine, and all the money back. It's a good bit longer than the
+## filler was: if it doesn't fit where it stands, the player puts it somewhere else.
+func take_apart() -> void:
+	OwnLineBuilder.settle(own.merged({"belts": [], "levels": {}}, true), get_node("/root/EconomyManager"))
+	keep_own({})
+	var here := Rect2(global_position + reserved_rect().position, reserved_rect().size)
+	var vmm := get_node("/root/VesselMoveManager")
+	if not vmm.brewery_bounds().encloses(here) or ReleaseLine.obstacles(get_tree(), self).any(func(r: Rect2) -> bool: return r.intersects(here)):
+		vmm.start_move(self)
+
+func own_art() -> OwnLineArt:
+	return _art as OwnLineArt
+
+## Solid machines and the floor the belts and pallets take, so nothing gets put on them.
+## Belts can be walked under.
+func _build_pieces() -> void:
+	for n in _pieces:
+		n.queue_free()
+	_pieces.clear()
+	if drafting or not is_own():
+		return
+	for f: Array in OwnLineArt.floor_of(own, _out_pad_offsets().size()):
+		var r: Rect2 = f[1]
+		var b := OwnLinePiece.new()
+		b.size = r.size
+		b.position = r.get_center()
+		b.solid = f[0] in ["unload", "labeler", "packer", "table"]
+		b.set_meta("what", f[0])
+		add_child(b)
+		_pieces.append(b)
+
 
 func is_tiered() -> bool:
 	return not bottle_750ml
@@ -123,6 +181,8 @@ func _init_run() -> void:
 	_run.is_750ml = bottle_750ml
 	if is_tiered():
 		_run.cases_per_minute = PackagingLineSpec.cases_per_minute(line_type_export, tier)
+	if is_own():
+		_run.use_sim(own_art().sim)
 	_run.pallet_full.connect(_on_pallet_full)
 	_run.empties_empty.connect(_on_empties_empty)
 	_run.bbt_empty.connect(_on_bbt_empty)
@@ -159,6 +219,8 @@ func _restore_tier_state() -> void:
 	if d.has("x") and d.has("y"):
 		global_position = Vector2(float(d["x"]), float(d["y"]))
 	_valve_side = str(d.get("valve_side", _valve_side))
+	if tier == 0:
+		own = d.get("own", {})
 
 
 func _store_tier_state() -> void:
@@ -169,12 +231,16 @@ func _store_tier_state() -> void:
 		"tier": tier, "x": global_position.x, "y": global_position.y, "valve_side": _valve_side,
 		"magazine": _magazine,
 	}
+	if is_own():
+		fm.packaging_lines[_tier_key()]["own"] = own     # the line itself, so a save has it as it is now
 
 
 ## Machine half-size in px for the current tier (the sour bottler keeps 170×100).
 func _half_size() -> Vector2:
 	if not is_tiered():
 		return Vector2(85, 50)
+	if is_own():
+		return Vector2(OwnLineArt.half_filler(line_type_export), 50)
 	return PackagingLineSpec.size_px(line_type_export, tier) * 0.5
 
 
@@ -184,12 +250,16 @@ func _half_size() -> Vector2:
 func _in_pad_offsets() -> Array:
 	if not is_tiered():
 		return [Vector2(0, -100)]
+	if is_own():
+		return [] if drafting else OwnLineArt.in_pads_of(own)
 	return PackagingLineSpec.in_pad_offsets(_half_size(), PackagingLineSpec.pad_counts(line_type_export, tier).x)
 
 
 func _out_pad_offsets() -> Array:
 	if not is_tiered():
 		return [Vector2(0, 100)]
+	if is_own():
+		return [] if drafting else OwnLineArt.out_pads_of(own, OwnLineArt.CASE_PADS)
 	return PackagingLineSpec.out_pad_offsets(_half_size(), PackagingLineSpec.pad_counts(line_type_export, tier).y)
 
 
@@ -208,6 +278,8 @@ func _output_slot_offset() -> Vector2:
 func reserved_rect() -> Rect2:
 	if not is_tiered():
 		return Rect2(-85, -150, 170, 300)   # 750ml sour bottler: original pads north + south
+	if is_own():
+		return Rect2(-_half_size(), _half_size() * 2.0)    # the rest is _pieces
 	var pc := PackagingLineSpec.pad_counts(line_type_export, tier)
 	return PackagingLineSpec.reserved_rect(_half_size(), is_automated(), pc.y, pc.x)
 
@@ -262,20 +334,30 @@ func _apply_tier_geometry() -> void:
 		lbl.z_index = 2
 	if _area_shape:
 		_area_shape.size = h * 2.0 + Vector2(30, 40)
+	if _art != null and (_art is OwnLineArt) != is_own():
+		remove_child(_art)
+		_art.queue_free()
+		_art = null
 	if _art == null:
-		_art = PackagingLineArt.new()
+		_art = OwnLineArt.new() if is_own() else PackagingLineArt.new()
 		_art.name = "LineArt"
 		add_child(_art)
+		_brand_refresh = 0.0
 	_art.setup(line_type_export, tier)
+	if is_own():
+		if lbl:
+			lbl.text = line_name
+		(_art as OwnLineArt).show_line(line_type_export, LineSim.new(own, line_type_export == PackagingLineSpec.BOTTLE))
+	_build_pieces()
 	if _valve and is_instance_valid(_valve):
-		_valve.position = Vector2(_get_valve_x(visual), 0.0)
+		_valve.position = Vector2(_get_valve_x(visual), _valve_y())
 	_art.in_pads = _in_pad_offsets()
 	_art.out_pads = _out_pad_offsets()
 	_art.in_lane = _in_lane_offsets()
 	_art.out_lane = _out_lane_offsets()
 	# Pads follow the new machine (more pads at bigger tiers) — only once they exist;
 	# the first build happens in _ready via _create_pallet_slots().
-	if not _slots.is_empty():
+	if _run != null:
 		_rebuild_pallet_slots()
 
 
@@ -285,6 +367,8 @@ func upgrade_block_reason(new_tier: int) -> String:
 		return "This bottler can't be upgraded."
 	if _run and _run.is_running:
 		return "Stop the %s before upgrading it." % line_name
+	if is_own():
+		return "You laid out the %s yourself. Take it apart first to swap in a bigger one." % line_name
 	if new_tier <= tier or new_tier >= PackagingLineSpec.tier_count(line_type_export):
 		return "No upgrade available."
 	return ""
@@ -380,7 +464,7 @@ func load_save_data(data: Dictionary) -> void:
 	_valve_side = str(data.get("valve_side", _valve_side))
 	var visual = get_node_or_null("Visual") as ColorRect
 	if _valve and is_instance_valid(_valve):
-		_valve.position = Vector2(_get_valve_x(visual), 0.0)
+		_valve.position = Vector2(_get_valve_x(visual), _valve_y())
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -418,7 +502,7 @@ func _spawn_input_valve() -> void:
 	_valve.valve_id = "bottom_drain"
 	_valve.valve_size = 14.0
 	var visual = get_node_or_null("Visual") as ColorRect
-	_valve.valve_offset = Vector2(_get_valve_x(visual), 0.0)
+	_valve.valve_offset = Vector2(_get_valve_x(visual), _valve_y())
 	add_child.call_deferred(_valve)
 	_valve.valve_clicked.connect(_on_valve_clicked)
 
@@ -431,13 +515,18 @@ func _get_valve_x(visual: ColorRect) -> float:
 		return visual.position.x if visual else -85.0
 
 
+## In line with the belt, or in front of it where the player's own belts join the filler.
+func _valve_y() -> float:
+	return 34.0 if is_own() else 0.0
+
+
 ## Flip the inlet valve to the opposite side of the machine.
 ## Sets the moved-today flag so the line can't run until tomorrow (same rule as Move Line).
 func _flip_inlet_valve() -> void:
 	_valve_side = "right" if _valve_side == "left" else "left"
 	var visual = get_node_or_null("Visual") as ColorRect
 	if _valve and is_instance_valid(_valve):
-		_valve.position = Vector2(_get_valve_x(visual), 0.0)
+		_valve.position = Vector2(_get_valve_x(visual), _valve_y())
 	# Use the same day-lock as moving the line
 	var vmm = get_node_or_null("/root/VesselMoveManager")
 	if vmm:
@@ -504,8 +593,8 @@ func _create_pallet_slots() -> void:
 	for i in out_offs.size():
 		var lbl := "Empty Pallet" if out_offs.size() == 1 else "Empty Pallet %d" % (i + 1)
 		_slots.append(_make_slot(true, out_offs[i], lbl, Color(0.45, 0.85, 0.35)))
-	_input_marker = _slots[0].marker
-	_output_marker = _slots[in_offs.size()].marker
+	_input_marker = _slots[0].marker if not in_offs.is_empty() else null
+	_output_marker = _slots[in_offs.size()].marker if not out_offs.is_empty() else null
 	# Auto pallet cell conveyors (outer rows)
 	for o in _in_lane_offsets():
 		_lanes.append(_make_lane(false, o))
@@ -1110,6 +1199,9 @@ func _input(event: InputEvent) -> void:
 		if _is_click_on_visual(event.position):
 			_open_menu()
 			get_viewport().set_input_as_handled()
+		elif _is_click_on_piece(event.position):
+			OwnLinePanel.open(self)
+			get_viewport().set_input_as_handled()
 
 ## Called by VesselInteractionManager when this node wins the E-key contest.
 func interact_from_manager() -> void:
@@ -1229,7 +1321,10 @@ func _open_menu() -> void:
 	var speed_lbl := Label.new()
 	var base_speed: float = status.get("cases_per_minute", 1.0)
 	var eff_speed: float = status.get("effective_cases_per_minute", base_speed)
-	if eff_speed > base_speed + 0.01:
+	if is_own():
+		var sim := _run.sim
+		speed_lbl.text = "Your own line: %.1f %s / min lately. Slowest: %s" % [sim.per_minute(sim.live["rate"]), sim.thing(), str(LineSim.NAMES[sim.slowest()]).to_lower()]
+	elif eff_speed > base_speed + 0.01:
 		speed_lbl.text = "Speed: %.2f cases / min (base %.1f + Packaging skills)" % [eff_speed, base_speed]
 	else:
 		speed_lbl.text = "Speed: %.1f cases / min" % base_speed
@@ -1319,7 +1414,7 @@ func _open_menu() -> void:
 	var vmm = get_node_or_null("/root/VesselMoveManager")
 	var move_btn := Button.new()
 	move_btn.text = "Move Line"
-	move_btn.disabled = is_running or vmm == null
+	move_btn.disabled = is_running or vmm == null or is_own()
 	move_btn.tooltip_text = "Stop the line before moving" if is_running else "Reposition this machine"
 	move_btn.custom_minimum_size = Vector2(0, 38)
 	move_btn.pressed.connect(func():
@@ -1327,7 +1422,26 @@ func _open_menu() -> void:
 		if vmm:
 			vmm.start_move(self)
 	)
-	vbox.add_child(move_btn)
+	if can_build():
+		var pair := HBoxContainer.new()
+		vbox.add_child(pair)
+		var own_btn := Button.new()
+		own_btn.text = "Tune your line" if is_own() else ("Finish your own line" if not unfinished.is_empty() else "Lay out your own line")
+		own_btn.disabled = is_running and not is_own()
+		own_btn.tooltip_text = "Stop the line first" if own_btn.disabled else "Belts, railings and machines, where you want them"
+		own_btn.pressed.connect(func():
+			_close_menu(layer)
+			if is_own():
+				OwnLinePanel.open(self)
+			else:
+				OwnLineBuilder.start(self)
+		)
+		for b: Button in [move_btn, own_btn]:
+			b.custom_minimum_size = Vector2(0, 38)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pair.add_child(b)
+	else:
+		vbox.add_child(move_btn)
 
 	# ── Move Inlet Valve ──
 	var next_side := "right" if _valve_side == "left" else "left"
@@ -1974,6 +2088,12 @@ class _CasesStackView extends Node2D:
 				rects.append(Rect2(lx + w_n,          k * (h_half / 3.0),   w_w, h_half / 3.0))
 
 		return rects
+
+
+## One of the machines or belts of a line the player laid out.
+func _is_click_on_piece(viewport_pos: Vector2) -> bool:
+	var at: Vector2 = get_canvas_transform().affine_inverse() * viewport_pos - global_position
+	return _pieces.any(func(p: Node) -> bool: return p.get_meta("what") != "pad" and Rect2(p.position - p.size * 0.5, p.size).has_point(at + Vector2(0, OwnLineArt.BELT * 0.5)))
 
 
 func _is_click_on_visual(viewport_pos: Vector2) -> bool:

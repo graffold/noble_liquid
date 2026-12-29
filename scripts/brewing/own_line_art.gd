@@ -1,0 +1,456 @@
+# own_line_art.gd — a line the player laid out: the belts, machines and every container on them.
+#
+# Takes the place of PackagingLineArt on the PackagingLine (whose position is the middle of the
+# filler). Everything is placed on the FLOOR, in px from there, and drawn as high above that as
+# the belt is at that point: BELT everywhere, but the first belt starts at the height of the
+# pallet's top layer and comes down (ramp or lift). Pictures: tools/blender/build_own_line.py.
+#
+# own["unload" | "labeler" | "packer"] = [x, y, flip]: its middle, and whether the line runs left
+# through it. own["belts"]: see LineSim.
+class_name OwnLineArt
+extends PackagingLineArt
+
+const BELT := 31.5                 # screen px from the floor to the belt
+const HIGH := 57.75                # ... to the unload table
+const WIDTH_W := 44.0              # belt pictures, edge to edge
+const WIDTH_N := 20.0
+const TILE := 48.0
+const CUT_TOP := 4.0               # px in the pictures above the belt's back edge, below its front edge
+const CUT_SKIRT := 9.0
+const HALF := 25.0                 # half a machine, along the line
+const DEEP := 50.0                 # ... and front to back
+const UNLOAD_DEEP := 26.0
+const LANE_HALF := 22.0            # floor a belt takes either side of its middle
+const PAD := HALF + 6.0 + PackagingLineSpec.PAD_W * 0.5     # a machine's middle → the pallet beside it
+const CASE_PADS := 1               # pallets for cases at the end
+const LIFT_AT := 44.0              # where the lift stands on the first belt
+const OWN_DIR := "res://assets/brewery/own_line/"
+const LAMP := [Color(0.35, 0.90, 0.45), Color(0.98, 0.80, 0.25), Color(0.95, 0.32, 0.26)]    # busy, waiting, stuck
+
+var sim: LineSim = null
+var half := 37.5                   # half the filler
+var glow := -1                     # a belt to show off (the panel is on it)
+var ghost: Array = []              # floor rects being offered (OwnLineBuilder)
+var ghost_ok := true
+var show_pads := 0                 # while laying it out: how many case pallets it has room for
+
+var _prof: Array = []              # belt → [(s, height)]
+var _items: Array = []
+static var _pics: Dictionary = {}
+
+static func half_filler(line: int) -> float:
+	return 50.0 if line == PackagingLineSpec.CAN else 37.5
+
+static func pic(key: String) -> Texture2D:
+	if not _pics.has(key):
+		_pics[key] = load(OWN_DIR + key + ".png")
+	return _pics[key]
+
+func show_line(line: int, s: LineSim) -> void:
+	line_type = line
+	sim = s
+	half = half_filler(line)
+	z_index = 1
+	_load_meta()
+	relay()
+
+func setup(_line: int, _tier: int) -> void:
+	pass
+
+func _stages(d: Dictionary) -> Dictionary:
+	var out := super(d)
+	if line_type == PackagingLineSpec.CAN:       # these come without a print: they get a label here
+		var blank := d.duplicate(true)
+		blank["elements"] = []
+		blank["base_color"] = "#c9ccd0"
+		out["blank"] = blank
+	return out
+
+# ── Where things are ──────────────────────────────────────────────
+
+static func way(piece: Array) -> float:
+	return -1.0 if bool(piece[2]) else 1.0
+
+static func spot(piece: Array) -> Vector2:
+	return Vector2(float(piece[0]), float(piece[1]))
+
+static func box(at: Vector2, w: float, d: float) -> Rect2:
+	return Rect2(at.x - w, at.y - d, w * 2.0, d * 2.0)
+
+static func pad_box(at: Vector2) -> Rect2:
+	return box(at, PackagingLineSpec.PAD_W * 0.5, PackagingLineSpec.PAD_D * 0.5)
+
+## Where the pallets stand: empties beside the unload table, cases past the packing table.
+static func in_pads_of(own: Dictionary) -> Array:
+	return [spot(own["unload"]) - Vector2(PAD * way(own["unload"]), 0)] if own.has("unload") else []
+
+static func out_pads_of(own: Dictionary, count: int) -> Array:
+	var out: Array = []
+	if own.has("packer"):
+		for i in count:
+			out.append(spot(own["packer"]) + Vector2((PAD + PackagingLineSpec.PAD_PITCH * i) * way(own["packer"]), 0))
+	return out
+
+## The floor under one stretch of belt.
+static func lane_box(a: Vector2, b: Vector2) -> Rect2:
+	var r := Rect2(a, Vector2.ZERO).expand(b)
+	return r.grow_individual(0, LANE_HALF, 0, LANE_HALF) if absf(a.x - b.x) > absf(a.y - b.y) else r.grow_individual(LANE_HALF, 0, LANE_HALF, 0)
+
+## All the floor it takes, from the filler's middle: [what, rect, which belt].
+static func floor_of(own: Dictionary, out_count: int) -> Array:
+	var out: Array = []
+	if own.has("unload"):
+		out.append(["unload", box(spot(own["unload"]), HALF, UNLOAD_DEEP), -1])
+	for m: String in ["labeler", "packer"]:
+		if own.has(m):
+			out.append([m, box(spot(own[m]), HALF, DEEP), -1])
+	for p: Vector2 in in_pads_of(own) + out_pads_of(own, out_count):
+		out.append(["pad", pad_box(p), -1])
+	for i in own.get("belts", []).size():
+		var pts: Array = own["belts"][i]["pts"]
+		for k in range(1, pts.size()):
+			var a := Vector2(float(pts[k - 1][0]), float(pts[k - 1][1]))
+			var b := Vector2(float(pts[k][0]), float(pts[k][1]))
+			var dir := (b - a).normalized()
+			out.append(["belt", lane_box(a - dir * (LANE_HALF if k > 1 else 0.0), b + dir * (LANE_HALF if k < pts.size() - 1 else 0.0)), i])
+			if int(own["belts"][i]["table"]) == k:
+				out.append(["table", box(b, LineSim.TABLE_R, LineSim.TABLE_R), i])
+	return out
+
+func width(i: int) -> float:
+	return WIDTH_W if sim.across(i) > 1 else WIDTH_N
+
+func relay() -> void:
+	_prof.clear()
+	if sim == null:
+		return
+	for i in sim.own["belts"].size():
+		_prof.append(_profile(i))
+	queue_redraw()
+
+## How high the belt is along the way: level round the corners, down in between.
+func _profile(i: int) -> Array:
+	var total := sim.length(i)
+	if i > 0 or total < 60.0:
+		return [Vector2(0, HIGH if i == 0 else BELT), Vector2(maxf(total, 1.0), HIGH if i == 0 else BELT)]
+	if sim.belt(0)["lift"]:
+		return [Vector2(0, HIGH), Vector2(LIFT_AT, HIGH), Vector2(LIFT_AT + 14.0, BELT), Vector2(total, BELT)]
+	var level: Array = [Vector2(0, HALF + 1.0)]
+	var hw := width(0) * 0.5
+	for s in _corners_at(0):
+		level.append(Vector2(s - hw, s + hw))
+	level.append(Vector2(total - 8.0, total))
+	var falling := 0.0
+	for k in range(1, level.size()):
+		falling += maxf(level[k].x - level[k - 1].y, 0.0)
+	var out: Array = []
+	var h := HIGH
+	for k in level.size():
+		if k > 0:
+			h -= (HIGH - BELT) * maxf(level[k].x - level[k - 1].y, 0.0) / maxf(falling, 1.0)
+		out.append(Vector2(level[k].x, h))
+		out.append(Vector2(level[k].y, h))
+	return out
+
+func _corners_at(i: int) -> Array:
+	var at: PackedFloat32Array = sim._paths[i]["at"]
+	return Array(at.slice(1, at.size() - 1)) if at.size() > 2 else []
+
+func height_at(i: int, s: float) -> float:
+	var pr: Array = _prof[i]
+	for k in range(1, pr.size()):
+		if s <= pr[k].x:
+			return lerpf(pr[k - 1].y, pr[k].y, clampf((s - pr[k - 1].x) / maxf(pr[k].x - pr[k - 1].x, 0.01), 0.0, 1.0))
+	return pr[pr.size() - 1].y
+
+## The floor under `s` along belt `i`, and which way it's going there: [point, direction].
+func along(i: int, s: float) -> Array:
+	var pts := sim.points(i)
+	var at: PackedFloat32Array = sim._paths[i]["at"]
+	for k in range(1, pts.size()):
+		if s > at[k] and k < pts.size() - 1:
+			continue
+		var dir := (pts[k] - pts[k - 1]).normalized()
+		var p := pts[k - 1] + dir * (s - at[k - 1])
+		var bend := width(i) * 0.5
+		for c in [k - 1, k]:                           # round a corner: a quarter circle
+			if c > 0 and c < pts.size() - 1 and absf(s - at[c]) < bend and c != int(sim.belt(i)["table"]):
+				var d0 := (pts[c] - pts[c - 1]).normalized()
+				var d1 := (pts[c + 1] - pts[c]).normalized()
+				var turn := (s - at[c] + bend) / (bend * 2.0) * d0.angle_to(d1)
+				return [pts[c] + (d1 - d0) * bend - (d1 * bend).rotated(turn), d0.rotated(turn)]
+		return [p, dir]
+	return [pts[0], Vector2.RIGHT]
+
+# ── Each frame ────────────────────────────────────────────────────
+
+func _process(delta: float) -> void:
+	if running:
+		_t += delta
+	if running or not ghost.is_empty() or glow >= 0:
+		queue_redraw()
+
+func _add(y: float, what: Callable) -> void:
+	_items.append([y, _items.size(), what])
+
+func _draw() -> void:
+	if sim == null:
+		return
+	_items.clear()
+	var own := sim.own
+	for f: Array in floor_of(own, 0):
+		if f[0] == "belt":
+			draw_rect((f[1] as Rect2).grow(-10.0), Color(0, 0, 0, 0.13))
+	if show_pads > 0:
+		for f: Array in floor_of(own, show_pads):
+			if f[0] == "pad":
+				draw_rect(f[1], Color(0.35, 0.65, 1.0, 0.18))
+				draw_rect(f[1], Color(0.35, 0.65, 1.0, 0.7), false, 2.0)
+	for r: Rect2 in ghost:
+		draw_rect(r, Color(0.35, 0.9, 0.4, 0.35) if ghost_ok else Color(0.95, 0.3, 0.25, 0.35))
+		draw_rect(r, Color(0.35, 0.9, 0.4, 0.9) if ghost_ok else Color(0.95, 0.3, 0.25, 0.9), false, 2.0)
+	for i in own["belts"].size():
+		_lay_belt(i)
+	if own.has("unload"):
+		_unload_table(spot(own["unload"]), way(own["unload"]))
+	_filler()
+	if own.has("labeler"):
+		_machine("labeler", "bot_t0_labeler", own["labeler"], 92.0)
+		if sim._labeler_holds():
+			_add(spot(own["labeler"]).y, _container.bind(spot(own["labeler"]), BELT, 2 if sim.live["labelled"] else 1))
+	if own.has("packer"):
+		_packing(own["packer"])
+	for i in own["belts"].size():
+		for c: Array in sim.on_belt(i):
+			var a := along(i, float(c[0]))
+			var side: Vector2 = (a[1] as Vector2).orthogonal() * float(c[1]) * sim.half_room(i, float(c[0]))
+			var p: Vector2 = a[0] + side
+			_add(p.y, _container.bind(p, height_at(i, float(c[0])), i, float(c[2]) > 0.0))
+		_on_table(i)
+	_items.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	for it: Array in _items:
+		(it[2] as Callable).call()
+
+# ── Belts ─────────────────────────────────────────────────────────
+
+func _lay_belt(i: int) -> void:
+	var pts := sim.points(i)
+	var at: PackedFloat32Array = sim._paths[i]["at"]
+	var hw := width(i) * 0.5
+	var table: int = sim.belt(i)["table"]
+	var last := pts.size() - 1
+	for k in range(1, pts.size()):
+		var a := at[k - 1] + ((LineSim.TABLE_R - 3.0 if k - 1 == table else hw) if k > 1 else 0.0)
+		var b := at[k] - ((LineSim.TABLE_R - 3.0 if k == table else hw) if k < last else 0.0)
+		var cuts := [a]
+		for q: Vector2 in _prof[i]:
+			if q.x > a + 0.5 and q.x < b - 0.5:
+				cuts.append(q.x)
+		cuts.append(b)
+		var y := minf(pts[k - 1].y, pts[k].y) - hw
+		for n in range(1, cuts.size()):
+			_add(y, _strip.bind(i, cuts[n - 1], cuts[n], pts[k - 1] + (pts[k] - pts[k - 1]).normalized() * (cuts[n - 1] - at[k - 1]),
+				pts[k - 1] + (pts[k] - pts[k - 1]).normalized() * (cuts[n] - at[k - 1])))
+		if k < last:
+			if k == table:
+				_add(pts[k].y - LineSim.TABLE_R, _centred.bind("table", pts[k]))
+			else:
+				var name_: String = ("e" if maxf(pts[k - 1].x, pts[k + 1].x) > pts[k].x + 1.0 else "w") + ("n" if minf(pts[k - 1].y, pts[k + 1].y) < pts[k].y - 1.0 else "s")
+				_add(pts[k].y - hw - 5.0, _corner.bind(i, name_, pts[k], height_at(i, at[k])))
+	if i == 0 and sim.belt(0)["lift"] and last > 0:
+		_add((along(0, LIFT_AT)[0] as Vector2).y - 0.3, _centred.bind("lift", along(0, LIFT_AT + 6.0)[0]))
+	if last > 0:
+		_lay_rails(i)
+
+func _centred(key: String, at: Vector2, flip := false) -> void:
+	var t := pic(key)
+	draw_set_transform(at, 0.0, Vector2(-1 if flip else 1, 1))
+	draw_texture_rect(t, Rect2(-t.get_size() * 0.25, t.get_size() * 0.5), false)
+	draw_set_transform(Vector2.ZERO)
+
+func _corner(i: int, which: String, at: Vector2, h: float) -> void:
+	var w := width(i)
+	if which[1] == "n":
+		_leg(at + Vector2(0, w * 0.5), h)
+	draw_texture_rect(pic("belt_%s_%s" % ["w" if w == WIDTH_W else "n", which]), Rect2(at.x - w * 0.5, at.y - h - w * 0.5 - CUT_TOP, w, w + CUT_TOP + CUT_SKIRT), false)
+
+func _leg(foot: Vector2, h: float) -> void:
+	var t := pic("leg")
+	var tall := minf(h * 2.0, t.get_height() - 8.0)
+	draw_texture_rect_region(t, Rect2(foot.x - t.get_width() * 0.25, foot.y - tall * 0.5, t.get_width() * 0.5, tall * 0.5 + 4.0),
+		Rect2(0, t.get_height() - 8.0 - tall, t.get_width(), tall + 8.0))
+
+## A straight stretch from floor point `a` (`sa` along the belt) to `b`, sloping if it does.
+func _strip(i: int, sa: float, sb: float, a: Vector2, b: Vector2) -> void:
+	var w := width(i)
+	var k := "w" if w == WIDTH_W else "n"
+	var ha := height_at(i, sa + 0.01)
+	var hb := height_at(i, sb - 0.01)
+	var from := a - Vector2(0, ha)
+	var to := b - Vector2(0, hb)
+	var runs := absf(a.x - b.x) > absf(a.y - b.y)
+	var legs := maxi(1, int(a.distance_to(b) / 70.0))
+	for n in legs:
+		var f := (n + 0.5) / legs
+		_leg(a.lerp(b, f) + (Vector2(0, w * 0.5) if runs else Vector2(w * 0.5 - 2.0, 0)), lerpf(ha, hb, f))
+		if not runs:
+			_leg(a.lerp(b, f) - Vector2(w * 0.5 - 2.0, 0), lerpf(ha, hb, f))
+	var x := 0.0
+	if runs:
+		var l := from if from.x < to.x else to
+		var r := to if from.x < to.x else from
+		var long := r.x - l.x
+		draw_set_transform_matrix(Transform2D(Vector2(1.0, (r.y - l.y) / maxf(long, 0.01)), Vector2(0, 1), l))
+		while x < long:
+			var c := minf(TILE, long - x)
+			draw_texture_rect_region(pic("belt_%s_h" % k), Rect2(x, -w * 0.5 - CUT_TOP, c, w + CUT_TOP + CUT_SKIRT), Rect2(0, 0, c * 2.0, (w + CUT_TOP + CUT_SKIRT) * 2.0))
+			x += c
+	else:
+		var up := from if from.y < to.y else to
+		var long := absf(a.y - b.y)
+		draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(0, absf(from.y - to.y) / maxf(long, 0.01)), up))
+		while x < long:
+			var c := minf(TILE, long - x)
+			draw_texture_rect_region(pic("belt_%s_v" % k), Rect2(-w * 0.5, x, w, c), Rect2(0, 0, w * 2.0, c * 2.0))
+			x += c
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	# the chain, moving
+	var along_ := (to - from) / maxf(sb - sa, 0.01)
+	var across_ := Vector2(0, w * 0.5 - 4.0) if runs else Vector2(w * 0.5 - 3.0, 0)
+	var s := ceilf((sa - fmod(_t * float(sim.belt(i)["speed"]), 9.0)) / 9.0) * 9.0 + fmod(_t * float(sim.belt(i)["speed"]), 9.0)
+	while s < sb:
+		var p := from + along_ * (s - sa)
+		draw_line(p - across_, p + across_, Color(0.30, 0.31, 0.34, 0.8), 1.0)
+		s += 9.0
+	if i == glow:
+		draw_line(from, to, Color(NLStyle.GOLD, 0.35 + 0.15 * sin(Time.get_ticks_msec() * 0.005)), w - 6.0)
+
+## The guide rails: as far apart as the player set them, closing in to single file. Cut up like
+## the belt pictures they lie on, so what's on the belt is drawn over them.
+func _lay_rails(i: int) -> void:
+	var pts := sim.points(i)
+	var at: PackedFloat32Array = sim._paths[i]["at"]
+	var hw := width(i) * 0.5
+	var cut := sim.table_at(i)
+	var total := sim.length(i)
+	var stops := [HALF if i == 0 else 2.0]
+	for k in range(1, pts.size() - 1):
+		var gap := LineSim.TABLE_R if at[k] == cut else hw
+		stops.append_array([at[k] - gap, at[k] + gap])
+	stops.append(total)
+	for n in range(1, stops.size()):
+		var round_corner := n % 2 == 0
+		@warning_ignore("integer_division")
+		var k := n / 2
+		if round_corner and at[k] == cut:
+			continue
+		var y := pts[k].y - hw - 4.9 if round_corner else minf(pts[k].y, pts[k + 1].y) - hw + 0.1
+		for side in [-1.0, 1.0]:
+			var line := PackedVector2Array()
+			var parts := maxi(1, ceili((stops[n] - stops[n - 1]) / 6.0))
+			for m in parts + 1:
+				var s := lerpf(stops[n - 1], stops[n], float(m) / parts)
+				var a := along(i, s)
+				line.append(a[0] + (a[1] as Vector2).orthogonal() * side * (sim.half_room(i, s) + 7.0) - Vector2(0, height_at(i, s) + 3.0))
+			_add(y, _rail.bind(line))
+
+func _rail(line: PackedVector2Array) -> void:
+	if line.size() > 1:
+		draw_polyline(line, Color(0.25, 0.28, 0.32, 0.9), 3.0)
+		draw_polyline(line, Color(0.93, 0.79, 0.36), 1.5)
+
+func _on_table(i: int) -> void:
+	var at := int(sim.belt(i)["table"])
+	if at < 1 or sim.on_table(i) == 0:
+		return
+	var mid := sim.points(i)[at]
+	var start: float = (sim.points(i)[at - 1] - mid).angle()
+	for c: Array in sim.live["tables"][i]:
+		var r := 34.0 - 8.5 * float(int(c[1]))
+		var a: float = start + float(c[0]) * float(sim.belt(i)["speed"]) / 34.0 + int(c[1]) * 0.6
+		var p := mid + Vector2(cos(a), sin(a)) * r
+		_add(p.y, _container.bind(p, BELT, i))
+
+# ── Containers ────────────────────────────────────────────────────
+
+## stage: 0 empty, 1 filled and capped, 2 labelled
+func _container(floor_pt: Vector2, h: float, stage: int, lying := false) -> void:
+	var st := {"filled": stage > 0, "closed": stage > 0, "labeled": stage > 1}
+	var p := floor_pt - Vector2(0, h)
+	if lying:
+		draw_set_transform(p + Vector2(8, 0), PI * 0.5, Vector2.ONE)
+		p = Vector2(0, 8)
+	if not _draw_real_product(p, st):
+		if line_type == PackagingLineSpec.CAN:
+			_draw_sprite("can_lid" if stage > 0 else "can_open", p)
+			if stage > 1:
+				_draw_sprite("can_band", p, _print_color())
+		else:
+			_draw_sprite(["bottle_empty", "bottle_crowned", "bottle_labeled"][stage], p)
+			if stage > 1:
+				_draw_sprite("bottle_band", p, _print_color())
+	if lying:
+		draw_set_transform(Vector2.ZERO)
+
+# ── Machines ──────────────────────────────────────────────────────
+
+func _machine(m: String, key: String, piece: Array, lamp: float) -> void:
+	var at := spot(piece)
+	_add(at.y - 0.4, _station.bind(key, at, HALF, bool(piece[2])))
+	_add(at.y + 0.4, _station.bind(key + "_front", at, HALF, bool(piece[2])))
+	_add(at.y + 0.5, _lamp.bind(m, at - Vector2(0, lamp)))
+
+## A machine picture; front layers share the anchor of the machine they belong to.
+func _station(key: String, at: Vector2, w: float, flip: bool) -> void:
+	var t := _tex(key)
+	var m: Dictionary = _load_meta().get(key.trim_suffix("_front"), {})
+	if t == null or m.is_empty():
+		return
+	var anc := Vector2(float(m["anchor"][0]), float(m["anchor"][1])) * SPRITE_SCALE
+	draw_set_transform(at + Vector2(w if flip else -w, DEEP), 0.0, Vector2(-1 if flip else 1, 1))
+	draw_texture_rect(t, Rect2(-anc, t.get_size() * SPRITE_SCALE), false)
+	draw_set_transform(Vector2.ZERO)
+
+func _lamp(m: String, at: Vector2) -> void:
+	var on: int = int(sim.live.get("now_" + m, LineSim.WAITING))
+	var col: Color = LAMP[on] if running else Color(0.45, 0.47, 0.50)
+	draw_line(at, at + Vector2(0, 9), Color(0.3, 0.32, 0.35), 2.0)
+	if running:
+		draw_circle(at, 9.0, Color(col, 0.25))
+	draw_circle(at, 4.5, col.darkened(0.35))
+	draw_circle(at, 3.4, col)
+
+func _filler() -> void:
+	var parts := [["can_t0_rinser", -37.5, 12.5], ["can_t0_filler", 0.0, 25.0], ["can_t0_seamer", 37.5, 12.5]] if line_type == PackagingLineSpec.CAN else [["bot_t0_filler", 0.0, 37.5]]
+	for p: Array in parts:
+		_add(-0.4, _station.bind(p[0], Vector2(p[1], 0), p[2], false))
+		_add(0.4, _station.bind(p[0] + "_front", Vector2(p[1], 0), p[2], false))
+	_add(0.5, _lamp.bind("filler", Vector2(0, -112)))
+	var out: int = sim.live["out"]
+	var n: int = out + int(sim.live["in"])
+	var gap := minf(12.0, (half * 2.0 - 14.0) / sim.bite("filler"))
+	var full: bool = sim.live["phase"] != "work" or float(sim.live["t"]) < sim.takes("filler") * 0.4
+	for k in n:
+		_add(0.0, _container.bind(Vector2(half - 8.0 - gap * k, 0), BELT, 1 if k < out and full else 0))
+
+func _unload_table(at: Vector2, dir: float) -> void:
+	_add(at.y - 0.4, _centred.bind("unload", at, dir < 0.0))
+	_add(at.y + 0.5, _lamp.bind("unload", at - Vector2(20.0 * dir, 98)))
+	if not running or bool(sim.live["no_empties"]):
+		return
+	var u := 1.0 - clampf(float(sim.live["unload_t"]) / sim.takes("unload"), 0.0, 1.0)
+	for k in sim.bite("unload"):
+		var p := at + Vector2((-16.0 + u * 26.0 - (k / 3) * 9.0) * dir, (k % 3 - 1) * 11.0)
+		if absf(p.x - at.x) < 22.0:
+			_add(p.y, _container.bind(p, HIGH, 0))
+
+func _packing(piece: Array) -> void:
+	_machine("packer", "bot_t0_pack", piece, 74.0)
+	var at := spot(piece)
+	var dir := way(piece)
+	var loose: int = int(sim.live["six"]) if float(sim.live["pack_t"]) <= 0.0 else 6
+	for k in loose:
+		_add(at.y + 0.1 + (k / 3) * 0.1, _container.bind(at + Vector2((-14.0 + (k % 3) * 9.0) * dir, -5.0 + (k / 3) * 9.0), BELT, 2))
+	var cases := ceili((int(sim.live["packs"]) + int(sim.live["ready"])) / 6.0)
+	for k in mini(cases, 4):
+		_add(at.y + 0.2 + k * 0.01, _draw_sprite.bind("case", at + Vector2(16.0 * dir, 3.0 - BELT - 9.0 * k), _case_tint()))

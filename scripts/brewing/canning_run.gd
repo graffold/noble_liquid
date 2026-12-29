@@ -63,6 +63,11 @@ func output_limit() -> int:
 ## `bbt` for backward compatibility with the brewery packaging line.
 var bbt = null
 
+## A line the player laid out themselves (LineSim); null = the ready-made machine, which makes a
+## case every so often.
+var sim: LineSim = null
+var _told := {}       # what the player has already been told it's waiting for
+
 # ── Beer-source accessors (uniform across BBT / foeder / barrel rack) ──────────
 func _src_valid() -> bool:
 	return bbt != null and is_instance_valid(bbt) and bbt.has_method("pkg_ready")
@@ -187,6 +192,15 @@ func start() -> String:
 		if line_type == LineType.BOTTLER and vmm.bottle_line_moved_today:
 			return "Bottler was moved today — no bottling until tomorrow."
 
+	if sim != null and sim.has_beer() and (not _src_ready() or _beer_name() != str(sim.live.get("beer", ""))):
+		if output_pallet == null:
+			return "No output pallet at the output slot."
+		sim.live["dry"] = true          # finish what's on it first
+		is_running = true
+		_told.clear()
+		emit_signal("run_started")
+		return ""
+
 	if not _src_valid():
 		return "No beer source connected — attach a hose first."
 	if not _src_ready():
@@ -204,6 +218,10 @@ func start() -> String:
 	if _needs_cip:
 		return "Line needs CIP before next run."
 
+	if sim != null:
+		sim.live["dry"] = false
+		sim.live["beer"] = _beer_name()
+		_told.clear()
 	is_running = true
 	_seconds_elapsed = 0.0
 	emit_signal("run_started")
@@ -224,6 +242,12 @@ func stop(reason: String = "") -> void:
 ## delta_game_seconds: how many in-game seconds have passed (usually 1).
 func tick_second(delta_game_seconds: float = 1.0) -> void:
 	if not is_running:
+		return
+
+	if sim != null:
+		sim.step(delta_game_seconds / LineSim.SECONDS * effective_cases_per_minute() / maxf(cases_per_minute, 0.01))
+		if is_running and sim.is_finished():
+			stop("The line has run itself empty.")
 		return
 
 	var seconds_per_case: float = 60.0 / max(effective_cases_per_minute(), 0.01)
@@ -362,6 +386,11 @@ func _produce_one_case() -> String:
 		if output_pallet != null:
 			output_pallet.load_cargo(case_var, 1)
 
+	_case_made()
+	return ""
+
+
+func _case_made() -> void:
 	_total_cases_run += 1
 	emit_signal("case_produced", _total_cases_run)
 
@@ -395,7 +424,55 @@ func _produce_one_case() -> String:
 	# see LearningSystem.record_bbl; the skill grant above already happened).
 	LearningSystem.record_bbl("packaging", pints_per_case() / 248.0, learner_id)
 
-	return ""
+
+# ── A line the player laid out: what it takes from the floor and puts back ──
+
+## Run the line `s` (null = the ready-made machine again).
+func use_sim(s: LineSim) -> void:
+	sim = s
+	if sim != null:
+		sim.take_empty = _take_empties
+		sim.take_beer = _take_beer
+		sim.give_case = _give_case
+
+func _beer_name() -> String:
+	var b = bbt.pkg_batch() if _src_valid() and bbt.has_method("pkg_batch") else null
+	return str(b.get("recipe_name", "")) if b is Dictionary else ""
+
+## Say it once, until it's been put right.
+func _tell(what: String, sig: Signal, args := []) -> void:
+	if not _told.has(what):
+		_told[what] = true
+		sig.emit.callv(args)
+
+func _take_empties() -> bool:
+	if input_pallet == null or input_pallet.is_empty():
+		if reserve_input_pallets.is_empty():
+			_tell("empties", empties_empty)
+			return false
+		input_pallet = reserve_input_pallets.pop_front()
+	_told.erase("empties")
+	input_pallet.unload_cargo(units_per_case())
+	return true
+
+func _take_beer() -> bool:
+	if _src_pints() <= 0.0 or _src_draw_pints(pints_per_case()) < pints_per_case() * 0.5:
+		_tell("beer", bbt_empty)
+		return false
+	return true
+
+func _give_case() -> bool:
+	if output_pallet == null or output_pallet.load_cargo(expected_case_var(), 1) == 0:
+		if output_pallet == null or reserve_output_pallets.is_empty():
+			_tell("pallet", pallet_full, [_line_type_label()])
+			return false
+		emit_signal("pallet_full", _line_type_label())
+		swap_output_pallet(reserve_output_pallets.pop_front())
+		if not is_running or output_pallet.load_cargo(expected_case_var(), 1) == 0:
+			return false
+	_told.erase("pallet")
+	_case_made()
+	return true
 
 
 func _handle_full_output_pallet() -> void:

@@ -1,0 +1,514 @@
+# line_sim.gd — a bottling / canning line the player laid out themselves (OwnLine): what
+# every machine and belt on it is doing.
+#
+# Pure logic on a plain Dictionary (saved with the line, FixtureMover.packaging_lines[…]["own"]),
+# so the floor and the tests run the very same line.
+#
+#   pallet → unload table → BELT 0 → filler (rinse, purge, fill, cap: a batch at a time)
+#          → BELT 1 → labeler (one at a time) → BELT 2 → packing table (sixes, then cases)
+#
+# The puzzle is keeping the filler busy. Machines work at different speeds and in different
+# sized bites, so the belts between them have to hold what's waiting. The slowest machine
+# sets the pace; speed it up and another one becomes the slowest. A belt holds more when it's
+# longer or wide, or has a round table on it. BELT 0 also has to come down from the pallet's
+# top layer to the filler: a ramp if it's a belt all the way, or a lift.
+#
+# One bottle or can on the belt stands for a whole case of them: the game's clock runs 96
+# times faster than ours, so real ones would be a blur. One second here = 96 game seconds.
+class_name LineSim
+
+const GAP := 13.0            # px of belt one container takes
+const LANE := 11.0           # px between two side by side
+const WIDE := 3              # the most that fit side by side with the railings wide open
+const TAIL := 26.0           # single file from the railings' end to the machine
+const STEP := 1.0 / 30.0
+const DROP := 41.0           # the pallet's top layer is this much higher than the filler (floor px)
+const SECONDS := 96.0        # game seconds in one of ours
+
+const SAFE_RAIL := 12.0      # railings closing in steeper than this (degrees) can jam
+const RAIL_MIN := 5.0
+const RAIL_MAX := 45.0
+const SPEED_MIN := 20.0      # belt speed, px a second
+const SPEED_MAX := 160.0
+const SAFE_SLOPE := [14.0, 10.0]     # can, bottle: a steeper way down from the pallet tips them over
+const SAFE_SPEED := [110.0, 80.0]    # can, bottle: running into a queue faster than this knocks them over
+const JAM_S := 3.0
+const FALL_S := 3.0
+const ROLL := 80             # labels on a roll
+const ROLL_S := 6.0          # changing it
+const TABLE_R := 42.0        # a round table's edge, from its middle
+const TABLE_HOLDS := 40      # what can go round on it, waiting
+const TABLE_S := 0.8         # the quickest way round it
+const TABLE_PRICE := 600
+const LIFT_PRICE := 1200     # lowers them straight down from the pallet, instead of a ramp
+const MEMORY := 15.0         # seconds the busy / waiting shares look back over
+
+const CAN_PACE := 1.4         # a can case is twice the containers, so each one shown takes longer
+const MACHINES := ["unload", "filler", "labeler", "packer"]
+const NAMES := {"unload": "Unload table", "filler": "Filler", "labeler": "Labeler", "packer": "Packing table"}
+## What each machine can be: [name, price, how many at a time, seconds each time].
+const LEVELS := {
+	"unload": [["By hand, a row at a time", 0, 3, 0.9], ["Sweep arm", 1500, 6, 1.2], ["Layer pusher", 5000, 12, 1.8]],
+	"filler": [["6 heads", 0, 6, 1.0], ["9 heads", 8000, 9, 1.0], ["12 heads", 18000, 12, 1.0]],
+	"labeler": [["Hand-fed", 0, 1, 0.36], ["Steady feed", 2500, 1, 0.25], ["Quick feed", 6000, 1, 0.17]],
+	"packer": [["Packed by hand", 0, 6, 2.1], ["Handle press", 2000, 6, 1.5], ["Press and case folder", 5500, 6, 0.95]],
+}
+
+var own: Dictionary
+var live: Dictionary
+var is_bottle := true
+var rng := RandomNumberGenerator.new()
+
+# The world the line stands in. Each is called for ONE container (= one case's worth).
+var take_empty: Callable = func() -> bool: return true      # false = no empties left
+var take_beer: Callable = func() -> bool: return true       # false = the tank's dry
+var give_case: Callable = func() -> bool: return true       # false = no room on the pallet
+
+var _left := 0.0
+var _paths: Array = []       # belt → {pts, at, len}
+
+func _init(state: Dictionary, bottle: bool) -> void:
+	own = state
+	is_bottle = bottle
+	if not own.has("live"):
+		own["live"] = blank_live()
+	live = own["live"]
+	relay()
+
+static func new_belt(pts: Array, across := 1) -> Dictionary:
+	return {"pts": pts, "across": across, "speed": 70.0, "rail": 20.0, "table": -1, "lift": false}   # table = the corner it's on
+
+static func blank_live() -> Dictionary:
+	return {"belts": [[], [], []], "tables": [[], [], []], "jam": [0.0, 0.0, 0.0], "jams": 0, "falls": 0, "cases": 0,
+		"in": 0, "out": 0, "phase": "load", "t": 0.0, "dry": false, "no_empties": false,
+		"unload_t": 0.0, "label": 0.0, "labelled": false, "roll": ROLL, "roll_t": 0.0,
+		"six": 0, "pack_t": 0.0, "packs": 0, "ready": 0,
+		"share": {"unload": [0.0, 0.0, 0.0], "filler": [0.0, 0.0, 0.0], "labeler": [0.0, 0.0, 0.0], "packer": [0.0, 0.0, 0.0]},
+		"rate": 0.0, "ran": 0.0}
+
+## The belts changed: measure them again.
+func relay() -> void:
+	_paths.clear()
+	for b: Dictionary in own["belts"]:
+		var pts := PackedVector2Array()
+		for p: Array in b["pts"]:
+			pts.append(Vector2(float(p[0]), float(p[1])))
+		var at := PackedFloat32Array([0.0])
+		for i in range(1, pts.size()):
+			at.append(at[i - 1] + pts[i].distance_to(pts[i - 1]))
+		_paths.append({"pts": pts, "at": at, "len": at[at.size() - 1]})
+
+# ── Belts ─────────────────────────────────────────────────────────
+
+func belt(i: int) -> Dictionary:
+	return own["belts"][i]
+
+func length(i: int) -> float:
+	return _paths[i]["len"]
+
+func points(i: int) -> PackedVector2Array:
+	return _paths[i]["pts"]
+
+func on_belt(i: int) -> Array:
+	return live["belts"][i]
+
+## How many go side by side before the railings close in.
+func across(i: int) -> int:
+	return clampi(int(belt(i)["across"]), 1, WIDE)
+
+## How long the railings take to close a wide belt down to single file.
+func rails_len(i: int) -> float:
+	return (across(i) - 1) * LANE * 0.5 / tan(deg_to_rad(float(belt(i)["rail"])))
+
+## Where the round table takes them off belt `i` and puts them back (INF = there isn't one).
+func table_in(i: int) -> float:
+	var at := table_at(i)
+	return INF if at == INF else maxf(at - TABLE_R, 1.0)
+
+func table_out(i: int) -> float:
+	var at := table_at(i)
+	return INF if at == INF else minf(at + TABLE_R, length(i) - 1.0)
+
+func table_at(i: int) -> float:
+	var n := int(belt(i).get("table", -1))
+	return float(_paths[i]["at"][n]) if n > 0 and n < _paths[i]["at"].size() - 1 else INF
+
+func on_table(i: int) -> int:
+	return live["tables"][i].size()
+
+func is_empty(i: int) -> bool:
+	return on_belt(i).is_empty() and on_table(i) == 0
+
+func rails_from(i: int) -> float:
+	return maxf(length(i) - TAIL - rails_len(i), 0.0)
+
+## Half the room the containers' middles have at `s` along the belt.
+func half_room(i: int, s: float) -> float:
+	if across(i) == 1:
+		return 0.0
+	var a := rails_from(i)
+	var b := maxf(length(i) - TAIL, a + 1.0)
+	return (across(i) - 1) * LANE * 0.5 * clampf((b - s) / (b - a), 0.0, 1.0)
+
+func lanes(i: int, s: float) -> int:
+	return 1 + int(half_room(i, s) * 2.0 / LANE + 0.01)
+
+func capacity(i: int) -> int:
+	var room := rails_from(i) * across(i) + length(i) - rails_from(i) if across(i) > 1 else length(i)
+	if table_at(i) == INF:
+		return int(room / GAP)
+	return int((room - TABLE_R * 2.0 * across(i)) / GAP) + TABLE_HOLDS
+
+## The way down from the pallet, in degrees.
+func slope() -> float:
+	if belt(0).get("lift", false):
+		return 0.0
+	return rad_to_deg(atan(DROP / maxf(length(0), 1.0)))
+
+func safe_slope() -> float:
+	return SAFE_SLOPE[1 if is_bottle else 0]
+
+func safe_speed() -> float:
+	return SAFE_SPEED[1 if is_bottle else 0]
+
+func _has_room(i: int) -> bool:
+	var on := on_belt(i)
+	var n := across(i)
+	return on.size() < n or float(on[on.size() - n][0]) >= GAP
+
+## A container: [how far along, lane -1..1, seconds left lying down].
+func _put(i: int) -> void:
+	var on := on_belt(i)
+	live["lane"] = int(live.get("lane", 0)) + 1
+	on.append([0.0, _lane(i, int(live["lane"])), 0.0])
+
+## The `n`th one's place across the belt, -1 to 1.
+func _lane(i: int, n: int) -> float:
+	return 0.0 if across(i) == 1 else float(n % across(i)) / (across(i) - 1) * 2.0 - 1.0
+
+func _run_belt(i: int, dt: float) -> void:
+	var on := on_belt(i)
+	var v: float = belt(i)["speed"]
+	var t_in := table_in(i)
+	var t_out := table_out(i)
+	if t_in != INF:
+		_run_table(i, t_in, t_out, dt)
+	var end := length(i)
+	var steep := float(belt(i)["rail"]) - SAFE_RAIL
+	var tip := maxf(slope() - safe_slope(), 0.0) / 20.0 * 0.05 if i == 0 else 0.0
+	var bump := maxf(v - safe_speed(), 0.0) / 100.0 * 0.08
+	var from := rails_from(i)
+	var to := length(i) - TAIL
+	live["jam"][i] = maxf(float(live["jam"][i]) - dt, 0.0)
+	var jammed: bool = live["jam"][i] > 0.0
+	for k in on.size():
+		var c: Array = on[k]
+		var s: float = c[0]
+		if float(c[2]) > 0.0:
+			c[2] = maxf(float(c[2]) - dt, 0.0)
+			continue
+		if jammed and s >= from and s <= to:
+			continue
+		var limit := end
+		var ahead := k - lanes(i, s)
+		if ahead >= 0:
+			limit = float(on[ahead][0]) - GAP
+		if s <= t_in and t_in != INF:
+			limit = t_in if ahead < 0 or float(on[ahead][0]) >= t_out else minf(limit, t_in)
+		var want := s + v * dt
+		var got := maxf(s, minf(want, limit))
+		c[0] = got
+		# running into the queue
+		if bump > 0.0 and got < want and got > s and got < end - 1.0 and rng.randf() < bump:
+			_fall(c)
+		# the slope down from the pallet
+		if tip > 0.0 and s < end * 0.5 and got >= end * 0.5 and rng.randf() < tip:
+			_fall(c)
+		# squeezing in between the railings with others at its shoulders
+		if across(i) > 1 and steep > 0.0 and s < from and got >= from and k > 0 and got - float(on[k - 1][0]) > -GAP * 1.5 \
+				and rng.randf() < steep / 33.0 * 0.05:
+			live["jam"][i] = JAM_S
+			live["jams"] = int(live["jams"]) + 1
+	# one that has overtaken another on a wide belt goes ahead of it
+	for k in range(1, on.size()):
+		if float(on[k][0]) > float(on[k - 1][0]):
+			var c: Array = on[k]
+			on[k] = on[k - 1]
+			on[k - 1] = c
+
+## On at one side of the round table while there's room, off at the other when the belt has room.
+## On the table: [seconds it's been there, which ring it goes round on].
+func _run_table(i: int, t_in: float, t_out: float, dt: float) -> void:
+	var on := on_belt(i)
+	var held: Array = live["tables"][i]
+	for c: Array in held:
+		c[0] = float(c[0]) + dt
+	var past := 0                # how many are already beyond it
+	while past < on.size() and float(on[past][0]) >= t_out:
+		past += 1
+	var n := lanes(i, t_out)
+	if not held.is_empty() and float(held[0][0]) >= TABLE_S and (past < n or float(on[past - n][0]) - t_out >= GAP):
+		held.pop_front()
+		on.insert(past, [t_out, _lane(i, past), 0.0])
+		past += 1
+	while past < on.size() and float(on[past][0]) >= t_in - 0.5 and held.size() < TABLE_HOLDS and float(on[past][2]) <= 0.0:
+		on.remove_at(past)
+		held.append([0.0, held.size() / 10])
+
+func _fall(c: Array) -> void:
+	c[2] = FALL_S
+	live["falls"] = int(live["falls"]) + 1
+
+## Takes the first container off the end of belt `i`, if one has got there.
+func _take(i: int) -> bool:
+	var on := on_belt(i)
+	if on.is_empty() or float(on[0][0]) < length(i) - 0.5 or float(on[0][2]) > 0.0:
+		return false
+	on.pop_front()
+	return true
+
+# ── Machines ───────────────────────────────────────────────────────
+
+func level(m: String) -> int:
+	return clampi(int(own.get("levels", {}).get(m, 0)), 0, LEVELS[m].size() - 1)
+
+func bite(m: String) -> int:
+	return LEVELS[m][level(m)][2]
+
+func takes(m: String) -> float:
+	return LEVELS[m][level(m)][3] * (1.0 if is_bottle else CAN_PACE)
+
+## The most this machine can do on its own, in containers a second.
+func top_speed(m: String) -> float:
+	match m:
+		"unload":
+			return bite(m) / takes(m)
+		"filler":            # in and out are at the speed of the slower belt beside it
+			return bite(m) / (takes(m) + bite(m) * GAP / minf(float(belt(0)["speed"]), float(belt(1)["speed"]) * across(1)))
+		"labeler":
+			return minf(ROLL / (ROLL * takes(m) + ROLL_S), minf(float(belt(1)["speed"]), float(belt(2)["speed"]) * across(2)) / GAP)
+	return minf(bite(m) / takes(m), float(belt(2)["speed"]) / GAP)
+
+func slowest() -> String:
+	var out := "unload"
+	for m: String in MACHINES:
+		if top_speed(m) < top_speed(out):
+			out = m
+	return out
+
+## Containers a second here → real bottles (or cans) a game minute.
+func per_minute(rate: float) -> float:
+	return rate * (12 if is_bottle else 24) * 60.0 / SECONDS
+
+func _is_clear(to_belt: int) -> bool:
+	for i in to_belt + 1:
+		if not is_empty(i):
+			return false
+	return true
+
+## Nothing more is coming to the filler.
+func _filler_done() -> bool:
+	return bool(live["dry"]) or (bool(live["no_empties"]) and _is_clear(0) and int(live["in"]) == 0)
+
+## Everything that was started has been packed and there's nothing to go on with.
+func is_finished() -> bool:
+	return _filler_done() and int(live["out"]) == 0 and live["phase"] != "work" and is_empty(1) and is_empty(2) \
+		and not _labeler_holds() and int(live["six"]) == 0 and int(live["packs"]) == 0 and int(live["ready"]) == 0 and float(live["pack_t"]) <= 0.0
+
+## Full ones anywhere on the line (they're some beer's, so another beer has to wait).
+func has_beer() -> bool:
+	return int(live["out"]) > 0 or live["phase"] == "work" or not is_empty(1) or not is_empty(2) \
+		or _labeler_holds() or int(live["six"]) > 0 or int(live["packs"]) > 0 or int(live["ready"]) > 0
+
+func _labeler_holds() -> bool:
+	return float(live["label"]) > 0.0 or bool(live["labelled"])
+
+func step(seconds: float) -> void:
+	_left += seconds
+	while _left >= STEP:
+		_left -= STEP
+		_step(STEP)
+
+func _step(dt: float) -> void:
+	var was: int = live["cases"]
+	_note("packer", _packer(dt), dt)
+	_run_belt(2, dt)
+	_note("labeler", _labeler(dt), dt)
+	_run_belt(1, dt)
+	_note("filler", _filler(dt), dt)
+	_run_belt(0, dt)
+	_note("unload", _unload(dt), dt)
+	live["ran"] = float(live["ran"]) + dt
+	live["rate"] = lerpf(float(live["rate"]), float(int(live["cases"]) - was) / dt, minf(dt / MEMORY, 1.0))
+
+enum { BUSY, WAITING, STUCK }
+
+func _note(m: String, what: int, dt: float) -> void:
+	var sh: Array = live["share"][m]
+	for k in 3:
+		sh[k] = lerpf(float(sh[k]), 1.0 if k == what else 0.0, minf(dt / MEMORY, 1.0))
+	live["share"][m] = sh
+	live["now_" + m] = what
+
+func share(m: String, what: int) -> float:
+	var sh: Array = live["share"][m]
+	var all := float(sh[0]) + float(sh[1]) + float(sh[2])
+	return float(sh[what]) / all if all > 0.0 else 0.0
+
+func _unload(dt: float) -> int:
+	if bool(live["dry"]):
+		return WAITING
+	live["unload_t"] = float(live["unload_t"]) - dt
+	if float(live["unload_t"]) > 0.0:
+		return BUSY
+	live["unload_t"] = 0.0
+	var due: int = live.get("row", 0)
+	if due <= 0:
+		due = bite("unload")
+	while due > 0 and _has_room(0):
+		if not take_empty.call():
+			live["no_empties"] = true
+			live["row"] = due
+			return WAITING
+		live["no_empties"] = false
+		_put(0)
+		due -= 1
+	live["row"] = due
+	if due > 0:
+		return STUCK
+	live["unload_t"] = takes("unload")
+	return BUSY
+
+func _filler(dt: float) -> int:
+	var heads := bite("filler")
+	if live["phase"] == "work":
+		live["t"] = float(live["t"]) - dt
+		if float(live["t"]) <= 0.0:
+			live["phase"] = "load"
+		return BUSY
+	var moved := false
+	while int(live["out"]) > 0 and _has_room(1):
+		_put(1)
+		live["out"] = int(live["out"]) - 1
+		moved = true
+		if across(1) == 1:
+			break
+	if int(live["in"]) + int(live["out"]) < heads and _take(0):
+		live["in"] = int(live["in"]) + 1
+		moved = true
+	var short_batch: bool = live["no_empties"] and is_empty(0) and int(live["in"]) > 0
+	if not bool(live["dry"]) and int(live["out"]) == 0 and (int(live["in"]) == heads or short_batch):
+		var filled := 0
+		while filled < int(live["in"]) and take_beer.call():
+			filled += 1
+		live["dry"] = filled < int(live["in"])
+		if filled > 0:
+			live["in"] = int(live["in"]) - filled
+			live["out"] = filled
+			live["phase"] = "work"
+			live["t"] = takes("filler")
+			return BUSY
+		return WAITING
+	# loading and pushing out are part of the job, as long as they keep coming
+	live["still"] = 0.0 if moved else float(live.get("still", 0.0)) + dt
+	if float(live["still"]) < GAP / minf(float(belt(0)["speed"]), float(belt(1)["speed"])) * 1.3:
+		return BUSY
+	return STUCK if int(live["out"]) > 0 else WAITING
+
+func _labeler(dt: float) -> int:
+	if float(live["roll_t"]) > 0.0:
+		live["roll_t"] = float(live["roll_t"]) - dt
+		return BUSY
+	if bool(live["labelled"]):
+		if not _has_room(2):
+			return STUCK
+		_put(2)
+		live["labelled"] = false
+	if float(live["label"]) <= 0.0:
+		if not _take(1):
+			return WAITING
+		live["label"] = takes("labeler")
+	live["label"] = float(live["label"]) - dt
+	if float(live["label"]) <= 0.0:
+		live["label"] = 0.0
+		live["labelled"] = true
+		live["roll"] = int(live["roll"]) - 1
+		if int(live["roll"]) <= 0:
+			live["roll"] = ROLL
+			live["roll_t"] = ROLL_S
+	return BUSY
+
+func _packer(dt: float) -> int:
+	while int(live["ready"]) > 0 and give_case.call():
+		live["ready"] = int(live["ready"]) - 1
+		live["cases"] = int(live["cases"]) + 1
+	# what's left at the end of a run goes in a part pack
+	var last: bool = _filler_done() and int(live["out"]) == 0 and live["phase"] != "work" and is_empty(1) \
+		and is_empty(2) and not _labeler_holds()
+	if int(live["ready"]) > 0:
+		return STUCK
+	if int(live["six"]) < 6 and _take(2):
+		live["six"] = int(live["six"]) + 1
+	if float(live["pack_t"]) > 0.0:
+		live["pack_t"] = float(live["pack_t"]) - dt
+		if float(live["pack_t"]) <= 0.0:
+			live["packs"] = int(live["packs"]) + int(live.get("packing", 6))
+			live["packing"] = 0
+	if float(live["pack_t"]) <= 0.0:
+		if int(live["packs"]) >= 12 or (last and int(live["packs"]) > 0 and int(live["six"]) == 0):
+			live["ready"] = int(live["packs"])
+			live["packs"] = 0
+			return BUSY
+		if int(live["six"]) == 6 or (last and int(live["six"]) > 0):
+			live["packing"] = live["six"]
+			live["six"] = 0
+			live["pack_t"] = takes("packer")
+			return BUSY
+		return WAITING
+	return BUSY
+
+## Switch a machine for a better one, or back. What's inside it stays.
+func set_level(m: String, n: int) -> void:
+	if not own.has("levels"):
+		own["levels"] = {}
+	own["levels"][m] = clampi(n, 0, LEVELS[m].size() - 1)
+
+# ── In words ──────────────────────────────────────────────────────
+
+func thing(many := true) -> String:
+	return ("bottle" if is_bottle else "can") + ("s" if many else "")
+
+## What to look at next. Every line runs; this says what it's losing time on.
+func hint() -> String:
+	if bool(live["dry"]):
+		return "No more beer is coming, so the line is running itself empty."
+	if share("packer", STUCK) > 0.5:
+		return "Cases have nowhere to go. Bring an empty pallet to the end of the line."
+	if bool(live["no_empties"]):
+		return "Out of empties. Bring a pallet of empty %s to the unload table." % thing()
+	var lots := 1.0 + float(live["ran"]) / 40.0
+	if slope() > safe_slope() and float(live["falls"]) > lots:
+		return "The way down from the pallet is steep (%d°), so %s tip over. A longer first belt makes the ramp gentler, and a lift does away with it." % [roundi(slope()), thing()]
+	for i in 3:
+		if float(belt(i)["speed"]) > safe_speed() and float(live["falls"]) > lots:
+			return "A belt is so fast that %s fall over when they run into the queue. Slow it down." % thing()
+	if float(live["jams"]) > lots:
+		return "The railings close in too sharply and %s wedge between them. Make the angle smaller, if the belt is long enough." % thing()
+	for i in 3:
+		if across(i) > 1 and rails_len(i) + TAIL > length(i):
+			return "The railings need %d px and that belt isn't long enough. Open the angle, or lay a longer belt." % roundi(rails_len(i) + TAIL)
+	if float(live["ran"]) < 12.0:
+		return "Let it run for a moment to see where it slows down."
+	var slow := slowest()
+	var why := {"unload": "The unload table can't keep up, so the filler waits for empties.",
+		"filler": "The filler is the slowest now, which is how most breweries want it: everything else keeps up with it.",
+		"labeler": "The labeler is the slowest. The filler ends up standing still with full %s." % thing(),
+		"packer": "Packing is the slowest. Everything before it backs up."}
+	if slow == "filler":
+		if bite("filler") * GAP / minf(float(belt(0)["speed"]), float(belt(1)["speed"])) > takes("filler") * 1.6:
+			return "The filler spends longer loading than filling. Speed up the belts on either side of it."
+		if share("filler", STUCK) > 0.08:
+			return "The filler sometimes has nowhere to put its %d full %s. Give the belt after it more room: longer, wider, or with a round table." % [bite("filler"), thing()]
+		if share("filler", WAITING) > 0.12:
+			return "The filler sometimes runs out of empties. Speed up the first belt, or the unload table."
+	return "Bottleneck: " + str(why[slow])
