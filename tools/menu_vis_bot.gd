@@ -165,6 +165,17 @@ func _pass() -> void:
 		return current_scene.get_node("BeerRackMenu"))
 	rack.queue_free()
 	cellar.reset()
+	await _run("cave cellar: used barrels", "res://scripts/cave/cellar_menu.gd", func():
+		for held in ["bourbon", "peach brandy", "blended fruit spirit", "stout"]:
+			for size in [5, 15, 53]:
+				cellar._keep_used(size, BarrelWood.after({}, held, "spirit", {}))
+		for style in ["bourbon", "rye_whiskey", "peach_brandy"]:
+			root.get_node("/root/MoonshineState").add_jars(style, 4, 60)
+		var m = load("res://scripts/cave/cellar_menu.gd").new()
+		m.cell = root.get_node("/root/CaveState").cellar_room_center()
+		current_scene.add_child(m)
+		return m)
+	cellar.reset()
 	await _run("barrel_fill", "res://scripts/brewing/barrel_fill_minigame.gd", func():
 		var m = load("res://scripts/brewing/barrel_fill_minigame.gd").new()
 		current_scene.add_child(m)

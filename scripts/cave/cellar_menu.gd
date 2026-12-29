@@ -8,6 +8,7 @@ extends CanvasLayer
 
 var cell: Vector3i = Vector3i.ZERO
 var _body: VBoxContainer
+var _pick := {}                  # the empty barrel chosen to fill (CaveAging.barrel_choices)
 var _msg: Label
 
 func _cc():
@@ -70,7 +71,7 @@ func _refresh() -> void:
 		_body.add_child(_lbl("%d. %s · %s %d★ · %d of %d qt (%.1f gal)%s · %d days · oak %d%%%s%s" % [i + 1, CaveAging.size_name(size),
 				Moonshine.style_name(str(st.style)), int(st.star), in_q, cap, float(in_q) * Moonshine.QUART_GAL,
 				part + (" · %d qt drawn off" % int(rack[i].drawn) if rack[i].has("drawn") else ""),
-				int(st.days), int(round(float(st.extraction) * 100.0)), " · HARSH" if bool(st.harsh) else "", " · musty" if bool(st.musty) else ""],
+				int(st.days), int(round(float(st.extraction) * 100.0)), " · HARSH" if bool(st.harsh) else "", (" · musty" if bool(st.musty) else "") + (" · barrel %s" % BarrelWood.text(st.wood) if BarrelWood.fills(st.wood) > 0 else "")],
 				13, Color(0.9, 0.8, 0.6)))
 		_body.add_child(_lbl("    Angels' share so far: %d%% (%d qt, %.1f gal) · now ~%.1f%% a month here  →  %d qt left to bottle" % [
 				int(round(float(st.angels) * 100.0)), int(st.angel_jars), float(st.angel_jars) * Moonshine.QUART_GAL,
@@ -96,42 +97,65 @@ func _refresh() -> void:
 		var ms = get_node_or_null("/root/MoonshineState")
 		var any := false
 		var seen := {}
-		var have_barrel := false
-		for sz in CaveAging.SIZE_ORDER:
-			if cc.barrels_on_hand(int(sz)) > 0:
-				have_barrel = true
-		if ms:
+		var have_barrel := _barrel_picker(cc)
+		if ms and have_barrel:
+			var size2: int = int(_pick.size_gal)
+			var used: int = int(_pick.used)
 			for e in ms.jar_entries():
 				var style: String = str(e.style)
 				if seen.has(style) or not CaveAging.ageable(style):
 					continue
 				seen[style] = true
 				var have: int = cc.jars_of_style(style)
-				for sz in CaveAging.SIZE_ORDER:
-					var size2: int = int(sz)
-					if cc.barrels_on_hand(size2) <= 0 or have < CaveAging.min_fill_quarts(size2):
-						continue
-					any = true
-					var plan: Dictionary = cc.fill_plan(style, -1, -1, size2)
-					var lots := ", ".join(PackedStringArray((plan.take as Array).map(func(t): return "%d×%d★" % [int(t[1]), int(t[0])])))
-					var full: bool = int(plan.n) >= int(plan.capacity)
-					var t := "Fill a %s with %s — %d qt (%.1f gal: %s → %d★)%s" % [CaveAging.size_name(size2),
-							Moonshine.style_name(style), int(plan.n), float(plan.n) * Moonshine.QUART_GAL, lots, int(plan.star),
-							"" if full else " · PART-FULL: angels take more"]
-					var why: String = cc.fill_block_reason(cell, style, -1, -1, size2)
-					_body.add_child(_btn(t, _fill.bind(style, size2), why != ""))
-					if why != "":
-						_body.add_child(_lbl(why, 11, Color(0.85, 0.65, 0.45)))
+				if have < CaveAging.min_fill_quarts(size2):
+					continue
+				any = true
+				var plan: Dictionary = cc.fill_plan(style, -1, -1, size2)
+				var lots := ", ".join(PackedStringArray((plan.take as Array).map(func(t): return "%d×%d★" % [int(t[1]), int(t[0])])))
+				var full: bool = int(plan.n) >= int(plan.capacity)
+				var out: String = CaveAging.aged_style(style, _pick.wood)
+				var t := "Fill it with %s — %d qt (%.1f gal: %s → %d★)%s%s" % [
+						Moonshine.style_name(style), int(plan.n), float(plan.n) * Moonshine.QUART_GAL, lots, int(plan.star),
+						"" if full else " · PART-FULL: angels take more",
+						"" if out == style else " · comes out as %s: bourbon needs a new barrel" % Moonshine.style_name(out).to_lower()]
+				var why: String = cc.fill_block_reason(cell, style, -1, -1, size2, used)
+				_body.add_child(_btn(t, _fill.bind(style, size2, used), why != ""))
+				if why != "":
+					_body.add_child(_lbl(why, 11, Color(0.85, 0.65, 0.45)))
 		if not any:
 			var need := "You need a barrel: a 5-gal small cask, a 15-gal quarter barrel or a 53-gal barrel (wood bench)." if not have_barrel \
-					else "Not enough of one spirit to fill your barrel (a barrel needs at least a quarter full, 5 quarts minimum)."
-			_body.add_child(_lbl("%s  Anything off the still ages except vodka and gin. Charring takes 1–2 charred wood." % need, 11, Color(0.72, 0.7, 0.62)))
+					else "Not enough of one spirit to fill this barrel (a barrel needs at least a quarter full, 5 quarts minimum)."
+			_body.add_child(_lbl("%s  Anything off the still ages except vodka and gin. Charring a new one takes 1–2 charred wood." % need, 11, Color(0.72, 0.7, 0.62)))
 	if not CaveAging.is_pantry_cell(cell):   # the OG's pantry: no chimneys or draft doors — air comes in by the hatch
 		_chimney_and_door_rows(cc)
 	var m2 = get_node_or_null("/root/MenuStack")
 	if m2 and m2.has_method("focus_first_control"):
 		m2.focus_first_control(_body)
 	_scroll_top.call_deferred()
+
+## Your empty barrels, new and used. The chosen one is what the fill buttons below it fill.
+func _barrel_picker(cc) -> bool:
+	var choices: Array = cc.barrel_choices()
+	if choices.is_empty():
+		return false
+	var still := choices.filter(func(o): return not _pick.is_empty() and int(o.size_gal) == int(_pick.size_gal) and BarrelWood.same(o.wood, _pick.wood))
+	_pick = still[0] if not still.is_empty() else choices[0]
+	_body.add_child(_lbl("Pick an empty barrel to fill:", 12, Color(0.85, 0.82, 0.75)))
+	var row := HFlowContainer.new()
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	for o in choices:
+		var on: bool = o == _pick
+		var b := _btn("%s%s, %s ×%d" % ["✓ " if on else "", CaveAging.size_name(int(o.size_gal)), BarrelWood.text(o.wood), int(o.n)], func():
+			_pick = o
+			_refresh())
+		b.autowrap_mode = TextServer.AUTOWRAP_OFF
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		row.add_child(b)
+	_body.add_child(row)
+	if BarrelWood.fills(_pick.wood) > 0:
+		_body.add_child(_lbl("Used: oak comes %d%% as fast, no charring, and some of the %s comes through. Barrels that held a spirit are good for a stout." % [
+				roundi(BarrelWood.oak_speed(_pick.wood) * 100.0), str(_pick.wood.held)], 11, Color(0.72, 0.7, 0.62)))
+	return true
 
 ## Stout in the barrel (BeerBarrels): the one on this rack, and the ones waiting by the door.
 func _beer_section(cc) -> void:
@@ -222,8 +246,8 @@ func _btn(t: String, cb: Callable, disabled: bool = false) -> Button:
 	b.pressed.connect(cb)
 	return b
 
-func _fill(style: String, size: int) -> void:
-	_do(_cc().fill_barrel(cell, style, -1, -1, size), "Charred, filled and racked.")
+func _fill(style: String, size: int, used: int) -> void:
+	_do(_cc().fill_barrel(cell, style, -1, -1, size, used), "Filled and racked." if used >= 0 else "Charred, filled and racked.")
 
 # ─── Wild yeast here (cave seasons, CaveSeasons) ─────────────────────────────
 ## Standing in a Wild Yeast Cavern: how the walls look today, set out a settle

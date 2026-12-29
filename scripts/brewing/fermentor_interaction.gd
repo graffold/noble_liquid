@@ -853,7 +853,7 @@ func _get_available_actions() -> Array:
 			actions.append({
 				"label": "Fill Barrels for Aging (%d)" % BeerBarrels.fill_count(cellar, _tank) if barrel_why == "" else "Fill Barrels",
 				"enabled": barrel_why == "",
-				"tooltip": barrel_why if barrel_why != "" else "Run a hose to your empty 53-gal barrels and fill them with a Bulldog, then put them in the cave (T) or on a barrel rack in here. What doesn't fit stays in the tank."
+				"tooltip": barrel_why if barrel_why != "" else "Run a hose to your empty 53-gal barrels and fill them with a Bulldog, then put them in the cave (T) or on a barrel rack in here. What doesn't fit stays in the tank.\nNext barrels: %s." % BeerBarrels.next_text(cellar, BeerBarrels.fill_count(cellar, _tank))
 					+ ("" if tank_state != FermentorTank.FermentorState.COLD_CRASH or _yeast_taken() else "\nHarvest the yeast first if you want to keep it."),
 				"callback": func():
 					_fill_barrels(cellar)

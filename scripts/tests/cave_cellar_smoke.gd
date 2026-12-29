@@ -119,7 +119,7 @@ func _run() -> void:
 	var out: Dictionary = cc.empty_barrel(at_door, 0)
 	_check(str(out.style) == "aged_bourbon" and int(out.jars) > 0 and int(out.jars) <= CaveAging.BARREL_JARS, "emptied into %d jars of %s %d★" % [int(out.get("jars", 0)), Moonshine.style_name(str(out.get("style", ""))), int(out.get("star", 0))])
 	_check(Moonshine.style_name("aged_bourbon") == "Barrel-aged bourbon" and Moonshine.price_for(3, "aged_bourbon") > Moonshine.price_for(3, "bourbon"), "barrel-aged pays more than unaged")
-	_check(ci.get_count("cask_5") >= 1 or root.get_node("/root/FloorInventory").in_storage("cask_5") >= 1, "the empty cask comes back")
+	_check(cc.used_barrels.size() == 1 and int(cc.used_barrels[0].size_gal) == 5, "the empty cask comes back")
 
 	# chimney spotted near a trail
 	var trail_sq: Vector2i = cs.world_to_colz(Vector2(2420, 4700) + cs.FOREST_TO_MAP)   # under the forest's farm trail (12-02: real map)
