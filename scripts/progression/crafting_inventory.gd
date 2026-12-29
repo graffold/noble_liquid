@@ -38,6 +38,7 @@ func _ready() -> void:
 	counts["copper"]     = 8
 	_give_run_kit()
 	_give_water_test_kit()
+	_give_automation_kit()
 
 func get_count(inv_var: String) -> int:
 	return counts.get(inv_var, 0)
@@ -54,7 +55,7 @@ func remove(inv_var: String, amount: int = 1) -> bool:
 
 # ─── Save / Load ────────────────────────────────────────────────────────────
 func get_save_data() -> Dictionary:
-	return { "counts": counts.duplicate(), "starter_run_kit": starter_run_kit, "starter_water_kit": starter_water_kit }
+	return { "counts": counts.duplicate(), "starter_run_kit": starter_run_kit, "starter_water_kit": starter_water_kit, "starter_automation_kit": starter_automation_kit }
 
 func load_save_data(data: Dictionary) -> void:
 	var saved = data.get("counts", {})
@@ -69,6 +70,8 @@ func load_save_data(data: Dictionary) -> void:
 	_give_run_kit()
 	starter_water_kit = bool(data.get("starter_water_kit", false))
 	_give_water_test_kit()
+	starter_automation_kit = bool(data.get("starter_automation_kit", false))
+	_give_automation_kit()
 
 # ─── (12-11) Starter run kit ─────────────────────────────────────────────────
 # user: "give the player air pumps and air pipes to pump two caves of air to the
@@ -108,3 +111,16 @@ func _give_water_test_kit() -> void:
 	for k in ["water_pump_kit", "pipe", "gravel", "oak_wood", "large_stone"]:
 		counts[k] = maxi(get_count(k), int(kit.get(k, 0)))
 	starter_water_kit = true
+
+# ─── Starter automation kit ──────────────────────────────────────────────────
+# The parts for one self-filling hot water tank (LevelControl), so the first one can be
+# built straight away. After that they're made at the metal shop or bought.
+const STARTER_AUTOMATION_KIT := {"contact_level_sensor": 2, "auto_valve": 1, "control_box": 1}
+var starter_automation_kit: bool = false
+
+func _give_automation_kit() -> void:
+	if starter_automation_kit:
+		return
+	for k in STARTER_AUTOMATION_KIT:
+		counts[k] = get_count(k) + int(STARTER_AUTOMATION_KIT[k])
+	starter_automation_kit = true

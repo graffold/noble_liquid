@@ -190,6 +190,11 @@ static func _build() -> void:
 		_r("swing_panel_2way",  "Swing Panel (2-way)", "metal", {"steel_sheet": 2, "pipe": 4, "valve": 2, "gasket": 4, "tri_clamp": 2}),
 		_r("swing_panel_4way",  "Swing Panel (4-way)", "metal", {"steel_sheet": 3, "pipe": 6, "valve": 4, "gasket": 6, "tri_clamp": 4}),
 		_r("swing_panel_8way",  "Swing Panel (8-way)", "metal", {"steel_sheet": 5, "pipe": 10, "valve": 8, "gasket": 10, "tri_clamp": 8}),
+		# ── Automation parts (scripts/automation/) ──
+		_r("contact_level_sensor", "Contact Level Sensor", "metal", {"stainless_bar": 1, "copper": 1, "gasket": 1}),
+		_r("radar_level_sensor",   "Radar Level Sensor",   "metal", {"stainless_bar": 1, "copper": 2, "silicon": 1}),
+		_r("auto_valve",           "Automatic Valve",      "metal", {"valve": 1, "copper": 1, "iron_bar": 1}),
+		_r("control_box",          "Control Box",          "metal", {"copper": 2, "iron_bar": 1, "plank": 1}),
 		# ── Molds (Glass Station tools — owned, not consumed per use) ──
 		_r("handle_mold",       "Handle Mold",       "metal", {"iron_bar": 2, "steel_sheet": 1}),
 		_r("can_mold",          "Can Mold",          "metal", {"iron_bar": 2, "steel_sheet": 1}),
