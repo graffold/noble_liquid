@@ -135,7 +135,7 @@ func _hills() -> void:
 	_check(steep[0][0] < 0.22, "the steepest is %s, %d in 100" % [steep[0][3], steep[0][0] * 100])
 	var off := []
 	for b in land.buildings:
-		if b.mesh == land.parts["Peak"] or b.mesh == land.parts["Hill"]:
+		if b.mesh in [land.parts["Peak"], land.parts["Hill"], land.parts["RangeA"], land.parts["RangeB"], land.parts["RangeC"]]:
 			continue                                   # these are the scenery round the edge
 		var box : AABB = b.mesh.get_aabb()
 		for x in 3:
@@ -158,6 +158,27 @@ func _hills() -> void:
 		if absf(p.x) < 796 and absf(p.y) < 496 and (hit.is_empty() or absf(hit["position"].y - land.height(p)) > 0.05):
 			wrong += 1 if hit.is_empty() or not hit["collider"].name.begins_with("Mound") else 0
 	_check(wrong == 0, "the roads are where the ground is (%d wrong)" % wrong)
+	var ghosts := []                                   # scenery you'd drive straight through must be out of reach
+	for b in land.buildings:
+		if b.mesh != land.parts["CoveredBridge"] and b.mesh != land.parts["FootBridge"] and b.find_children("*", "StaticBody3D", true, false).is_empty():
+			for v in b.mesh.get_faces():
+				var p : Vector3 = b.global_transform * v
+				if absf(p.x) < _map.SIZE.x and absf(p.z) < _map.SIZE.y:
+					ghosts.append(b.position.round())
+					break
+	_check(ghosts.is_empty(), "no hill you can drive through is inside the map %s" % str(ghosts))
+	var gaps := []
+	for i in 400:                                      # and the way out is shut all the way round
+		var a := Vector2.from_angle(i * TAU / 400.0)
+		var k := minf(_map.SIZE.x / maxf(absf(a.x), 0.001), _map.SIZE.y / maxf(absf(a.y), 0.001))
+		var from := a * (k - 14.0)
+		var to := a * (k + 14.0)
+		var y : float = land.height(a * k) + 1.0
+		var q := PhysicsRayQueryParameters3D.create(Vector3(from.x, y, from.y), Vector3(to.x, y, to.y))
+		q.hit_from_inside = true
+		if space.intersect_ray(q).is_empty():
+			gaps.append((a * k).round())
+	_check(gaps.is_empty(), "the edge stops you all the way round %s" % str(gaps.slice(0, 5)))
 	var was : int = _map._vehicle_index
 	var slow := []
 	var slowest := INF
@@ -258,7 +279,7 @@ func _run() -> void:
 			q.transform.origin = Vector3(p.x, _map.land.height(p) + 2.0, p.y)
 			q.exclude = [_map._van.get_rid()]
 			for hit in space.intersect_shape(q):
-				if hit["collider"].is_in_group("wall") and absf(p.x) < 796 and absf(p.y) < 496:
+				if hit["collider"].is_in_group("wall") and absf(p.x) < 792 and absf(p.y) < 492:      # they end at the fence
 					blocked.append("%s is blocked at %s" % [w["name"], p])
 	_check(blocked.is_empty(), "every street and shortcut is there and clear %s" % str(blocked.slice(0, 6)))
 	var yard : PackedVector2Array = _map._yard

@@ -231,7 +231,7 @@ func block(p: Vector2, radius: float) -> void:
 
 
 ## A straight wall you can't see. size = across, up, along.
-func barrier(p: Vector2, size: Vector3, yaw: float) -> void:
+func barrier(p: Vector2, size: Vector3, yaw: float) -> Node3D:
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var hold := Node3D.new()
@@ -240,6 +240,7 @@ func barrier(p: Vector2, size: Vector3, yaw: float) -> void:
 	add_child(hold)
 	sit(hold)
 	_wall(hold, shape, Vector3(0, size.y * 0.5, 0))
+	return hold
 
 
 ## White rail fence from one point to another.
@@ -286,10 +287,11 @@ func words(on: Node3D, text: String, at: Vector3, height: float, color: String, 
 
 # ── crops and trees ──────────────────────────────────────────────────────────
 
-## Many of one thing. `turn` = how far each may be turned, `tall` = [shortest, tallest]. `flat` = cars drive it flat.
-func plant(part: String, spots: PackedVector2Array, rng: RandomNumberGenerator, turn: float, tall: Array, seen: float, flat: bool = false, yaw: float = 0.0) -> void:
+## Many of one thing. `turn` = how far each may be turned, `tall` = [shortest, tallest]. `flat` = cars drive it flat,
+## unless it's `firm`: then it only leans with the ground, like a fence.
+func plant(part: String, spots: PackedVector2Array, rng: RandomNumberGenerator, turn: float, tall: Array, seen: float, flat: bool = false, yaw: float = 0.0, firm: bool = false) -> void:
 	if hilly and _heights.is_empty():
-		_sown.append([part, spots, rng, turn, tall, seen, flat, yaw])
+		_sown.append([part, spots, rng, turn, tall, seen, flat, yaw, firm])
 		return
 	var chunk := CHUNK if flat else CHUNK * 2.0          # crops are thick on the ground, trees aren't
 	var plots := {}
@@ -326,7 +328,8 @@ func plant(part: String, spots: PackedVector2Array, rng: RandomNumberGenerator, 
 			add_child(far)
 		if flat:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_crops.get_or_add(key, []).append({"mm": mm, "spots": here, "middle": middle, "yaw": yaw})
+			if not firm:
+				_crops.get_or_add(key, []).append({"mm": mm, "spots": here, "middle": middle, "yaw": yaw})
 		add_child(node)
 
 

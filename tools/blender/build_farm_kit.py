@@ -20,7 +20,7 @@ COLORS = {"barn_red": "a83c2c", "barn_dark": "7d2d20", "trim": "f3ead8", "roof":
           "steel": "c3cacc", "steel_dark": "8b979b", "stone": "9a9283", "window": "f2cf7e", "door": "3a5a48", "cream": "efe0c0", "hay": "e0b548", "hay_dark": "bd8f33",
           "corn": "6f9a3a", "corn_dark": "517a2c", "tassel": "e3bf62", "wheat": "dcb352", "wheat_top": "efd083", "maple": "d8702c", "maple_red": "b8432a", "maple_gold": "e6a63a",
           "oak": "5f8a3c", "oak_dark": "4b7332", "bark": "6a4c36", "pumpkin": "e07a28", "stem": "5a6b33", "sign_red": "c23b2a", "sign_white": "fbf5f0", "navy": "1b3342",
-          "gold": "f2cf7e", "rubber": "2c2a2a", "denim": "4a6d8c", "straw": "e8cf86", "rock": "8a8d90", "rock_dark": "6c7276", "snow": "f6f8fa", "hill": "7f9a55", "copper": "d98a4a",
+          "gold": "f2cf7e", "rubber": "2c2a2a", "denim": "4a6d8c", "straw": "e8cf86", "rock": "8a8d90", "rock_dark": "6c7276", "snow": "f6f8fa", "hill": "7f9a55", "copper": "d98a4a", "woods": "5d7a45", "pine": "41643c",
           "board2": "93301f", "quilt1": "f2cf7e", "quilt2": "3a5a78", "quilt3": "fbf5f0", "seam": "3c393b", "bunt1": "a83c2c", "bunt2": "f2cf7e", "bunt3": "3a8b95",
           "home": "cfc6b4", "home_black": "34383a", "home_roof": "46494b", "glass": "a9d0e0", "sour": "7a4a9a", "verdigris": "6fb79c", "dark": "17191c",
           "path": "7d8387", "leaf": "4f8a3c", "awning": "2f6b58"}
@@ -661,18 +661,55 @@ for x in (-.09, .09):
     t.box("gold", (x, 0, 0), (.05, .12, .12))
 t.done()
 
-t = Thing("Peak")
-r = random.Random(8)
-n = 11
-ring = lambda rad, z, j: [(math.cos(i / n * math.tau) * rad * r.uniform(1 - j, 1 + j), math.sin(i / n * math.tau) * rad * r.uniform(1 - j, 1 + j), z + r.uniform(-j, j) * 14) for i in range(n)]
-rows = [ring(62, -3, .1), ring(40, 30, .16), ring(21, 62, .16), [(0, 0, 92)] * n]
-for a, b, cols in zip(rows, rows[1:], (("rock", "rock_dark"), ("rock", "rock_dark"), ("snow", "snow"))):
-    for i in range(n):
-        j = (i + 1) % n
-        t.leaf(cols[i % 2], [a[i], a[j], b[j]])
-        if b[i] != b[j]:
-            t.leaf(cols[(i + 1) % 2], [a[i], b[j], b[i]])
-t.done()
+def mountains(name, seed, size, cells, tops, pines):
+    """A stretch of mountains: `tops` = [(x, y, height, how wide)]. Green feet with pines on, bare rock, snow on top.
+    Its front is -y. The outline comes down to the ground all round, so pieces can overlap."""
+    t, r = Thing(name), random.Random(seed)
+    nx, ny = cells
+    lumps = [(r.uniform(.05, .11), r.uniform(.05, .11), r.uniform(0, 6)) for _ in range(4)]
+
+    def high(x, y):
+        h = 0
+        for tx, ty, up, wide in tops:
+            d = math.hypot(x - tx, y - ty) / wide
+            spur = 1 + .22 * math.sin(5 * math.atan2(y - ty, x - tx) + tx)       # ridges run down from each top
+            h = max(h, up * max(0, 1 - d * spur) ** 1.15)
+        h += sum(math.sin(x * a + c) * math.sin(y * b + c) for a, b, c in lumps) * min(h, 26) * .09
+        edge = max(abs(x) / (size[0] / 2), abs(y) / (size[1] / 2))
+        return h * min(1, max(0, (1 - edge) * 5)) - 4 * max(0, edge * 5 - 4)
+
+    pts = []
+    for i in range(nx + 1):
+        for k in range(ny + 1):
+            x, y = (i / nx - .5) * size[0], (k / ny - .5) * size[1]
+            if 0 < i < nx and 0 < k < ny:
+                x += r.uniform(-.32, .32) * size[0] / nx
+                y += r.uniform(-.32, .32) * size[1] / ny
+            pts.append((x, y, high(x, y)))
+    at = lambda i, k: pts[i * (ny + 1) + k]
+    snow = max(p[2] for p in pts) * .6
+    for i in range(nx):
+        for k in range(ny):
+            a, b, c, d = at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)
+            for tri in (((a, b, c), (a, c, d)) if (i + k) % 2 else ((a, b, d), (b, c, d))):
+                mid = sum(p[2] for p in tri) / 3 + r.uniform(-4, 4)
+                col = "snow" if mid > snow else "rock" if mid > 40 and r.random() < .6 else "rock_dark" if mid > 32 else "woods" if mid > 15 else "hill"
+                t.leaf(col, tri)
+    for _ in range(pines * 4):
+        x, y = r.uniform(-.46, .46) * size[0], r.uniform(-.47, .3) * size[1]
+        z = high(x, y)
+        if pines and 2 < z < 34:
+            pines -= 1
+            s = r.uniform(.8, 1.5)
+            for up, wide, tall in ((0, 3.2, 6), (3.6, 2.3, 5.4)):
+                t.cone("pine" if pines % 3 else "woods", (x, y, z - 1 + up * s), wide * s, 0, tall * s, 6)
+    t.done()
+
+
+mountains("Peak", 8, (124, 124), (13, 13), [(0, 0, 96, 62), (-26, 14, 62, 42), (27, 10, 70, 44), (8, -27, 44, 36)], 26)
+mountains("RangeA", 21, (330, 170), (30, 14), [(-105, 10, 74, 74), (-48, 22, 112, 88), (12, 6, 84, 74), (66, 20, 124, 92), (118, 8, 70, 62), (-10, -34, 46, 56), (-88, -36, 40, 52), (92, -36, 44, 54)], 60)
+mountains("RangeB", 34, (330, 170), (30, 14), [(-112, 14, 92, 78), (-60, 4, 70, 70), (-8, 22, 130, 94), (50, 8, 88, 76), (108, 18, 102, 80), (-44, -38, 42, 54), (26, -36, 48, 56), (128, -30, 36, 44)], 60)
+mountains("RangeC", 55, (330, 170), (30, 14), [(-118, 6, 66, 64), (-70, 20, 104, 84), (-14, 10, 90, 76), (38, 24, 108, 86), (94, 10, 96, 78), (-96, -36, 38, 50), (4, -38, 44, 56), (64, -34, 48, 54)], 60)
 
 for o in list(bpy.data.objects):
     if o.type != "MESH" or o.name == "Cube":
