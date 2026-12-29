@@ -16,6 +16,7 @@
 #     Time         best at 4 to 8 months in the barrel
 #     Wood         the stronger the beer, the more wood it can take
 #     Spot         neither damp nor in a dry draft
+#     Last fill    a barrel that held a spirit wins back up to a point of what those three lost
 #
 # check() scores a beer and says what's off; a brewery that doesn't care about the last points
 # can ignore all of it and still sell a good sour.
@@ -58,6 +59,7 @@ const OAK_PERFECT := 0.04
 const OAK_MISS := 0.25
 const CELLAR_PERFECT := 0.1           # share of its time somewhere damp or dry
 const CELLAR_MISS := 0.9
+const SPIRIT_LIFT := 1.0              # never past BONUS: it helps, but it can't replace the rest
 
 ## What a drinker notices: [too little, too much].
 const TASTE := {
@@ -71,7 +73,7 @@ const TASTE := {
 	"oak": ["it could take more wood", "there's too much wood"],
 	"cellar": ["it tastes of the damp cave", "the barrel dried out and let in too much air"],
 }
-const NAMES := {"sour": "Sourness", "fruit": "Fruit and sweetness", "age": "Age", "wood": "Wood", "spot": "Barrel spot", "blend": "Blend", "months": "Time in the barrel", "oak": "Wood", "cellar": "Barrel spot"}
+const NAMES := {"sour": "Sourness", "fruit": "Fruit and sweetness", "age": "Age", "wood": "Wood", "spot": "Barrel spot", "blend": "Blend", "months": "Time in the barrel", "oak": "Wood", "cellar": "Barrel spot", "spirit": "What the barrel held"}
 
 ## Does this beer get its last points here (and not from salts)?
 static func applies(style: String, sour_age: float = -1.0) -> bool:
@@ -127,6 +129,11 @@ static func check(d: Dictionary) -> Dictionary:
 	var pts := 0.0
 	for p in parts:
 		pts += float(p["got"]) * float(p["max"])
+	if style == BARREL_STOUT and not parts.is_empty():
+		var lift := minf(SPIRIT_LIFT * float(d.get("oak_spirit", 0.0)), BONUS - pts)
+		if lift >= 0.05:
+			parts.append({"key": "spirit", "got": lift / SPIRIT_LIFT, "max": SPIRIT_LIFT, "say": "right"})
+			pts += lift
 	return {"pts": snappedf(pts, 0.1), "parts": parts}
 
 static func _part(key: String, off: float, perfect: float, miss: float, most: float) -> Dictionary:
@@ -172,7 +179,7 @@ static func hint_for(style: String) -> String:
 	if style == "Barrel-Aged Sour":
 		return "Last points: the right age, wood, barrel spot and blend. Salts don't help a sour"
 	if style == BARREL_STOUT:
-		return "Last points: months in a barrel (cave or brewery rack), enough wood, and a spot that's neither damp nor drafty. Salts don't help it"
+		return "Last points: months in a barrel (cave or brewery rack), enough wood, and a spot that's neither damp nor drafty. A barrel that held a spirit helps. Salts don't"
 	if not SourBeer.is_sour_style(style):
 		return ""
 	return "Last points: the right sourness, pH %.1f to %.1f (the sweeter the beer, the more sour it can be)%s. Salts don't help a sour" % [
