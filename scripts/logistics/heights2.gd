@@ -82,7 +82,7 @@ func _build_environment() -> void:
 	var sm := ProceduralSkyMaterial.new()
 	sm.sky_top_color = Color(0.30, 0.50, 0.80)
 	sm.sky_horizon_color = Color(0.82, 0.80, 0.74)
-	sm.ground_horizon_color = Color(0.62, 0.64, 0.52)
+	sm.ground_horizon_color = Color(0.80, 0.80, 0.72)      # close to the sky, or it shows as a brown line past the grass
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -93,6 +93,7 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.78, 0.80, 0.80)
 	env.fog_density = 0.00035
+	env.fog_sky_affect = 0.0                  # or the haze hides the whole sky
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
@@ -102,6 +103,7 @@ func _build_environment() -> void:
 	sun.directional_shadow_max_distance = 110.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
+	add_child(CozyClouds.new())
 
 
 # ── the Blender map: one GLB per district collection ────────────────────────
