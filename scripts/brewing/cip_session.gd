@@ -96,6 +96,7 @@ const INFECT_PROPER: float       = 0.02
 var water_gallons: float = 0.0
 var min_water_gallons: float = 0.0      # anti-vortex prime floor for this tank
 var manway_max_gallons: float = 0.0     # over this = past the manway (waste/flood)
+var flow_share: float = 1.0            # how much of the flow the spray ball wants the pump gives
 var cone_full_gallons: float = 0.0      # over this = climbing the body (wasted water + chem)
 var temp_f: float = 70.0
 var caustic_pct_target: float = CAUSTIC_PCT_AMBIENT   # concentration the player dialed
@@ -330,7 +331,7 @@ static func required_minutes_for(mech: float, tr: float, cr: float) -> int:
 # ── Instance convenience: the three rates + the calculated time ─────────────
 
 func mech_rate_now() -> float:
-	return mech_rate(sprayball, pump_on)
+	return mech_rate(sprayball, pump_on) * flow_share
 
 func temp_rate_now() -> float:
 	return temp_rate(temp_f)
@@ -367,6 +368,7 @@ static func from_inputs(d: Dictionary) -> CipSession:
 	s.caustic_pct_target = float(d.get("caustic_pct_target", CAUSTIC_PCT_AMBIENT))
 	s.sprayball = String(d.get("sprayball", "static"))
 	s.pump_on = bool(d.get("pump_on", true))
+	s.flow_share = float(d.get("flow_share", 1.0))
 	s.caustic_minutes = int(d.get("required_minutes", 0))
 	s.caustic_run_minutes = int(d.get("caustic_run_minutes", 0))
 	s.did_caustic = bool(d.get("did_caustic", false))
@@ -397,7 +399,7 @@ func compute() -> Dictionary:
 
 	# How much of the required caustic cycle actually ran (letting it complete = 1).
 	var run_frac: float = clampf(float(caustic_run_minutes) / maxf(float(req), 1.0), 0.0, 1.0)
-	var caustic_power: float = run_frac * _water_factor() * (1.0 - clampf(beer_stone, 0.0, 1.0) * 0.7)
+	var caustic_power: float = run_frac * _water_factor() * (1.0 - clampf(beer_stone, 0.0, 1.0) * 0.7) * minf(1.0, flow_share / CipPump.WEAK)
 
 	# Sani only works on a surface caustic cleaned, and only if rinsed first.
 	var sani_effect: float = 1.0
@@ -409,6 +411,8 @@ func compute() -> Dictionary:
 
 	if beer_stone > 0.1:
 		notes.append("Beer stone is building up (%.0f%%). An acid wash takes it off." % (beer_stone * 100.0))
+	if flow_share < CipPump.WEAK:
+		notes.append("The pump was too slow for the spray ball, which only dribbled.")
 	if run_frac < 1.0:
 		notes.append("Caustic cut short — ran %d of %d min." % [caustic_run_minutes, req])
 	if water_gallons < min_water_gallons:

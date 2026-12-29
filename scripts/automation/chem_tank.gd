@@ -17,7 +17,7 @@ class_name ChemTank
 
 const KINDS := {"caustic": "Caustic", "acid": "Acid"}
 const PARTS := {
-	"doser": {"name": "Dosing pump", "item": "dosing_pump", "buy": 180},
+	"doser": {"name": "Dosing pump", "item": "dosing_pump", "buy": 180},    # or any other CipPump
 	"heater": {"name": "Heater", "item": "tank_heater", "buy": 160},
 }
 ## Where the water comes from → how warm it is (°F). "supply" is the brewery's own line,
@@ -37,14 +37,12 @@ const COOL_RATE := 0.05
 const ROOM_F := 70.0
 const PCT_MIN := 0.5
 const PCT_MAX := 4.0
-const RATE_MIN := 4.0          # dosing pump, ounces per game minute
-const RATE_MAX := 40.0
 const EASE := 0.5              # % short of the target where the dosing pump starts to ease off
 const HEAT_MIN := 80.0
 const HEAT_MAX := 180.0
 const BOIL_DRY := 200.0        # as hot as a heater nobody watches will get it
 const TOO_HOT := 165.0         # caustic bakes the dirt on above this (as CipSession)
-const LOOP_GPM := 20.0         # how fast a tank goes round the bypass
+const LOOP_GPM := 20.0         # how fast a tank goes round the bypass, if the pump can
 const HOLD := 5.0              # °F it may cool before going round to warm up again
 const PAST := 1.1              # this far over the target counts as a miss
 
@@ -53,7 +51,7 @@ static func new_state(kind: String, factory: bool) -> Dictionary:
 	s.merge({
 		"chem": kind, "oz": 0.0, "mixed": 0.0, "temp": ROOM_F, "source": "supply", "starved": false,
 		"loops": false, "meters": "", "feels": false, "can_read": false, "can_feel": false, "busy_with": "", "heat_on": false, "doser": factory, "heater": factory and kind == "caustic",
-		"loop_on": true, "target": 2.0 if kind == "caustic" else 1.0, "rate": 6.0, "heat_to": 150.0,
+		"loop_on": true, "target": 2.0 if kind == "caustic" else 1.0, "rate": 6.0, "doser_pump": "diaphragm", "owed": 0.0, "loop_gpm": LOOP_GPM, "heat_to": 150.0,
 		"dosing": false, "out_of": false, "past": false,
 	})
 	return s
@@ -74,6 +72,8 @@ static func parts_for(s: Dictionary) -> Dictionary:
 	var p := LevelControl.PARTS.duplicate()
 	if is_chem(s):
 		p.merge(PARTS)
+		var pump: Dictionary = CipPump.KINDS[s["doser_pump"]]
+		p["doser"] = {"name": PARTS["doser"]["name"], "item": pump["item"], "buy": pump["buy"]}
 	return p
 
 static func pct_of(oz: float, gal: float) -> float:
@@ -174,7 +174,7 @@ static func step(s: Dictionary, minutes: float, source: Dictionary, stock: float
 		if came > 0.0:
 			s["temp"] = lerpf(s["temp"], SOURCES[s["source"]], came / (had + came))
 		used += _dose_blind(s, came, stock - used) if doses_blind(s) else _dose(s, dt, stock - used)
-		s["mixed"] = lerpf(s["mixed"], s["oz"], 1.0 - exp(-dt / (MIX_TIME if loop_runs(s) else STILL_TIME)))
+		s["mixed"] = lerpf(s["mixed"], s["oz"], 1.0 - exp(-dt / (MIX_TIME * LOOP_GPM / float(s["loop_gpm"]) if loop_runs(s) else STILL_TIME)))
 		_warm(s, dt)
 		if not s["dosing"]:
 			s["past"] = doses_itself(s) and strength(s) > float(s["target"]) * PAST
@@ -185,17 +185,34 @@ static func _dose(s: Dictionary, dt: float, stock: float) -> float:
 	s["out_of"] = wants and stock <= 0.0
 	s["dosing"] = wants and stock > 0.0
 	if not s["dosing"]:
+		s["owed"] = 0.0
 		return 0.0
+	var pump: Dictionary = CipPump.KINDS[s["doser_pump"]]
 	var ease := clampf((float(s["target"]) - reading(s)) / EASE, 0.1, 1.0)
-	var oz := minf(float(s["rate"]) * ease * dt, stock)
+	var owed: float = float(s["owed"]) + maxf(clampf(s["rate"], pump["lo"], pump["hi"]) * ease, pump["ease"]) * dt
+	var oz := owed
+	if pump["gulp"] > 0.0:
+		oz = floorf(owed / float(pump["gulp"])) * float(pump["gulp"])
+	s["owed"] = owed - oz
+	oz = minf(oz, stock)
 	pour(s, oz)
 	return oz
 
-## Always right for the water that came in, and never for what rinse water or a spill did since.
+## Right for the water that came in, give or take the pump's gulp, and never for what rinse
+## water or a spill did since. A new fill starts a new count.
 static func _dose_blind(s: Dictionary, came: float, stock: float) -> float:
-	var oz := minf(came * float(s["target"]) * OZ_PER_GAL_PCT, stock)
 	s["out_of"] = came > 0.0 and stock <= 0.0
-	s["dosing"] = oz > 0.0
+	s["dosing"] = came > 0.0 and stock > 0.0
+	if not s["dosing"]:
+		s["owed"] = 0.0
+		return 0.0
+	var gulp: float = CipPump.KINDS[s["doser_pump"]]["gulp"]
+	var owed: float = float(s["owed"]) + came * float(s["target"]) * OZ_PER_GAL_PCT
+	var oz := owed
+	if gulp > 0.0:
+		oz = maxf(ceilf(owed / gulp), 0.0) * gulp
+	s["owed"] = owed - oz
+	oz = minf(oz, stock)
 	pour(s, oz)
 	return oz
 
@@ -220,10 +237,14 @@ static func hint(s: Dictionary) -> String:
 		return "The %s on the shelf has run out. Order more on the brewery computer." % what
 	if s["heater"] and float(s["temp"]) > TOO_HOT and float(s["heat_to"]) <= TOO_HOT:
 		return "It's far too hot. %s" % ("Let it cool." if holds_heat(s) or not s["heat_on"] else "Switch the heater off. A temperature meter and a control box would hold it for you.")
+	if s["past"] and s["doser_pump"] != "diaphragm":
+		return "It went past the target. %s A diaphragm pump puts in small, exact amounts." % ("A centrifugal pump can only dose %d oz at a time." % int(CipPump.KINDS["centrifugal"]["gulp"]) if s["doser_pump"] == "centrifugal" else "A lobe pump doses faster than this tank can mix.")
 	if s["past"]:
 		return "It went past the target: the dose went in faster than it could mix. Dose slower next time. More water brings it back down."
 	if s["busy_with"] != "":
 		return "Pathway %d is busy %s, so this tank waits its turn. A second pathway would let both run." % [s["path"], s["busy_with"]]
+	if doses_blind(s) and s["doser_pump"] == "centrifugal":
+		return "The dosing pump goes by the water coming in, but it can only put in %d oz at a time, so it's strong. A diaphragm pump is exact." % int(CipPump.KINDS["centrifugal"]["gulp"])
 	if doses_blind(s):
 		return "The dosing pump goes by the water coming in, so what's in there already isn't counted and nothing checks it. A bypass and a conductivity meter on its pathway would."
 	if s["heater"] and not holds_heat(s) and float(s["temp"]) < float(s["heat_to"]) - HOLD:

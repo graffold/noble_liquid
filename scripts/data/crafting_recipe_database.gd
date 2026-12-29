@@ -202,7 +202,9 @@ static func _build() -> void:
 		_r("temperature_meter",    "Temperature Meter",    "metal", {"stainless_bar": 1, "copper": 1}),
 		_r("flow_meter",           "Flow Meter",           "metal", {"pipe": 1, "copper": 1, "spring": 1}),
 		_r("turbidity_meter",      "Turbidity Meter",      "metal", {"sight_glass": 1, "copper": 1, "silicon": 1}),
-		_r("dosing_pump",          "Dosing Pump",          "metal", {"pipe": 1, "spring": 1, "copper": 1, "gasket": 1}),
+		_r("centrifugal_pump",     "Centrifugal Pump",     "metal", {"iron_bar": 2, "copper": 2, "pipe": 1, "gasket": 1}),
+		_r("lobe_pump",            "Lobe Pump",            "metal", {"stainless_bar": 3, "copper": 2, "pipe": 1, "gasket": 2}),
+		_r("dosing_pump",          "Diaphragm Pump",          "metal", {"pipe": 1, "spring": 1, "copper": 1, "gasket": 1}),
 		_r("tank_heater",          "Tank Heater",          "metal", {"heating_coil": 1, "copper": 1, "gasket": 1}),
 		# ── Molds (Glass Station tools — owned, not consumed per use) ──
 		_r("handle_mold",       "Handle Mold",       "metal", {"iron_bar": 2, "steel_sheet": 1}),

@@ -183,7 +183,9 @@ static func _build() -> void:
 		_make("Temperature Meter",    "temperature_meter",    AP, "1 stainless bar + 1 copper — goes anywhere on a cleaning pathway; reads how hot what goes past it is"),
 		_make("Flow Meter",           "flow_meter",           AP, "1 pipe + 1 copper + 1 spring — goes anywhere on a cleaning pathway; counts the gallons going past it"),
 		_make("Turbidity Meter",      "turbidity_meter",      AP, "1 sight glass + 1 copper + 1 silicon — goes anywhere on a cleaning pathway; sees how cloudy what goes past it is"),
-		_make("Dosing Pump",          "dosing_pump",          AP, "1 pipe + 1 spring + 1 copper + 1 gasket — feeds chemical into a caustic or acid tank as it goes round, a little at a time"),
+		_make("Diaphragm Pump",       "dosing_pump",          AP, "1 pipe + 1 spring + 1 copper + 1 gasket — pushes a small, exact amount every stroke; best for dosing chemical into a caustic or acid tank"),
+		_make("Centrifugal Pump",     "centrifugal_pump",     AP, "2 iron bars + 2 copper + 1 pipe + 1 gasket — moves a lot and can't measure; best on a cleaning pathway"),
+		_make("Lobe Pump",            "lobe_pump",            AP, "3 stainless bars + 2 copper + 1 pipe + 2 gaskets — a steady middling flow that doesn't mind a little air; washes with less water"),
 		_make("Tank Heater",          "tank_heater",          AP, "1 heating coil + 1 copper + 1 gasket — keeps a caustic tank hot"),
 
 		# ── Swing Panels ──────────────────────────────────────────

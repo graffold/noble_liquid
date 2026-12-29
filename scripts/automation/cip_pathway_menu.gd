@@ -37,9 +37,10 @@ func _build_body(v: Control) -> void:
 	v.add_child(parts)
 	for part: String in CipPathway.PARTS:
 		_rows[part] = _button(parts, "", _on_part.bind(part))
+	_pump_row(v, "Pump", _on_pump)
 	_heat_row(v)
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 8)
 	v.add_child(grid)
 	for type: String in CipPathway.METERS:
@@ -79,6 +80,7 @@ func _build_body(v: Control) -> void:
 	v.add_child(HSeparator.new())
 	_rule = _label(v, "", 14, NLStyle.CHALK_SOFT)
 	_hint = _label(v, "", 14, NLStyle.PEACH)
+	_tip.offset_top = -110
 	_list_meters()
 
 ## The heat a wash is held at, or just the heater's switch.
@@ -115,6 +117,19 @@ func _build_buttons(h: Control) -> void:
 		CipConnectMenu.open(_entry))
 	_button(h, "Close", _close)
 
+## Swaps the pump. The pathway's own one stays by it; any other goes back on the shelf.
+func _on_pump(kind: String) -> void:
+	_msg.text = ""
+	if get_node("/root/TankAutomation").clean_on(_s["pathway"]) != "":
+		_msg.text = "The pump is busy with a clean."
+		return
+	if kind != _s["pump"]:
+		if kind != CipPump.OWN and not _obtain(CipPump.KINDS[kind]):
+			return
+		if _s["pump"] != CipPump.OWN:
+			get_node("/root/CraftingInventory").add(CipPump.KINDS[_s["pump"]]["item"])
+		_s["pump"] = kind
+
 func _meters() -> Array:
 	return _s["meters"]
 
@@ -123,13 +138,9 @@ func _meter() -> Dictionary:
 
 func _fit(type: String) -> void:
 	var m: Dictionary = CipPathway.METERS[type]
-	var em := get_node("/root/EconomyManager")
 	_msg.text = ""
-	if not get_node("/root/CraftingInventory").remove(m["item"]):
-		if not em.can_afford(float(m["buy"])):
-			_msg.text = "You can't afford that yet. You can make one at the metal shop."
-			return
-		em.spend_money(float(m["buy"]))
+	if not _obtain(m):
+		return
 	_meters().append(CipPathway.new_meter(type, "back", _gap()))
 	_picked = _meters().size() - 1
 	_list_meters()
@@ -185,12 +196,13 @@ func _refresh() -> void:
 	_refresh_parts()
 	for part: String in _rows:
 		_rows[part].text = "%s\n%s" % [CipPathway.PARTS[part]["name"], _rows[part].text]
+	_refresh_pumps(_s["pump"], CipPump.OWN)
 	_refresh_heat()
 	var inv := get_node("/root/CraftingInventory")
 	for type: String in _add:
 		var m: Dictionary = CipPathway.METERS[type]
 		var have: int = inv.get_count(m["item"])
-		_add[type].text = "+ %s  (%s)" % [m["name"], "%d on hand" % have if have > 0 else "$%d" % m["buy"]]
+		_add[type].text = "+ %s\n%s" % [type.capitalize(), "%d on hand" % have if have > 0 else "$%d" % m["buy"]]
 	for line: String in _hoses:
 		var end := CipLines.hose_on(n, line)
 		_hoses[line].text = "%s hose: %s" % [CipLines.LINES[line].capitalize(), "carry to a tank" if end == "" else "on %s, move it" % CipLines.name_of(end)]
@@ -202,12 +214,13 @@ func _refresh() -> void:
 	for s: Dictionary in works.tanks_on(n):
 		on.append(ChemTank.tank_name(s))
 	var to: Array = CipLines.line_reach(n, "out").map(CipLines.name_of)
-	_rule.text = "One job at a time. It can clean: %s. Piped to it: %s." % [", ".join(to) if not to.is_empty() else "nothing yet. A tank needs a supply, and best a return too", ", ".join(on) if not on.is_empty() else "no tanks yet. Pick this pathway in a tank's menu"]
+	_rule.text = "It can clean: %s.  On the skid: %s." % [", ".join(to) if not to.is_empty() else "nothing yet (a tank needs a supply)", ", ".join(on) if not on.is_empty() else "no tanks yet"]
 	_hint.text = CipLines.hint(n)
 	if _hint.text == "":
 		_hint.text = CipPathway.hint(_s)
-	_tip.text = "Drag a meter anywhere along the two pipes."
-	_tip.visible = _tools.visible
+	_hint.visible = _hint.text != ""
+	_msg.visible = _msg.text != ""
+	_tip.text = CipPump.on_path(_s["pump"]) + ("\n\nDrag a meter anywhere along the two pipes." if _tools.visible else "")
 
 func _refresh_meter() -> void:
 	var m := _meter()

@@ -1608,7 +1608,7 @@ func _sync_cip_registry() -> void:
 		if cs.has_method("clear_cip_status"):
 			cs.clear_cip_status(tank_id)
 	elif cs.has_method("set_cip_status"):
-		cs.set_cip_status(tank_id, get_display_name(), cip_phase, cip_start_gm, cip_end_gm, int(cip_inputs.get("path", 0)), CipSession.spray_flow_gpm(self, String(cip_inputs.get("sprayball", "static"))), cip_warm_minutes() if cip_phase == "caustic_running" else 0.0, cip_inputs.get("one_way", false))
+		cs.set_cip_status(tank_id, get_display_name(), cip_phase, cip_start_gm, cip_end_gm, int(cip_inputs.get("path", 0)), CipSession.spray_flow_gpm(self, String(cip_inputs.get("sprayball", "static"))) * float(cip_inputs.get("flow_share", 1.0)), cip_warm_minutes() if cip_phase == "caustic_running" else 0.0, cip_inputs.get("one_way", false))
 
 ## Start the caustic cycle running in the background for `minutes` game-minutes.
 func start_cip_caustic(minutes: int, inputs: Dictionary) -> void:

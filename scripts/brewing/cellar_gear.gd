@@ -164,6 +164,8 @@ func _strip_tank() -> void:
 	for part: String in parts:
 		if entry[4][part] and not (entry[4]["factory"] and part != "radar"):
 			get_node("/root/CraftingInventory").add(parts[part]["item"])
+	if CipPathway.is_path(entry[4]) and entry[4]["pump"] != CipPump.OWN:
+		get_node("/root/CraftingInventory").add(CipPump.KINDS[entry[4]["pump"]]["item"])
 	for m: Dictionary in entry[4].get("meters", []) if CipPathway.is_path(entry[4]) else []:
 		if not m["factory"]:
 			get_node("/root/CraftingInventory").add(CipPathway.METERS[m["type"]]["item"])

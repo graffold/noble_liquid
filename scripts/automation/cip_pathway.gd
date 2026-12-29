@@ -29,7 +29,7 @@ const PIPES := {"out": "outlet", "back": "return"}
 const BYPASS_AT := 0.76       # where the bypass joins, part of the way along the pipes
 
 static func new_state(number: int, factory: bool) -> Dictionary:
-	var s := {"pathway": number, "factory": factory, "hose_on": {"out": "", "back": ""}, "bypass": factory, "meters": [],
+	var s := {"pathway": number, "factory": factory, "pump": CipPump.OWN, "hose_on": {"out": "", "back": ""}, "bypass": factory, "meters": [],
 			"heater": factory, "box": factory, "heat_on": false, "wash_to": 150.0}
 	if factory:
 		s["meters"] = [new_meter("conductivity", "back", 0.30, true), new_meter("temperature", "back", 0.58, true),

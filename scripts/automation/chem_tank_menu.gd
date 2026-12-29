@@ -59,11 +59,13 @@ func _build_chem(v: Control) -> void:
 	_reads = _label(v, "", 16, NLStyle.GOLD)
 	_path_row(v)
 	for part: String in ChemTank.parts_for(_s):
-		if ChemTank.PARTS.has(part):
+		if part == "doser":
+			_pump_row(v, "Dosing pump", _on_doser)
+		elif ChemTank.PARTS.has(part):
 			_part_row(v, part)
 	v.add_child(HSeparator.new())
 	_dial(v, "target", "Keep it at %.1f%%", ChemTank.PCT_MIN, ChemTank.PCT_MAX, 0.1)
-	_dial(v, "rate", "Dose %.0f oz a minute", ChemTank.RATE_MIN, ChemTank.RATE_MAX, 1.0)
+	_dial(v, "rate", "Dose %.0f oz a minute", CipPump.KINDS["diaphragm"]["lo"], CipPump.KINDS["diaphragm"]["hi"], 1.0)
 	_dial(v, "heat_to", "Heat to %.0f°F", ChemTank.HEAT_MIN, ChemTank.HEAT_MAX, 5.0)
 	_heat = _button(v, "", func() -> void: _s["heat_on"] = not _s["heat_on"])
 	var h := HBoxContainer.new()
@@ -92,6 +94,22 @@ func _dial(v: Control, key: String, text: String, lo: float, hi: float, by: floa
 	h.add_child(sl)
 	_dials[key] = {"label": l, "slider": sl, "text": text}
 
+## Fits that kind of dosing pump, in place of the one that's on. The one that's on comes off.
+func _on_doser(kind: String) -> void:
+	_msg.text = ""
+	var same: bool = _s["doser"] and _s["doser_pump"] == kind
+	if not same and not _obtain(CipPump.KINDS[kind]):
+		return
+	if _s["doser"]:
+		_on_part("doser")
+	if not same:
+		_s["doser_pump"] = kind
+		_s["doser"] = true
+		_s["owed"] = 0.0
+		_s["rate"] = clampf(_s["rate"], CipPump.KINDS[kind]["lo"], CipPump.KINDS[kind]["hi"])
+		_msg.text = CipPump.on_doser(kind)
+	LevelControl.forget_mistakes(_s)
+
 func _stock() -> float:
 	return get_node("/root/CipSupplies").stock_oz(_s["chem"])
 
@@ -114,6 +132,12 @@ func _refresh() -> void:
 	var read := "The meter reads %.2f%%" % pct if pct >= 0.0 else ("The tank has to go round for the meter to read" if _s["meters"] != "" else "Nothing reads the strength")
 	_reads.text = "%s  ·  %s  ·  %.0f oz on the shelf%s" % [read, ChemTank.heat_text(_s), _stock(), "  ·  Dosing" if _s["dosing"] else ""]
 	var on := {"target": ChemTank.doses_itself(_s) or ChemTank.doses_blind(_s), "rate": ChemTank.doses_itself(_s), "heat_to": ChemTank.holds_heat(_s)}
+	_refresh_pumps(_s["doser_pump"] if _s["doser"] else "")
+	var rate: HSlider = _dials["rate"]["slider"]
+	rate.set_block_signals(true)             # a new range moves the knob, and that isn't the player
+	rate.min_value = CipPump.KINDS[_s["doser_pump"]]["lo"]
+	rate.max_value = CipPump.KINDS[_s["doser_pump"]]["hi"]
+	rate.set_block_signals(false)
 	for k: String in _dials:
 		_dials[k]["label"].text = _dials[k]["text"] % _s[k]
 		_dials[k]["label"].modulate.a = 1.0 if on[k] else 0.45

@@ -184,7 +184,7 @@ func _go() -> void:
 	menu._from["hot"].pressed.emit()
 	_check(s["source"] == "hot", "the water can come from the hot water tank")
 	inv.add("dosing_pump")
-	menu._rows["doser"].pressed.emit()
+	menu._pumps["diaphragm"].pressed.emit()
 	_check(s["doser"] and inv.get_count("dosing_pump") == 0, "a dosing pump from the metal shop goes on")
 	await _shot("caustic_by_hand")
 	s["open"] = true
