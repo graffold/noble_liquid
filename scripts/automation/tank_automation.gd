@@ -21,12 +21,15 @@ func _process(_delta: float) -> void:
 	var now: float = tm.total_day_count() * 1440.0 + tm.minute_of_day
 	var passed := now - _last_min
 	var first := _last_min < 0.0
+	var from := _last_min
 	_last_min = now
 	if first or passed <= 0.0:                # just started, or another save was loaded
 		return
+	_count_cleans(from, now)
 	passed = minf(passed, MAX_CATCH_UP)
 	while passed > 0.0:
 		share_out()
+		count_mixing(minf(passed, TURN))
 		for g: Array in get_node("/root/FixtureMover").gear:
 			if g.size() > 4:
 				run(g, minf(passed, TURN))
@@ -100,6 +103,31 @@ func job_on(n: int) -> String:
 		if ChemTank.is_chem(s) and ChemTank.loop_runs(s) and ChemTank.wants_loop(s):
 			return "mixing the %s" % ChemTank.tank_name(s)
 	return ""
+
+## Gallons a minute going past `what` ("round", "out" or "back") on pathway `n` right now.
+func flow_rate(n: int, what: String) -> float:
+	if what == "round":
+		return ChemTank.LOOP_GPM if tanks_on(n).any(func(s: Dictionary) -> bool: return ChemTank.is_chem(s) and ChemTank.loop_runs(s)) else 0.0
+	var gpm := 0.0
+	for c: Dictionary in _cleans_running(n):
+		gpm += float(c.get("gpm", 0.0))
+	return gpm
+
+func _cleans_running(n: int) -> Array:
+	return get_node("/root/CipSupplies").active_cips.values().filter(func(c: Dictionary) -> bool:
+		return int(c.get("path", 0)) == n and str(c.get("phase", "")).ends_with("_running"))
+
+## The flow meters count what went round / what the cleans pumped, however far the clock jumped.
+func count_mixing(minutes: float) -> void:
+	for n in range(1, CipPathway.COUNT + 1):
+		CipPathway.flowed(pathway(n), "round", flow_rate(n, "round") * minutes)
+
+func _count_cleans(from: float, to: float) -> void:
+	for n in range(1, CipPathway.COUNT + 1):
+		for c: Dictionary in _cleans_running(n):
+			var minutes := maxf(minf(to, float(c["end_gm"])) - maxf(from, float(c["start_gm"])), 0.0)
+			for pipe: String in CipPathway.PIPES:
+				CipPathway.flowed(pathway(n), pipe, float(c.get("gpm", 0.0)) * minutes)
 
 ## Gives each pathway's bypass to one tank: whoever has it until it's done, then the next
 ## one with something to mix. A clean comes before them all. `first` = the tank whose menu

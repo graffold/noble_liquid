@@ -35,7 +35,7 @@ static func new_state(number: int, factory: bool) -> Dictionary:
 	return s
 
 static func new_meter(type: String, pipe := "back", at := 0.30, factory := false) -> Dictionary:
-	return {"type": type, "pipe": pipe, "at": at, "factory": factory}
+	return {"type": type, "pipe": pipe, "at": at, "factory": factory, "seen": 0.0}
 
 static func is_path(s: Dictionary) -> bool:
 	return s.has("pathway")
@@ -54,6 +54,12 @@ static func sees(m: Dictionary) -> Array[String]:
 	if float(m["at"]) < BYPASS_AT:
 		what.append("round")
 	return what
+
+## `gal` gallons go past `what`: every flow meter that sees it adds them up ("seen").
+static func flowed(s: Dictionary, what: String, gal: float) -> void:
+	for m: Dictionary in s.get("meters", []):
+		if m["type"] == "flow" and sees(m).has(what):
+			m["seen"] = float(m.get("seen", 0.0)) + gal
 
 ## The pathway's first meter of `type` that sees `what` ({} = none does).
 static func meter(s: Dictionary, type: String, what: String) -> Dictionary:

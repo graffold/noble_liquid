@@ -12,6 +12,8 @@ var _name: Label
 var _pipes: Dictionary = {}          # pipe → its button
 var _off: Button
 var _along: HSlider
+var _count: HBoxContainer            # a flow meter's two readings
+var _flow: Label
 var _use: Label
 var _dragging := false
 
@@ -48,6 +50,11 @@ func _build_body(v: Control) -> void:
 		_meter()["at"] = x
 		_refresh())
 	_tools.add_child(_along)
+	_count = HBoxContainer.new()
+	_tools.add_child(_count)
+	_flow = _label(_count, "", 16, NLStyle.CHALK)
+	_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(_count, "Reset the count", func() -> void: _meter()["seen"] = 0.0).size_flags_horizontal = Control.SIZE_SHRINK_END
 	_use = _label(_tools, "", 15, NLStyle.CHALK_SOFT)
 	v.add_child(HSeparator.new())
 	_rule = _label(v, "", 14, NLStyle.CHALK_SOFT)
@@ -151,3 +158,9 @@ func _refresh_meter() -> void:
 	_off.text = "Factory fitted" if m["factory"] else "Take off"
 	_along.set_value_no_signal(m["at"])
 	_use.text = CipPathway.use_of(m)
+	_count.visible = m["type"] == "flow"
+	if _count.visible:
+		var gpm := 0.0
+		for what in CipPathway.sees(m):
+			gpm += get_node("/root/TankAutomation").flow_rate(_s["pathway"], what)
+		_flow.text = "%.0f gal/min now  ·  %.0f gal so far" % [gpm, float(m.get("seen", 0.0))]

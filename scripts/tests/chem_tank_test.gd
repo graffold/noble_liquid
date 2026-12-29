@@ -216,6 +216,14 @@ func _go() -> void:
 	_check(fitted.size() == 2 and inv.get_count("flow_meter") == 0 and root.get_node("EconomyManager").money == 5000.0, "meters from the metal shop go on for free")
 	menu._add["flow"].pressed.emit()
 	_check(fitted.size() == 3 and root.get_node("EconomyManager").money == 5000.0 - CP.METERS["flow"]["buy"], "or are bought")
+	# its two readings: how fast now, and how much so far
+	s.merge({"gal": 80.0, "loop_on": true, "loops": true}, true)
+	works.count_mixing(5.0)
+	menu._refresh()
+	_check("20 gal/min now" in menu._flow.text and "100 gal so far" in menu._flow.text, "the flow meter shows both: %s" % menu._flow.text)
+	await _shot("flow_meter")
+	menu._count.get_child(1).pressed.emit()
+	_check(fitted[2]["seen"] == 0.0, "and the count resets")
 	menu._pipes["out"].pressed.emit()
 	menu._along.value = 0.4
 	_check(fitted[2]["pipe"] == "out" and _near(fitted[2]["at"], 0.4, 0.001) and "runs dry" in menu._use.text, "the picked meter moves with the buttons and slider")
@@ -308,6 +316,7 @@ func _clean(caustic: Dictionary, acid: Dictionary, cs: Node) -> void:
 	p._water_on = true
 	p._show_stage()
 	p._process(1.0)
+	_check(meters.back()["seen"] > 0.0, "the flow meter counted that fill (%.1f gal)" % meters.back()["seen"])
 	_check(not p._water_on and p._flow_stopped and p._water_gal >= p._fill_target, "a flow meter on the outlet stops the fill at the right amount (%.0f gal)" % p._water_gal)
 	await _shot("clean_flow_meter")
 	meters.pop_back()
@@ -320,6 +329,10 @@ func _clean(caustic: Dictionary, acid: Dictionary, cs: Node) -> void:
 	fv.start_cip_caustic(30, p._collect_inputs())
 	for type in ["temperature", "flow", "turbidity"]:
 		meters.append(CP.new_meter(type, "back", 0.9))
+	var cip: Dictionary = cs.active_cips.values()[0]
+	works._count_cleans(cip["start_gm"] + 10.0, cip["end_gm"] + 500.0)
+	var pumped: float = meters[meters.size() - 2]["seen"]
+	_check(pumped > 100.0 and _near(pumped, float(cip["gpm"]) * 20.0, 0.1), "a clean's flow counts up to its end and no further (%.0f gal)" % pumped)
 	var back: String = p._coming_back("caustic_running")
 	_check("% caustic" in back and "°F" in back and "gal/min" in back and "cloudy" in back, "the meters on the return show the clean: %s" % back)
 	_check(works.clean_on(1) == fv.get_display_name() and get_first_node_in_group("cip_pump").bound_tank_id() == -1, "the clean has the pathway, and the cart stays free")

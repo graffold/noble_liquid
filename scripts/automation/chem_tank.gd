@@ -44,6 +44,7 @@ const HEAT_MIN := 80.0
 const HEAT_MAX := 180.0
 const BOIL_DRY := 200.0        # as hot as a heater nobody watches will get it
 const TOO_HOT := 165.0         # caustic bakes the dirt on above this (as CipSession)
+const LOOP_GPM := 20.0         # how fast a tank goes round the bypass
 const HOLD := 5.0              # °F it may cool before going round to warm up again
 const PAST := 1.1              # this far over the target counts as a miss
 

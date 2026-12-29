@@ -307,7 +307,7 @@ func _show_fill() -> void:
 	_source_label = _add_label(_source_text(), 12, Color(0.95, 0.68, 0.52) if not _feed_tank.is_empty() else Color(0.65, 0.7, 0.6))
 
 	if _pathway_has("flow", "out"):
-		_add_label("The flow meter stopped it at the right amount." if _flow_stopped else "The flow meter will stop the fill at %.1f gal." % _fill_target, 12, Color(0.6, 0.85, 0.95))
+		_add_label("Flow meter: %.0f gal/min.  %s" % [_flow_gpm if _water_on and not _pulling_air else 0.0, "It stopped the fill at the right amount." if _flow_stopped else "It will stop the fill at %.1f gal." % _fill_target], 12, Color(0.6, 0.85, 0.95))
 	var fill_btn := Button.new()
 	fill_btn.text = "Turn Water OFF" if _water_on else "Turn Water ON"
 	fill_btn.custom_minimum_size = Vector2(0, 44)
@@ -506,7 +506,14 @@ func _pathway_has(type: String, what: String) -> bool:
 	var works := get_node_or_null("/root/TankAutomation")
 	return _path > 0 and works != null and CipPathway.has_meter(works.pathway(_path), type, what)
 
+## This clean pumps `gal` gallons "out" or "back" along its pathway.
+func _flowed(what: String, gal: float) -> void:
+	var works := get_node_or_null("/root/TankAutomation")
+	if _path > 0 and works:
+		CipPathway.flowed(works.pathway(_path), what, gal)
+
 func _send_back() -> void:
+	_flowed("back", _water_gal)
 	var home := _home_tank()
 	if not home.is_empty():
 		_went_back = ChemTank.give_back(home, _water_gal, CipSession.target_caustic_oz(_water_gal, _caustic_pct), _temp_f, _metered())
@@ -517,6 +524,8 @@ func _rinse(cold: Dictionary, need: float) -> void:
 	if _rinse_left < 0.0:
 		_send_back()
 	var got: float = need if cold.is_empty() else LevelControl.take(cold, need)
+	_flowed("out", got)
+	_flowed("back", got)
 	if got < need and not LevelControl.is_guarded(cold):
 		_rinse_left = need - got
 		return
@@ -599,6 +608,8 @@ func _acid_wash(oz: float, gal: float) -> void:
 	var inputs = _tank.get("cip_inputs")
 	if inputs is Dictionary and not (inputs as Dictionary).is_empty():
 		inputs["beer_stone"] = _tank.get("beer_stone")
+	_flowed("out", gal)
+	_flowed("back", gal)
 	_acid_washed = true
 
 # ── Running view — the cycle ticks on GAME TIME in the background ──
@@ -894,6 +905,7 @@ func _process(_delta: float) -> void:
 		elif not _feed_tank.is_empty():
 			got = LevelControl.take(_feed_tank, want)
 		_water_gal += got
+		_flowed("out", got)
 		if got < want and not _pulling_air:      # the tank ran out part way
 			_feed_ran_out = true
 			_pulling_air = not LevelControl.is_guarded(_feed_tank) and not _pathway_has("flow", "out")
