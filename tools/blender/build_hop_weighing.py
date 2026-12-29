@@ -12,6 +12,7 @@
 #                                      left, printed front to the player
 #   mouth_<form>                       only the hops in that mouth (own layer: old hops are tinted browner)
 #   bit_pellet / bit_whole_cone        one of each, for the falling stream
+#   syrup_strand / syrup_fold          extract is a thick syrup: the ribbon it pours in, and where that piles up
 # meta.json says where things are, in pixels of the 320 x 240 the game shows (bags: in their own pixels).
 import json
 import math
@@ -44,7 +45,7 @@ BAG_WIN, BAG_MID = (.66, .44), (.27, .15)
 leaf = lambda i=0: mat("leaf%d" % (i % 3), [(.60, .72, .30), (.68, .78, .38), (.52, .65, .25)][i % 3], 0, .6)
 pel = lambda i=0: mat("pel%d" % (i % 3), [(.44, .53, .22), (.50, .59, .27), (.37, .46, .18)][i % 3], 0, .75)
 paper = lambda: mat("paper", (.95, .94, .90), 0, .6)
-amber = lambda: mat("amber", (.80, .52, .10), 0, .12)
+amber = lambda: mat("amber", (.70, .43, .07), 0, .10)
 
 
 def cone_mesh(i, size=.038):
@@ -314,6 +315,29 @@ def tin(mouth_only):
         malt.only([q for q in bpy.data.objects if q not in before])
 
 
+def strand():
+    """A ribbon of syrup hanging .30 m down from the tin's lip: fat at the top, drawn thin by its own weight."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=1, depth=1, end_fill_type="NOTHING")
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.subdivide(number_cuts=40)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    o = bpy.context.object
+    for v in o.data.vertices:
+        t = .5 - v.co.z
+        a = math.atan2(v.co.y, v.co.x)
+        r = .0065 + .0085 * math.exp(-t * 9) + .0004 * math.sin(t * 40)
+        v.co = (math.cos(a) * r, math.sin(a) * r, .15 - t * .30)
+    g.fin(o, amber())
+
+
+def fold():
+    """The ribbon coiling up on the syrup before it sinks in."""
+    m = amber()
+    s = sph((0, 0, 0), .034, m, (1, 1, .16))
+    for i, (r, z) in enumerate(((.021, .006), (.015, .013), (.008, .019))):
+        tor((.002 * (-1) ** i, 0, z), r, .0062, m)
+
+
 def one(form):
     o = bpy.data.objects.new("b", cone_mesh(1) if form == "whole_cone" else pellet_mesh(1))
     o.location, o.rotation_euler = ((0, 0, -.021), (0, 0, .4)) if form == "whole_cone" else ((0, 0, 0), (0, .5, 0))
@@ -337,6 +361,10 @@ for f in FORMS + ("extract",):
 for f in FORMS:
     JOBS["floor_" + f] = lambda f=f: shot("floor_" + f, lambda: fill(f, malt.BX, malt.BR, malt.BZ, malt.BH), *malt.WINDOW, malt.CLOSE_ELEV, False, 400)
     JOBS["bit_" + f] = lambda f=f: shot("bit_" + f, lambda: one(f), (.060, .060) if f == "whole_cone" else (.016, .016), (0, 0), 0., False, 1000)
+
+
+JOBS["syrup_strand"] = lambda: shot("syrup_strand", strand, (.04, .30), (0, 0), 0., False, 1000)
+JOBS["syrup_fold"] = lambda: shot("syrup_fold", fold, (.08, .05), (0, .008), ELEV, False, 1000)
 
 
 def seen(x, y, z):

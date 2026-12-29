@@ -42,6 +42,13 @@ func _init() -> void:
 		m._on_close(); await process_frame
 	var x = _open(100.0, {"kind": "extract", "form": "extract", "star": 0})
 	_ok("extract stays on the table", not x._on_floor)
+	x._pour_button_held = true
+	for i in 90: await process_frame
+	_ok("extract runs in one ribbon, not in bits", x._view._strand.visible and x._view._fold.visible and not x._view._stream.emitting)
+	_ok("and slower than pellets", x._speed_max() < x.POUR_SPEED_MAX * 0.5)
+	x._pour_button_held = false
+	for i in 90: await process_frame
+	_ok("the ribbon runs out after letting go", not x._view._strand.visible)
 	x._on_close(); await process_frame
 
 	print("=== the right amount leaves the stock")

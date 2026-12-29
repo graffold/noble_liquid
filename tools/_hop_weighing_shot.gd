@@ -22,7 +22,7 @@ func _go() -> void:
 			["table-old-pellets", "East Kent Goldings", 12.0, {"kind": "supplier", "form": "pellet", "star": 2}, 9.0, 1.5],
 			["floor-pellets", "Citra", 32.0, {"kind": "purchased", "form": "pellet"}, 15.0, 8.0],
 			["floor-cones", "Cascade", 30.0, {"kind": "home", "form": "whole_cone", "star": 4}, 6.0, 5.0],
-			["table-extract", "Magnum", 2.0, {"kind": "extract", "form": "extract"}, 0.9, 0.35]]:
+			["table-extract", "Magnum", 2.0, {"kind": "extract", "form": "extract"}, 0.9, 0.6]]:
 		var game = load("res://scripts/brewing/weigh_hops_minigame.gd").new()
 		s.add_child(game)
 		game.start([{"hop": c[1], "oz": c[2] * 16.0, "timing": "60 min boil"}, {"hop": "Saaz", "oz": 24.0, "timing": "Flameout"}], "", 0)

@@ -3,7 +3,8 @@ extends Control
 ## The picture on the hop weighing screen: the hop bag tipping into a tub on the scale.
 ## Up to 20 lb it is the table scale; above that the same floor scale the malt goes on
 ## (WeighScaleView's). Pellets pour from a foil bag in a smooth run, whole cones tumble out
-## of a burlap sack in clumps and fill the tub far sooner; extract drips from a tin.
+## of a burlap sack in clumps and fill the tub far sooner; extract is a thick syrup that
+## runs from a tin in one slow ribbon.
 ## Art: tools/blender/build_hop_weighing.py.
 
 const DIR := "res://assets/brewery/hop_weighing/"
@@ -16,6 +17,7 @@ const TUBS := {
 	"whole_cone": {"full": [9.2, 12.0], "ask": [8.0, 10.0]},
 	"extract": {"full": [4.0, 4.0], "ask": [3.5, 3.5]},
 }
+const SYRUP_FALL := 190.0                # px per second: how fast the ribbon stretches down
 const FLOOR_LIP := Vector2(146, 108)
 const FLOOR_TOP := 137.0                 # how high the hops stand in a full floor bucket
 const FLOOR_PX_PER_M := 200.0
@@ -30,6 +32,9 @@ var _front: TextureRect
 var _inside: Control
 var _hops: TextureRect
 var _stream: CPUParticles2D
+var _strand: Sprite2D
+var _fold: Sprite2D
+var _syrup := Vector2.ZERO               # the ribbon's top and bottom end, px under the lip
 var _bag: Sprite2D
 var _mouth: Sprite2D
 var _name: Label
@@ -64,6 +69,16 @@ func _init() -> void:
 	_stream.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_stream.emitting = false
 	add_child(_stream)
+	_fold = Sprite2D.new()
+	_fold.texture = _tex("syrup_fold")
+	_strand = Sprite2D.new()
+	_strand.texture = _tex("syrup_strand")
+	_strand.region_enabled = true
+	_strand.centered = false
+	for s: Sprite2D in [_fold, _strand]:
+		s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		s.visible = false
+		add_child(s)
 	_front = _layer(self)
 	_bag = Sprite2D.new()
 	_mouth = Sprite2D.new()
@@ -161,17 +176,20 @@ func set_hop(hop_name: String, p_form: String, p_floor: bool, crop_months: int) 
 func _dress_stream(tint: Color, lip: Vector2, px_per_m: float) -> void:
 	var cones := form == "whole_cone"
 	_stream.position = lip + Vector2(-5, 0)
-	_stream.texture = null if form == "extract" else _tex("bit_" + form)
-	_stream.color = Color.html("#cf8a1e") if form == "extract" else tint
+	_syrup = Vector2.ZERO
+	_strand.visible = false
+	_fold.visible = false
+	if form == "extract":
+		return
+	_stream.texture = _tex("bit_" + form)
+	_stream.color = tint
 	# the bits are drawn at 1000 px per metre; pellets a little over life size, or they vanish
 	var s: float = px_per_m / 1000.0 * (1.0 if cones else 1.25)
-	if form == "extract":
-		s = 3.0
 	_stream.scale_amount_min = s * 0.85
 	_stream.scale_amount_max = s * 1.1
-	_stream.amount = 16 if cones else (90 if form == "pellet" else 12)
+	_stream.amount = 16 if cones else 90
 	_stream.emission_rect_extents = Vector2(6, 5) if cones else Vector2(4, 1)
-	_stream.spread = 26.0 if cones else (7.0 if form == "pellet" else 1.0)
+	_stream.spread = 26.0 if cones else 7.0
 	_stream.gravity = Vector2(0, 330 if cones else 560)
 	_stream.initial_velocity_min = 12.0 if cones else 28.0
 	_stream.initial_velocity_max = 40.0 if cones else 46.0
@@ -189,9 +207,36 @@ func show_state(lbs: float, tilt_deg: float, pouring: bool, surge: float, readou
 	var fall := maxf(8.0, _top + _hops.position.y - _stream.position.y)
 	var v := (_stream.initial_velocity_min + _stream.initial_velocity_max) * 0.45
 	_stream.lifetime = maxf(0.08, (sqrt(v * v + 2.0 * _stream.gravity.y * fall) - v) / _stream.gravity.y)
-	_stream.emitting = pouring and surge > 0.35
+	_stream.emitting = pouring and surge > 0.35 and form != "extract"
+	if form == "extract":
+		_run_syrup(fall, tilt_deg, pouring)
 	# a sack of cones has to be shaken loose
 	_shake = lerpf(_shake, (surge - 1.0) * 2.2 if pouring and form == "whole_cone" else 0.0, 0.5)
 	_bag.rotation = deg_to_rad(-tilt_deg + _shake)
 	_lcd.text = "%.2f" % lbs
 	_lcd.add_theme_color_override("font_color", readout)
+
+## One unbroken ribbon from the tin down to the syrup. It stretches down when the pour starts, and
+## when it stops the last of it thins out and sinks after.
+func _run_syrup(fall: float, tilt_deg: float, pouring: bool) -> void:
+	var step := SYRUP_FALL * get_process_delta_time()
+	if pouring:
+		if _syrup.x > 0.0:
+			_syrup = Vector2.ZERO
+		_syrup.y = minf(_syrup.y + step, fall)
+	elif _syrup.y > 0.0:
+		_syrup = Vector2(_syrup.x + step, minf(_syrup.y + step, fall))
+		if _syrup.x >= _syrup.y:
+			_syrup = Vector2.ZERO
+	var run := _syrup.y - _syrup.x
+	var landed: bool = run > 0.0 and _syrup.y >= fall - 0.5
+	var k: float = float(meta()["table"]["px_per_m"]) / 1000.0
+	var fat := lerpf(0.75, 1.7, clampf((tilt_deg - 4.0) / 38.0, 0.0, 1.0)) * (1.0 if pouring else 0.55)
+	var tex := _strand.texture.get_size()
+	_strand.visible = run > 0.5
+	_strand.scale = Vector2(k * fat, k)
+	_strand.region_rect = Rect2(0, _syrup.x / k, tex.x, minf(run / k, tex.y - _syrup.x / k))
+	_strand.position = _stream.position + Vector2(-tex.x * 0.5 * k * fat, _syrup.x)
+	_fold.visible = landed
+	_fold.scale = Vector2.ONE * k * lerpf(0.9, 1.15, clampf(fat - 0.75, 0.0, 1.0))
+	_fold.position = _stream.position + Vector2(sin(Time.get_ticks_msec() * 0.006) * 0.8, fall)

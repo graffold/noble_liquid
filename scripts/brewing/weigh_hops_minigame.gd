@@ -33,6 +33,7 @@ const POUR_SPEED_MIN: float   = 0.3     # lbs/sec minimum
 const POUR_SPEED_MAX: float   = 5.0     # lbs/sec maximum
 const FLOW_CHANGE_RATE: float = 2.5     # how fast W/S adjusts per second
 const CONE_SPEED: float       = 0.6     # whole cones come out slower than pellets
+const EXTRACT_SPEED: float    = 0.25    # extract is a thick syrup
 const AUTO_NEXT_DELAY: float = 1.0      # seconds the score shows before the next hop starts
 
 ## BrewBoil (brew-day hops) / CellarDryHop (dry hop) Speed skill tree:
@@ -787,20 +788,15 @@ func _enter_scale_phase() -> void:
 	_pour_time = 0.0
 	_surge = 1.0
 
-	# CO₂ extract is a sticky resin — you SCOOP small dabs with a spoon, not pour.
 	var is_extract: bool = _current_source == "extract"
-	if is_extract:
-		_current_pour_speed = 0.35   # slow, small dabs
 
 	var still_need = _remaining_to_weigh - _weighed_so_far
 	_current_target_lbs = min(still_need, _tub("ask"))
 
-	phase_label.text = "Scoop Extract" if is_extract else "%s: %s" % [
+	phase_label.text = "Table scale: hop extract" if is_extract else "%s: %s" % [
 		"Floor scale" if _on_floor else "Table scale",
 		"whole cones" if _current_form == "whole_cone" else "pellets"]
-	instruction_label.text = "Hold 'Scoop' or E to scoop small dabs — W faster, S slower  (pad: hold A, either stick ▲▼ for speed)" if is_extract else "Hold 'Pour' or E to pour — W to speed up, S to slow down  (pad: hold A to pour, either stick ▲ faster / ▼ slower)"
-	if pour_button:
-		pour_button.text = "Hold to Scoop" if is_extract else "Hold to Pour"
+	instruction_label.text = "Extract is a thick syrup: hold 'Pour' or E for a steady, slow pour — W faster, S slower  (pad: hold A, either stick ▲▼ for speed)" if is_extract else "Hold 'Pour' or E to pour — W to speed up, S to slow down  (pad: hold A to pour, either stick ▲ faster / ▼ slower)"
 	target_label.text = "Target: %.2f lbs" % _current_target_lbs
 
 	var tubs: int = ceili(still_need / _tub("ask") - 0.001)
@@ -1130,13 +1126,13 @@ func _process(delta: float) -> void:
 			_current_pour_speed = minf(_current_pour_speed + _speed_change() * delta, _speed_max())
 			_update_flow_label()
 		elif Input.is_key_pressed(KEY_S):
-			_current_pour_speed = maxf(_current_pour_speed - _speed_change() * delta, POUR_SPEED_MIN)
+			_current_pour_speed = maxf(_current_pour_speed - _speed_change() * delta, _speed_min())
 			_update_flow_label()
 		# Controller works like W/S: either stick UP = faster flow, DOWN = slower;
 		# further = changes quicker. Hold A to pour at the set flow.
 		var up: float = PadUI.pour_stick()
 		if up != 0.0:
-			_current_pour_speed = clampf(_current_pour_speed + up * _speed_change() * delta, POUR_SPEED_MIN, _speed_max())
+			_current_pour_speed = clampf(_current_pour_speed + up * _speed_change() * delta, _speed_min(), _speed_max())
 			_update_flow_label()
 		var e_held = Input.is_action_pressed("interact")
 		if e_held or _pour_button_held:
@@ -1218,7 +1214,10 @@ func _tub(what: String) -> float:
 	return HopScaleView.tub(_current_form, _on_floor, what)
 
 func _form_speed() -> float:
-	return CONE_SPEED if _current_form == "whole_cone" else 1.0
+	return float({"whole_cone": CONE_SPEED, "extract": EXTRACT_SPEED}.get(_current_form, 1.0))
+
+func _speed_min() -> float:
+	return POUR_SPEED_MIN * (EXTRACT_SPEED if _current_form == "extract" else 1.0)
 
 func _speed_base() -> float:
 	return (WeighGrainMinigame.POUR_SPEED_BASE if _on_floor else POUR_SPEED_BASE) * _form_speed()
@@ -1297,7 +1296,7 @@ func _update_tick_marks() -> void:
 
 func _update_view() -> void:
 	# Pour speed (min..max) tips the bag's back end up
-	var speed_frac: float = (_current_pour_speed - POUR_SPEED_MIN) / (_speed_max() - POUR_SPEED_MIN)
+	var speed_frac: float = (_current_pour_speed - _speed_min()) / (_speed_max() - _speed_min())
 	_bag_tilt_angle = lerpf(4.0, 42.0, clampf(speed_frac, 0.0, 1.0))
 	# The read-out: green on target, red when it's over
 	var col := Color(0.75, 0.95, 0.80)
@@ -1310,7 +1309,7 @@ func _update_view() -> void:
 func _update_flow_label() -> void:
 	if flow_label == null:
 		return
-	var pct = maxf(0.0, (_current_pour_speed - POUR_SPEED_MIN) / (_speed_max() - POUR_SPEED_MIN) * 100.0)
+	var pct = maxf(0.0, (_current_pour_speed - _speed_min()) / (_speed_max() - _speed_min()) * 100.0)
 	flow_label.text = "Flow: %.0f%%  (W ▲ / S ▼ · pad: either stick ▲▼, hold A to pour)" % pct
 	# Color shifts from blue (slow) to yellow (medium) to red (fast)
 	if pct < 50.0:
