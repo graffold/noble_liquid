@@ -704,6 +704,9 @@ func deliver_stop(index: int, max_cases: int = -1, max_bbl: float = -1.0) -> Dic
 	var text := "Delivered to %s: %d cases + %.1f bbl — $%.0f%s%s" % [s["name"], cases, bbl, money,
 		" (late)" if s["late"] else "", " — SHORT, truck ran out" if short else ""]
 	nh_after_delivery(s)
+	var dist = get_node_or_null("/root/DistilleryState")
+	if dist:
+		text += dist.deliver(s)
 	log_lines.append(text)
 	manifest_changed.emit()
 	return { "ok": true, "text": text, "money": money, "short": short }

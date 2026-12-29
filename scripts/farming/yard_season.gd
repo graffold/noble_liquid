@@ -8,7 +8,7 @@ const VIEW_SCALE := 3.8          # the forest camera (1.6) over the yard's (0.42
 const PRINT_GAP := 28.0          # as in the forest
 ## Flat ground that snow settles on.
 const PAVED: Array = ["Paved", "BusStopPad", "Parking/ParkLot", "Parking/Driveway", "Building/Sidewalk", "MaltHouse/Sidewalk",
-		"Pelletizer/Sidewalk", "SourWarehouse/Sidewalk", "Forest/Sidewalk", "Forest/Trail", "Cave/Sidewalk", "CaveClearing",
+		"Pelletizer/Sidewalk", "Distillery/Sidewalk", "SourWarehouse/Sidewalk", "Forest/Sidewalk", "Forest/Trail", "Cave/Sidewalk", "CaveClearing",
 		"LeftStreetPave", "BottomStreetPave", "Bridge", "Nursery/GreenhouseArt"]
 
 var _snowy := false

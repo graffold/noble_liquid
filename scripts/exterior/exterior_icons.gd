@@ -15,6 +15,8 @@ static func get_icon(kind: String) -> ImageTexture:
 		_hop(img)
 	elif kind == "sour":
 		_sour(img)
+	elif kind == "still":
+		_still(img)
 	else:
 		_barley(img)
 	img.generate_mipmaps()
@@ -69,6 +71,21 @@ static func _barley(img: Image) -> void:
 	_ellipse(img, 64, 30, 6.5, 9.5, dark)
 	_ellipse(img, 64, 30, 5.0, 8.0, grain)
 	_line(img, Vector2(64, 22), Vector2(64, 4), 1.0, dark)
+
+## A pot still: a round belly, a swan's neck and the arm down to the can.
+static func _still(img: Image) -> void:
+	var dark := Color.html("#5a2c14"); var cu := Color.html("#d98a52"); var hi := Color.html("#ffd0a0")
+	_ellipse(img, 46, 84, 36, 32, dark)
+	_ellipse(img, 46, 84, 32, 28, cu)
+	_ellipse(img, 46, 48, 17, 17, dark)
+	_ellipse(img, 46, 48, 13, 13, cu)
+	for pair in [[7.0, dark], [4.0, cu]]:
+		_line(img, Vector2(46, 34), Vector2(54, 20), pair[0], pair[1])
+		_line(img, Vector2(54, 20), Vector2(84, 20), pair[0], pair[1])
+		_line(img, Vector2(84, 20), Vector2(104, 72), pair[0], pair[1])
+	_ellipse(img, 104, 94, 17, 22, dark)
+	_ellipse(img, 104, 94, 13, 18, Color.html("#c9ced2"))
+	_ellipse(img, 34, 74, 8, 11, hi)
 
 static func _hop(img: Image) -> void:
 	var dark := Color.html("#2f5a1a"); var g1 := Color.html("#78b845"); var g2 := Color.html("#5c9a32"); var hi := Color.html("#b5e07c")

@@ -1,7 +1,8 @@
 # moonshine_state.gd — Autoload "MoonshineState" (class_name Moonshine).
 #
 # The hidden still in the forest (design: "Forest & Moonshine Plan").
-# ILLEGAL only for now (going legit comes later).
+# This one is ILLEGAL. The legal distillery (Distillery, distillery_state.gd) extends it: the same mash,
+# stills and cuts, with its own rules for grain, water, heat and selling. The two never share a jar.
 #
 # THE BATCH
 #   1. MASH (mash minigame at the still): a mash bill of (see INGREDIENTS)
@@ -231,6 +232,14 @@ func still() -> Dictionary:
 func has_thumper() -> bool:
 	return thumper_on and bool(still().takes_thumper)
 
+## Out in the open, with a permit? (Distillery says yes.)
+func is_legal() -> bool:
+	return false
+
+## The stills you can have here.
+func still_choices() -> Array:
+	return StillTypes.STILLS.keys().filter(func(id): return not bool(StillTypes.STILLS[id].get("legal", false)))
+
 func still_block_reason(id: String) -> String:
 	if not still_fixed:
 		return "Fix the old still first."
@@ -281,6 +290,18 @@ func pot_gal() -> float:
 
 func fuel_per_run() -> int:
 	return int(still().fuel)
+
+## The heat for a run: what it says on the button, why there isn't any, and using it up.
+func fuel_text() -> String:
+	return "%d charred wood · %d on hand" % [fuel_per_run(), fuel_on_hand()]
+
+func fuel_block_reason() -> String:
+	return "You need %d charred wood to fire the still (charring pit)." % fuel_per_run() if fuel_on_hand() < fuel_per_run() else ""
+
+func _burn_fuel() -> void:
+	var c = _craft()
+	if c:
+		c.remove(FUEL_ITEM, fuel_per_run())
 
 func run_minutes() -> float:
 	return float(still().minutes) + (StillTypes.THUMPER_MINUTES if has_thumper() else 0.0)
@@ -753,6 +774,13 @@ func fuel_on_hand() -> int:
 	var c = _craft()
 	return int(c.get_count(FUEL_ITEM)) if c else 0
 
+## What the bill needs to convert its starch, for the menu, and why that's a problem ("" = it isn't).
+func malt_text(m: float) -> String:
+	return "Needs %.0f lb of off-books malt to convert the starch (%.0f stashed)." % [m, malt_on_hand()]
+
+func malt_short(m: float) -> String:
+	return "Need %.0f lb of off-books malt to convert the starch (%.0f stashed). Skim barley at harvest and malt it off the books." % [m, malt_on_hand()]
+
 ## 2-row malt a mash bill ({key: lbs}) needs to convert its starch.
 static func malt_needed(bill: Dictionary) -> float:
 	var m := 0.0
@@ -1012,7 +1040,7 @@ func can_mash(bill: Dictionary, recipe: String = "mixed", water_gal: float = -1.
 			return "Too thick to stir — %.0f lb of grain / potatoes needs at least %.0f gal of water." % [starch_lbs(bill), ceil(starch_lbs(bill) * MIN_WATER_PER_STARCH_LB)]
 	var m := malt_needed(bill)
 	if m > malt_on_hand() + 0.01:
-		return "Need %.0f lb of off-books malt to convert the starch (%.0f stashed). Skim barley at harvest and malt it off the books." % [m, malt_on_hand()]
+		return malt_short(m)
 	return ""
 
 ## Use the ingredients and set the wash fermenting. Returns "" on success.
@@ -1113,7 +1141,7 @@ static func test_bill(bill: Dictionary) -> Dictionary:
 func can_test(bill: Dictionary, recipe: String = "mixed") -> String:
 	if not still_fixed:
 		return "The still's broken — fix it first."
-	if not cave_water_piped:
+	if not cave_water_piped and water_block_reason() != "":
 		return water_block_reason()
 	if not test_wash.is_empty():
 		return "There's already a test in the jug. Run it first."
@@ -1158,7 +1186,7 @@ func run_test(cut_start: float, cut_end: float, hearts_start: float, hearts_end:
 	# the little still always gives one jar; with no empty jar you just taste it
 	res["jars"] = 1 if float(res["kept"]) > 0.0 and empty_jars() > 0 else 0
 	if int(res["jars"]) > 0:
-		_craft().remove(JAR_ITEM, 1)
+		_use_glass(1)
 		add_jars(str(st.style), int(res["star"]), 1)
 		total_jars_made += 1
 	_write_note(bill, str(test_wash.recipe), float(test_wash.water_gal), hearts_start, int(res["star"]))
@@ -1188,8 +1216,8 @@ func can_run(mode: String = "natural") -> String:
 		return "The wash is still fermenting (ready in about %d h)." % ceili(ferment_hours_left(wash))
 	if empty_quarts() <= 0:
 		return "No empty jars or jugs to run into. The OG's crates, the glass station, or the store (Supplies)."
-	if fuel_on_hand() < fuel_per_run():
-		return "You need %d charred wood to fire the still (charring pit)." % fuel_per_run()
+	if fuel_block_reason() != "":
+		return fuel_block_reason()
 	if mode == "gin" and herbs_on_hand() < GIN_HERBS:
 		return "Gin needs %d wild herbs for the botanicals (%d on hand)." % [GIN_HERBS, herbs_on_hand()]
 	var wet := water_block_reason(CAVE_PUMP_DRAIN_RUN)
@@ -1272,8 +1300,7 @@ func run_still(cut_start: float, cut_end: float, hearts_start: float, hearts_end
 	if why != "":
 		return {"error": why}
 	var c = _craft()
-	if c:
-		c.remove(FUEL_ITEM, fuel_per_run())
+	_burn_fuel()
 	var res := grade_cut(cut_start, cut_end, hearts_start, hearts_end, potential_jars())
 	# the volumes (user 11-30): what you kept, its proof, what went to waste
 	var sg := wash_spirit_gal()
@@ -1397,6 +1424,7 @@ const SUS_WARN := 70.0
 const SUS_CALM := 50.0
 const AGENT_NOTICE_DAYS := 2
 const FINES := [750.0, 2000.0]            # first time, every time after
+const LEGAL_FINE_MULT := 2.0              # with a distillery's license to lose, it costs twice as much
 const SUS_AFTER_CAUGHT := 30.0
 const SUS_AFTER_CLEAN := 40.0
 const STRIKE_FADE_DAYS := 91              # a season without trouble and he's forgotten you
@@ -1428,7 +1456,12 @@ func evidence() -> Array:
 	return out
 
 func next_fine() -> float:
-	return float(FINES[mini(strikes, FINES.size() - 1)])
+	return float(FINES[mini(strikes, FINES.size() - 1)]) * (LEGAL_FINE_MULT if distillery_open() else 1.0)
+
+## Is the legal distillery running? Then there's a license to lose too.
+func distillery_open() -> bool:
+	var d = get_node_or_null("/root/DistilleryState")
+	return d != null and bool(d.still_fixed)
 
 ## Carry every jar into the cave. They can't be sold until he's been and gone.
 func hide_jars() -> String:
@@ -1471,6 +1504,9 @@ func _agent_visit() -> void:
 		if strikes > 1:
 			still_fixed = false
 			agent_note += " He took an axe to the still, too."
+		if distillery_open():
+			var shut: int = get_node("/root/DistilleryState").suspend()
+			agent_note += " And he shut the distillery for %d days." % shut
 		_text("Theo", [agent_note, "The barrels in the cave are fine. He never found the way in." if strikes == 1
 				else "It'll fix. It's been fixed before. Lie low a while."])
 	jars_hidden = false

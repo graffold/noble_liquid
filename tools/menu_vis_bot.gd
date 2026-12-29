@@ -312,6 +312,20 @@ func _pass() -> void:
 			sh._bill = {"corn": 100.0, "rye": 50.0, "apple": 5.0}
 			sh.interact_from_manager()
 			return sh._menu)
+	for page in ["lot", "bottles", "places"]:
+		await _run("distillery: " + page, "res://scripts/distillery/distillery_menu.gd", func():
+			_stock_distillery()
+			var m = load("res://scripts/distillery/distillery_menu.gd").new()
+			m.page = page
+			current_scene.add_child(m)
+			return m)
+	await _run("distillery: the still", "res://scripts/distillery/distillery_still.gd", func():
+		_stock_distillery()
+		var sh = load("res://scripts/distillery/distillery_still.gd").new()
+		current_scene.add_child(sh)
+		sh._bill = {"corn": 100.0, "rye": 50.0}
+		sh.interact_from_manager()
+		return sh._menu)
 	await _run("moonshine still: the agent is coming", "res://scripts/forest/moonshine_still.gd", func():
 		var sh = _stock_still(true)
 		var st = root.get_node("/root/MoonshineState")
@@ -505,6 +519,21 @@ func _stock_still(ready: bool) -> Node:
 		st.wash["day_started"] = -9
 		st.test_wash["day_started"] = -9
 	return load("res://scripts/forest/moonshine_still.gd").new()
+
+
+## The legal distillery, open, with something of everything and beer already dropped off all over town.
+func _stock_distillery() -> void:
+	var ds = root.get_node("/root/DistilleryState")
+	ds.reset()
+	ds.still_fixed = true
+	ds.still_id = "pot_100"
+	for style in ["bourbon", "rye_whiskey", "applejack", "vodka", "gin", "moonshine", "wheat_whiskey"]:
+		ds.add_jars(style, 4, 40)
+		ds.bottle(style, 4, 3)
+	ds.stock_bar("vodka|4", 3)
+	var dr = root.get_node("/root/DeliveryRoutes")
+	for nm in dr.NH_ACCOUNTS:
+		dr._nh_account(nm)["delivered"] = 4
 
 
 func _load_scene(path: String) -> void:

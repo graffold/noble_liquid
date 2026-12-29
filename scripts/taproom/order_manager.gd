@@ -200,6 +200,10 @@ func _pay_for_pint(customer: Node, by_staff: bool, cut: float = 0.0) -> void:
 		em.note_taproom_income(price + (0.0 if by_staff else tip))
 	if em.has_method("note_pint_sold"):
 		em.note_pint_sold()
+	# Some guests have a drink from the back bar as well, once you make your own spirits.
+	var dist := get_node_or_null("/root/DistilleryState")
+	if dist:
+		dist.maybe_pour()
 	print("[OrderManager] Sold! $%.2f + $%.2f tip (%s) = $%.2f to the house" % [
 		price, tip, "bartender's" if by_staff else "yours", price + (0.0 if by_staff else tip)])
 

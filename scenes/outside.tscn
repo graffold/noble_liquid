@@ -1,4 +1,4 @@
-[gd_scene format=3 load_steps=40]
+[gd_scene format=3 load_steps=41]
 
 [ext_resource type="Script" path="res://scripts/farming/farm_grid.gd" id="1_fpn"]
 [ext_resource type="Script" path="res://scripts/forest/carrier_spot.gd" id="99_carrier"]
@@ -16,6 +16,7 @@
 [ext_resource type="Script" path="res://scripts/farming/yard_season.gd" id="53_yardseason"]
 [ext_resource type="Script" path="res://scripts/exterior/cave_hill.gd" id="cave_hill"]
 [ext_resource type="Script" path="res://scripts/exterior/creek.gd" id="creek"]
+[ext_resource type="Script" path="res://scripts/distillery/distillery_lot.gd" id="distillery_lot"]
 
 [sub_resource type="RectangleShape2D" id="RS_sourdoor"]
 size = Vector2(140, 30)
@@ -1330,6 +1331,9 @@ script = ExtResource("51_exterior")
 kind = "pelletizer"
 footprint = Rect2(3387.5, 420, 355, 220)
 id_flags = {"roof": true, "color": true, "props": true}
+
+[node name="Distillery" type="Node2D" parent="World"]
+script = ExtResource("distillery_lot")
 
 [node name="SourWarehouse" type="StaticBody2D" parent="World"]
 position = Vector2(3300, -120)

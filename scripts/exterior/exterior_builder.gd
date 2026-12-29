@@ -757,7 +757,10 @@ func build_outbuilding(p_root: Node3D, p_style: String, p_kind: String, p_rect: 
 	idf = p_flags
 	_hop_kind = p_kind == "pelletizer"
 	_sour_kind = p_kind == "sour_warehouse"
-	if _sour_kind:
+	_still_kind = p_kind == "distillery"
+	if _still_kind:
+		_distillery()
+	elif _sour_kind:
 		_sour_warehouse()
 	elif _hop_kind:
 		_pelletizer()
@@ -793,6 +796,8 @@ func _out_hall(x0: float, x1: float, e: float) -> float:
 	return r
 
 func _accent() -> String:
+	if _still_kind:
+		return "#a8562f"          # copper
 	if _sour_kind:
 		return "#7a4f8f"          # plum: the sour program
 	return "#5b9a32" if _hop_kind else "#c9a23a"
@@ -818,7 +823,7 @@ func _out_door(x: float, w: float, h: float) -> void:
 
 func _plaque(x: float, y: float, w: float, h: float, text: String, z: float) -> void:
 	if idf.get("color", false):
-		sign_board(x, y, z, w, h, text, "#ffffff" if (_hop_kind or _sour_kind) else "#2a1e08", _accent())
+		sign_board(x, y, z, w, h, text, "#ffffff" if (_hop_kind or _sour_kind or _still_kind) else "#2a1e08", _accent())
 		return
 	var bg := "#141414" if style_key in ["deco", "modern", "barrel"] else "#2a2a2a"
 	if style_key == "modern":
@@ -1049,8 +1054,66 @@ func _icon_quad(kind: String, center: Vector3, size: float, basis: Basis) -> voi
 	mi.transform = Transform3D(basis, center)
 	root.add_child(mi)
 
+# ── distillery ──────────────────────────────────────────────────────────────
+var _still_kind := false
+
+## A hall with a tall glass still tower on the east end, so the copper column shows from the yard.
+func _distillery() -> void:
+	var tw := 2.3
+	var e := 3.5
+	var hall_x1 := BW - tw - 0.1
+	var r := _out_hall(0.0, hall_x1, e)
+	var cx := BW - tw / 2.0; var cz := BD - tw / 2.0 - 0.05
+	var th := e + r + 1.5
+	var frame := String(st.frame)
+	# the back of the tower is solid; its front and sides are glass between posts
+	var stone: Array = st.get("kiln_wall", st.walls.stone)
+	box("t:" + String(stone[0]), cx, 0.5, cz, tw, 1.0, tw, "wall", float(stone[1]))
+	box("t:" + String(stone[0]), cx, th / 2.0, cz - tw / 2.0 + 0.1, tw, th, 0.2, "wall", float(stone[1]))
+	var cu := "c:#d98a52:0.3"
+	if night:
+		cu = "c:#ffb070:0.3"
+		_omni(Vector3(cx, 2.4, cz + 0.4), 2.2, 6.0)
+	m.cylinder("c:#c9ced2:0.3", Vector3(cx - 0.1, 1.0, cz), 0.62, 0.9, 24, true)     # the kettle
+	m.cylinder(cu, Vector3(cx - 0.1, 1.9, cz), 0.24, th - 2.5, 20, true)            # the column
+	var y := 2.2
+	while y < th - 0.7:
+		m.cylinder("c:#8a4a28:0.4", Vector3(cx - 0.1, y, cz), 0.3, 0.07, 20, true)      # a ring for every plate
+		y += 0.42
+	m.bar(cu, Vector3(cx - 0.1, th - 0.6, cz), Vector3(cx + 0.65, th - 0.6, cz), 0.1, 0.1)
+	m.bar(cu, Vector3(cx + 0.65, th - 0.6, cz), Vector3(cx + 0.65, 1.1, cz), 0.12, 0.12)
+	for sx in [-1.0, 1.0]:                               # posts and glazing bars
+		box("c:" + frame, cx + sx * (tw / 2.0 - 0.07), th / 2.0, cz + tw / 2.0 - 0.07, 0.14, th, 0.14)
+	for k in 5:
+		box("c:" + frame, cx, 1.0 + k * (th - 1.05) / 4.0, cz + tw / 2.0 - 0.04, tw, 0.09, 0.08)
+		box("c:" + frame, cx + tw / 2.0 - 0.04, 1.0 + k * (th - 1.05) / 4.0, cz, 0.08, 0.09, tw)
+	box("c:" + frame, cx, th / 2.0 + 0.4, cz + tw / 2.0 - 0.04, 0.07, th - 0.8, 0.07)
+	# a copper cap and a vent
+	box("c:#2a2a2a:0.6", cx, th + 0.04, cz, tw + 0.35, 0.1, tw + 0.35)
+	m.cone("c:#b56a3c:0.4", Vector3(cx, th + 0.09, cz), tw * 0.82, 1.3)
+	m.cylinder("c:#8a4a28:0.4", Vector3(cx, th + 1.0, cz), 0.16, 0.7, 14, true)
+	max_h = maxf(max_h, th + 1.8)
+	_vent = Vector3(cx, th + 1.75, cz)
+	var pts: Array = []
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			pts.append(Vector3(cx + sx * tw / 2.0, 0, cz + sz * tw / 2.0)); pts.append(Vector3(cx + sx * tw / 2.0, th + 0.6, cz + sz * tw / 2.0))
+	sh.shadow_hull(pts, SUN_OFF)
+	_hall_x1 = cx - tw / 2.0 - 0.2
+	# south face: copper doors, the plaque, a window
+	_out_door(lx(base.position.x + 115.0), 2.0, 2.7)
+	_plaque(hall_x1 - 1.05, 2.55, 1.9, 0.46, "DISTILLERY", BD)
+	win(hall_x1 - 1.05, BD, 0.95, 1.3, 1.1, 2, 2, frame, 0.1)
+	if idf.get("props", false):
+		for i in 3:                                      # barrels by the wall
+			var bx := hall_x1 - 1.75 + i * 0.62
+			m.cylinder("c:#8a5a32:0.8", Vector3(bx, 0.0, BD + 0.45), 0.27, 0.82, 18, true)
+			for yy in [0.12, 0.38, 0.62]:
+				m.cylinder("c:#2a2a2a:0.5", Vector3(bx, yy, BD + 0.45), 0.285, 0.05, 18, true)
+		_collide_local(hall_x1 - 2.1, BD, hall_x1 - 0.2, BD + 0.75)
+
 func _identity_extras() -> void:
-	var icon := "sour" if _sour_kind else ("hop" if _hop_kind else "barley")
+	var icon := "still" if _still_kind else "sour" if _sour_kind else ("hop" if _hop_kind else "barley")
 	if idf.get("roof", false):
 		_roof_paint(icon)
 	if idf.get("blade", false):
@@ -1110,8 +1173,8 @@ func _roof_paint(icon: String) -> void:
 	var y := mid.y; var z := BD / 2.0 + mid.x
 	_icon_quad(icon, Vector3(0.3 + s / 2.0, y, z) + normal * 0.02, s, b)
 	var tw := avail - s - 0.15
-	var col := "#d2b0e6" if _sour_kind else ("#a6dc6c" if _hop_kind else "#f2c85a")
-	var word := "SOUR" if _sour_kind else ("HOPS" if _hop_kind else "MALT")
+	var col := "#f0a878" if _still_kind else "#d2b0e6" if _sour_kind else ("#a6dc6c" if _hop_kind else "#f2c85a")
+	var word := "SPIRITS" if _still_kind else "SOUR" if _sour_kind else ("HOPS" if _hop_kind else "MALT")
 	label(word, col, Vector3(0.3 + s + 0.15 + tw / 2.0, y, z) + normal * 0.03, tw, slen * 0.55, b)
 
 # ── building details: roof stack + vents, front planting, kegs ──────────────

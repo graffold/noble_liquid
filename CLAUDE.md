@@ -60,6 +60,8 @@ Godot binary: `GODOT=<path to Godot 4.6.2 console build>`.
 - Colour picking always goes through `ColorSwatchButton` → `ColorDialog`, never `ColorPickerButton`.
 - A menu that asks the player to pick something in the world must not cover what is being picked. Use `WorldPickHighlight.attach(...)`, which highlights the matching thing.
 
+- The **legal distillery** (`scripts/distillery/`): `DistilleryState` extends the hidden still's `Moonshine`, so a change to mashing, stills or cuts changes both. What differs (grain on the books, gas, no suspicion, bottles, tax, customers) is overridden there. Nothing moves between the two.
+
 ## Art pipeline
 
 - New art is **rendered in Blender** and imported as images. Code-drawn shapes read as placeholder.

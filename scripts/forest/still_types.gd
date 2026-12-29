@@ -1,5 +1,5 @@
 # still_types.gd — the stills you can put on the fire at the hidden valley, what each is good and bad at.
-# MoonshineState owns which one's in use; StillShop shows them side by side.
+# MoonshineState (and DistilleryState, at the legal distillery) owns which one's in use; StillShop shows them side by side.
 #   hearts   how much wider the good middle of the run gets (share of the run)
 #   shift    where the hearts start, against a pot still (a column squeezes the heads together)
 #   yield    how much of the alcohol comes back, against a pot still
@@ -30,6 +30,8 @@ const STILLS := {
 	"alembic_50": {"kind": "alembic", "name": "50 gallon alembic", "gal": 50.0, "price": 3200, "fuel": 1, "minutes": 240.0, "smoke": 1.0, "scale": 1.0, "tankfuls": 1},
 	"column_50":  {"kind": "column", "name": "50 gallon column still", "gal": 50.0, "price": 4500, "fuel": 1, "minutes": 90.0, "smoke": 0.75, "scale": 1.0, "tankfuls": 1},
 	"column_100": {"kind": "column", "name": "100 gallon column still", "gal": 100.0, "price": 9000, "fuel": 2, "minutes": 120.0, "smoke": 1.1, "scale": 1.5, "tankfuls": 2},
+	# far too big to hide: only at the legal distillery
+	"column_200": {"kind": "column", "name": "200 gallon column still", "gal": 200.0, "price": 17000, "fuel": 3, "minutes": 150.0, "smoke": 1.6, "scale": 2.0, "tankfuls": 4, "legal": true},
 }
 
 ## A second, smaller barrel in the line. The hot vapor bubbles through it and distills once more.
@@ -60,7 +62,7 @@ static func full_jars(s: Dictionary) -> int:
 	var gal: float = float(s.gal) * 0.86 * Moonshine.TARGET_PLATO * Moonshine.PLATO_TO_ABV * Moonshine.STILL_RECOVERY / Moonshine._abv_between(0.0, 1.0)
 	return int(gal * float(s.yield) * (Moonshine.hearts_width(0.8) + float(s.hearts)) / Moonshine.QUART_GAL)
 
-static func pros(s: Dictionary) -> Array:
+static func pros(s: Dictionary, legal: bool = false) -> Array:
 	var out: Array = []
 	match str(s.kind):
 		"pot":
@@ -71,11 +73,11 @@ static func pros(s: Dictionary) -> Array:
 			out = ["Vodka and gin score %d points higher" % int(s.clean), "The good part of the run is much wider, so cuts are easy", "Fast: %s a run" % hours_text(s.minutes)]
 	if float(s.gal) > 50.0:
 		out.append("About %d good jars from a full pot" % full_jars(s))
-	if float(s.smoke) < 1.0:
+	if float(s.smoke) < 1.0 and not legal:
 		out.append("Less smoke than the first pot still")
 	return out
 
-static func cons(s: Dictionary) -> Array:
+static func cons(s: Dictionary, legal: bool = false) -> Array:
 	var out: Array = []
 	match str(s.kind):
 		"pot":
@@ -86,6 +88,8 @@ static func cons(s: Dictionary) -> Array:
 			out = ["Strips more than half the flavor", "Whiskey stops at 4★ and fruit brandy at 3★", "Can't take a thumper"]
 	if float(s.gal) < 50.0:
 		out.append("Small: about %d good jars from a full pot" % full_jars(s))
+	if legal:                                # nobody minds the smoke, the gas is on a meter and there's town water
+		return out
 	if float(s.smoke) > 1.0:
 		out.append("More smoke: +%d suspicion by day, +%d at night" % [roundi(Moonshine.SUS_SMOKE_DAY * float(s.smoke)), roundi(Moonshine.SUS_SMOKE_NIGHT * float(s.smoke))])
 	if int(s.fuel) > 1:

@@ -1,0 +1,234 @@
+[gd_scene format=3 load_steps=20]
+
+[ext_resource type="Script" path="res://scripts/player/door.gd" id="1_door"]
+[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/distillery/distillery_scene.gd" id="3_scene"]
+[ext_resource type="Script" path="res://scripts/distillery/distillery_still.gd" id="4_still"]
+[ext_resource type="Script" path="res://scripts/distillery/distillery_spot.gd" id="5_spot"]
+[ext_resource type="Texture2D" path="res://assets/distillery/bench.png" id="6_bench"]
+[ext_resource type="Texture2D" path="res://assets/distillery/board.png" id="7_board"]
+[ext_resource type="Texture2D" path="res://assets/distillery/tanks.png" id="8_tanks"]
+
+[sub_resource type="RectangleShape2D" id="RS_player"]
+size = Vector2(28, 56)
+
+[sub_resource type="RectangleShape2D" id="RS_door"]
+size = Vector2(140, 30)
+
+[sub_resource type="RectangleShape2D" id="RS_WallTop"]
+size = Vector2(1000, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_WallLeft"]
+size = Vector2(16, 660)
+
+[sub_resource type="RectangleShape2D" id="RS_WallRight"]
+size = Vector2(16, 660)
+
+[sub_resource type="RectangleShape2D" id="RS_WallBotL"]
+size = Vector2(420, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_WallBotR"]
+size = Vector2(440, 16)
+
+[sub_resource type="RectangleShape2D" id="RS_BenchBody"]
+size = Vector2(160, 60)
+
+[sub_resource type="RectangleShape2D" id="RS_BoardBody"]
+size = Vector2(110, 44)
+
+[sub_resource type="RectangleShape2D" id="RS_StillBody"]
+size = Vector2(60, 50)
+
+[sub_resource type="RectangleShape2D" id="RS_TanksBody"]
+size = Vector2(170, 50)
+
+[node name="Distillery" type="Node2D"]
+script = ExtResource("3_scene")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Floor" type="ColorRect" parent="World"]
+offset_left = 100.0
+offset_top = 100.0
+offset_right = 1100.0
+offset_bottom = 760.0
+color = Color(0.36, 0.3, 0.26, 1)
+
+[node name="Title" type="Label" parent="World"]
+offset_left = 350.0
+offset_top = 50.0
+offset_right = 850.0
+offset_bottom = 80.0
+theme_override_colors/font_color = Color(0.93, 0.68, 0.45, 1)
+theme_override_font_sizes/font_size = 22
+text = "THE DISTILLERY"
+horizontal_alignment = 1
+
+[node name="WallTop" type="StaticBody2D" parent="World"]
+position = Vector2(600, 108)
+
+[node name="V" type="ColorRect" parent="World/WallTop"]
+offset_left = -500.0
+offset_top = -8.0
+offset_right = 500.0
+offset_bottom = 8.0
+color = Color(0.2, 0.13, 0.09, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallTop"]
+shape = SubResource("RS_WallTop")
+
+[node name="WallLeft" type="StaticBody2D" parent="World"]
+position = Vector2(108, 430)
+
+[node name="V" type="ColorRect" parent="World/WallLeft"]
+offset_left = -8.0
+offset_top = -330.0
+offset_right = 8.0
+offset_bottom = 330.0
+color = Color(0.2, 0.13, 0.09, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallLeft"]
+shape = SubResource("RS_WallLeft")
+
+[node name="WallRight" type="StaticBody2D" parent="World"]
+position = Vector2(1092, 430)
+
+[node name="V" type="ColorRect" parent="World/WallRight"]
+offset_left = -8.0
+offset_top = -330.0
+offset_right = 8.0
+offset_bottom = 330.0
+color = Color(0.2, 0.13, 0.09, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallRight"]
+shape = SubResource("RS_WallRight")
+
+[node name="WallBotL" type="StaticBody2D" parent="World"]
+position = Vector2(310, 752)
+
+[node name="V" type="ColorRect" parent="World/WallBotL"]
+offset_left = -210.0
+offset_top = -8.0
+offset_right = 210.0
+offset_bottom = 8.0
+color = Color(0.2, 0.13, 0.09, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallBotL"]
+shape = SubResource("RS_WallBotL")
+
+[node name="WallBotR" type="StaticBody2D" parent="World"]
+position = Vector2(880, 752)
+
+[node name="V" type="ColorRect" parent="World/WallBotR"]
+offset_left = -220.0
+offset_top = -8.0
+offset_right = 220.0
+offset_bottom = 8.0
+color = Color(0.2, 0.13, 0.09, 1)
+
+[node name="C" type="CollisionShape2D" parent="World/WallBotR"]
+shape = SubResource("RS_WallBotR")
+
+[node name="BenchBody" type="StaticBody2D" parent="World"]
+position = Vector2(860, 330)
+
+[node name="C" type="CollisionShape2D" parent="World/BenchBody"]
+shape = SubResource("RS_BenchBody")
+
+[node name="BoardBody" type="StaticBody2D" parent="World"]
+position = Vector2(300, 560)
+
+[node name="C" type="CollisionShape2D" parent="World/BoardBody"]
+shape = SubResource("RS_BoardBody")
+
+[node name="StillBody" type="StaticBody2D" parent="World"]
+position = Vector2(480, 320)
+
+[node name="C" type="CollisionShape2D" parent="World/StillBody"]
+shape = SubResource("RS_StillBody")
+
+[node name="TanksBody" type="StaticBody2D" parent="World"]
+position = Vector2(250, 230)
+
+[node name="C" type="CollisionShape2D" parent="World/TanksBody"]
+shape = SubResource("RS_TanksBody")
+
+[node name="Tanks" type="Sprite2D" parent="World"]
+position = Vector2(250, 230)
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("8_tanks")
+
+[node name="Bench" type="Sprite2D" parent="World"]
+position = Vector2(860, 330)
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("6_bench")
+
+[node name="Board" type="Sprite2D" parent="World"]
+position = Vector2(300, 560)
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("7_board")
+
+[node name="Still" type="Area2D" parent="World"]
+position = Vector2(480, 320)
+script = ExtResource("4_still")
+
+[node name="BenchSpot" type="Area2D" parent="World"]
+position = Vector2(860, 350)
+script = ExtResource("5_spot")
+
+[node name="BoardSpot" type="Area2D" parent="World"]
+position = Vector2(300, 580)
+script = ExtResource("5_spot")
+page = "places"
+prompt = "Bars and shops"
+reach = Vector2(170, 150)
+
+[node name="DoorVisual" type="ColorRect" parent="World"]
+offset_left = 520.0
+offset_top = 744.0
+offset_right = 660.0
+offset_bottom = 760.0
+color = Color(0.66, 0.34, 0.18, 1)
+
+[node name="DoorToOutside" type="Area2D" parent="World"]
+position = Vector2(590, 742)
+script = ExtResource("1_door")
+target_scene = "res://scenes/outside.tscn"
+spawn_position = Vector2(3215, 1250)
+
+[node name="C" type="CollisionShape2D" parent="World/DoorToOutside"]
+shape = SubResource("RS_door")
+
+[node name="ExitLbl" type="Label" parent="World"]
+offset_left = 530.0
+offset_top = 705.0
+offset_right = 650.0
+offset_bottom = 725.0
+theme_override_colors/font_color = Color(0.9, 0.7, 0.3, 1)
+theme_override_font_sizes/font_size = 13
+text = "EXIT ↓"
+horizontal_alignment = 1
+
+[node name="Player" type="CharacterBody2D" parent="World"]
+position = Vector2(590, 660)
+script = ExtResource("2_player")
+
+[node name="Visual" type="ColorRect" parent="World/Player"]
+offset_left = -14.0
+offset_top = -28.0
+offset_right = 14.0
+offset_bottom = 28.0
+color = Color(0.2, 0.6, 0.9, 1)
+
+[node name="Col" type="CollisionShape2D" parent="World/Player"]
+shape = SubResource("RS_player")
+
+[node name="Label" type="Label" parent="World/Player"]
+offset_left = -40.0
+offset_top = -44.0
+offset_right = 40.0
+offset_bottom = -28.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "You"
+horizontal_alignment = 1
