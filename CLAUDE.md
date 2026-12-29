@@ -32,6 +32,8 @@ This file is read automatically by Claude Code; keep it short and true.
 Godot binary: `GODOT=<path to Godot 4.6.2 console build>`.
 
 - Play: open the folder in Godot 4.6 and press Play (title screen is main).
+- Fresh clone, or new `class_name`s after a pull: run `$GODOT --headless --path . --import` once before any test. `.godot/` is Godot's own cache and stays out of git.
+- `project.godot`: keep the `[sections]` in alphabetical order, as Godot saves them, or Godot rewrites the file on every computer and blocks pulls.
 - One test: `$GODOT --headless --path . --script res://scripts/tests/<name>.gd`
 - **Health Bot, all tests:**
   - Windows: `powershell -ExecutionPolicy Bypass -File tools/health_check.ps1` (`-Quick`, `-Only name`)
