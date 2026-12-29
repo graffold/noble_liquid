@@ -1870,7 +1870,7 @@ func _has_scale_placed() -> bool:
 func _has_silo_placed() -> bool:
 	var fi = get_node_or_null("/root/FloorInventory")
 	if fi == null: return false
-	return fi.placed("malt_silo") > 0
+	return fi.total("malt_silo") > 0
 
 func _show_toast(msg: String) -> void:
 	var toast := Label.new()

@@ -3,16 +3,17 @@
 # per silo in SiloManager — with a live fill level and a "<grain> — lbs/cap"
 # label — and, on E, opens a menu to inspect silos and buy/build new ones.
 #
-# Silos are data-driven (SiloManager owns them), so the yard simply lays out a
-# column per silo and rebuilds whenever the data changes. The fixed silo slots
+# Silos are data-driven (SiloManager owns them), so the yard simply lays them
+# out in rows and rebuilds whenever the data changes. The fixed silo slots
 # in outside.tscn are replaced by this single node.
 extends Area2D
 
 const PANEL_NAME := "SiloYardPanel"
 
-const SPACING: float  = 120.0   # horizontal gap between silos
+# Two by two up the grass beside the barn, going north (a row to the east stood behind it).
+const COLS: Array = [-15.0, -125.0]
+const ROW_GAP: float = 265.0
 const SILO_W: float   = 70.0
-const SILO_H: float   = 150.0
 
 var _vis_root: Node2D
 
@@ -20,9 +21,9 @@ func _ready() -> void:
 	# Proximity / interaction shape covering the silo row.
 	var col := CollisionShape2D.new()
 	var shape := RectangleShape2D.new()
-	shape.size = Vector2(1000, 240)
+	shape.size = Vector2(270, 260)
 	col.shape = shape
-	col.position = Vector2(440, -40)
+	col.position = Vector2(-25, -20)
 	add_child(col)
 
 	_vis_root = Node2D.new()
@@ -66,9 +67,11 @@ func _rebuild() -> void:
 	if sm == null:
 		return
 
-	var i := 0
-	for silo in sm.silos:
-		var x := float(i) * SPACING
+	# North ones first, so the ones in front are drawn over them.
+	for i in range(sm.silos.size() - 1, -1, -1):
+		var silo: Dictionary = sm.silos[i]
+		var x: float = COLS[i % 2]
+		var y := -ROW_GAP * float(i / 2)
 		var cap: float = sm.capacity_of(silo)
 		var lbs := float(silo["lbs"])
 		var gv := String(silo["grain_var"])
@@ -76,26 +79,30 @@ func _rebuild() -> void:
 		if cap > 0.0:
 			frac = clampf(lbs / cap, 0.0, 1.0)
 
-		# Tank body
-		var body := ColorRect.new()
-		body.position = Vector2(x, -SILO_H)
-		body.size = Vector2(SILO_W, SILO_H)
-		body.color = Color(0.5, 0.5, 0.55)
-		body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_vis_root.add_child(body)
-
-		# Fill level (golden grain when holding something, grey when empty)
-		var fh := frac * (SILO_H - 10.0)
+		# The silo (tools/blender/build_malt_storage.py), and the grain behind its sight glass
+		var key := "silo_" + str(silo["size"])
+		var foot := Vector2(x + SILO_W * 0.5, y - SILO_W * 0.5)
+		var art := Sprite2D.new()
+		art.texture = MaltStorageArt.tex(key)
+		art.centered = false
+		art.offset = -MaltStorageArt.anchor(key)
+		art.scale = Vector2.ONE * 0.5
+		art.position = foot
+		art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_vis_root.add_child(art)
+		var gauge: Array = MaltStorageArt.meta()[key]["gauge"]
+		var gh := float(gauge[3]) * 0.5
+		var fh := maxf(frac * gh, 2.0) if lbs > 0.0 else 0.0      # even a little shows
 		var fill := ColorRect.new()
-		fill.position = Vector2(x + 5.0, -fh - 5.0)
-		fill.size = Vector2(SILO_W - 10.0, fh)
-		fill.color = Color(0.72, 0.58, 0.3) if gv != "" else Color(0.3, 0.3, 0.32)
+		fill.position = foot + Vector2(float(gauge[0]), float(gauge[1])) * 0.5 + Vector2(0, gh - fh)
+		fill.size = Vector2(float(gauge[2]) * 0.5, fh)
+		fill.color = MaltStorageArt.malt_colour(gv).lightened(0.15)
 		fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_vis_root.add_child(fill)
 
 		# Label under the silo
 		var lbl := Label.new()
-		lbl.position = Vector2(x - 18.0, 8.0)
+		lbl.position = Vector2(x - 18.0, y + 8.0)
 		lbl.size = Vector2(SILO_W + 36.0, 60.0)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lbl.add_theme_font_size_override("font_size", 10)
@@ -109,10 +116,8 @@ func _rebuild() -> void:
 				int(round(lbs)), int(cap)]
 		_vis_root.add_child(lbl)
 
-		i += 1
-
 	var hint := Label.new()
-	hint.position = Vector2(-10.0, -SILO_H - 24.0)
+	hint.position = Vector2(-10.0, 72.0)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint.text = "[E] Silo Yard"
 	hint.add_theme_font_size_override("font_size", 12)
@@ -186,18 +191,33 @@ func _open_menu() -> void:
 		none.text = "No silos yet — build one below."
 		none.add_theme_color_override("font_color", Color(0.7, 0.6, 0.5))
 		vbox.add_child(none)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, mini(sm.silos.size(), 4) * 66)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	vbox.add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(rows)
 	for silo in sm.silos:
 		var gv := String(silo["grain_var"])
 		var cap := int(sm.capacity_of(silo))
 		var row := Label.new()
 		if gv == "":
-			row.text = "• %s — empty  (%d lbs capacity)" % [sm.display_name_for(int(silo["id"])), cap]
+			row.text = "• %s — empty  (%s lbs capacity)" % [sm.display_name_for(int(silo["id"])), _commas(cap)]
 		else:
-			row.text = "• %s — %s: %d / %d lbs" % [
+			row.text = "• %s — %s: %s / %s lbs" % [
 				sm.display_name_for(int(silo["id"])), SiloManager.grain_display(gv),
-				int(round(float(silo["lbs"]))), cap]
+				_commas(int(round(float(silo["lbs"])))), _commas(cap)]
 		row.add_theme_font_size_override("font_size", 13)
-		vbox.add_child(row)
+		rows.add_child(row)
+		rows.add_child(_tip_in_row(int(silo["id"]), close))
+	var how := Label.new()
+	how.text = "Fill a silo from the malt house, by tipping bags in, or with a delivery (Supplies on the brewery computer). Each holds one malt until it's empty. Malt stays fresh in a silo, and you can pick it at the grain scale."
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	how.add_theme_font_size_override("font_size", 12)
+	how.add_theme_color_override("font_color", Color(0.7, 0.65, 0.5))
+	vbox.add_child(how)
 
 	vbox.add_child(HSeparator.new())
 
@@ -240,6 +260,33 @@ func _open_menu() -> void:
 	get_tree().current_scene.add_child(overlay)
 	if ms:
 		ms.focus_first_control(overlay)
+
+## Pick a bagged malt this silo takes, and tip all of it in.
+func _tip_in_row(silo_id: int, close: Callable) -> Control:
+	var sm = get_node("/root/SiloManager")
+	var store = get_node("/root/MaltStorage")
+	var row := HBoxContainer.new()
+	var pick := OptionButton.new()
+	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pick.clip_text = true
+	var vars: Array = store.grain_vars().filter(func(v): return store.bagged_lbs(v) >= 1.0 and sm.takes(silo_id, v))
+	vars.sort_custom(func(a, b): return store.bagged_lbs(a) > store.bagged_lbs(b))
+	for v: String in vars:
+		pick.add_item("%s: %d lb in bags" % [SiloManager.grain_display(v), int(store.bagged_lbs(v))])
+	row.add_child(pick)
+	var btn := Button.new()
+	btn.text = "Tip bags in"
+	btn.custom_minimum_size = Vector2(120, 34)
+	btn.disabled = vars.is_empty()
+	pick.disabled = vars.is_empty()
+	btn.pressed.connect(func():
+		var v: String = vars[pick.selected]
+		var n: float = store.bags_to_silo(silo_id, v, store.bagged_lbs(v))
+		GameManager.show_toast("%s lb of %s tipped into %s." % [_commas(int(round(n))), SiloManager.grain_display(v), sm.display_name_for(silo_id)])
+		close.call()
+		_open_menu.call_deferred())
+	row.add_child(btn)
+	return row
 
 ## 50000 → "50,000"
 static func _commas(n: int) -> String:

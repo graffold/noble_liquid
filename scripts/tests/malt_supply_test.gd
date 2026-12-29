@@ -19,6 +19,7 @@ func _run() -> void:
 	mss.pending_orders = []
 	inv.bought_malt_bands = {}
 	em.money = 10000.0
+	root.get_node("FixtureMover").gear = [["malt_pallet", 0.0, 0.0, false], ["malt_pallet", 0.0, 0.0, false]]   # room for 40 sacks
 
 	print("— prices —")
 	_check(is_equal_approx(mss.price_per_lb("clonewood", "two_row_lbs"), 0.55), "Clonewood base $0.55/lb")
