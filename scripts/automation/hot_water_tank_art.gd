@@ -1,4 +1,4 @@
-# hot_water_tank_art.gd — what's fitted to a hot water tank, and the water in its sight glass.
+# hot_water_tank_art.gd — what's fitted to a hot or cold water tank, and the water in its sight glass.
 # Drawn over the CellarGear picture on the floor, and with the tank itself (with_tank) in
 # the set-up menu, scaled up. Art: tools/blender/build_hot_water_tank.py.
 class_name HotWaterTankArt
@@ -50,7 +50,7 @@ func _draw() -> void:
 	if state.is_empty():
 		return
 	if with_tank:
-		_put("tank_big")
+		_put("tank_big_cold" if state["cold"] else "tank_big")
 	var foot := spot(GLASS)
 	var tall := GLASS_TALL * UP_PX * LevelControl.fill(state)
 	draw_rect(Rect2(foot.x - 1.2, foot.y - tall, 2.4, tall), WATER)
@@ -60,6 +60,8 @@ func _draw() -> void:
 		_put("part_control_box")
 	if state["radar"]:
 		_put("part_radar")
+	if state["empty"]:
+		_put("part_empty_sensor")
 	for k: String in ["low", "high"]:
 		if state[k]:
 			_put("part_sensor", GLASS.z + GLASS_TALL * float(state[k + "_at"]) - SENSOR.z)

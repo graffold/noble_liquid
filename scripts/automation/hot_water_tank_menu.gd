@@ -1,4 +1,4 @@
-# hot_water_tank_menu.gd — set up a hot water tank: fit parts, place the sensors, try it.
+# hot_water_tank_menu.gd — set up a hot or cold water tank: fit parts, place the sensors, try it.
 #   HotWaterTankMenu.open(gear_entry)
 # The tank keeps running while this is open (the rest of the game waits), so the player
 # sees at once what a change does.
@@ -55,7 +55,7 @@ func _ready() -> void:
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 7)
 	cols.add_child(v)
-	_label(v, "Hot Water Tank", 24, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
+	_label(v, "Cold Water Tank" if _s["cold"] else "Hot Water Tank", 24, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
 	_status = _label(v, "", 15)
 	v.add_child(HSeparator.new())
 	for part: String in LevelControl.PARTS:

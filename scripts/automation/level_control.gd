@@ -6,6 +6,7 @@
 # The player fits parts and sets heights; the control box follows them literally:
 #   contact sensors  low one dry → open the valve; high one wet → close it
 #   radar sensor     at or under start_at → open; at or over stop_at → close
+#   empty sensor     dry → stop whatever is drawing water, before its pump pulls air
 #   in between       the valve keeps doing whatever it was doing
 # Bad set-ups aren't refused. They click, run dry or overflow, and hint() says why.
 class_name LevelControl
@@ -17,6 +18,7 @@ const PIPE_LAG := 1.0        # game minutes before an opened valve brings water
 const STEP := 0.1            # game minutes per step
 const CLICK_MEMORY := 10.0   # game minutes the click count looks back over
 const CLICKY := 4.0          # more valve moves than this in that time = something's wrong
+const EMPTY_GAL := 3.0       # the empty sensor sits in the outlet and trips with this much left
 const AT_MIN := 0.03         # lowest / highest a sensor can sit (part of the tank)
 const AT_MAX := 0.95
 
@@ -26,15 +28,16 @@ const PARTS := {
 	"low": {"name": "Low sensor (contact)", "item": "contact_level_sensor", "buy": 60},
 	"high": {"name": "High sensor (contact)", "item": "contact_level_sensor", "buy": 60},
 	"radar": {"name": "Radar sensor", "item": "radar_level_sensor", "buy": 220},
+	"empty": {"name": "Empty sensor", "item": "empty_level_sensor", "buy": 50},
 	"valve": {"name": "Automatic valve", "item": "auto_valve", "buy": 130},
 	"box": {"name": "Control box", "item": "control_box", "buy": 150},
 }
 
 ## factory = bought ready to go: every part fitted for good, but still the player's to set.
-static func new_state(factory: bool) -> Dictionary:
+static func new_state(factory: bool, cold := false) -> Dictionary:
 	return {
 		"gal": 15.0, "open": false, "open_for": 0.0, "draining": false,
-		"factory": factory, "low": factory, "high": factory, "radar": false, "valve": factory, "box": factory,
+		"cold": cold, "factory": factory, "empty": factory, "low": factory, "high": factory, "radar": false, "valve": factory, "box": factory,
 		"low_at": 0.30, "high_at": 0.85, "start_at": 0.30, "stop_at": 0.90,
 		"clicks": 0.0, "spilling": false, "ran_dry": false,
 	}
@@ -45,6 +48,14 @@ static func fill(s: Dictionary) -> float:
 ## True when the control box is in charge of the valve.
 static func is_auto(s: Dictionary) -> bool:
 	return s["box"] and s["valve"] and (s["radar"] or s["low"] or s["high"])
+
+## True when the control box stops the water going out before the tank is bone dry.
+static func is_guarded(s: Dictionary) -> bool:
+	return s["box"] and s.get("empty", false)
+
+## Gallons that can be drawn right now.
+static func usable(s: Dictionary) -> float:
+	return maxf(float(s["gal"]) - (EMPTY_GAL if is_guarded(s) else 0.0), 0.0)
 
 static func set_open(s: Dictionary, on: bool) -> void:
 	if s["open"] == on:
@@ -88,7 +99,10 @@ static func step(s: Dictionary, minutes: float) -> bool:
 				gal += FILL_RATE * dt
 		if s["draining"]:
 			gal -= DRAIN_RATE * dt
-			if gal <= 0.0 and is_auto(s):
+			if is_guarded(s) and gal <= EMPTY_GAL:
+				s["draining"] = false
+				s["ran_dry"] = true
+			elif gal <= 0.0 and is_auto(s):
 				s["ran_dry"] = true
 		if gal > CAPACITY and not s["spilling"]:
 			s["spilling"] = true
@@ -98,7 +112,7 @@ static func step(s: Dictionary, minutes: float) -> bool:
 
 ## Something else in the brewery draws `gal` gallons. Returns how much it really got.
 static func take(s: Dictionary, gal: float) -> float:
-	var got := minf(gal, float(s["gal"]))
+	var got := minf(gal, usable(s))
 	s["gal"] = float(s["gal"]) - got
 	if got < gal and is_auto(s):
 		s["ran_dry"] = true
@@ -113,13 +127,15 @@ static func forget_mistakes(s: Dictionary) -> void:
 static func rule_text(s: Dictionary) -> String:
 	if not s["box"]:
 		return "No control box, so no rule yet. You open and close the supply by hand."
-	if s["radar"]:
-		return "Start filling at %d%%. Stop filling at %d%%." % [roundi(s["start_at"] * 100.0), roundi(s["stop_at"] * 100.0)]
 	var parts: Array[String] = []
-	if s["low"]:
+	if s["radar"]:
+		parts.append("Start filling at %d%%. Stop filling at %d%%." % [roundi(s["start_at"] * 100.0), roundi(s["stop_at"] * 100.0)])
+	elif s["low"]:
 		parts.append("When the low sensor is dry, open the valve.")
-	if s["high"]:
+	if s["high"] and not s["radar"]:
 		parts.append("When the high sensor is wet, close the valve.")
+	if s["empty"]:
+		parts.append("When the empty sensor is dry, stop the water going out.")
 	return "The control box has no sensor to listen to." if parts.is_empty() else " ".join(parts)
 
 ## What to look at next ("" = it's running well). Problems first, then missing parts.
@@ -142,6 +158,8 @@ static func hint(s: Dictionary) -> String:
 			return "The low sensor sits above the high one. Swap them over."
 	if float(s["clicks"]) > CLICKY:
 		return "The valve keeps clicking open and shut. Leave a bigger gap between the two levels."
+	if s["ran_dry"] and is_guarded(s):
+		return "The empty sensor had to stop the water. Start filling at a higher level."
 	if s["ran_dry"]:
 		return "It ran dry before the refill arrived. Start filling at a higher level."
 	return ""

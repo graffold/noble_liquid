@@ -172,7 +172,8 @@ static func _build() -> void:
 		_make("Raw Quartz & Copper Accents", "raw_quartz_copper_accents", AP, "4 quartz + 1 quartz crystal + 3 copper — backlit quartz sconce and hammered copper draft tower"),
 
 		# ── Automation parts (scripts/automation/) ───────────────
-		_make("Contact Level Sensor", "contact_level_sensor", AP, "1 stainless bar + 1 copper + 1 gasket — knows wet from dry; fit it at any height on a hot water tank"),
+		_make("Contact Level Sensor", "contact_level_sensor", AP, "1 stainless bar + 1 copper + 1 gasket — knows wet from dry; fit it at any height on a water tank"),
+		_make("Empty Sensor",         "empty_level_sensor",   AP, "1 iron bar + 1 copper + 1 gasket — sits in a tank's outlet and stops the water before the pump pulls air"),
 		_make("Radar Level Sensor",   "radar_level_sensor",   AP, "1 stainless bar + 2 copper + 1 silicon — reads how full a tank is; you set the levels"),
 		_make("Automatic Valve",      "auto_valve",           AP, "1 valve + 1 copper + 1 iron bar — opens and closes when a control box says so"),
 		_make("Control Box",          "control_box",          AP, "2 copper + 1 iron bar + 1 plank — listens to the sensors and works the valve"),

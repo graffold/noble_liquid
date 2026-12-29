@@ -28,19 +28,21 @@ func _process(_delta: float) -> void:
 ## Runs one tank (its gear entry) for `minutes`, and leaves a puddle if it overflows.
 func run(g: Array, minutes: float) -> void:
 	if LevelControl.step(g[4], minutes):
-		_puddle(Vector2(float(g[1]), float(g[2])))
+		_puddle(Vector2(float(g[1]), float(g[2])), "cold" if g[4].get("cold", false) else "hot")
 
-## The hot water tank with the most water in it ({} = none has any).
-func hot_water() -> Dictionary:
+## The hot (or cold) water tank with the most water to give ({} = none has any).
+func water_tank(cold: bool) -> Dictionary:
 	var best := {}
+	var most := 0.0
 	for g: Array in get_node("/root/FixtureMover").gear:
-		if g.size() > 4 and float(g[4]["gal"]) > float(best.get("gal", 0.0)):
+		if g.size() > 4 and g[4].get("cold", false) == cold and LevelControl.usable(g[4]) > most:
 			best = g[4]
+			most = LevelControl.usable(best)
 	return best
 
-func _puddle(at: Vector2) -> void:
+func _puddle(at: Vector2, kind: String) -> void:
 	var scene := get_tree().current_scene
 	if scene == null or scene.get_node_or_null("World/Brewery") == null:
 		return
 	get_node("/root/MessManager").spawn(at + Vector2(0, 40), 0, 0.1, 1.2, "Water", false)
-	get_node("/root/GameManager").show_toast("The hot water tank is overflowing!", 3.0)
+	get_node("/root/GameManager").show_toast("The %s water tank is overflowing!" % kind, 3.0)

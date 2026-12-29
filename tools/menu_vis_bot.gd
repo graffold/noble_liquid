@@ -315,9 +315,9 @@ func _pass() -> void:
 		for i in 5:
 			m._set_pct(cc.key(cell) + ":%d" % (i + 1), 20.0)
 		return m)
-	for kind in ["hot_water_tank", "hot_water_tank_auto"]:
+	for kind in ["hot_water_tank", "hot_water_tank_auto", "cold_water_tank_auto"]:
 		await _run("set up " + kind, "res://scripts/automation/hot_water_tank_menu.gd", func():
-			var state: Dictionary = load("res://scripts/automation/level_control.gd").new_state(kind.ends_with("auto"))
+			var state: Dictionary = load("res://scripts/automation/level_control.gd").new_state(kind.ends_with("auto"), kind.begins_with("cold"))
 			load("res://scripts/automation/hot_water_tank_menu.gd").open([kind, 0.0, 0.0, false, state])
 			return current_scene.get_node("HotWaterTankMenu"))
 	for state in ["the pot is empty", "a wash and a test are ready"]:
