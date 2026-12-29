@@ -30,6 +30,14 @@ func run(g: Array, minutes: float) -> void:
 	if LevelControl.step(g[4], minutes):
 		_puddle(Vector2(float(g[1]), float(g[2])))
 
+## The hot water tank with the most water in it ({} = none has any).
+func hot_water() -> Dictionary:
+	var best := {}
+	for g: Array in get_node("/root/FixtureMover").gear:
+		if g.size() > 4 and float(g[4]["gal"]) > float(best.get("gal", 0.0)):
+			best = g[4]
+	return best
+
 func _puddle(at: Vector2) -> void:
 	var scene := get_tree().current_scene
 	if scene == null or scene.get_node_or_null("World/Brewery") == null:

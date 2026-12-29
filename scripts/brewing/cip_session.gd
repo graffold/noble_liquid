@@ -80,6 +80,7 @@ const CAUSTIC_TEMP_BAKE_F: float   = 185.0    # effectiveness fully penalised he
 # Open-100% cold/hot line flow. Used both for the visible fill and so a player
 # can TIME the fill (e.g. clock a 5-gal bucket) instead of eyeballing.
 const WATER_FLOW_GPM: float = 20.0
+const TANK_FLOW_GPM: float = 40.0    # from the hot water tank: already hot, so it comes faster
 const BBL_TO_GAL: float = 31.0
 
 # ── Cleanliness → infection banding ─────────────────────────────────────────
