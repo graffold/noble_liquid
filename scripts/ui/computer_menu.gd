@@ -3172,7 +3172,7 @@ func _build_weigh_hops_tab() -> void:
 	page.add_child(title)
 
 	var desc := Label.new()
-	desc.text = "\nSelect a saved recipe below to see its hop bill, then hit Start Weighing.\nHops are weighed in ounces on the precision scale inside Cold Storage.\n"
+	desc.text = "\nSelect a saved recipe below to see its hop bill, then hit Start Weighing.\nUp to 20 lb of a hop is weighed on the table scale in Cold Storage. More than that goes on a floor scale.\n"
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(desc)
 

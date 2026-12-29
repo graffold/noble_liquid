@@ -165,6 +165,16 @@ func _pass() -> void:
 		return current_scene.get_node("BeerRackMenu"))
 	rack.queue_free()
 	cellar.reset()
+	await _run("weigh_hops", "res://scripts/brewing/weigh_hops_minigame.gd", func():
+		var m = load("res://scripts/brewing/weigh_hops_minigame.gd").new()
+		current_scene.add_child(m)
+		m.start([{"hop": "East Kent Goldings", "oz": 480.0, "timing": "60 min boil"}], "", 0)
+		m._start_weighing(0)
+		m._close_source_dialog()
+		m._pick_source({"kind": "home", "form": "whole_cone", "star": 4})      # the most lines it shows: several tubs, paused
+		m._do_pour(1.0)
+		m._stop_pour()
+		return m)
 	await _run("barrel_fill", "res://scripts/brewing/barrel_fill_minigame.gd", func():
 		var m = load("res://scripts/brewing/barrel_fill_minigame.gd").new()
 		current_scene.add_child(m)
