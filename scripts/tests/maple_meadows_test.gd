@@ -114,6 +114,71 @@ func _follow(way: PackedVector2Array, stop: bool = true, top: float = 19.0) -> A
 		await physics_frame
 	return [false, t / 60.0, float(off) / t]
 
+## Real hills, no road too steep, nothing floating or buried, and every car gets up the steepest climb from standing.
+func _hills() -> void:
+	print("- the hills -")
+	var land = _map.land
+	var low := INF
+	var high := -INF
+	var steep := []                                    # [how steep, where, which way is up, whose road]
+	for w in _map.ways:
+		var line : PackedVector2Array = w["line"]
+		for i in line.size() - 1:
+			var h : float = land.height(line[i])
+			low = minf(low, h)
+			high = maxf(high, h)
+			var way := (line[i + 1] - line[i]).normalized()
+			var up : float = land.lean(line[i]).dot(way)
+			steep.append([absf(up), line[i], way * signf(up), w["name"]])
+	steep.sort_custom(func(a, b): return a[0] > b[0])
+	_check(high - low > 20.0, "the roads climb %d m from the lowest to the highest" % (high - low))
+	_check(steep[0][0] < 0.22, "the steepest is %s, %d in 100" % [steep[0][3], steep[0][0] * 100])
+	var off := []
+	for b in land.buildings:
+		if b.mesh == land.parts["Peak"] or b.mesh == land.parts["Hill"]:
+			continue                                   # these are the scenery round the edge
+		var box : AABB = b.mesh.get_aabb()
+		for x in 3:
+			for z in 3:
+				var c : Vector3 = b.global_transform * Vector3(box.position.x + box.size.x * x / 2.0, 0, box.position.z + box.size.z * z / 2.0)
+				if absf(land.height(Vector2(c.x, c.z)) - c.y) > 0.2:
+					off.append("%s by %.1f m" % [c.round(), land.height(Vector2(c.x, c.z)) - c.y])
+	_check(land.buildings.size() > 40 and off.is_empty(), "all %d buildings stand level on the ground %s" % [land.buildings.size(), str(off.slice(0, 5))])
+	var wet := 0.0
+	for w in _map._b["land"]["water"]:
+		for p in BoroughMap.smooth(BoroughMap.points(w)):
+			wet = maxf(wet, absf(land.height(p)))
+	_check(wet < 0.1, "the creeks run level")
+	var space = _map.get_world_3d().direct_space_state
+	var wrong := 0
+	for i in range(0, steep.size(), 7):                # what cars drive on is the ground everything was put down on
+		var p : Vector2 = steep[i][1]
+		var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, land.height(p) + 0.5, p.y), Vector3(p.x, land.height(p) - 0.5, p.y), 1, [_map._van.get_rid()])
+		var hit : Dictionary = space.intersect_ray(q)
+		if absf(p.x) < 796 and absf(p.y) < 496 and (hit.is_empty() or absf(hit["position"].y - land.height(p)) > 0.05):
+			wrong += 1 if hit.is_empty() or not hit["collider"].name.begins_with("Mound") else 0
+	_check(wrong == 0, "the roads are where the ground is (%d wrong)" % wrong)
+	var was : int = _map._vehicle_index
+	var slow := []
+	var slowest := INF
+	for i in _map.VDB.all_types().size():
+		_map._vehicle_index = i
+		var at : Vector2 = steep[0][1] - steep[0][2] * 6.0
+		_map._spawn_van(Vector3(at.x, 0, at.y), atan2(-steep[0][2].x, -steep[0][2].y))
+		await _ticks(40)
+		var from : float = _map._van.position.y
+		_drive(1.0, 0.0)
+		await _ticks(240)
+		var speed : float = Vector2(_map._van.velocity.x, _map._van.velocity.z).length()
+		slowest = minf(slowest, speed)
+		if _map._van.position.y < from + 1.5 or speed < 6.0:
+			slow.append("%s %.1f m, %d m/s" % [_map.VDB.at(i).display_name, _map._van.position.y - from, speed])
+	_drive(0.0, 0.0)
+	_check(slow.is_empty(), "every car climbs it from a standstill, the slowest doing %d mph after 4 seconds %s" % [slowest * 2.24, str(slow)])
+	_map._vehicle_index = was
+	_map._spawn_van()
+	await _ticks(20)
+
 func _run() -> void:
 	await process_frame
 	var dr = root.get_node("DeliveryRoutes")
@@ -190,7 +255,7 @@ func _run() -> void:
 			var q := PhysicsShapeQueryParameters3D.new()
 			q.shape = SphereShape3D.new()
 			q.shape.radius = 1.5
-			q.transform.origin = Vector3(p.x, 2.0, p.y)
+			q.transform.origin = Vector3(p.x, _map.land.height(p) + 2.0, p.y)
 			q.exclude = [_map._van.get_rid()]
 			for hit in space.intersect_shape(q):
 				if hit["collider"].is_in_group("wall") and absf(p.x) < 796 and absf(p.y) < 496:
@@ -204,6 +269,8 @@ func _run() -> void:
 		for p in w["line"]:
 			ground[_map.surface_at(p)] = true
 	_check(["dirt", "gravel", "mud", "water"].all(func(k): return ground.has(k)), "it has dirt, gravel, mud and water to drive on")
+
+	await _hills()
 
 	print("- the deliveries -")
 	var money0 : float = root.get_node("EconomyManager").money

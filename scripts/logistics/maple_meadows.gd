@@ -21,6 +21,7 @@ const PLACES := {
 	"Sunday Table": ["Farmhouse", 1.1, 6.5], "The Harvest Stand": ["MarketStand", 1.0, 3.3, Vector3(0, 3.55, 3.33), 0.8, 6.8, "a83c2c"],
 	"Maple Sugar Shack": ["SugarShack", 1.0, 4.5], "Grange Hall": ["GrangeHall", 1.0, 7.5],
 }
+const SIDE_BARNS := ["Lonely Cloud Brewing Co", "Barn Again Brewing", "Griddle and Silo", "Odd Chirping Brewing", "The Loose Gate"]      # they need a bigger yard
 const JUMP_UP : float = 7.0              # a jump's mound: metres up, along the top, and down
 const JUMP_TOP : float = 2.5
 const JUMP_DOWN : float = 5.0
@@ -58,6 +59,9 @@ func _ready() -> void:
 	_build_environment()
 	land = FarmLand.new()
 	land.name = "Land"
+	land.hilly = true
+	land.span = SIZE + Vector2(64, 64)
+	land.hills = _b["land"]["hills"]
 	add_child(land)
 	_build_ground()
 	_build_roads()
@@ -69,6 +73,7 @@ func _ready() -> void:
 	_build_signs()
 	_plant()
 	_build_edges()
+	land.settle()                                     # everything is where it goes: shape the hills and put it all down
 	_build_hud()
 	_build_pause_menu()
 	_find_start()
@@ -105,14 +110,33 @@ func _build_environment() -> void:
 
 
 func _build_ground() -> void:
-	land.floor_box(Vector2.ZERO, SIZE * 2.0 + Vector2(900, 900))
+	for s in [-1.0, 1.0]:                             # the plain beyond the hills
+		for box in [Rect2(-1250, -950 if s < 0 else 564, 2500, 386), Rect2(-1250 if s < 0 else 864, -564, 386, 1128)]:
+			_plain(box)
 	land.patch([_forest], "forest", 0.01)
 	land.patch([_yard], "yard", 0.012)
 	for w in _b["land"]["water"]:
 		var line := BoroughMap.smooth(BoroughMap.points(w))
+		land.wet(line, 12.0, 60.0)
 		land.ribbon(line, 8.5, "verge", 0.02)
 		land.ribbon(line, 6.0, "water", 0.03)
 		_map_out(line, 6.0, "water", "water", 0.0)
+
+
+func _plain(box: Rect2) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = PlaneMesh.new()
+	mi.mesh.size = box.size
+	mi.material_override = land.ground("grass").duplicate()
+	mi.material_override.uv1_scale = Vector3(box.size.x / 6.0, box.size.y / 6.0, 1)
+	mi.position = Vector3(box.get_center().x, 0, box.get_center().y)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+## The car, the beacons and the names over the doors all ask how high the ground is.
+func _ground_y(x: float, z: float) -> float:
+	return land.height(Vector2(x, z))
 
 
 func _build_roads() -> void:
@@ -185,7 +209,7 @@ func _feel_ground() -> void:
 	_van.on_grass = made == ""
 	if made != "":
 		_van.loose = made
-	elif _van.is_on_floor() or _van.position.y < 2.0:
+	elif _van.is_on_floor() or _van.position.y < land.height(p) + 2.0:
 		land.flatten(p)
 
 
@@ -216,6 +240,8 @@ func _build_jump(j: Dictionary) -> void:
 	var b := Vector2(j["to"][0], j["to"][1])
 	var line : PackedVector2Array = ways.filter(func(w): return w["name"] == j["road"])[0]["line"]
 	var gap := a.distance_to(b) - 2.0 * (JUMP_UP + JUMP_TOP)
+	var out := (b - a).normalized() * 16.0
+	land.level(a - out, 6.0, 65.0, INF, b + out)      # level from run-up to landing, so you always make it over
 	for pair in [[a, b], [b, a]]:
 		var foot : Vector2 = BoroughMap.nearest([{"line": line}], pair[0])[0]
 		var dir : Vector2 = (BoroughMap.nearest([{"line": line}], pair[1])[0] - foot).normalized()
@@ -256,6 +282,7 @@ func _mound(foot: Vector2, dir: Vector2, gap: float) -> void:
 	body.position = Vector3(foot.x, 0, foot.y)
 	body.rotation.y = atan2(-dir.x, -dir.y)
 	add_child(body)
+	land.sit(body)
 	var lip := foot + dir * (JUMP_UP + 1.0)
 	var area := Area3D.new()
 	area.add_to_group("ramp")
@@ -267,6 +294,7 @@ func _mound(foot: Vector2, dir: Vector2, gap: float) -> void:
 	area.position = Vector3(lip.x, 2.4, lip.y)
 	area.rotation.y = body.rotation.y
 	add_child(area)
+	land.sit(area)
 	area.body_entered.connect(_take_off.bind(dir, gap))
 	for s in [-1.0, 1.0]:                             # bales mark the lip from a distance
 		var p : Vector2 = lip + dir.orthogonal() * s * (half + 1.3)
@@ -281,10 +309,12 @@ func _take_off(b: Node, dir: Vector2, gap: float) -> void:
 	var speed : float = dir.dot(Vector2(b.velocity.x, b.velocity.z))
 	if speed < 6.0:
 		return
-	var up := clampf((gap + 4.0) / (speed * (1.0 / b.AIR_GRAVITY_UP + 1.0 / sqrt(b.AIR_GRAVITY_UP * b.AIR_GRAVITY_DOWN))), 3.5, 12.5)
+	var hang : float = 1.0 / b.AIR_GRAVITY_UP + 1.0 / sqrt(b.AIR_GRAVITY_UP * b.AIR_GRAVITY_DOWN)      # seconds in the air for each m/s up
+	var up := clampf((gap + 4.0) / (speed * hang), 3.5, 12.5)
 	b.launch(1.0)
 	b.velocity.y = up
 	b._susp_vel = up
+	b._jump_lock = up * hang * 0.85                   # or the pull that holds the car to the road drags it down halfway over
 
 
 # ── buildings ────────────────────────────────────────────────────────────────
@@ -302,6 +332,8 @@ func _way(p: Vector2, gap: float = 0.0) -> bool:
 
 ## Your own ground, laid out like the yard you walk around: brewery, sour barn, malt house, creek, cave and forest.
 func _build_yard() -> void:
+	land.level(Vector2(618, 0), 82.0, 60.0, 0.0, Vector2(618, 70))
+	land.level(Vector2(733, 50), 30.0, 40.0, 0.0)
 	land.patch([PackedVector2Array([Vector2(576, 78), Vector2(638, 78), Vector2(638, 104), Vector2(616, 104), Vector2(616, 130), Vector2(606, 130), Vector2(606, 104), Vector2(576, 104)])], "gravel", 0.03)
 	land.patch([PackedVector2Array([Vector2(552, 80), Vector2(570, 80), Vector2(570, 104), Vector2(552, 104)])], "soil", 0.03)
 	var home := land.build("HomeBrewery", Vector2(598, 56), 0.0)
@@ -334,6 +366,7 @@ func _build_places() -> void:
 		var out : Vector2 = (near[0] - Vector2(s["at"][0], s["at"][1])).normalized()
 		var p : Vector2 = near[0] - out * (near[1]["half"] + 7.0 + made[2] * made[1])
 		var along := out.orthogonal()
+		land.level(p, 32.0 if s["name"] in SIDE_BARNS else 20.0, 60.0)
 		var node := land.build(made[0], p, _facing(out), made[1])
 		if made.size() > 3:
 			land.words(node, s["name"], made[3], made[4], made[6], made[5])
@@ -392,6 +425,7 @@ func _build_signs() -> void:
 # ── fun stops ────────────────────────────────────────────────────────────────
 
 func _build_fun() -> void:
+	land.level(Vector2(-640, 160), 12.0, 60.0)
 	land.build("Windmill", Vector2(-640, 160), 0.0, 1.3)
 	_keep.append([Vector2(-640, 160), 20.0])
 	# the covered bridge stands where Creek Lane meets the water; its floor is the road
@@ -401,12 +435,15 @@ func _build_fun() -> void:
 		for k in creek.size() - 1:
 			var hit = Geometry2D.segment_intersects_segment(lane[i], lane[i + 1], creek[k], creek[k + 1])
 			if hit != null:
+				land.level(hit, 17.0, 45.0, 0.0)
 				var yaw := _facing((lane[i] - lane[i + 1]).normalized())
 				land.build("CoveredBridge", hit, yaw, 1.15, false)
 				for s in [-1.0, 1.0]:
 					land.barrier(hit + Vector2(4.95 * s, 0).rotated(-yaw), Vector3(0.4, 5.0, 23.0), yaw)
 				_keep.append([hit, 16.0])
 	_build_maze()
+	land.level(FAIR, 52.0, 50.0)
+	land.level(OVAL, 60.0, 50.0)
 	land.build("Ferris", FAIR, 0.0)
 	for t in [Vector2(-34, 6), Vector2(30, 14), Vector2(-14, 26), Vector2(44, -14)]:
 		land.build("Tent", FAIR + t, 0.0)
@@ -486,19 +523,17 @@ func _plant() -> void:
 		if w["kind"] == "shortcut" or _farms >= 16 or not _open_ground(p, 14.0) or not _open_ground(p - along * 16.0, 10.0) or not _way(p, 70.0):
 			continue
 		_farms += 1
+		land.level(p - along * 10.0, 24.0, 60.0)
 		_beside("Farmhouse" if i % 3 else "Barn", p, out, 0.9)
 		_beside("Barn" if i % 3 else "Silo", p - along * 20.0 - out * 4.0, out, 0.85)
 		_keep.append([p - along * 8.0, 24.0])
 		land.stand("HayWagon", p + along * 9.0 + out * 4.0, _facing(along), 1.5)
 		land.stand("Scarecrow" if i % 2 else "Pumpkins", p + along * 13.0, _facing(out))
-	var beds := {"crop": [], "soil": [], "stubble": [], "pasture": []}
 	var rows := {"CornRow": PackedVector2Array(), "WheatRow": PackedVector2Array(), "Pumpkins": PackedVector2Array(), "RoundBale": PackedVector2Array()}
 	var trees := {"Maple": PackedVector2Array(), "MapleGold": PackedVector2Array(), "Oak": PackedVector2Array()}
 	for x in range(-800, 800, 48):
 		for z in range(-500, 500, 36):
-			_field(Rect2(x + 2, z + 2, 44, 32), beds, rows, 0)
-	for look in beds:
-		land.patch(beds[look], look, 0.015)
+			_field(Rect2(x + 4, z + 4, 44, 32), rows, 0)
 	land.plant("CornRow", rows["CornRow"], _rng, 0.08, [0.85, 1.1], 150.0, true)
 	land.plant("WheatRow", rows["WheatRow"], _rng, 0.04, [0.85, 1.15], 110.0, true)
 	land.plant("Pumpkins", rows["Pumpkins"], _rng, 3.0, [0.8, 1.2], 130.0, true)
@@ -542,20 +577,18 @@ func _in_field(p: Vector2) -> bool:
 
 
 ## One field. If a road or a building is in the way, try its four quarters.
-func _field(r: Rect2, beds: Dictionary, rows: Dictionary, deep: int) -> void:
+func _field(r: Rect2, rows: Dictionary, deep: int) -> void:
 	for x in 5:
 		for z in 5:
 			if not _open_ground(r.position + Vector2(x, z) * r.size / 4.0, 3.5):
 				if deep == 0:
 					for q in 4:
-						var half := r.size * 0.5
-						_field(Rect2(r.position + half * Vector2(q % 2, q / 2) + Vector2.ONE, half - Vector2(2, 2)), beds, rows, 1)
+						_field(Rect2(r.position + Vector2(24 * (q % 2), 16 * (q / 2)), Vector2(20, 16 if q / 2 else 12)), rows, 1)
 				return
 	_fields.append(r)
-	var poly := PackedVector2Array([r.position, r.position + Vector2(r.size.x, 0), r.end, r.position + Vector2(0, r.size.y)])
 	var pick := _rng.randf()
 	var crop := "CornRow" if pick < 0.27 else ("WheatRow" if pick < 0.5 else ("Pumpkins" if pick < 0.62 else ("RoundBale" if pick < 0.76 else "")))
-	beds["crop" if crop == "CornRow" else "soil" if crop == "Pumpkins" or pick > 0.92 else ("stubble" if crop != "" else "pasture")].append(poly)
+	land.paint(r, "crop" if crop == "CornRow" else "soil" if crop == "Pumpkins" or pick > 0.92 else ("stubble" if crop != "" else "pasture"))
 	var gap : Vector2 = {"CornRow": Vector2(3, 2.6), "WheatRow": Vector2(3, 1.6), "Pumpkins": Vector2(4.4, 4), "RoundBale": Vector2(14, 13)}.get(crop, Vector2.ZERO)
 	if crop == "":
 		return
@@ -581,12 +614,12 @@ func _on_trail(p: Vector2) -> bool:
 ## The mountain, the hills all round, and a wall you can't see where the map stops.
 func _build_edges() -> void:
 	for m in [[806, 34, 0.95], [838, 128, 0.7], [842, -78, 1.05], [812, -190, 0.8], [858, 238, 0.95], [838, 350, 1.0], [880, 460, 0.9]]:
-		land.build("Peak", Vector2(m[0], m[1]), m[0] * 0.7, m[2])
+		land.build("Peak", Vector2(m[0], m[1]), m[0] * 0.7, m[2]).position.y -= 2.0      # their feet are well in the ground
 	for i in 34:
 		var a := i * TAU / 34.0
 		var p := Vector2(cos(a) * (SIZE.x + 190.0), sin(a) * (SIZE.y + 190.0))
 		if p.x < 700.0:
-			land.build("Hill", p, a * 3.0, _rng.randf_range(1.2, 2.2), false)
+			land.build("Hill", p, a * 3.0, _rng.randf_range(1.2, 2.2), false).position.y -= 3.5
 	for s in [-1.0, 1.0]:
 		land.barrier(Vector2(SIZE.x * s, 0), Vector3(2, 30, SIZE.y * 2.0), 0.0)
 		land.barrier(Vector2(0, SIZE.y * s), Vector3(SIZE.x * 2.0, 30, 2), 0.0)

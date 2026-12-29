@@ -1144,7 +1144,7 @@ func _sample_wheels() -> void:
 	# ledge, the car tipped onto two wheels), means that tyre is NOT touching.
 	for k in _corner_rel:
 		_corner_rel[k] = clampf((float(hits[k]) if hits[k] != null else _ground_y) - _ground_y, -hl * 2.0, hl * 2.0)
-	var dt_phys : float = 1.0 / float(Engine.physics_ticks_per_second)
+	var dt_phys : float = get_physics_process_delta_time()      # right in slow motion and in sped-up tests too
 	_ground_vel = 0.0 if _prev_gy == INF else clampf((_ground_y - _prev_gy) / dt_phys, -40.0, 40.0)
 	_prev_gy = _ground_y
 	var lift : float = o.y - _ground_y
