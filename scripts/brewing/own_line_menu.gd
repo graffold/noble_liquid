@@ -225,6 +225,9 @@ func _fill_side() -> void:
 			kinds.sort_custom(func(a: int, b: int) -> bool: return LineSim.LEVELS[picked][a]["price"] < LineSim.LEVELS[picked][b]["price"])
 			for n: int in kinds:
 				_kind_side(picked, n)
+		if picked == "packer" and _sim().own_cell():
+			var build := _button(_side, "Build the packing table", _build_table)
+			_side.move_child(build, 0)
 		if picked == "packer":
 			var arm := _button(_side, "", _toggle_stacker)
 			_label(_side, "Lifts finished cases onto the pallet, twelve at a time, so nobody has to.", 12, NLStyle.CHALK_SOFT)
@@ -371,14 +374,27 @@ func _kind_side(m: String, n: int) -> void:
 	_label(_side, k["about"], 12, NLStyle.CHALK_SOFT)
 	_live.append(func() -> void:
 		var mine := _sim().level(m) == n
-		b.text = "%s  %s" % [k["name"], "(fitted)" if mine else _price(k["price"])]
+		var cost: int = k["price"] + (PackCell.price(_table()) if m == "packer" and n == LineSim.CELL else 0)
+		b.text = "%s  %s" % [k["name"], "(fitted)" if mine else _price(cost)]
 		b.modulate.a = 1.0 if mine else 0.75)
+
+func _table() -> Dictionary:
+	return line.own.get("cell", {})
 
 func _price(n: int) -> String:
 	return "$%d" % n if n > 0 else "free"
 
 func _set_kind(m: String, n: int) -> void:
 	_pay(_sim().set_level.bind(m, n), _sim().set_level.bind(m, _sim().level(m)))
+	if m == "packer":
+		_fill_side()
+
+func _build_table() -> void:
+	PackCellMenu.open(line, self)
+
+func back_from_table() -> void:
+	_settled()
+	(_tabs["packer"] as Button).grab_focus()
 
 func _belt_side(i: int) -> void:
 	var words := _label(_side, "", 14)

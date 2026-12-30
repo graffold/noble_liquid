@@ -168,6 +168,14 @@ func _packed() -> void:
 	live["packs"] = int(live["packs"]) + 6
 	_count("packer", 6)
 
+## Seconds between two in single file on belt `i`.
+func belt_gap(i: int) -> float:
+	return GAP / float(belt(i)["speed"])
+
+## What's on the player's own table goes back to be packed by hand.
+func clear_cell() -> void:
+	live["packs"] = int(live["packs"]) + cell.sweep_up()
+
 func own_cell() -> bool:
 	return level("packer") == CELL
 
@@ -508,7 +516,7 @@ func top_speed(m: String) -> float:
 			return minf(roll / (roll * takes(m) / bite(m) + float(kind(m).get("change", 0.0))), minf(float(belt(1)["speed"]), float(belt(2)["speed"]) * across(2)) / GAP)
 	var stack := STACK_S / 12.0
 	if own_cell():
-		var cell_: float = maxf(cell.best(GAP / float(belt(2)["speed"])), 0.01)
+		var cell_: float = maxf(cell.best(belt_gap(2)), 0.01)
 		return cell_ if own.get("stacker", false) else minf(cell_, 1.0 / stack)
 	var pack := takes(m) / bite(m)
 	return minf(1.0 / (pack if own.get("stacker", false) else (pack + stack if by_hand(m) else maxf(pack, stack))), float(belt(2)["speed"]) / GAP)
@@ -799,10 +807,10 @@ func _packer_cell(dt: float, last: bool) -> int:
 	var hand := _at("packer") > 0.0
 	var was: int = cell.live["items"].size() + int(live["packs"])
 	if int(live["packs"]) < 24:
-		cell.step(dt, _take.bind(2), GAP / float(belt(2)["speed"]), hand)
+		cell.step(dt, _take.bind(2), belt_gap(2), hand)
 	if last and int(live["ready"]) == 0:                  # the last few get packed by hand
-		live["packs"] = int(live["packs"]) + cell.sweep_up()
-	var state := BUSY if float(cell.live["wait"]) < 1.2 or cell.live["items"].size() + int(live["packs"]) != was else (WAITING if on_belt(2).is_empty() else STUCK)
+		clear_cell()
+	var state := BUSY if float(cell.live["idle"]) < 1.2 or cell.live["items"].size() + int(live["packs"]) != was else (WAITING if on_belt(2).is_empty() else STUCK)
 	if cell.is_jammed():
 		if not hand:
 			return NO_HANDS
@@ -824,8 +832,8 @@ func _packer_cell(dt: float, last: bool) -> int:
 func set_level(m: String, n: int) -> void:
 	if not own.has("levels"):
 		own["levels"] = {}
-	if m == "packer":                 # what's on the player's own table goes back to be packed
-		live["packs"] = int(live["packs"]) + cell.sweep_up()
+	if m == "packer":
+		clear_cell()
 	own["levels"][m] = clampi(n, 0, LEVELS[m].size() - 1)
 	if m == "labeler":
 		live["roll"] = kind(m).get("roll", 1)

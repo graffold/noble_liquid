@@ -430,6 +430,8 @@ static func price(d: Dictionary) -> int:
 			n += LineSim.LEVELS[m][int(d["levels"][m])]["price"]
 	for h: String in d.get("heads", {}):
 		n += maxi(int(d["heads"][h]) - int(LineSim.HEADS[h]["start"]), 0) * int(LineSim.HEADS[h]["price"])
+	if int(d["levels"].get("packer", 0)) == LineSim.CELL:
+		n += PackCell.price(d.get("cell", {}))
 	n += LineSim.STACKER_PRICE if d.get("stacker", false) else 0
 	return roundi(n)
 

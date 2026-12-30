@@ -670,9 +670,16 @@ func _packing(piece: Array) -> void:
 	var at := spot(piece)
 	var dir := way(piece)
 	if dir.y == 0.0:
-		_machine("packer", "bot_t0_pack", piece, 74.0)
+		if sim.own_cell():
+			_ours("packer", "packer_3", at, dir, 74.0)
+		else:
+			_machine("packer", "bot_t0_pack", piece, 74.0)
 	else:
-		_ours("packer", "packer", at, dir, 74.0)
+		_ours("packer", "packer_3" if sim.own_cell() else "packer", at, dir, 74.0)
+	if sim.own_cell():
+		for it: Array in sim.cell.live["items"]:
+			var p := at + dir * (-19.0 + float(it[0]) * 5.0) + turned(dir, 0.0, (float(it[1]) - 3.0) * 4.0)
+			_add(p.y + 0.1, _container.bind(p, BELT, 2))
 	var loose: int = int(sim.live["six"]) if float(sim.live["pack_t"]) <= 0.0 else 6
 	for k in loose:
 		var p := at + dir * (-14.0 + (k % 3) * 9.0) + turned(dir, 0.0, -5.0 + (k / 3) * 9.0)

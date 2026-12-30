@@ -37,7 +37,7 @@ const TOLD := {"rod": {"up": "comes up", "down": "goes down"}, "pusher": {"push"
 const DIRS := [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
 
 var cell: Dictionary
-var live: Dictionary
+var live: Dictionary           # items: [x, y, from x, from y, seconds left, of how many]
 var packed: Callable = func() -> void: pass          # six are in a carrier
 var _at := {}                    # square → container
 var _said: Array = []            # [part id, what], this step
@@ -53,8 +53,10 @@ func _init(state: Dictionary) -> void:
 
 ## Clear the table and put every part back to how it starts.
 func reset() -> void:
-	cell["live"] = {"items": [], "gap": 0.0, "parts": {}, "jams": 0, "sixes": 0, "wait": 0.0}
-	live = cell["live"]
+	if not cell.has("live"):
+		cell["live"] = {}
+	live = cell["live"]                    # the same one, since every picture of the line shares it
+	live.merge({"items": [], "gap": 0.0, "parts": {}, "jams": 0, "sixes": 0, "wait": 0.0, "idle": 0.0}, true)     # wait: seconds with no room for the next one; idle: since one came
 
 # ── Parts ─────────────────────────────────────────────────────────
 
@@ -122,10 +124,15 @@ func problem(p: Dictionary) -> String:
 			return "There's a %s there already." % str(PARTS[o["k"]]["name"]).to_lower()
 	return ""
 
-## Puts a part down (and a plate under what needs one). Returns its id, or -1.
-func add(k: String, c: Vector2i, opts := {}) -> int:
+## A new one, not put down yet.
+func fresh(k: String, c: Vector2i) -> Dictionary:
 	var p := {"k": k, "x": c.x, "y": c.y, "id": int(cell["next"])}
 	p.merge({"pusher": {"d": 3, "n": 3}, "carrier": {"d": 0}, "divider": {"n": 3}, "counter": {"n": 6}, "rod": {"up": false}}.get(k, {}))
+	return p
+
+## Puts a part down (and a plate under what needs one). Returns its id, or -1.
+func add(k: String, c: Vector2i, opts := {}) -> int:
+	var p := fresh(k, c)
 	p.merge(opts, true)
 	if problem(p) != "":
 		return -1
@@ -206,14 +213,19 @@ func step(dt: float, offer: Callable, gap: float, hand: bool) -> void:
 			"pusher": _pusher(p, dt, hand)
 			"carrier": _carrier(p, dt)
 	live["gap"] = maxf(float(live["gap"]) - dt, 0.0)
-	live["wait"] = float(live["wait"]) + dt
-	if float(live["gap"]) <= 0.0 and _open(ENTRY) and (not _at.has(ENTRY) or _can_shove(ENTRY)) and offer.call():
+	live["idle"] = float(live["idle"]) + dt
+	var room := _open(ENTRY) and (not _at.has(ENTRY) or _can_shove(ENTRY))
+	if float(live["gap"]) <= 0.0 and room:
+		live["wait"] = 0.0
+	else:
+		live["wait"] = float(live["wait"]) + dt
+	if float(live["gap"]) <= 0.0 and room and offer.call():
 		if _at.has(ENTRY):
 			_shove(ENTRY, gap)
-		_place([ENTRY.x, ENTRY.y, ENTRY.x - 1, ENTRY.y, gap], ENTRY)
+		_place([ENTRY.x, ENTRY.y, ENTRY.x - 1, ENTRY.y, gap, gap], ENTRY)
 		live["items"].append(_at[ENTRY])
 		live["gap"] = gap
-		live["wait"] = 0.0
+		live["idle"] = 0.0
 	for p: Dictionary in parts("beam"):
 		var sees: bool = _at.has(at(p)) and float(_at[at(p)][4]) <= 0.0
 		if sees != bool(now(p)["seen"]):
@@ -280,6 +292,7 @@ func _move(c: Vector2i, to: Vector2i, secs: float) -> void:
 	it[0] = to.x
 	it[1] = to.y
 	it[4] = secs
+	it[5] = secs
 	_place(it, to)
 
 func _place(it: Array, c: Vector2i) -> void:
