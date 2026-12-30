@@ -113,6 +113,18 @@ func _people() -> void:
 	down.give_job("unload", 0)
 	down.step(20.0)
 	_check(not down._fallen(0) and int(down.live["since"].get("unload", 0)) > 0, "...until someone picks it up")
+	# the last ones come off while someone's out for more
+	var out := _line([240, 200, 100])
+	var left := [0]
+	out.take_empty = func() -> bool:
+		left[0] += 1
+		return left[0] <= 2
+	out.step(10.0)
+	out.person(0)["away"] = "empties"
+	out.step(150.0)
+	_check(not out.has_beer() and int(out.live["cases"]) == 2 and not out.is_finished(), "empty, but it waits for whoever is fetching empties")
+	out.back(0, "empties")
+	_check(out.is_finished(), "...and with nobody out it's done")
 	# labelers
 	for n in LineSim.LEVELS["labeler"].size():
 		var l := _line([240, 200, 100], {"labeler": n, "unload": 2, "packer": 2}, {"across": [3, 3, 1]})
