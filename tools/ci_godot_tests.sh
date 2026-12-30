@@ -108,6 +108,7 @@ say ""
 say "**Problems: $problems**"
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"; fi
+[ -n "$scan_errs$fails" ] && printf '%s\n%s\n' "$scan_errs" "$fails"          # in the run's own log too
 echo "Health Bot: $passed/$total tests passed, $problems problem(s). Report: bot_reports/health_ci.md"
 [ "$problems" -gt 125 ] && problems=125
 exit "$problems"
