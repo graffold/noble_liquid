@@ -313,6 +313,7 @@ func _run() -> void:
 	load("res://scripts/brewing/filler_close_up.gd").open(bot, panel)
 	await _wait(2)
 	var inside = host.get_node("FillerCloseUp")
+	inside.test.rng.seed = 5
 	var real: int = bot.own["live"].get("rejects", 0)
 	var purse: float = em.money
 	inside._buy("gate", 2)
