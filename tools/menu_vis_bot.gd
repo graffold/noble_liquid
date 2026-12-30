@@ -267,6 +267,11 @@ func _pass() -> void:
 		return d._layer, func(l):
 		l.get_parent()._open_elsewhere(l.get_parent()._destinations())
 		return "somewhere else")
+	await _run("car door: one borough", "res://scripts/logistics/car_door.gd", func():
+		var d = load("res://scripts/logistics/car_door.gd").new()
+		current_scene.add_child(d)
+		d._open_borough(d.BOROUGHS[0])
+		return d._layer)
 	await _run("deliveries done", "res://scripts/ui/deliveries_done_card.gd", func():
 		var info := { "money": 1234.0, "stops": [], "not_loaded": 3, "signed": ["Bluffside Stadium Concessions", "Hill Park Farmers' Market"], "shops": [] }
 		for i in 9:              # the longest card: more stops than it lists, new shops, three that need everything
