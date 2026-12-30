@@ -397,7 +397,10 @@ func _heads_side(h: String) -> void:
 		var s := _sim()
 		var n := s.heads(h)
 		var air := float(s.live.get("cap_air", 0.0)) if h == "cap" else 0.0
+		var stale := float(s.live.get("wait_air", 0.0)) if h == "purge" else 0.0
 		about.text = LineSim.HEADS[h]["about"] if air < 0.08 else "Not all are closed on foam, so about %d%% keep air in. Look inside to see it." % roundi(air * 100.0)
+		if stale > 0.08:
+			about.text = "Purged ones wait too long for beer, so about %d%% of the CO2 gets out again. Look inside to see it." % roundi(stale * 100.0)
 		words.text = "%s\nup to %.0f a min" % [s.head_name(h), s.per_minute(s.head_speed(h))]
 		words.add_theme_color_override("font_color", NLStyle.GOLD if h == s.slowest_heads() else NLStyle.CHALK)
 		count.text = str(n)
@@ -425,7 +428,7 @@ func _set_ring(on: bool) -> void:
 		return
 	_sim().live["heads"] = {}
 	_sim().live.erase("ring")
-	for k: String in ["waste", "air", "cap_air", "slip"]:
+	for k: String in ["waste", "air", "cap_air", "wait_air", "slip"]:
 		_sim().live[k] = 0.0
 	_settled()
 	_fill_side()

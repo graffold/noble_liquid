@@ -9,9 +9,11 @@
 #   eyes    which places have a sensor (EYES): nothing starts until each one sees something there
 #   foam    seconds from full to capped. Beer foams up when the tube leaves it; a cap that comes
 #           down on foam shuts no air in, one that's too early or too late does
-#   jet     a fine water jet at the cappers makes it foam again, however long it has waited
+#   jet     a fine water jet at the cappers makes it foam again
 #   drive   what moves the heads (HeadDrive)
 #   guides  bells on the heads that nudge a mouth into line
+# Nothing can wait for ever: a purged one lets air back in (leaked), a full one takes it up while
+# it stands open (open_air). So a hold-up anywhere further on costs beer here.
 # A line without it (the ready-made ones) is always lined up.
 #
 # Each row of heads keeps where it all stood when it last started: off = mm along the line, by
@@ -37,6 +39,10 @@ const FOAM_UP := 0.5               # seconds until the foam is at the top
 const FOAM_STAYS := 0.15           # ...how long it stays there
 const FOAM_FALLS := 1.0            # ...and until it's all gone again
 const FOAM_MOST := 1.5             # the longest the player can wait
+const PURGE_HOLDS := 6.0           # seconds a purged one stays full of CO2 while it waits for beer
+const PURGE_GONE := 10.0           # ...and then until it's full of air again
+const OPEN_HOLDS := 5.0            # seconds a full one can stand open before the beer itself takes up air
+const OPEN_GONE := 12.0            # ...and then until it couldn't be worse. No foam jet helps against that
 const STAR := 4                    # the star wheel, in GATES
 const SEES := 9.0                  # mm off that a sensor still calls "here"
 const OFF_MOST := 6.0              # how far the player can set pitch and side wrong
@@ -85,6 +91,14 @@ static func foam(t: float) -> float:
 		return clampf(t / FOAM_UP, 0.0, 1.0)
 	return clampf(1.0 - (t - FOAM_UP - FOAM_STAYS) / FOAM_FALLS, 0.0, 1.0)
 
-## How much of the room above the beer is air when it's closed `t` seconds after filling.
+## How much air it has in it when it's closed `t` seconds after filling: in the room above the
+## beer (foam pushes that out), and what the beer itself took up standing open.
 static func air_in(a: Dictionary, t: float) -> float:
-	return 0.0 if a.get("jet", false) else 1.0 - foam(t)
+	return 1.0 - (1.0 if a.get("jet", false) else foam(t)) * (1.0 - open_air(t))
+
+static func open_air(t: float) -> float:
+	return clampf((t - OPEN_HOLDS) / OPEN_GONE, 0.0, 1.0)
+
+## How much of the CO2 in a purged one has made way for air after `t` seconds.
+static func leaked(t: float) -> float:
+	return clampf((t - PURGE_HOLDS) / PURGE_GONE, 0.0, 1.0)

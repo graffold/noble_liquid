@@ -547,7 +547,7 @@ func _foam_wait() -> float:
 
 ## The share of its room for air that's shut in with the beer: missed by the purge, or closed off the foam.
 func air_share() -> float:
-	return 1.0 - (1.0 - float(live.get("air", 0.0))) * (1.0 - float(live.get("cap_air", 0.0)))
+	return 1.0 - (1.0 - float(live.get("air", 0.0))) * (1.0 - float(live.get("cap_air", 0.0))) * (1.0 - float(live.get("wait_air", 0.0)))
 
 func _settle() -> float:
 	return float(align().get("settle", 0.0))
@@ -614,6 +614,21 @@ func _clear_slip(dt: float) -> void:
 	if float(live.get("slip", 0.0)) > 0.0 and _at("filler") > 0.0:
 		_mark("filler")
 		live["slip"] = float(live["slip"]) - dt * _at("filler")
+
+## The purged ones waiting for beer: seconds since each was purged, first in line first.
+func purged() -> Array:
+	var w: Array = row("purge").get_or_add("ages", [])
+	while w.size() < int(row("purge")["out"]) + int(row("fill")["in"]):
+		w.append(0.0)
+	return w
+
+## `n` of them get their beer now.
+func _waited(n: int) -> void:
+	var w := purged()
+	for k in n:
+		var t := float(w.pop_front())
+		live["wait_t"] = t
+		live["wait_air"] = lerpf(float(live.get("wait_air", 0.0)), HeadAlign.leaked(t), 0.03)
 
 ## What's at a row of heads: waiting to start, being worked on, done.
 func row(h: String) -> Dictionary:
@@ -815,6 +830,9 @@ func _filler(dt: float) -> int:
 	_clear_slip(dt)
 	_mend(dt)
 	row("fill")["since"] = float(row("fill").get("since", 0.0)) + dt
+	var waiting := purged()
+	for k in waiting.size():
+		waiting[k] = float(waiting[k]) + dt
 	for h: String in HEADS:
 		busy = _work(h, dt) or busy
 	var purge := row("purge")
@@ -850,6 +868,8 @@ func _filler(dt: float) -> int:
 			filled += 1
 		live["dry"] = filled < want
 		if filled > 0:
+			if not align().is_empty():
+				_waited(filled)
 			_start("fill", filled)
 			_count("filler", filled)
 	last = (last and held("fill") == 0) or (bool(live["dry"]) and fill["work"] + fill["out"] == 0)
@@ -1432,6 +1452,15 @@ func align_hint(inside := false) -> String:
 		return "The %s need more power than their %s has, so caps leak and it wears out fast. Fit a stronger motor." % [head_name("cap").to_lower(), str(HeadDrive.kind(drive(), HeadDrive.motor(drive(), "cap"))["name"]).to_lower()]
 	if maxf(strain("purge"), strain("fill")) > 1.0:
 		return "One motor has too many heads to move, so it's slow and wears out fast."
+	if inside and float(live.get("wait_air", 0.0)) > 0.08:
+		var them := "Purged %s wait too long for beer, so air gets back in. " % thing()
+		if heads("purge") > heads("fill"):
+			return them + "You purge more at once than you can fill: take purge heads off, or add fill heads."
+		if head_speed("cap") < head_speed("fill"):
+			return them + "The fill heads can't take the next row until this one is closed: more %s would help." % head_name("cap").to_lower()
+		return them + "Something keeps holding the filler up: a full belt after it, a motor that gives out, or nobody there."
+	if inside and align().get("jet", false) and float(live.get("cap_air", 0.0)) > 0.08:
+		return "Full %s stand open too long before they're closed, and the beer takes up air. A foam jet can't help with that: they need a cap sooner. More %s, or find what holds them up." % [thing(), head_name("cap").to_lower()]
 	if inside and float(live.get("cap_air", 0.0)) > 0.08:
 		var first := _foam_wait() + head_takes("cap")
 		if first < HeadAlign.FOAM_UP * 0.92:

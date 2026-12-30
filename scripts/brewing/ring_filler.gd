@@ -175,6 +175,8 @@ static func hint(sim: LineSim) -> String:
 		return "They get to the cappers before the foam is up, so air stays in. Move the cappers further round the star wheel."
 	if not r["jet"] and float(t["foam"]) > HeadAlign.FOAM_UP + HeadAlign.FOAM_STAYS + 0.08:
 		return "The foam has dropped by the time they get to the cappers. Move the cappers closer, turn it faster, or fit a foam jet."
+	if r["jet"] and float(sim.live.get("cap_air", 0.0)) > 0.08:
+		return "It keeps having to stop, so full ones stand open too long and the beer takes up air. A foam jet can't help with that. Turn it slower, so it never has to stop."
 	if float(sim.live.get("cap_air", 0.0)) > 0.08:
 		return "It keeps having to stop because the belt after it is full, and then the foam drops before they're closed. Turn it slower, so it never has to stop."
 	return ""

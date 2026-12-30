@@ -211,6 +211,14 @@ func _build_side() -> void:
 	_label(_side, "Cap on foam", 16, NLStyle.GOLD)
 	_controls["foam"] = _knob("foam", 0.0, HeadAlign.FOAM_MOST, 0.05, _foam_words)
 	_controls["jet"] = _extra("jet", "foam jet", HeadAlign.JET_PRICE, "Water, thin as a hair, makes it foam again right before it's closed.")
+	_label(_side, "Don't keep them waiting", 16, NLStyle.GOLD)
+	for w: Array in [["wait_t", "Purged, waiting for beer", HeadAlign.PURGE_HOLDS], ["foam_t", "Full, waiting for a cap", HeadAlign.OPEN_HOLDS]]:
+		var l := _label(_side, "", 13)
+		_live.append(func() -> void:
+			var t := float(shown().live.get(w[0], 0.0))
+			l.text = "%s: %.1f s. Fine up to %d s." % [w[1], t, w[2]]
+			l.add_theme_color_override("font_color", GOOD if t <= w[2] else BAD))
+	_label(_side, "After that air creeps in. The green inside a purged one is its CO2: it sinks and turns red as the air gets in.", 12, NLStyle.CHALK_SOFT)
 	_label(_side, "Make sure", 16, NLStyle.GOLD)
 	_label(_side, "Sensors that hold the heads back until a %s stands in place:" % one, 12, NLStyle.CHALK_SOFT)
 	var three := _row(_side)
@@ -271,6 +279,8 @@ func _show_page(which: String) -> void:
 		_pages[k][1].visible = k == which
 	_look_at(view)
 
+const CO2 := Color(0.05, 1.0, 0.75)
+const STALE := Color(1.0, 0.25, 0.25)
 const COLORS := [Color("e8b04a"), Color("4fc3b0"), Color("e2705a")]
 
 ## What moves the heads: each row picks one of three motors, and each motor what it is.
@@ -394,7 +404,7 @@ func _changed() -> void:
 		for o: Dictionary in _ones:
 			o["bad"] = false
 	for s: LineSim in [sim, test]:
-		for k: String in ["waste", "air", "cap_air", "slip"]:
+		for k: String in ["waste", "air", "cap_air", "wait_air", "slip"]:
 			s.live[k] = 0.0
 		for h: String in LineSim.HEADS:
 			s.row(h)["blind"] = false
@@ -635,7 +645,11 @@ func _new_one(x: float) -> Dictionary:
 	beer.albedo_color = Color(0.97, 0.66, 0.16)
 	beer.emission_enabled = true
 	beer.emission = Color(0.45, 0.24, 0.02)
-	var out := {"node": n, "bad": false, "level": 0.0,
+	var gas := StandardMaterial3D.new()
+	gas.albedo_color = CO2
+	gas.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var out := {"node": n, "bad": false, "level": 0.0, "co2": 0.0, "mist": gas,
+		"gas": _put("beer_bottle" if sim.is_bottle else "beer_can", n, Vector3.ZERO, gas),
 		"beer": _put("beer_bottle" if sim.is_bottle else "beer_can", n, Vector3.ZERO, beer),
 		"glass": _put("bottle" if sim.is_bottle else "can", n, Vector3.ZERO, glass),
 		"cap": _put("crown" if sim.is_bottle else "lid", n), "age": -1.0,
@@ -645,7 +659,15 @@ func _new_one(x: float) -> Dictionary:
 	out["head"].visible = false
 	out["cap"].visible = false
 	out["beer"].visible = false
+	out["gas"].visible = false
 	return out
+
+## The CO2 in a purged one, sinking as air gets back in.
+func _gas(o: Dictionary) -> void:
+	var c := float(o["co2"])
+	o["gas"].visible = c > 0.03 and o["level"] <= 0.03
+	o["gas"].scale = Vector3(1, maxf(c, 0.03), 1)
+	(o["mist"] as StandardMaterial3D).albedo_color = STALE.lerp(CO2, smoothstep(0.3, 0.95, c))
 
 func _held(s: LineSim) -> int:
 	return s.held("cap") + s.held("fill") + s.held("purge")
@@ -691,6 +713,11 @@ func _foam(o: Dictionary) -> void:
 	o["head"].visible = over > 0.02 and not o["bad"]
 	o["head"].scale = Vector3.ONE * maxf(over, 0.02) * (0.75 if o["cap"].visible else 1.0)
 
+## How much is left in the `k`th one waiting for beer.
+func _co2(s: LineSim, k: int) -> float:
+	var w := s.purged()
+	return 1.0 - HeadAlign.leaked(w[k]) if k < w.size() else 1.0
+
 ## Into the bin at the front.
 func _throw(n: Node3D) -> void:
 	var t := create_tween().set_parallel()
@@ -725,6 +752,10 @@ func _show_row(s: LineSim, h: String, from: int, d: float) -> int:
 			_place(o, Vector3(x, 0, float(a()["side"]) * 0.01), d)
 			var swing := HeadAlign.wobble(a(), s.is_bottle, float(s.belt(0)["speed"]), still) if still > 0.0 and h != "cap" else 0.0
 			o["node"].rotation.z = sin(_t * 26.0 + k * 2.0) * swing * 0.012
+			if h == "purge" and on > 0:
+				o["co2"] = 0.0 if bad else (u if busy else _co2(s, int(s.row("fill")["in"]) + k))
+			elif h == "fill" and on == 0:
+				o["co2"] = minf(o["co2"], _co2(s, k))
 			if busy and h != "purge":
 				o["bad"] = o["bad"] or bad
 			if h == "fill":
@@ -762,6 +793,8 @@ func _show_row(s: LineSim, h: String, from: int, d: float) -> int:
 	var room := s.heads("fill") * 1.3 * w
 	for j in spare:
 		if from + under + j < _ones.size():
+			if h == "fill":
+				_ones[from + under + j]["co2"] = minf(_ones[from + under + j]["co2"], _co2(s, (under if on == 0 else 0) + j))
 			_place(_ones[from + under + j], Vector3(_front(h) - s.heads(h) * w - 0.3 - j * minf(w, room / spare), 0, 0), d)
 	return from + under + spare
 
@@ -789,6 +822,7 @@ func _show(s: LineSim, d: float) -> void:
 	for o: Dictionary in _ones:
 		o["beer"].visible = o["level"] > 0.03
 		_foam(o)
+		_gas(o)
 		o["beer"].scale = Vector3(1, maxf(o["level"], 0.03), 1)
 	for b: Array in _blades:                               # shut while its row is held
 		var r := s.row(b[1])

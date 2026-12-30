@@ -24,7 +24,7 @@ func _initialize() -> void:
 		elif a == "up": up = true
 		elif a == "inside": SHOTS = ["filler", "inside fill", "inside purge", "inside cap", "inside all", "inside down", "inside foam", "inside star", "inside motors", "inside shared"]
 		elif a == "ring": SHOTS = ["filler", "ring all", "ring star", "ring cap", "ring down", "ring big", "back", "floor"]
-		elif a == "motors": SHOTS = ["filler", "inside fill", "inside foam", "inside motors", "inside shared"]
+		elif a == "motors": SHOTS = ["filler", "inside fill", "inside waiting"]
 		elif a == "table": SHOTS = ["packer", "table", "table running", "floor"]
 		elif a == "can": kind = "CanLine"
 	root.size = Vector2i(1280, 720)
@@ -167,10 +167,20 @@ func _process(_dt: float) -> bool:
 					c._show_page("Motors")
 				if p == "inside down":
 					c.down = true
-				c._look_at("fill" if p in ["inside down", "inside star"] else "cap" if p in ["inside foam", "inside motors"] else "all" if p == "inside shared" else p.get_slice(" ", 1))
-				for i in 400:                      # on until the row's being worked on, missed heads and all
+				if p == "inside waiting":
+					c.down = false
+					_pl.own["align"] = HeadAlign.fresh(true).merged({"side": 0.0, "pitch": HeadAlign.width(_pl._run.sim.is_bottle), "settle": 0.6, "gate": 2, "eyes": 1}, true)
+					for n in 6: c._set_heads("purge", 1)
+					for n in 4: c._set_heads("fill", -1)
+					c._restart()
+					c._controls["eyes"].grab_focus()
+				c._look_at("fill" if p in ["inside down", "inside star", "inside waiting"] else "cap" if p in ["inside foam", "inside motors"] else "all" if p == "inside shared" else p.get_slice(" ", 1))
+				for i in (400 if p != "inside waiting" else 4000):                      # on until the row's being worked on, missed heads and all
 					c._process(0.03)
 					var r: Dictionary = c.test.row(c.view if c.view != "all" else "fill")
+					if p == "inside waiting":
+						if float(c.test.live.get("wait_air", 0.0)) > 0.1 and int(c.test.row("fill")["in"]) == 4 and c.test.purged()[0] > 9.0: break
+						continue
 					if p == "inside foam":
 						if i > 200 and int(r["work"]) + int(r["in"]) > 3 and float(c.test.row("fill")["since"]) > 0.5: break
 					elif i > 200 and int(r["work"]) > 0 and float(r["t"]) < 0.5: break

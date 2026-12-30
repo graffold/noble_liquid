@@ -83,6 +83,28 @@ func _init() -> void:
 	_check(on[3] < two[3] and two[3] < one[3], "the fewer crowners, the more the last ones' foam drops")
 	var jet := _go("...with a foam jet", _line(foamy.merged({"jet": true}, true)))
 	_check(jet[3] == 0.0, "the jet makes it foam again")
+	# nothing can wait for ever
+	_check(HeadAlign.leaked(5.0) == 0.0 and HeadAlign.leaked(9.0) > 0.2 and HeadAlign.leaked(30.0) == 1.0, "a purged one keeps its CO2 for a while, then lets air in")
+	_check(HeadAlign.air_in({"jet": true}, 4.0) == 0.0 and HeadAlign.air_in({"jet": true}, 9.0) > 0.2, "a full one left open takes up air, jet or no jet")
+	var greedy := _line(foamy, true, {"purge": 12, "fill": 2, "cap": 2})
+	_go("12 purge heads, 2 fill heads", greedy, 120.0)
+	_check(float(greedy.live["wait_air"]) > 0.08 and "wait too long for beer" in greedy.align_hint(true), "purging far more than you can fill: %s" % greedy.align_hint(true))
+	var even := _line(foamy, true, six)
+	_go("as many of each", even, 60.0)
+	_check(float(even.live.get("wait_air", 0.0)) < 0.03, "as many of each: nobody waits")
+	var held_up := _line(foamy.merged({"jet": true}, true), true, six)
+	held_up.step(40.0)
+	var before: float = held_up.air_share()
+	var shut := [true]                                   # the pallet's full, and nobody brings another
+	held_up.give_case = func() -> bool: return not shut[0]
+	held_up.step(110.0)
+	shut[0] = false
+	for i in 200:
+		held_up.step(0.1)
+		if int(held_up.live["cases"]) > 0 and float(held_up.live["foam_t"]) > 20.0:
+			break
+	held_up.step(3.0)
+	_check(before < 0.01 and float(held_up.live["cap_air"]) > 0.05 and float(held_up.live["wait_air"]) > 0.05, "a hold-up at the pallet costs beer at the filler, jet or not: %d%% air" % roundi(held_up.air_share() * 100.0))
 	var early := _go("closed right away", _line(foamy.merged({"foam": 0.0}, true), true, six))
 	var late := _go("closed late", _line(foamy.merged({"foam": 1.4}, true), true, six))
 	_check(early[3] > 0.3 and late[3] > 0.3, "too early or too late, and air gets in")
