@@ -11,7 +11,7 @@ class_name HeadDrive
 
 const KINDS := [
 	{"name": "Air cylinder", "short": "Air", "price": 0, "power": 1.5, "life": 120, "about": "Cheap and light. Enough for purging, filling, or one capper."},
-	{"name": "Electric motor", "short": "Electric", "price": 900, "power": 5.0, "life": 300, "about": "Presses up to 4 cappers, or 3 with purging and filling along with them, and lasts longer."},
+	{"name": "Electric motor", "short": "Electric", "price": 900, "power": 5.0, "life": 300, "about": "Presses up to 5 cappers, or 4 with purging and filling along with them, and lasts longer."},
 	{"name": "Big press motor", "short": "Press", "price": 2600, "power": 15.0, "life": 400, "about": "Real power: 12 cappers at once, and everything else too."},
 ]
 const NEEDS := {"purge": 0.06, "fill": 0.1, "cap": 1.0}        # power for each head
