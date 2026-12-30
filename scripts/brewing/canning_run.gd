@@ -245,6 +245,7 @@ func tick_second(delta_game_seconds: float = 1.0) -> void:
 		return
 
 	if sim != null:
+		_pay_crew(delta_game_seconds)
 		sim.step(delta_game_seconds / LineSim.SECONDS * effective_cases_per_minute() / maxf(cases_per_minute, 0.01))
 		if is_running and sim.is_finished():
 			stop("The line has run itself empty.")
@@ -419,6 +420,10 @@ func _case_made() -> void:
 	var learner_id: String = LearningSystem.PLAYER
 	if operator_employee != null and is_instance_valid(operator_employee):
 		learner_id = operator_employee.id
+	if sim != null:              # your own staff on the line take turns learning from it
+		var staff: Array = sim.own["crew"].filter(func(id: String) -> bool: return id != "")
+		if not staff.is_empty():
+			learner_id = staff[_total_cases_run % staff.size()]
 	LearningSystem.add_practice("packaging_do", 1.0, learner_id, run_quality)
 	# Also record real bbl into the shared Packaging Level ladder (display-only —
 	# see LearningSystem.record_bbl; the skill grant above already happened).
@@ -427,6 +432,31 @@ func _case_made() -> void:
 
 # ── A line the player laid out: what it takes from the floor and puts back ──
 
+# ── The people on it ──
+
+const STAFF_EDGE := 0.35       # how much quicker than a hired hand someone who knows packaging inside out is
+var _owed := 0.0               # hired hands' pay, taken an hour's worth at a time
+
+## Who's working: hired hands ("") or your own staff, who are quicker the better they know packaging.
+func meet_crew() -> void:
+	sim.hands.clear()
+	for n in sim.people():
+		var id := str(sim.own["crew"][n])
+		if id != "" and StaffRoster.get_employee(id) == null:
+			sim.own["crew"][n] = ""                    # they've left: a hired hand steps in
+			id = ""
+		sim.hands.append(1.0 + STAFF_EDGE * LearningSystem.skill("packaging_do", id) / 100.0 if id != "" else 1.0)
+
+func hired_hands() -> int:
+	return sim.own["crew"].count("")
+
+func _pay_crew(game_seconds: float) -> void:
+	meet_crew()
+	_owed += hired_hands() * LineSim.HAND_PAY * game_seconds / 3600.0
+	if _owed >= LineSim.HAND_PAY:
+		EconomyManager.spend_money(minf(_owed, maxf(EconomyManager.money, 0.0)))     # they'll wait if you're short
+		_owed = 0.0
+
 ## Run the line `s` (null = the ready-made machine again).
 func use_sim(s: LineSim) -> void:
 	sim = s
@@ -434,6 +464,7 @@ func use_sim(s: LineSim) -> void:
 		sim.take_empty = _take_empties
 		sim.take_beer = _take_beer
 		sim.give_case = _give_case
+		meet_crew()
 
 func _beer_name() -> String:
 	var b = bbt.pkg_batch() if _src_valid() and bbt.has_method("pkg_batch") else null

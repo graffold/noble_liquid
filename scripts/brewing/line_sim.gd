@@ -13,6 +13,10 @@
 # longer or wide, or has a round table on it. BELT 0 also has to come down from the pallet's
 # top layer to the filler, one of the ways in DROPS.
 #
+# The other half of the puzzle is people. Hand jobs only get done while someone's standing there
+# (own["crew"], own["jobs"]), and whoever has two jobs has to walk between them, so the line can
+# run no faster than its people. Closer machines, a U-turn or better machines need fewer of them.
+#
 # One bottle or can on the belt stands for a whole case of them: the game's clock runs 96
 # times faster than ours, so real ones would be a blur. One second here = 96 game seconds.
 class_name LineSim
@@ -37,6 +41,9 @@ const TABLE_R := 42.0        # a round table's edge, from its middle
 const TABLE_HOLDS := 40      # what can go round on it, waiting
 const TABLE_S := 0.8         # the quickest way round it
 const TABLE_PRICE := 600
+const BIG_R := 66.0          # the big one: room to get a good few cases ahead
+const BIG_HOLDS := 100
+const BIG_PRICE := 1400
 const MEMORY := 15.0         # seconds the busy / waiting shares look back over
 
 const DROP_AT := 44.0         # where on the first belt the way down starts
@@ -70,6 +77,21 @@ const DROPS := {
 
 const CAN_PACE := 1.4         # a can case is twice the containers, so each one shown takes longer
 const MACHINES := ["unload", "filler", "labeler", "packer"]
+## How it uses people. hand = every one of its goes needs someone there. every = how many it does
+## before someone has to come and see to it, for care seconds (it can be done early, from half way).
+const FILLER_EVERY := 48
+const FILLER_CARE := 1.8      # crowns or lids topped up, a few bottles checked
+const WALK := 100.0           # px a second
+const HAND_PAY := 20.0        # dollars an hour for a hired hand, while the line runs
+const MOST_PEOPLE := 4
+const STACK_S := 1.2          # putting twelve cases on the pallet
+const STACKER_PRICE := 4500   # ... or an arm that does it
+const HELPER_PAY := 10.0      # someone to lend a hand
+const HELPER_S := 6.25        # ... for ten minutes
+## What people do. The last two are trips with a pallet: fresh empties in, full cases to the
+## cold room. With nobody on them the player brings the pallets.
+const JOBS := ["unload", "filler", "labeler", "packer", "empties", "cases"]
+const JOB_NAMES := {"unload": "unloading", "filler": "filling", "labeler": "labeling", "packer": "packing", "empties": "fetching of empties", "cases": "cold room runs"}
 const NAMES := {"unload": "Unload table", "filler": "Filler", "labeler": "Labeler", "packer": "Packing table"}
 ## The filler's own parts: how many it has is up to the player. Each row of heads works on all
 ## its bottles at once, then hands them on. s = how long that takes; start = what comes with it.
@@ -81,21 +103,26 @@ const HEADS := {
 const HEAD_NAMES := {"purge": "Purge heads", "fill": "Fill heads", "cap": "Crowners"}
 ## What each other machine can be: price, how many at a time, seconds each time.
 ## Labelers: roll = labels before it stops for more, change = how long that takes,
-## cans = how much slower it is with cans.
+## cans / glass = how much slower it is with those. More than one at a time (n) go round on a
+## wheel, s seconds each. A labeler without a roll never stops for one.
 const LEVELS := {
 	"unload": [
-		{"name": "By hand", "price": 0, "n": 3, "s": 0.9, "about": "A row of three at a time."},
-		{"name": "Sweep arm", "price": 1500, "n": 6, "s": 1.2, "about": "Pushes six at a time off the pallet."},
-		{"name": "Layer pusher", "price": 5000, "n": 12, "s": 1.8, "about": "Twelve at a time. Needs a wide first belt to land on."}],
+		{"name": "By hand", "price": 0, "n": 3, "s": 0.9, "hand": true, "about": "A row of three at a time. Keeps someone busy."},
+		{"name": "Sweep arm", "price": 1500, "n": 6, "s": 1.2, "every": 48, "care": 3.0, "about": "Pushes six at a time off the pallet. Someone only takes the empty layer boards away."},
+		{"name": "Layer pusher", "price": 5000, "n": 12, "s": 1.8, "every": 120, "care": 3.0, "about": "Twelve at a time. Needs a wide first belt to land on, and hardly any help."},
+		{"name": "Case lifter", "price": 700, "n": 6, "s": 1.1, "hand": true, "about": "Lifts a whole case at once, so whoever unloads gets through more. Still someone's hands on it."}],
 	"labeler": [
-		{"name": "Hand-fed roller", "price": 0, "n": 1, "s": 0.36, "roll": 80, "change": 6.0, "about": "Someone feeds each one through. Rolls of 80 labels."},
+		{"name": "Hand-fed roller", "price": 0, "n": 1, "s": 0.36, "roll": 80, "change": 6.0, "hand": true, "about": "Someone has to stand there and feed each one through. Rolls of 80 labels."},
 		{"name": "Wrap-around", "price": 2500, "n": 1, "s": 0.25, "roll": 120, "change": 6.0, "about": "Sticky labels off a roll of 120. A good all-rounder."},
 		{"name": "Cold glue", "price": 4200, "n": 1, "s": 0.19, "roll": 400, "change": 20.0, "cans": 1.8, "about": "Paper labels, 400 before a long stop to refill. Slow on cans, where the glue slips."},
-		{"name": "Shrink sleeve", "price": 6500, "n": 1, "s": 0.15, "roll": 200, "change": 9.0, "about": "Slides a sleeve on and shrinks it with heat. The fastest, on anything."}],
+		{"name": "Shrink sleeve", "price": 6500, "n": 1, "s": 0.15, "roll": 200, "change": 9.0, "about": "Slides a sleeve on and shrinks it with heat. Fast, on anything."},
+		{"name": "Hot glue wrap", "price": 3400, "n": 1, "s": 0.2, "roll": 300, "change": 10.0, "glass": 1.4, "about": "A film label with a line of hot glue. Long rolls and quick on straight cans. Slower on bottles."},
+		{"name": "Rotary labeler", "price": 9500, "n": 6, "s": 0.78, "roll": 360, "change": 14.0, "about": "Six go round on a wheel at once, so it can take a whole row from the filler. The fastest."},
+		{"name": "Printer", "price": 12000, "n": 1, "s": 0.19, "about": "Prints straight on, with no labels at all. It never stops for a roll, so nobody has to look after it."}],
 	"packer": [
-		{"name": "Packed by hand", "price": 0, "n": 6, "s": 2.1, "about": "Six packs made up on a table."},
-		{"name": "Handle press", "price": 2000, "n": 6, "s": 1.5, "about": "Presses the carrier on all six at once."},
-		{"name": "Press and case folder", "price": 5500, "n": 6, "s": 0.95, "about": "Folds the cases too."}],
+		{"name": "Packed by hand", "price": 0, "n": 6, "s": 1.5, "hand": true, "about": "Six packs made up on a table. Keeps someone busy."},
+		{"name": "Handle press", "price": 2000, "n": 6, "s": 0.9, "hand": true, "about": "Presses the carrier on all six at once. Someone has to pull it."},
+		{"name": "Press and case folder", "price": 5500, "n": 6, "s": 0.6, "every": 72, "care": 3.0, "about": "Folds the cases too. Someone only tops up the cardboard."}],
 }
 const EYE_PRICE := 350        # a sensor that slows a belt just before its queue
 const EYE_SEES := 45.0        # ... from this far off
@@ -104,13 +131,18 @@ var own: Dictionary
 var live: Dictionary
 var is_bottle := true
 var rng := RandomNumberGenerator.new()
+var hands: Array = []         # how quick each person is (1.0 = a hired hand); CanningRun knows
 
 # The world the line stands in. Each is called for ONE container (= one case's worth).
 var take_empty: Callable = func() -> bool: return true      # false = no empties left
 var take_beer: Callable = func() -> bool: return true       # false = the tank's dry
+## Trips with a pallet (JOBS): is one needed, and set off (false = they can't).
+var wants_trip := Callable()
+var start_trip := Callable()
 var give_case: Callable = func() -> bool: return true       # false = no room on the pallet
 
 var _left := 0.0
+var _doing := {}             # job → who has it, this step
 var _paths: Array = []       # belt → {pts, at, len}
 
 func _init(state: Dictionary, bottle: bool) -> void:
@@ -119,17 +151,27 @@ func _init(state: Dictionary, bottle: bool) -> void:
 	if not own.has("live"):
 		own["live"] = blank_live()
 	live = own["live"]
+	live.merge(blank_live())
+	if not own.has("crew"):       # nobody's been picked: someone for every job
+		own["crew"] = ["", "", "", ""]
+		own["jobs"] = {"unload": [0], "filler": [1], "labeler": [2], "packer": [3]}
 	relay()
 
 static func new_belt(pts: Array, across := 1) -> Dictionary:
 	return {"pts": pts, "across": across, "speed": 70.0, "rail": 20.0, "table": -1, "drop": "ramp", "eye": false}   # table = the corner it's on
 
+static func table_r(b: Dictionary) -> float:
+	return BIG_R if b.get("big", false) else TABLE_R
+
+static func table_holds(b: Dictionary) -> int:
+	return BIG_HOLDS if b.get("big", false) else TABLE_HOLDS
+
 static func blank_live() -> Dictionary:
 	return {"belts": [[], [], []], "tables": [[], [], []], "drop": [], "drop_t": 0.0, "jam": [0.0, 0.0, 0.0], "jams": 0, "falls": 0, "cases": 0,
 		"heads": {}, "dry": false, "no_empties": false,
-		"unload_t": 0.0, "label": 0.0, "labelled": false, "roll": LEVELS["labeler"][0]["roll"], "roll_t": 0.0,
-		"six": 0, "pack_t": 0.0, "packs": 0, "ready": 0,
-		"share": {"unload": [0.0, 0.0, 0.0], "filler": [0.0, 0.0, 0.0], "labeler": [0.0, 0.0, 0.0], "packer": [0.0, 0.0, 0.0]},
+		"unload_t": 0.0, "lab": [], "since": {}, "people": [], "roll": LEVELS["labeler"][0]["roll"], "roll_t": 0.0,
+		"helper": 0.0, "prep": false, "stack_t": 0.0, "six": 0, "pack_t": 0.0, "packs": 0, "ready": 0,
+		"share": {},
 		"rate": 0.0, "ran": 0.0}
 
 ## The belts changed: measure them again.
@@ -169,11 +211,11 @@ func rails_len(i: int) -> float:
 ## Where the round table takes them off belt `i` and puts them back (INF = there isn't one).
 func table_in(i: int) -> float:
 	var at := table_at(i)
-	return INF if at == INF else maxf(at - TABLE_R, 1.0)
+	return INF if at == INF else maxf(at - table_r(belt(i)), 1.0)
 
 func table_out(i: int) -> float:
 	var at := table_at(i)
-	return INF if at == INF else minf(at + TABLE_R, length(i) - 1.0)
+	return INF if at == INF else minf(at + table_r(belt(i)), length(i) - 1.0)
 
 func table_at(i: int) -> float:
 	var n := int(belt(i).get("table", -1))
@@ -245,7 +287,7 @@ func capacity(i: int) -> int:
 		extra = int(drop()["holds"])
 	if table_at(i) == INF:
 		return int(room / GAP) + extra
-	return extra + int((room - TABLE_R * 2.0 * across(i)) / GAP) + TABLE_HOLDS
+	return extra + int((room - table_r(belt(i)) * 2.0 * across(i)) / GAP) + table_holds(belt(i))
 
 ## The way down from the pallet, in degrees.
 func slope() -> float:
@@ -293,11 +335,13 @@ func _run_belt(i: int, dt: float) -> void:
 	var to := length(i) - TAIL
 	live["jam"][i] = maxf(float(live["jam"][i]) - dt, 0.0)
 	var jammed: bool = live["jam"][i] > 0.0
+	var near := _at(MACHINES[i]) > 0.0 or _at(MACHINES[i + 1]) > 0.0
 	for k in on.size():
 		var c: Array = on[k]
 		var s: float = c[0]
-		if float(c[2]) > 0.0:
-			c[2] = maxf(float(c[2]) - dt, 0.0)
+		if float(c[2]) > 0.0:          # it lies there till someone's near enough to stand it up
+			if near:
+				c[2] = maxf(float(c[2]) - dt, 0.0)
 			continue
 		if jammed and s >= from and s <= to:
 			continue
@@ -334,7 +378,7 @@ func _run_belt(i: int, dt: float) -> void:
 ## On at one side of the round table while there's room, off at the other when the belt has room.
 ## On the table: [seconds it's been there, which ring it goes round on].
 func _run_table(i: int, dt: float) -> void:
-	_hold(i, live["tables"][i], table_in(i), table_out(i), TABLE_HOLDS, TABLE_S, dt)
+	_hold(i, live["tables"][i], table_in(i), table_out(i), table_holds(belt(i)), TABLE_S, dt)
 
 func _run_drop(dt: float) -> void:
 	live["drop_t"] = maxf(float(live.get("drop_t", 0.0)) - dt, 0.0)
@@ -363,7 +407,7 @@ func _hold(i: int, held: Array, t_in: float, t_out: float, holds: int, secs: flo
 		past += 1
 	while past < on.size() and float(on[past][0]) >= t_in - 0.5 and held.size() < holds and float(on[past][2]) <= 0.0:
 		on.remove_at(past)
-		held.append([0.0, held.size() / 10])
+		held.append([0.0, held.size() / (14 if i < 3 and belt(i).get("big", false) else 10)])
 	return back
 
 func _fall(c: Array) -> void:
@@ -390,7 +434,7 @@ func bite(m: String) -> int:
 	return kind(m)["n"]
 
 func takes(m: String) -> float:
-	return kind(m)["s"] * (1.0 if is_bottle else CAN_PACE * float(kind(m).get("cans", 1.0)))
+	return kind(m)["s"] * (1.0 if is_bottle else CAN_PACE * float(kind(m).get("cans", 1.0))) * (float(kind(m).get("glass", 1.0)) if is_bottle else 1.0)
 
 ## How many of these heads the filler has.
 func heads(h: String) -> int:
@@ -446,9 +490,11 @@ func top_speed(m: String) -> float:
 		"filler":
 			return head_speed(slowest_heads())
 		"labeler":
-			var roll: int = kind(m)["roll"]
-			return minf(roll / (roll * takes(m) + float(kind(m)["change"])), minf(float(belt(1)["speed"]), float(belt(2)["speed"]) * across(2)) / GAP)
-	return minf(bite(m) / takes(m), float(belt(2)["speed"]) / GAP)
+			var roll := float(kind(m).get("roll", 1))
+			return minf(roll / (roll * takes(m) / bite(m) + float(kind(m).get("change", 0.0))), minf(float(belt(1)["speed"]), float(belt(2)["speed"]) * across(2)) / GAP)
+	var stack := STACK_S / 12.0
+	var pack := takes(m) / bite(m)
+	return minf(1.0 / (pack if own.get("stacker", false) else (pack + stack if by_hand(m) else maxf(pack, stack))), float(belt(2)["speed"]) / GAP)
 
 ## The way down lets through less than any machine could do.
 func drop_is_slowest() -> bool:
@@ -489,7 +535,7 @@ func has_beer() -> bool:
 		or _labeler_holds() or int(live["six"]) > 0 or int(live["packs"]) > 0 or int(live["ready"]) > 0
 
 func _labeler_holds() -> bool:
-	return float(live["label"]) > 0.0 or bool(live["labelled"])
+	return not live["lab"].is_empty()
 
 func step(seconds: float) -> void:
 	_left += seconds
@@ -499,6 +545,9 @@ func step(seconds: float) -> void:
 
 func _step(dt: float) -> void:
 	var was: int = live["cases"]
+	for m: String in JOBS:
+		_doing[m] = who_does(m)
+	_crew(dt)
 	_note("packer", _packer(dt), dt)
 	_run_belt(2, dt)
 	_note("labeler", _labeler(dt), dt)
@@ -509,26 +558,37 @@ func _step(dt: float) -> void:
 	live["ran"] = float(live["ran"]) + dt
 	live["rate"] = lerpf(float(live["rate"]), float(int(live["cases"]) - was) / dt, minf(dt / MEMORY, 1.0))
 
-enum { BUSY, WAITING, STUCK }
+enum { BUSY, WAITING, STUCK, NO_HANDS }
 
 func _note(m: String, what: int, dt: float) -> void:
+	if not live["share"].has(m):
+		live["share"][m] = [0.0, 0.0, 0.0, 0.0]
 	var sh: Array = live["share"][m]
-	for k in 3:
+	for k in sh.size():
 		sh[k] = lerpf(float(sh[k]), 1.0 if k == what else 0.0, minf(dt / MEMORY, 1.0))
-	live["share"][m] = sh
 	live["now_" + m] = what
 
 func share(m: String, what: int) -> float:
-	var sh: Array = live["share"][m]
-	var all := float(sh[0]) + float(sh[1]) + float(sh[2])
+	var sh: Array = live["share"].get(m, [0.0, 0.0, 0.0, 0.0])
+	var all := 0.0
+	for x: float in sh:
+		all += x
 	return float(sh[what]) / all if all > 0.0 else 0.0
 
 func _unload(dt: float) -> int:
 	if bool(live["dry"]):
 		return WAITING
-	live["unload_t"] = float(live["unload_t"]) - dt
+	if needs_care("unload"):
+		return NO_HANDS
+	var by := _speed_of("unload")
+	if by <= 0.0 and float(live["unload_t"]) > 0.0:
+		return NO_HANDS
+	live["unload_t"] = float(live["unload_t"]) - dt * by
 	if float(live["unload_t"]) > 0.0:
+		_did("unload")
 		return BUSY
+	if by <= 0.0:
+		return NO_HANDS
 	live["unload_t"] = 0.0
 	var due: int = live.get("row", 0)
 	if due <= 0:
@@ -540,6 +600,7 @@ func _unload(dt: float) -> int:
 			return WAITING
 		live["no_empties"] = false
 		_put(0)
+		_count("unload")
 		due -= 1
 	live["row"] = due
 	if due > 0:
@@ -566,6 +627,9 @@ func _filler(dt: float) -> int:
 	if _is_open(cap):
 		moved = _hand_on(fill, cap, heads("cap")) or moved
 	moved = _hand_on(purge, fill, heads("fill") * 2) or moved
+	if live["prep"]:             # getting ahead first: the filler waits for a full belt
+		live["prep"] = _fullness(0) < 0.95 and not bool(live["no_empties"]) and not bool(live["dry"])
+		return WAITING
 	if _is_open(purge) and purge["in"] < heads("purge") and not bool(live["dry"]) and _take(0):
 		purge["in"] += 1
 		moved = true
@@ -574,7 +638,8 @@ func _filler(dt: float) -> int:
 	if _is_open(purge) and purge["in"] > 0 and (purge["in"] >= heads("purge") or last):
 		_start("purge", purge["in"])
 	last = last and held("purge") == 0
-	if _is_open(fill) and fill["in"] > 0 and not bool(live["dry"]) and (fill["in"] >= heads("fill") or last):
+	var stopped := needs_care("filler")
+	if _is_open(fill) and fill["in"] > 0 and not bool(live["dry"]) and not stopped and (fill["in"] >= heads("fill") or last):
 		var filled := 0
 		var want := mini(int(fill["in"]), heads("fill"))
 		while filled < want and take_beer.call():
@@ -582,6 +647,7 @@ func _filler(dt: float) -> int:
 		live["dry"] = filled < want
 		if filled > 0:
 			_start("fill", filled)
+			_count("filler", filled)
 	last = (last and held("fill") == 0) or (bool(live["dry"]) and fill["work"] + fill["out"] == 0)
 	if _is_open(cap) and cap["in"] > 0 and (cap["in"] >= heads("cap") or last):
 		_start("cap", cap["in"])
@@ -589,6 +655,8 @@ func _filler(dt: float) -> int:
 	live["still"] = 0.0 if moved or busy else float(live.get("still", 0.0)) + dt
 	if float(live["still"]) < GAP / minf(float(belt(0)["speed"]), float(belt(1)["speed"])) * 1.3:
 		return BUSY
+	if stopped and fill["in"] > 0:
+		return NO_HANDS
 	return STUCK if cap["out"] > 0 else WAITING
 
 func _is_open(r: Dictionary) -> bool:
@@ -618,63 +686,371 @@ func _hand_on(from: Dictionary, to: Dictionary, room: int) -> bool:
 	to["in"] += n
 	return true
 
+## They go in one after another and each stays until its label's on (n at once, on a wheel).
 func _labeler(dt: float) -> int:
+	var on: Array = live["lab"]
+	var k := kind("labeler")
 	if float(live["roll_t"]) > 0.0:
-		live["roll_t"] = float(live["roll_t"]) - dt
+		var who := _at("labeler")
+		if who <= 0.0:
+			return NO_HANDS
+		_did("labeler")
+		live["roll_t"] = float(live["roll_t"]) - dt * who
 		return BUSY
-	if bool(live["labelled"]):
+	var by := _speed_of("labeler")
+	if not on.is_empty() and float(on[0]) >= takes("labeler"):
 		if not _has_room(2):
 			return STUCK
 		_put(2)
-		live["labelled"] = false
-	if float(live["label"]) <= 0.0:
-		if not _take(1):
-			return WAITING
-		live["label"] = takes("labeler")
-	live["label"] = float(live["label"]) - dt
-	if float(live["label"]) <= 0.0:
-		live["label"] = 0.0
-		live["labelled"] = true
-		live["roll"] = int(live["roll"]) - 1
-		if int(live["roll"]) <= 0:
-			live["roll"] = kind("labeler")["roll"]
-			live["roll_t"] = kind("labeler")["change"]
+		on.pop_front()
+	if k.has("roll") and int(live["roll"]) <= 0:
+		if on.is_empty():
+			live["roll"] = k["roll"]
+			live["roll_t"] = k["change"]
+			return BUSY
+	elif on.size() < bite("labeler") and (on.is_empty() or float(on[-1]) >= takes("labeler") / bite("labeler")) and (by > 0.0 or on.is_empty()):
+		if by <= 0.0:
+			return NO_HANDS if not on_belt(1).is_empty() else WAITING
+		if _take(1):
+			on.append(0.0)
+			live["roll"] = int(live["roll"]) - 1
+	if on.is_empty():
+		return WAITING
+	if by <= 0.0:
+		return NO_HANDS
+	_did("labeler")
+	for n in on.size():
+		on[n] = float(on[n]) + dt * by
 	return BUSY
 
 func _packer(dt: float) -> int:
-	while int(live["ready"]) > 0 and give_case.call():
+	while int(live["ready"]) > 0 and float(live["stack_t"]) <= 0.0 and give_case.call():
 		live["ready"] = int(live["ready"]) - 1
 		live["cases"] = int(live["cases"]) + 1
+	if int(live["ready"]) > 0 and float(live["stack_t"]) <= 0.0:
+		return STUCK
 	# what's left at the end of a run goes in a part pack
 	var last: bool = _filler_done() and _full() == 0 and is_empty(1) \
 		and is_empty(2) and not _labeler_holds()
-	if int(live["ready"]) > 0:
-		return STUCK
 	if int(live["six"]) < 6 and _take(2):
 		live["six"] = int(live["six"]) + 1
+	if needs_care("packer"):
+		return NO_HANDS
+	var state := WAITING
+	# packed ones go on the pallet, a dozen at a time
+	if int(live["ready"]) > 0:
+		var by: float = 1.0 if own.get("stacker", false) else _at("packer")
+		if by <= 0.0:
+			return NO_HANDS
+		if not own.get("stacker", false):
+			_mark("packer")
+		live["stack_t"] = float(live["stack_t"]) - dt * by
+		state = BUSY
+		if by_hand("packer") and not own.get("stacker", false):
+			return BUSY                                 # one pair of hands
+	elif int(live["packs"]) >= 12 or (last and int(live["packs"]) > 0 and int(live["six"]) == 0 and float(live["pack_t"]) <= 0.0):
+		live["ready"] = int(live["packs"])
+		live["packs"] = 0
+		live["stack_t"] = STACK_S
+		return BUSY
+	var by := _speed_of("packer")
 	if float(live["pack_t"]) > 0.0:
-		live["pack_t"] = float(live["pack_t"]) - dt
+		if by <= 0.0:
+			return NO_HANDS
+		_did("packer")
+		live["pack_t"] = float(live["pack_t"]) - dt * by
 		if float(live["pack_t"]) <= 0.0:
 			live["packs"] = int(live["packs"]) + int(live.get("packing", 6))
+			_count("packer", int(live.get("packing", 6)))
 			live["packing"] = 0
-	if float(live["pack_t"]) <= 0.0:
-		if int(live["packs"]) >= 12 or (last and int(live["packs"]) > 0 and int(live["six"]) == 0):
-			live["ready"] = int(live["packs"])
-			live["packs"] = 0
-			return BUSY
-		if int(live["six"]) == 6 or (last and int(live["six"]) > 0):
-			live["packing"] = live["six"]
-			live["six"] = 0
-			live["pack_t"] = takes("packer")
-			return BUSY
-		return WAITING
-	return BUSY
+		return BUSY
+	if int(live["packs"]) < 12 and (int(live["six"]) == 6 or (last and int(live["six"]) > 0)):
+		if by <= 0.0:
+			return NO_HANDS
+		live["packing"] = live["six"]
+		live["six"] = 0
+		live["pack_t"] = takes("packer")
+		return BUSY
+	return state
 
 ## Switch a machine for a better one, or back. What's inside it stays.
 func set_level(m: String, n: int) -> void:
 	if not own.has("levels"):
 		own["levels"] = {}
 	own["levels"][m] = clampi(n, 0, LEVELS[m].size() - 1)
+	if m == "labeler":
+		live["roll"] = kind(m).get("roll", 1)
+		live["roll_t"] = 0.0
+	if m != "filler":
+		live["since"][m] = 0
+
+# ── People ────────────────────────────────────────────────────────
+
+func by_hand(m: String) -> bool:
+	return m != "filler" and kind(m).get("hand", false)
+
+## How many it does before someone has to see to it (0 = never).
+func every(m: String) -> int:
+	return FILLER_EVERY if m == "filler" else int(kind(m).get("every", 0))
+
+func care(m: String) -> float:
+	return FILLER_CARE if m == "filler" else float(kind(m).get("care", 0.0))
+
+func _count(m: String, n := 1) -> void:
+	live["since"][m] = int(live["since"].get(m, 0)) + n
+
+func needs_care(m: String) -> bool:
+	return every(m) > 0 and int(live["since"].get(m, 0)) >= every(m)
+
+## Everyone who has this job.
+func who_does(m: String) -> Array:
+	var out: Array = []
+	var given: Variant = own["jobs"].get(m, [])
+	for n: Variant in given if given is Array else [given]:
+		if int(n) >= 0 and int(n) < own["crew"].size():
+			out.append(int(n))
+	if float(live["helper"]) > 0.0 and m in MACHINES:
+		out.append(own["crew"].size())
+	return out
+
+## Everyone here, the helper last.
+func people() -> int:
+	return own["crew"].size() + (1 if float(live["helper"]) > 0.0 else 0)
+
+func jobs_of(n: int) -> Array:
+	return JOBS.filter(func(m: String) -> bool: return n in who_does(m))
+
+## Give person `n` this job, or take it off them. A job can be shared.
+func give_job(m: String, n: int) -> void:
+	var who := who_does(m).filter(func(k: int) -> bool: return k < own["crew"].size())
+	if n in who:
+		who.erase(n)
+	else:
+		who.append(n)
+	own["jobs"][m] = who
+
+func add_person() -> void:
+	if own["crew"].size() < MOST_PEOPLE:
+		own["crew"].append("")
+
+## The last to join goes home, and what they did is left undone.
+func drop_person() -> void:
+	if own["crew"].size() > 1:
+		own["crew"].pop_back()
+		live["people"].resize(mini(live["people"].size(), own["crew"].size()))
+		for m: String in JOBS:
+			own["jobs"][m] = who_does(m).filter(func(k: int) -> bool: return k < own["crew"].size())
+
+## Someone from the brewery lends a hand for ten minutes, wherever it's most needed.
+func call_helper() -> void:
+	live["people"].resize(mini(live["people"].size(), own["crew"].size()))
+	live["helper"] = HELPER_S
+
+## Someone on the line: at = the job they're at, to = the one they're walking to, walk = seconds
+## still to go, of all. did / went = the share of their time they've been working / walking lately.
+## away = the trip they're on with a pallet.
+func person(n: int) -> Dictionary:
+	while live["people"].size() <= n:
+		var k: int = live["people"].size()
+		var mine := jobs_of(k).filter(func(m: String) -> bool: return m in MACHINES)
+		live["people"].append({"at": mine[0] if not mine.is_empty() else ("unload" if k in who_does("empties") else "packer"), "to": "", "walk": 0.0, "all": 0.0, "idle": 0.0, "did": 0.0, "went": 0.0, "care": 0.0, "now": false, "away": ""})
+	return live["people"][n]
+
+## How quick whoever's standing at `m` is, together; 0 = there's nobody.
+func _at(m: String) -> float:
+	var out := 0.0
+	for n: int in _doing[m]:
+		var p := person(n)
+		if p["at"] == m and p["walk"] <= 0.0 and p["away"] == "":
+			out += float(hands[n]) if n < hands.size() else 1.0
+	return out
+
+## How fast `m` goes: by itself, or as quick as the people at it.
+func _speed_of(m: String) -> float:
+	return minf(_at(m), 1.4 if m == "labeler" else 9.0) if by_hand(m) else 1.0
+
+func _did(m: String) -> void:
+	if by_hand(m) or m == "labeler" and float(live["roll_t"]) > 0.0:
+		_mark(m)
+
+func _mark(m: String) -> void:
+	for n: int in _doing[m]:
+		if person(n)["at"] == m:
+			person(n)["now"] = true
+
+## Where people stand to work at `m`, from the filler.
+func stand(m: String) -> Vector2:
+	var at := Vector2.ZERO
+	var turn := int(own.get("face", 0))
+	if m != "filler":
+		if not own.has(m):
+			return Vector2.ZERO
+		at = Vector2(float(own[m][0]), float(own[m][1]))
+		turn = turn_of(own[m])
+	if turn % 2 == 0:
+		return at + Vector2(0, 56)
+	return at + Vector2(-58 if back_east(own, m) else 58, 14)
+
+## A machine's third number: which way the line runs through it (0 right, 1 down, 2 left, 3 up).
+static func turn_of(piece: Array) -> int:
+	if piece[2] is bool:
+		return 2 if piece[2] else 0
+	return posmod(int(piece[2]), 4)
+
+## Machines standing up and down the screen have their tall side away from the one that's most
+## often the same person's job, so people work on the inside of a U-turn. The player can swap it
+## (own["swap"]).
+static func back_east(layout: Dictionary, m: String) -> bool:
+	var other: String = {"filler": "labeler", "labeler": "filler", "packer": "unload", "unload": "packer"}[m]
+	var x := float(layout[m][0]) if layout.has(m) else 0.0
+	var away := float(layout[other][0]) if layout.has(other) else 0.0
+	return (x >= away) != bool(layout.get("swap", {}).get(m, false))
+
+## How badly `m` could do with someone, 0 to 1.
+func _calls(m: String) -> float:
+	if m in ["empties", "cases"]:
+		return 1.0 if wants_trip.is_valid() and wants_trip.call(m) else 0.0
+	if _fallen(MACHINES.find(m)):
+		return 1.0
+	if m == "labeler" and float(live["roll_t"]) > 0.0:
+		return 1.0
+	if m == "packer" and int(live["ready"]) > 0 and not own.get("stacker", false):
+		return 0.9 if float(live["stack_t"]) > 0.0 else 0.0
+	if every(m) > 0:
+		return 1.0 if needs_care(m) else (0.4 if int(live["since"].get(m, 0)) * 2 >= every(m) else 0.0)
+	if not by_hand(m):
+		return 0.0
+	match m:
+		"unload":
+			if bool(live["dry"]) or bool(live["no_empties"]) or (_fullness(0) > 0.8 and not _has_room(0)):
+				return 0.0
+			return 1.0 - 0.9 * _fullness(0)
+		"labeler":
+			return 0.0 if is_empty(1) and not _labeler_holds() else 0.1 + 0.9 * _fullness(1)
+	if float(live["pack_t"]) > 0.0 or int(live["six"]) == 6:
+		return maxf(0.5, _fullness(2))
+	return 0.0 if is_empty(2) and int(live["six"]) == 0 else 0.1 + 0.9 * _fullness(2)
+
+func _fullness(i: int) -> float:
+	return clampf(float(on_belt(i).size() + on_table(i)) / maxf(capacity(i), 1.0), 0.0, 1.0)
+
+## One's lying on this belt.
+func _fallen(i: int) -> bool:
+	return i >= 0 and i < 3 and on_belt(i).any(func(c: Array) -> bool: return float(c[2]) > 0.0)
+
+## Everyone looks after the jobs they've been given. They stay while there's something to do,
+## unless another of their jobs is much worse off, and don't walk far for next to nothing.
+func _crew(dt: float) -> void:
+	if float(live["helper"]) > 0.0:
+		live["helper"] = float(live["helper"]) - dt
+		if float(live["helper"]) <= 0.0:
+			live["people"].resize(mini(live["people"].size(), own["crew"].size()))
+	for n in people():
+		var p := person(n)
+		var worked: bool = p["now"]
+		p["now"] = false
+		var walking := float(p["walk"]) > 0.0 or str(p["away"]) != ""
+		var f := minf(dt / MEMORY, 1.0)
+		p["did"] = lerpf(float(p["did"]), 1.0 if worked else 0.0, f)
+		p["went"] = lerpf(float(p["went"]), 1.0 if walking else 0.0, f)
+		if str(p["away"]) != "":
+			continue
+		if walking:
+			p["walk"] = float(p["walk"]) - dt
+			if float(p["walk"]) <= 0.0:
+				p["at"] = p["to"]
+				p["to"] = ""
+			continue
+		var mine := JOBS.filter(func(m: String) -> bool: return n in _doing[m])
+		if mine.is_empty():
+			continue
+		var at: String = p["at"]
+		if at in mine and every(at) > 0 and int(live["since"].get(at, 0)) * 2 >= every(at):
+			p["care"] = float(p["care"]) + dt * (float(hands[n]) if n < hands.size() else 1.0)   # right to the end
+			p["now"] = true
+			if float(p["care"]) >= care(at):
+				p["care"] = 0.0
+				live["since"][at] = 0
+			continue
+		p["care"] = 0.0
+		if worked and at == "packer" and (float(live["pack_t"]) > 0.0 or float(live["stack_t"]) > 0.0):
+			continue                                          # not half way through
+		for trip: String in ["cases", "empties"]:
+			if trip in mine and _calls(trip) > 0.0 and start_trip.call(trip, n):
+				p["away"] = trip
+				break
+		if str(p["away"]) != "":
+			continue
+		mine = mine.filter(func(m: String) -> bool: return m in MACHINES)
+		if mine.is_empty():
+			continue
+		var here := _calls(at) if at in mine else -1.0
+		p["idle"] = 0.0 if here > 0.0 else float(p["idle"]) + dt
+		var best := ""
+		var most := here + 0.35
+		if here <= 0.0:                                       # nothing here: is it worth the walk yet?
+			most = 0.0 if here < 0.0 or float(p["idle"]) > 2.0 else (0.3 if float(p["idle"]) > 0.6 else 0.99)
+		for m: String in mine:
+			if m != at and _calls(m) > most and (here <= 0.0 or _calls(m) >= 0.75):
+				best = m
+				most = _calls(m)
+		if not at in mine and best == "":
+			best = str(mine[0])
+		if best != "":
+			p["to"] = best
+			p["all"] = maxf(stand(at if at != "" else best).distance_to(stand(best)) / WALK, 0.05)
+			p["walk"] = p["all"]
+			p["idle"] = 0.0
+
+## Person `n` is back from a trip, at that end of the line.
+func back(n: int, trip: String) -> void:
+	var p := person(n)
+	p["away"] = ""
+	p["at"] = "unload" if trip == "empties" else "packer"
+
+## Seconds of someone's time each container takes at `m`.
+func hand_time(m: String) -> float:
+	var out := takes(m) / bite(m) if by_hand(m) else 0.0
+	if every(m) > 0:
+		out += care(m) / every(m)
+	if m == "packer" and not own.get("stacker", false):
+		out += STACK_S / 12.0
+	if m == "labeler" and kind(m).has("roll"):
+		out += float(kind(m)["change"]) / float(kind(m)["roll"])
+	return out
+
+## How many people's work there is with every machine keeping up, walking aside.
+func work() -> float:
+	var out := 0.0
+	for m: String in MACHINES:
+		out += hand_time(m)
+	return out * minf(top_speed(slowest()), drop_pace())
+
+## The job that's waited longest for a hand ("" = none worth mentioning).
+func short_of_hands() -> String:
+	var out := ""
+	for m: String in MACHINES:
+		if share(m, NO_HANDS) > (share(out, NO_HANDS) if out != "" else 0.1):
+			out = m
+	return out
+
+func _and(words: Array) -> String:
+	return str(words[0]) if words.size() == 1 else ", ".join(words.slice(0, -1)) + " and " + str(words[-1])
+
+func _hands_hint(m: String) -> String:
+	var who := who_does(m)
+	if who.is_empty():
+		return "Nobody does the %s, so the line stops there. Give someone that job." % JOB_NAMES[m]
+	var n: int = who[0]
+	var mine := jobs_of(n).map(func(j: String) -> String: return JOB_NAMES[j])
+	var p := person(n)
+	if str(p["away"]) != "":
+		return "The %s waits while person %d is off with a pallet. Someone else could help out, or do the pallet runs." % [JOB_NAMES[m], n + 1]
+	if mine.size() == 1 or who.size() > 1:
+		return "The %s could use more hands, or a machine that does more by itself." % JOB_NAMES[m]
+	if float(p["went"]) > 0.25:
+		return "The %s waits while person %d walks: they do the %s and spend %d%% of their time walking. Bring those closer together (a U-turn does it), give bottles more room to wait so each trip is worth it, or share the jobs out differently." % [JOB_NAMES[m], n + 1, _and(mine), roundi(float(p["went"]) * 100.0)]
+	return "The line runs at the pace of person %d, who does the %s. Share the jobs out differently, add someone, or fit something that needs less help. More room before the filler lets them get ahead before you start." % [n + 1, _and(mine)]
 
 # ── In words ──────────────────────────────────────────────────────
 
@@ -706,6 +1082,14 @@ func hint() -> String:
 			return "The railings need %d px and that belt isn't long enough. Open the angle, or lay a longer belt." % roundi(rails_len(i) + TAIL)
 	if float(live["ran"]) < 12.0:
 		return "Let it run for a moment to see where it slows down."
+	for m: String in MACHINES:
+		if who_does(m).is_empty() and share(m, NO_HANDS) > 0.05:
+			return _hands_hint(m)
+	for i in 3:
+		if _fallen(i) and _at(MACHINES[i]) <= 0.0 and _at(MACHINES[i + 1]) <= 0.0:
+			return "One has fallen over on the %s belt, and nobody's near to pick it up." % ["first", "second", "third"][i]
+	if short_of_hands() != "":
+		return _hands_hint(short_of_hands())
 	var slow := slowest()
 	if drop_is_slowest():
 		return "Bottleneck: the %s can't let them down any faster. Pick a quicker way down." % str(drop()["name"]).to_lower()

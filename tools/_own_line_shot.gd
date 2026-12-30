@@ -1,16 +1,18 @@
 # Pictures of a line the player lays out themselves, in the starting brewery (needs a window):
 #   Godot --path . --fixed-fps 60 -s res://tools/_own_line_shot.gd -- out=<dir>/ [can]
 # Writes own_line_laying.png (half laid), own_line_floor.png and own_line_menu_<part>.png
-# (setting it up, with that part picked). `rich` fits better parts first.
+# (setting it up, with that part picked). `rich` fits better parts first. `up` bends the line into a
+# U with the filler and labeler running up and down the screen.
 # render_loop_enabled is off between pictures to save time: it needs --fixed-fps, and has to go if
 # the brewery gets GPU particles.
 extends SceneTree
 
-const SHOTS := ["filler", "labeler", "belt0", "ways", "belt1", "packer", "floor"]
+const SHOTS := ["crew", "filler", "labeler", "belt0", "ways", "belt1", "packer", "floor"]
 
 var OUT := "user://"
 var kind := "Bottler"
 var rich := false
+var up := false
 var _f := 0
 var _pl
 var _b
@@ -19,6 +21,7 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="): OUT = a.substr(4)
 		elif a == "rich": rich = true
+		elif a == "up": up = true
 		elif a == "can": kind = "CanLine"
 	root.size = Vector2i(1280, 720)
 	RenderingServer.render_loop_enabled = false
@@ -50,6 +53,9 @@ func _process(_dt: float) -> bool:
 		var half: float = _b._half()
 		var plan := {"unload": [-264.0, -96.0, false], "labeler": [265.0, 96.0, false], "packer": [385.0, 96.0, false],
 			"belts": [LineSim.new_belt([[-264.0, -96.0], [-168.0, -96.0], [-168.0, 0.0], [-half, 0.0]]), LineSim.new_belt([[half, 0.0], [144.0, 0.0], [144.0, 96.0], [240.0, 96.0]])]}
+		if up:
+			plan = {"face": 1, "unload": [-264.0, -150.0, 0], "labeler": [168.0, 1.0, 3], "packer": [73.0, -246.0, 2],
+				"belts": [LineSim.new_belt([[-264.0, -150.0], [0.0, -150.0], [0.0, -half]]), LineSim.new_belt([[0.0, half], [0.0, 122.0], [168.0, 122.0], [168.0, 26.0]]), LineSim.new_belt([[168.0, -24.0], [168.0, -246.0], [98.0, -246.0]])]}
 		var rects := [OwnLineArt.box(Vector2.ZERO, half, 50)]
 		for f: Array in OwnLineArt.floor_of(plan, 1): rects.append(f[1])
 		_b._look_round()
@@ -61,21 +67,37 @@ func _process(_dt: float) -> bool:
 					if off.length() < best.length(): best = off
 		print("[own line] floor ", _b._bounds, "  room at ", best)
 		if best == Vector2.INF: best = Vector2.ZERO
+		if up:
+			_b.point_to(_pl.global_position)
+			_b.turn_it()
 		_click(best, 0)
-		_click(Vector2(-264, -96), 0)
-		_click(Vector2(-168, -96))
-		_click(Vector2(-168, 0))
-		_click(Vector2(0, 0))
-		_click(Vector2(144, 0))
+		if up:
+			_click(Vector2(-264, -150), 0)
+			_click(Vector2(-150, -150))
+			_click(Vector2(0, 0))
+			_click(Vector2(0, 122))
+			_click(Vector2(168, 122))
+		else:
+			_click(Vector2(-264, -96), 0)
+			_click(Vector2(-168, -96))
+			_click(Vector2(-168, 0))
+			_click(Vector2(0, 0))
+			_click(Vector2(144, 0))
 		_b.point_to(_pl.global_position + Vector2(144, 96 - 16))
 		current_scene.find_child("Player", true, false).global_position = _pl.global_position + Vector2(60, 130)
 	if _f == 355: RenderingServer.render_loop_enabled = true
 	if _f == 360:
 		_shot("own_line_laying")
-		_click(Vector2(144, 96))
-		_click(Vector2(240, 96))
-		print("  labeler ", _b.put_machine())
-		_click(Vector2(360, 96))
+		if up:
+			_click(Vector2(168, 26))
+			print("  labeler ", _b.put_machine())
+			_click(Vector2(168, -246))
+			_click(Vector2(98, -246))
+		else:
+			_click(Vector2(144, 96))
+			_click(Vector2(240, 96))
+			print("  labeler ", _b.put_machine())
+			_click(Vector2(360, 96))
 		print("  packer ", _b.put_machine(), " ", _b.why)
 	if _f == 370:
 		root.get_node("TimeManager").set("current_hour", 12)
@@ -88,11 +110,11 @@ func _process(_dt: float) -> bool:
 		_pl._run.sim.belt(0)["rail"] = 12.0
 		_pl._run.tick_second(96.0 * 40)
 		if rich:
-			_pl.own["levels"] = {"unload": 1, "labeler": 3, "packer": 2}
+			_pl.own["levels"] = {"unload": 1, "labeler": 5, "packer": 2}
 			_pl.own["heads"] = {"purge": 10, "fill": 8, "cap": 3}
 			_pl._run.sim.belt(1)["eye"] = true
 			_pl._run.sim.set_drop("spiral")
-			_pl._run.sim.belt(1)["table"] = 1
+			_pl._run.sim.belt(1)["table"] = 1 if not up else -1
 			_pl.own_art().relay()
 			_pl._run.tick_second(96.0 * 30)
 			current_scene.get_node("OwnLineMenu")._relay()
