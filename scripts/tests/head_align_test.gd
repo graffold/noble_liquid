@@ -18,7 +18,7 @@ func _line(a: Dictionary, bottle := true, heads := {}) -> LineSim:
 		belts[i]["rail"] = 12.0
 	var s := LineSim.new({"belts": belts, "levels": {"unload": 2, "labeler": 6, "packer": 2}, "heads": heads, "stacker": true}, bottle)
 	if not a.is_empty():
-		s.own["align"] = HeadAlign.fresh(bottle).merged(a, true)
+		s.own["align"] = HeadAlign.fresh(bottle).merged({"drive": {}}, true).merged(a, true)
 	s.rng.seed = 5
 	return s
 

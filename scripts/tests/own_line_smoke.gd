@@ -348,6 +348,17 @@ func _run() -> void:
 	inside._buy("jet", false)
 	inside._controls["foam"].value = 0.4
 	purse = em.money
+	inside._show_page("Motors")
+	inside._set_kind(2, 2)
+	inside._set_motor("purge", 1)
+	_check(is_equal_approx(purse - em.money, 2600.0), "a big motor is paid for: $%d" % (purse - em.money))
+	inside._process(0.05)
+	_check(inside._drives.size() == 2 and inside._drives[0]["rows"].size() == 2, "purging and filling hang on one motor now")
+	purse = em.money
+	em.money = 0.0
+	inside._set_kind(1, 1)
+	_check(int(inside.sim.drive()["kinds"][1]) == 0, "can't afford another")
+	em.money = purse
 	for i in 5:
 		inside._set_heads("cap", 1)
 	for i in 200:

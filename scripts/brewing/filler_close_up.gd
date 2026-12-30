@@ -42,7 +42,10 @@ var _far := 9.0
 var _look := Vector3.ZERO
 var _turning := false
 var _t := 0.0
-var _side: VBoxContainer
+var _side: VBoxContainer           # (while building: the page being filled)
+var _pages := {}                   # name → [its button, its page]
+var _strokes := {}                 # kind → how far down its heads are, 0 to 1
+var _drives: Array = []            # each motor in use: {m, y, cams, light, rows: [[kind, bar, rod]]}
 var _live: Array[Callable] = []
 var _views := {}
 var _controls := {}                # what a click in the view picks → its control
@@ -68,6 +71,8 @@ func _ready() -> void:
 	sim = line.own_art().sim
 	if sim.align().is_empty():
 		line.own["align"] = HeadAlign.fresh(sim.is_bottle).merged({"pitch": HeadAlign.width(sim.is_bottle), "side": 0.0}, true)
+	if sim.drive().is_empty():
+		a()["drive"] = HeadDrive.fresh()
 	if _under != null:
 		_under.visible = false
 	get_node("/root/MenuStack").push()
@@ -135,11 +140,17 @@ func _build_ui() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	h.add_child(scroll)
-	_side = VBoxContainer.new()
-	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_side.add_theme_constant_override("separation", 4)
-	scroll.add_child(_side)
-	_build_side()
+	var side := VBoxContainer.new()
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(side)
+	var tabs := _row(side)
+	for page: Array in [["Lining up", _build_side], ["Motors", _build_motors]]:
+		_side = VBoxContainer.new()
+		_side.add_theme_constant_override("separation", 4)
+		_side.visible = _pages.is_empty()
+		side.add_child(_side)
+		_pages[page[0]] = [_button(tabs, page[0], _show_page.bind(page[0])), _side]
+		page[1].call()
 	_msg = _label(v, "", 13, NLStyle.GOLD)
 	_hint = _label(v, "", 14, NLStyle.PEACH)
 	_hint.custom_minimum_size.y = 40
@@ -216,6 +227,68 @@ func _foam_words(x: float) -> String:
 	var at := x + sim.head_takes("cap")
 	var how := "just as it reaches the top" if at >= HeadAlign.FOAM_UP * 0.92 and at <= HeadAlign.FOAM_UP + HeadAlign.FOAM_STAYS + 0.08 else ("before the foam is up" if at < HeadAlign.FOAM_UP else "after the foam has dropped")
 	return "Close them %.2f s after filling: %s" % [at, how]
+
+func _show_page(which: String) -> void:
+	for k: String in _pages:
+		_pages[k][1].visible = k == which
+	_look_at(view)
+
+const COLORS := [Color("e8b04a"), Color("4fc3b0"), Color("e2705a")]
+
+## What moves the heads: each row picks one of three motors, and each motor what it is.
+func _build_motors() -> void:
+	_label(_side, "Pressing caps on takes real power, and more for every capper. Heads on the same motor go down together: fewer motors to mend, but they wait for each other.", 12, NLStyle.CHALK_SOFT)
+	for h: String in LineSim.HEADS:
+		var r := _row(_side)
+		_label(r, sim.head_name(h), 14)
+		for m in 3:
+			var b := _button(r, "Motor %d" % (m + 1), _set_motor.bind(h, m))
+			for st: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+				b.add_theme_color_override(st, COLORS[m])
+			_live.append(func() -> void: b.modulate.a = 1.0 if HeadDrive.motor(sim.drive(), h) == m else 0.45)
+	for m in 3:
+		var box := VBoxContainer.new()
+		_side.add_child(box)
+		_label(box, "Motor %d" % (m + 1), 16, COLORS[m])
+		var r := _row(box)
+		for n in HeadDrive.KINDS.size():
+			var k: Dictionary = HeadDrive.KINDS[n]
+			var b := _button(r, "", _set_kind.bind(m, n))
+			b.tooltip_text = k["about"]
+			_live.append(func() -> void:
+				var mine := int(sim.drive()["kinds"][m]) == n
+				b.text = "%s  %s" % [k["short"], "(fitted)" if mine else ("$%d" % k["price"] if k["price"] > 0 else "free")]
+				b.modulate.a = 1.0 if mine else 0.7)
+		var words := _label(box, "", 12)
+		_live.append(func() -> void:
+			var d := sim.drive()
+			var mine := HeadDrive.rows(d, m)
+			box.visible = not mine.is_empty()
+			if mine.is_empty():
+				return
+			var load_ := sim.strain(mine[0])
+			words.text = "%s Uses %d%% of its power. %d%% worn." % [HeadDrive.kind(d, m)["about"], roundi(load_ * 100.0), roundi(float(shown().live.get("wear", {}).get(str(m), 0.0)) * 100.0)]
+			words.add_theme_color_override("font_color", NLStyle.CHALK_SOFT if load_ <= 1.0 else NLStyle.PEACH))
+
+func _set_motor(h: String, m: int) -> void:
+	_change_drive(func(d: Dictionary) -> void: d[h] = m)
+
+func _set_kind(m: int, n: int) -> void:
+	_change_drive(func(d: Dictionary) -> void:
+		d["kinds"][m] = n)
+
+func _change_drive(how: Callable) -> void:
+	var was: Dictionary = sim.drive().duplicate(true)
+	how.call(sim.drive())
+	if not OwnLineBuilder.settle(line.own, get_node("/root/EconomyManager")):
+		a()["drive"] = was
+		_msg.text = "You can't afford that yet."
+		return
+	for s: LineSim in [sim, test]:
+		s.live["loose"] = 0.0
+	test.live["broke"] = {}
+	test.live["wear"] = {}
+	_changed()
 
 func _knob(key: String, from: float, upto: float, step: float, words: Callable) -> HSlider:
 	var l := _label(_side, "", 13)
@@ -418,6 +491,7 @@ func _build_machine() -> void:
 				led.height = 0.1
 				d["led"] = _shape(led, _parts, Vector3(at.x, 1.18, 0.90), IDLE)
 			_heads[h].append(d)
+	_build_drives()
 	var gate := int(a()["gate"])
 	for h: String in ["purge", "fill"]:
 		if gate >= 1:
@@ -430,6 +504,68 @@ func _build_machine() -> void:
 	if a().get("jet", false):
 		for p: Dictionary in _heads["cap"]:
 			_put("jet", _parts, p["at"] + Vector3(-w * 0.5, 0, 0))
+
+## Each motor turns a shaft above the rows it moves, and a cam on it pushes each row's bar down.
+func _build_drives() -> void:
+	_drives.clear()
+	var w := _wide()
+	for m in 3:
+		var mine := HeadDrive.rows(sim.drive(), m)
+		if mine.is_empty():
+			continue
+		var y := _tall() + 3.5 + (0.5 if mine == ["purge", "cap"] else 0.0)   # over the one between them
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = COLORS[m]
+		paint.roughness = 0.4
+		var from := INF
+		var upto := -INF
+		var d := {"m": m, "y": y, "cams": [], "rows": []}
+		for h: String in mine:
+			var mid := _front(h) - (sim.heads(h) - 1) * w * 0.5
+			from = minf(from, mid)
+			upto = maxf(upto, _front(h) + w * 0.5)
+			var bar := _put("rail", _parts, Vector3(mid, y, -0.36), paint)
+			bar.scale = Vector3(sim.heads(h) * w, 2.0, 2.0)
+			var rod := _put("rail", _parts, Vector3(mid, y, -0.36), paint)
+			rod.rotation.z = PI / 2.0
+			d["rows"].append([h, bar, rod])
+			var cam := _put("cam", _parts, Vector3(mid, y, -0.36))
+			cam.scale = Vector3(1.6, 1.6, 1.6)
+			d["cams"].append(cam)
+		upto += 0.45
+		var shaft := _put("rail", _parts, Vector3((from + upto) * 0.5, y, -0.36))
+		shaft.scale = Vector3(upto - from, 2.2, 2.2)
+		_put(["motor_air", "motor_electric", "motor_press"][int(sim.drive()["kinds"][m])], _parts, Vector3(upto, y, -0.36))
+		var ball := SphereMesh.new()
+		ball.radius = 0.09
+		ball.height = 0.18
+		d["light"] = _shape(ball, _parts, Vector3(upto + 0.2, y + 0.62, -0.1), GOOD)
+		_drives.append(d)
+
+func _show_drives(s: LineSim) -> void:
+	for d: Dictionary in _drives:
+		var down_ := 0.0
+		for r: Array in d["rows"]:
+			var h: String = r[0]
+			down_ = maxf(down_, _strokes.get(h, 0.0))
+			var top: float = _heads[h][0]["head"].position.y + (1.2 if h == "cap" else 0.95)
+			r[1].position.y = top
+			r[1].visible = not down
+			r[2].position.y = (top + d["y"]) * 0.5
+			r[2].scale = Vector3(maxf(d["y"] - top, 0.05), 1.6, 1.6)
+			r[2].visible = not down
+		for c: Node3D in d["cams"]:
+			c.rotation.x = PI - down_ * PI
+			c.visible = not down
+		var out := float(s.live.get("broke", {}).get(str(d["m"]), 0.0)) > 0.0
+		(d["light"].material_override as StandardMaterial3D).albedo_color = BAD if out and fmod(_t, 0.6) < 0.4 else (IDLE if out else GOOD)
+
+## Its motor goes down for another row: it goes along, whether there's anything under it or not.
+func _along_with(h: String) -> float:
+	var out := 0.0
+	for o: String in HeadDrive.rows(sim.drive(), HeadDrive.motor(sim.drive(), h)):
+		out = maxf(out, _strokes.get(o + "_own", 0.0))
+	return out
 
 ## Ten pockets, each as wide as a bottle: it stands in front of the row and turns them past.
 func _star(h: String, x: float) -> void:
@@ -577,8 +713,10 @@ func _show_row(s: LineSim, h: String, from: int, d: float) -> int:
 		# down, its work, and up again; one that misses only gets as far as the shoulder
 		var low: float = 0.0 if not bad or h == "purge" else (2.0 if h == "fill" else 0.12)
 		var stroke := (smoothstep(0.0, 0.5, u) if h == "cap" else smoothstep(0.0, 0.3, u) * (1.0 - smoothstep(0.75, 1.0, u))) if busy else 0.0
-		var y := _tall() + lerpf(LIFT[h], low, stroke)
-		p["head"].position.y = y if busy else move_toward(p["head"].position.y, y, d * 2.0)
+		if k == 0:
+			_strokes[h + "_own"] = stroke if busy else maxf(float(_strokes.get(h + "_own", 0.0)) - d * 4.0, 0.0)
+			_strokes[h] = maxf(_strokes[h + "_own"], _along_with(h))
+		p["head"].position.y = _tall() + lerpf(LIFT[h], low, _strokes[h])
 		p["stream"].visible = busy and bad and h != "cap" and not down
 		if p.has("led"):
 			(p["led"].material_override as StandardMaterial3D).albedo_color = GOOD if here and set_ and k < off.size() and Vector2(off[k], a()["side"]).length() <= HeadAlign.SEES else IDLE
@@ -612,6 +750,7 @@ func _process(real: float) -> void:
 	for b: Array in _blades:                               # shut while its row is held
 		var r := s.row(b[1])
 		b[0].position.z = move_toward(b[0].position.z, 0.75 if int(r["out"]) > 0 else 0.0, d * 6.0)
+	_show_drives(s)
 	for w: Array in _stars:                                # one pocket on for each that goes in
 		var r := s.row(w[1])
 		var on: int = int(r["work"]) + int(r["out"])
@@ -625,6 +764,8 @@ func _process(real: float) -> void:
 func _words(s: LineSim) -> void:
 	for c in _live:
 		c.call()
+	for k: String in _pages:
+		_pages[k][0].modulate.a = 1.0 if _pages[k][1].visible else 0.65
 	for k: String in _views:
 		_views[k].modulate.a = 1.0 if k == view or (k == "down" and down) else 0.65
 	_slow_btn.text = "Full speed" if slow else "Slow it down to watch"
@@ -639,7 +780,7 @@ func _words(s: LineSim) -> void:
 
 func _middle(k: String) -> Vector3:
 	var w := _wide()
-	var y := _tall() * 0.5 + 0.9
+	var y := _tall() * 0.5 + (0.9 if not _pages["Motors"][1].visible else (1.6 if k == "all" else 2.2))
 	if k == "all":
 		return Vector3((_front("purge") - (sim.heads("purge") - 1) * w) * 0.5 + 1.2 * w, y, 0)
 	return Vector3(_front(k) - (sim.heads(k) - 1) * w * 0.5, y, 0)
@@ -650,6 +791,8 @@ func _look_at(k: String) -> void:
 	var span := (-_front("purge") + sim.heads("purge") * w) if k == "all" else sim.heads(k) * w
 	_pitch = -86.0 if down else -9.0
 	_yaw = 0.0 if down else (4.0 if k == "all" else 14.0)
+	if _pages["Motors"][1].visible and not down:             # the motors are up on top
+		span += 0.0 if k == "all" else 4.4
 	_far = maxf(span * 1.15 + (4.0 if k == "all" else 1.5), 5.0 if down else 8.5)
 
 func _move_camera(d: float) -> void:

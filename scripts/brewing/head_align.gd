@@ -10,6 +10,7 @@
 #   foam    seconds from full to capped. Beer foams up when the tube leaves it; a cap that comes
 #           down on foam shuts no air in, one that's too early or too late does
 #   jet     a fine water jet at the cappers makes it foam again, however long it has waited
+#   drive   what moves the heads (HeadDrive)
 #   guides  bells on the heads that nudge a mouth into line
 # A line without it (the ready-made ones) is always lined up.
 #
@@ -39,7 +40,7 @@ const CALMS := 0.16                # seconds for the wobble to drop to a third
 const CLEAR_S := 4.0               # someone putting a miscounted row right
 
 static func fresh(bottle: bool) -> Dictionary:
-	return {"gate": 1, "pitch": width(bottle) + 0.5, "side": 1.0, "settle": 0.3, "foam": 0.2, "eyes": false, "guides": false, "jet": false}
+	return {"gate": 1, "pitch": width(bottle) + 0.5, "side": 1.0, "settle": 0.3, "foam": 0.2, "eyes": false, "guides": false, "jet": false, "drive": HeadDrive.fresh()}
 
 static func width(bottle: bool) -> float:
 	return 61.0 if bottle else 66.0
@@ -52,7 +53,7 @@ static func forgives(h: String, bottle: bool, a: Dictionary) -> float:
 static func price(a: Dictionary) -> int:
 	if a.is_empty():
 		return 0
-	return int(GATES[int(a["gate"])]["price"]) + (EYES_PRICE if a["eyes"] else 0) + (GUIDES_PRICE if a["guides"] else 0) + (JET_PRICE if a.get("jet", false) else 0)
+	return int(GATES[int(a["gate"])]["price"]) + (EYES_PRICE if a["eyes"] else 0) + (GUIDES_PRICE if a["guides"] else 0) + (JET_PRICE if a.get("jet", false) else 0) + HeadDrive.price(a.get("drive", {}))
 
 ## How likely a row is to be let in one too many.
 static func slips(a: Dictionary, speed: float) -> float:

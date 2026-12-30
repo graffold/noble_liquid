@@ -22,7 +22,8 @@ func _initialize() -> void:
 		if a.begins_with("out="): OUT = a.substr(4)
 		elif a == "rich": rich = true
 		elif a == "up": up = true
-		elif a == "inside": SHOTS = ["filler", "inside fill", "inside purge", "inside cap", "inside all", "inside down", "inside foam", "inside star"]
+		elif a == "inside": SHOTS = ["filler", "inside fill", "inside purge", "inside cap", "inside all", "inside down", "inside foam", "inside star", "inside motors", "inside shared"]
+		elif a == "motors": SHOTS = ["filler", "inside fill", "inside foam", "inside motors", "inside shared"]
 		elif a == "table": SHOTS = ["packer", "table", "table running", "floor"]
 		elif a == "can": kind = "CanLine"
 	root.size = Vector2i(1280, 720)
@@ -158,9 +159,14 @@ func _process(_dt: float) -> bool:
 					_pl.own["align"] = HeadAlign.fresh(_pl._run.sim.is_bottle).merged({"pitch": HeadAlign.width(_pl._run.sim.is_bottle), "side": 0.0, "settle": 0.6, "foam": 0.45, "gate": 4 if p == "inside star" else 2, "eyes": p == "inside star"}, true)
 					_pl._run.sim.set_heads("cap", 6)
 					c._restart()
+				if p in ["inside motors", "inside shared"]:
+					c.down = false
+					_pl.own["align"]["gate"] = 2
+					_pl.own["align"]["drive"] = {"purge": 0, "fill": 0, "cap": 1, "kinds": [1, 2, 0]} if p == "inside shared" else {"purge": 0, "fill": 1, "cap": 2, "kinds": [0, 0, 1]}
+					c._show_page("Motors")
 				if p == "inside down":
 					c.down = true
-				c._look_at("fill" if p in ["inside down", "inside star"] else "cap" if p == "inside foam" else p.get_slice(" ", 1))
+				c._look_at("fill" if p in ["inside down", "inside star"] else "cap" if p in ["inside foam", "inside motors"] else "all" if p == "inside shared" else p.get_slice(" ", 1))
 				for i in 400:                      # on until the row's being worked on, missed heads and all
 					c._process(0.03)
 					var r: Dictionary = c.test.row(c.view if c.view != "all" else "fill")

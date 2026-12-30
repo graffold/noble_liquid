@@ -484,7 +484,7 @@ func set_heads(h: String, n: int) -> void:
 	own["heads"][h] = clampi(n, 1, HEADS[h]["max"])
 
 func head_takes(h: String) -> float:
-	return HEADS[h]["s"] * (1.0 if is_bottle else CAN_PACE) * (1.0 + low_fills() if h == "fill" else 1.0) * (RINSED if h == "purge" and drop().get("rinse", false) else 1.0)
+	return maxf(strain(h), 1.0) * HEADS[h]["s"] * (1.0 if is_bottle else CAN_PACE) * (1.0 + low_fills() if h == "fill" else 1.0) * (RINSED if h == "purge" and drop().get("rinse", false) else 1.0)
 
 ## How much longer filling takes, for the low ones that need topping up.
 func low_fills() -> float:
@@ -493,6 +493,53 @@ func low_fills() -> float:
 ## How the heads are lined up (HeadAlign); empty = it never goes wrong.
 func align() -> Dictionary:
 	return own.get("align", {})
+
+## What moves the heads (HeadDrive); empty = something that always works.
+func drive() -> Dictionary:
+	return align().get("drive", {})
+
+## How hard the motor that moves these heads has to work: over 1 is more than it can.
+func strain(h: String) -> float:
+	return 0.0 if drive().is_empty() else HeadDrive.strain(drive(), HeadDrive.motor(drive(), h), {"purge": heads("purge"), "fill": heads("fill"), "cap": heads("cap")})
+
+## The motor of these heads is up and works, so they can go down.
+func _motor_free(h: String) -> bool:
+	if drive().is_empty():
+		return true
+	var m := HeadDrive.motor(drive(), h)
+	if float(live.get("broke", {}).get(str(m), 0.0)) > 0.0:
+		return false
+	return HeadDrive.rows(drive(), m).all(func(o: String) -> bool: return int(row(o)["work"]) == 0 or bool(row(o).get("fresh", false)))
+
+## It goes down once more; now and then that's once too many. Overworked, it wears out sooner.
+func _stroke(h: String) -> void:
+	if drive().is_empty():
+		return
+	var m := HeadDrive.motor(drive(), h)
+	if HeadDrive.rows(drive(), m).any(func(o: String) -> bool: return o != h and int(row(o)["work"]) > 0):
+		return                                                 # along with the others: the same stroke
+	if not live.has("wear"):
+		live["wear"] = {}
+		live["broke"] = {}
+	var worn := float(live["wear"].get(str(m), 0.0)) + pow(maxf(strain(h), 1.0), 2.0) / float(HeadDrive.kind(drive(), m)["life"])
+	if worn >= 1.0:
+		worn = 0.0
+		live["broke"][str(m)] = HeadDrive.FIX_S
+		live["broken"] = int(live.get("broken", 0)) + 1
+	live["wear"][str(m)] = worn
+
+## A motor someone has to mend, or -1.
+func broken() -> int:
+	for m: String in live.get("broke", {}):
+		if float(live["broke"][m]) > 0.0 and not drive().is_empty() and not HeadDrive.rows(drive(), int(m)).is_empty():
+			return int(m)
+	return -1
+
+func _mend(dt: float) -> void:
+	var m := broken()
+	if m >= 0 and _at("filler") > 0.0:
+		_mark("filler")
+		live["broke"][str(m)] = float(live["broke"][str(m)]) - dt * _at("filler")
 
 ## How long full ones wait for the foam before they're closed.
 func _foam_wait() -> float:
@@ -532,6 +579,8 @@ func _lined_up(h: String, n: int, dt: float) -> bool:
 		r["blind"] = float(r["still"]) > _settle() + 1.5          # they've stopped: it isn't the wobble
 		return false
 	r["blind"] = false
+	if not _motor_free(h):
+		return false
 	r["still"] = 0.0
 	return true
 
@@ -539,6 +588,12 @@ func _lined_up(h: String, n: int, dt: float) -> bool:
 ## Missed by the purge, they do, with air in them.
 func _missed(h: String, r: Dictionary) -> void:
 	var bad: int = r.get("miss", []).slice(0, int(r["out"])).count(true)
+	if h == "cap":                                       # not pressed on tight: it leaks
+		var loose := HeadDrive.loose(strain("cap"))
+		for k in int(r["out"]) - bad:
+			var leaks := loose > 0.0 and rng.randf() < loose
+			bad += 1 if leaks else 0
+			live["loose"] = lerpf(float(live.get("loose", 0.0)), 1.0 if leaks else 0.0, 0.03)
 	for k in int(r["out"]):
 		live["waste"] = lerpf(float(live.get("waste", 0.0)), 1.0 if h != "purge" and k < bad else 0.0, 0.03 if h != "purge" else 0.0)
 		if h == "purge":
@@ -575,6 +630,15 @@ func _full() -> int:
 
 ## The most one row of heads can do, in containers a second.
 func head_speed(h: String) -> float:
+	var out := _alone_speed(h)
+	if not drive().is_empty():                           # rows on one motor wait for each other
+		var turn := 0.0
+		for o: String in HeadDrive.rows(drive(), HeadDrive.motor(drive(), h)):
+			turn += head_takes(o) * (ceili(float(heads("fill")) / heads("cap")) if o == "cap" else 1)
+		out = minf(out, heads("fill" if h == "cap" else h) / turn)
+	return out
+
+func _alone_speed(h: String) -> float:
 	var n := heads(h)
 	match h:
 		"purge":             # a row has to come in off the belt first
@@ -741,6 +805,7 @@ func _filler(dt: float) -> int:
 	var moved := false
 	var busy := false
 	_clear_slip(dt)
+	_mend(dt)
 	row("fill")["since"] = float(row("fill").get("since", 0.0)) + dt
 	for h: String in HEADS:
 		busy = _work(h, dt) or busy
@@ -790,7 +855,7 @@ func _filler(dt: float) -> int:
 	live["still"] = 0.0 if moved or busy else float(live.get("still", 0.0)) + dt
 	if float(live["still"]) < GAP / minf(float(belt(0)["speed"]), float(belt(1)["speed"])) * 1.3:
 		return BUSY
-	if (stopped and fill["in"] > 0) or float(live.get("slip", 0.0)) > 0.0:
+	if (stopped and fill["in"] > 0) or float(live.get("slip", 0.0)) > 0.0 or broken() >= 0:
 		return NO_HANDS
 	return STUCK if cap["out"] > 0 else WAITING
 
@@ -799,14 +864,17 @@ func _is_open(r: Dictionary) -> bool:
 
 func _start(h: String, n: int) -> void:
 	var r := row(h)
+	_stroke(h)
 	r["in"] -= n
 	r["work"] = n
+	r["fresh"] = true                                    # just now: others on its motor can still join
 	r["t"] = head_takes(h)
 
 func _work(h: String, dt: float) -> bool:
 	var r := row(h)
 	if r["work"] == 0:
 		return false
+	r["fresh"] = false
 	r["t"] = float(r["t"]) - dt
 	if r["t"] <= 0.0:
 		r["out"] = r["work"]
@@ -1156,7 +1224,7 @@ func _calls(m: String) -> float:
 		return 1.0 if wants_trip.is_valid() and wants_trip.call(m) else 0.0
 	if m == "samples":
 		return 1.0 if start_trip.is_valid() and int(live.get("drift", 0)) >= SAMPLE_EVERY and not live["people"].any(func(p: Dictionary) -> bool: return p["away"] == m) else 0.0
-	if m == "filler" and float(live.get("slip", 0.0)) > 0.0:
+	if m == "filler" and (float(live.get("slip", 0.0)) > 0.0 or broken() >= 0):
 		return 1.0
 	if _fallen(MACHINES.find(m)) or (m == "packer" and own_cell() and cell.is_jammed()):
 		return 1.0
@@ -1348,12 +1416,20 @@ func align_hint(inside := false) -> String:
 			which.append("%d %s" % [here, {"purge": "purging", "fill": "filling", "cap": "closing"}[h]])
 	if far > 0:
 		return "%d of the filler's heads miss%s (%s). %s" % [far, "" if far > 1 else "es", ", ".join(which), "The railings hold them off the middle." if absf(float(a["side"])) > HeadAlign.forgives("cap", is_bottle, a) else "The heads aren't spaced like the %s, and the mistake adds up along the row." % thing()]
+	if broken() >= 0:
+		return "The motor for the %s gave out. Whoever looks after the filler has to mend it. Fewer motors means fewer of these." % " and ".join(HeadDrive.rows(drive(), broken()).map(func(h: String) -> String: return head_name(h).to_lower()))
+	if strain("cap") > 1.0:
+		return "The %s need more power than their %s has, so caps leak and it wears out fast. Fit a stronger motor." % [head_name("cap").to_lower(), str(HeadDrive.kind(drive(), HeadDrive.motor(drive(), "cap"))["name"]).to_lower()]
+	if maxf(strain("purge"), strain("fill")) > 1.0:
+		return "One motor has too many heads to move, so it's slow and wears out fast."
 	if inside and float(live.get("cap_air", 0.0)) > 0.08:
 		var first := _foam_wait() + head_takes("cap")
 		if first < HeadAlign.FOAM_UP * 0.92:
 			return "The cap comes down before the foam reaches the top, so air stays in. Wait a little longer."
 		if first > HeadAlign.FOAM_UP + HeadAlign.FOAM_STAYS + 0.08:
 			return "The foam has dropped again before the cap comes down, and pulls air in. Don't wait so long."
+		if not drive().is_empty() and HeadDrive.rows(drive(), HeadDrive.motor(drive(), "cap")).size() > 1:
+			return "The %s share a motor and have to wait their turn, so the foam has dropped by the time they come down. Give them their own, or fit a foam jet." % head_name("cap").to_lower()
 		return "The first ones are closed on foam, but the last ones wait so long that theirs drops and air gets in. As many %s as fill heads close them all at once, or a foam jet makes it foam again." % head_name("cap").to_lower()
 	if float(live.get("waste", 0.0)) + float(live.get("air", 0.0)) > 0.05:
 		if share("filler", NO_HANDS) < 0.02 and _settle() < 0.35:
