@@ -184,7 +184,7 @@ func _run() -> void:
 		for f in birds.flocks:
 			if (f.pos as Vector2).distance_to(Moonshine.STILL_POS) < ForestBirds.STILL_R:
 				still_flock = f
-			elif open_flock.is_empty() and (f.pos as Vector2).distance_to(Moonshine.STILL_POS) > 2000.0 \
+			elif open_flock.is_empty() and int(f.state) == 0 and (f.pos as Vector2).distance_to(Moonshine.STILL_POS) > 2000.0 \
 					and not ForestGround.ground_at(f.pos) in [ForestGround.G.TALL, ForestGround.G.THICKET]:
 				open_flock = f
 		_check(not still_flock.is_empty(), "birds sit over the still's hollow")
@@ -194,6 +194,9 @@ func _run() -> void:
 		hk.name = "Hiker_test"
 		world.add_child(hk)
 		hk.global_position = (open_flock.pos as Vector2) + Vector2(-40, 0)
+		# the forest's own hikers may have put some up already
+		birds.warnings = 0
+		birds._warn_t = 0.0
 		birds._check_flush()
 		_check(int(open_flock.state) == 1 and birds.warnings == 1, "a hiker puts the birds up — you get a warning")
 		hk.queue_free()
