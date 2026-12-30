@@ -151,11 +151,11 @@ func _process(_dt: float) -> bool:
 				if p == "inside cap":
 					for n in 5: c._set_heads("cap", 1)
 				if p == "inside all":
-					_pl.own["align"].merge({"gate": 3, "eyes": true, "guides": true}, true)
+					_pl.own["align"].merge({"gate": 3, "eyes": 2, "guides": true}, true)
 					c._changed()
 				if p in ["inside foam", "inside star"]:
 					c.down = false
-					_pl.own["align"] = HeadAlign.fresh(_pl._run.sim.is_bottle).merged({"pitch": HeadAlign.width(_pl._run.sim.is_bottle), "side": 0.0, "settle": 0.6, "foam": 0.45, "gate": 4 if p == "inside star" else 2, "eyes": p == "inside star"}, true)
+					_pl.own["align"] = HeadAlign.fresh(_pl._run.sim.is_bottle).merged({"pitch": HeadAlign.width(_pl._run.sim.is_bottle), "side": 0.0, "settle": 0.6, "foam": 0.45, "gate": 4 if p == "inside star" else 2, "eyes": 1 if p == "inside star" else 0}, true)
 					_pl._run.sim.set_heads("cap", 6)
 					c._restart()
 				if p == "inside down":

@@ -527,8 +527,9 @@ func _lined_up(h: String, n: int, dt: float) -> bool:
 		var off: float = set_ + float(r["sway"][mini(k, r["sway"].size() - 1)]) * swing
 		r["off"].append(off)
 		r["miss"].append(HeadAlign.missed(a, is_bottle, h, off))
-		seen = seen and Vector2(off, float(a["side"])).length() <= HeadAlign.SEES and not (r["miss"][k] and not HeadAlign.missed(a, is_bottle, h, set_))
-	if h != "cap" and (float(r["still"]) < _settle() or (a["eyes"] and not seen)):
+		if HeadAlign.watched(a, k, n):
+			seen = seen and Vector2(off, float(a["side"])).length() <= HeadAlign.SEES and not (r["miss"][k] and not HeadAlign.missed(a, is_bottle, h, set_))
+	if h != "cap" and (float(r["still"]) < _settle() or not seen):
 		r["blind"] = float(r["still"]) > _settle() + 1.5          # they've stopped: it isn't the wobble
 		return false
 	r["blind"] = false
@@ -1360,6 +1361,8 @@ func align_hint(inside := false) -> String:
 		return "The first ones are closed on foam, but the last ones wait so long that theirs drops and air gets in. As many %s as fill heads close them all at once, or a foam jet makes it foam again." % head_name("cap").to_lower()
 	if float(live.get("waste", 0.0)) + float(live.get("air", 0.0)) > 0.05:
 		if share("filler", NO_HANDS) < 0.02 and _settle() < 0.35:
+			if int(a["eyes"]) == HeadAlign.LAST:
+				return "The sensor sees the last %s standing still, but some of the others still wobble. Give them longer to settle, fit a gate that holds them steadier, or put a sensor on every one." % thing(false)
 			return "Some %s are still wobbling when the heads come down. Give them longer to settle, or fit sensors that wait until they're still." % thing()
 		var lost := roundi(float(live.get("waste", 0.0)) * 100.0)
 		return "%s, because rows sometimes stand wrong under the heads. %s" % ["The filler loses about %d%% of the %s" % [lost, thing()] if lost > 0 else "Some %s keep air in them" % thing(),

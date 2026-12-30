@@ -321,9 +321,12 @@ func _run() -> void:
 	var real: int = bot.own["live"].get("rejects", 0)
 	var purse: float = em.money
 	inside._buy("gate", 2)
-	inside._buy("eyes", true)
+	inside._buy("eyes", 1)
+	inside._process(0.05)
+	_check(["purge", "fill"].all(func(h: String) -> bool: return inside._heads[h].back().has("led") and inside._heads[h].filter(func(p: Dictionary) -> bool: return p.has("led")).size() == 1), "one sensor a row, on the last one")
+	inside._buy("eyes", 2)
 	_check(is_equal_approx(purse - em.money, 1300.0), "a counter and sensors are paid for: $%d" % (purse - em.money))
-	inside._buy("eyes", false)
+	inside._buy("eyes", 0)
 	_check(is_equal_approx(purse - em.money, 700.0), "and sensors given back")
 	var rich: float = em.money
 	em.money = 0.0

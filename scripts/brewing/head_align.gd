@@ -6,7 +6,7 @@
 #           a small mistake adds up along the row
 #   side    mm the railings stand off the middle of the heads
 #   settle  seconds they get to stop wobbling
-#   eyes    a sensor at every head: nothing starts until each one sees something under it
+#   eyes    which places have a sensor (EYES): nothing starts until each one sees something there
 #   foam    seconds from full to capped. Beer foams up when the tube leaves it; a cap that comes
 #           down on foam shuts no air in, one that's too early or too late does
 #   jet     a fine water jet at the cappers makes it foam again, however long it has waited
@@ -24,7 +24,12 @@ const GATES := [
 	{"name": "Two gates that count", "price": 1600, "slip": 0.0, "wobble": 0.7, "about": "One before and one after, both counting. The row is held at both ends and never miscounts."},
 	{"name": "Star wheel", "price": 2400, "slip": 0.0, "wobble": 0.35, "about": "Each pocket takes one, so it counts them in by turning. It holds each one in place, so they hardly wobble."},
 ]
-const EYES_PRICE := 600
+const LAST := 1                    # in EYES: the last one in stands against the rest, so if it's there they all are
+const EYES := [
+	{"name": "No sensors", "price": 0, "about": "Nothing checks. The heads come down when the time you set is up."},
+	{"name": "On the last one", "price": 200, "about": "They all stand the same way apart, so once the last %s is in place the rest should be too. It can't tell if one of the others still wobbles."},
+	{"name": "On every one", "price": 600, "about": "One at every head. Nothing starts until they all see a %s standing still."},
+]
 const GUIDES_PRICE := 900
 const JET_PRICE := 1500
 const FOAM_UP := 0.5               # seconds until the foam is at the top
@@ -39,7 +44,7 @@ const CALMS := 0.16                # seconds for the wobble to drop to a third
 const CLEAR_S := 4.0               # someone putting a miscounted row right
 
 static func fresh(bottle: bool) -> Dictionary:
-	return {"gate": 1, "pitch": width(bottle) + 0.5, "side": 1.0, "settle": 0.3, "foam": 0.2, "eyes": false, "guides": false, "jet": false}
+	return {"gate": 1, "pitch": width(bottle) + 0.5, "side": 1.0, "settle": 0.3, "foam": 0.2, "eyes": 0, "guides": false, "jet": false}
 
 static func width(bottle: bool) -> float:
 	return 61.0 if bottle else 66.0
@@ -52,7 +57,11 @@ static func forgives(h: String, bottle: bool, a: Dictionary) -> float:
 static func price(a: Dictionary) -> int:
 	if a.is_empty():
 		return 0
-	return int(GATES[int(a["gate"])]["price"]) + (EYES_PRICE if a["eyes"] else 0) + (GUIDES_PRICE if a["guides"] else 0) + (JET_PRICE if a.get("jet", false) else 0)
+	return int(GATES[int(a["gate"])]["price"]) + int(EYES[int(a["eyes"])]["price"]) + (GUIDES_PRICE if a["guides"] else 0) + (JET_PRICE if a.get("jet", false) else 0)
+
+## Does a sensor look at place `k` of the `n` in a row?
+static func watched(a: Dictionary, k: int, n: int) -> bool:
+	return int(a["eyes"]) > LAST or (int(a["eyes"]) == LAST and k == n - 1)
 
 ## How likely a row is to be let in one too many.
 static func slips(a: Dictionary, speed: float) -> float:
