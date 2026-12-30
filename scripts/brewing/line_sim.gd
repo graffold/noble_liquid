@@ -110,7 +110,7 @@ const NAMES := {"unload": "Unload table", "filler": "Filler", "labeler": "Labele
 const HEADS := {
 	"purge": {"start": 6, "max": 12, "price": 350, "s": 0.9, "about": "Blow CO2 in, so no air is left to spoil the beer."},
 	"fill": {"start": 6, "max": 12, "price": 1200, "s": 1.1, "about": "A row fills together, and waits until every head has one."},
-	"cap": {"start": 1, "max": 4, "price": 1800, "s": 0.18, "about": "Close them one each at a time, while the full row waits."},
+	"cap": {"start": 1, "max": 12, "price": 1800, "s": 0.18, "about": "Close them one each at a time, while the full row waits."},
 }
 const HEAD_NAMES := {"purge": "Purge heads", "fill": "Fill heads", "cap": "Crowners"}
 ## What each other machine can be: price, how many at a time, seconds each time.
@@ -494,6 +494,14 @@ func low_fills() -> float:
 func align() -> Dictionary:
 	return own.get("align", {})
 
+## How long full ones wait for the foam before they're closed.
+func _foam_wait() -> float:
+	return float(align().get("foam", 0.0)) if not align().get("jet", false) else 0.0
+
+## The share of its room for air that's shut in with the beer: missed by the purge, or closed off the foam.
+func air_share() -> float:
+	return 1.0 - (1.0 - float(live.get("air", 0.0))) * (1.0 - float(live.get("cap_air", 0.0)))
+
 func _settle() -> float:
 	return float(align().get("settle", 0.0))
 
@@ -535,6 +543,10 @@ func _missed(h: String, r: Dictionary) -> void:
 		live["waste"] = lerpf(float(live.get("waste", 0.0)), 1.0 if h != "purge" and k < bad else 0.0, 0.03 if h != "purge" else 0.0)
 		if h == "purge":
 			live["air"] = lerpf(float(live.get("air", 0.0)), 1.0 if k < bad else 0.0, 0.03)
+	if h == "cap":
+		live["foam_t"] = float(row("fill").get("since", 0.0))
+		for k in int(r["out"]) - bad:
+			live["cap_air"] = lerpf(float(live.get("cap_air", 0.0)), HeadAlign.air_in(align(), live["foam_t"]), 0.03)
 	if h == "purge":
 		live["airy"] = int(live.get("airy", 0)) + bad
 	else:
@@ -568,7 +580,7 @@ func head_speed(h: String) -> float:
 		"purge":             # a row has to come in off the belt first
 			return n / (head_takes("purge") + _settle() + n * GAP / float(belt(0)["speed"]))
 		"fill":              # and wait while the crowners work through it
-			return n / (head_takes("fill") + _settle() + (ceili(float(n) / heads("cap")) - 1) * head_takes("cap"))
+			return n / (head_takes("fill") + _settle() + _foam_wait() + (ceili(float(n) / heads("cap")) - 1) * head_takes("cap"))
 	return minf(n / head_takes("cap"), float(belt(1)["speed"]) * across(1) / GAP)
 
 func slowest_heads() -> String:
@@ -644,6 +656,10 @@ func step(seconds: float) -> void:
 	while _left >= STEP:
 		_left -= STEP
 		_step(STEP)
+
+## Seconds on from the last step, so what's drawn moves smoothly.
+func between() -> float:
+	return _left
 
 func _step(dt: float) -> void:
 	var was: int = live["cases"]
@@ -725,6 +741,7 @@ func _filler(dt: float) -> int:
 	var moved := false
 	var busy := false
 	_clear_slip(dt)
+	row("fill")["since"] = float(row("fill").get("since", 0.0)) + dt
 	for h: String in HEADS:
 		busy = _work(h, dt) or busy
 	var purge := row("purge")
@@ -763,7 +780,9 @@ func _filler(dt: float) -> int:
 			_start("fill", filled)
 			_count("filler", filled)
 	last = (last and held("fill") == 0) or (bool(live["dry"]) and fill["work"] + fill["out"] == 0)
-	if _is_open(cap) and cap["in"] > 0 and (cap["in"] >= heads("cap") or last) and _lined_up("cap", int(cap["in"]), dt):
+	if _is_open(cap) and cap["in"] > 0 and float(fill.get("since", 0.0)) < _foam_wait():
+		moved = true                               # not yet: they wait for the foam
+	elif _is_open(cap) and cap["in"] > 0 and (cap["in"] >= heads("cap") or last) and _lined_up("cap", int(cap["in"]), dt):
 		_start("cap", cap["in"])
 	for h: String in ["purge", "fill"]:          # standing still to be lined up is, too
 		moved = moved or (float(row(h).get("still", 0.0)) > 0.0 and float(row(h)["still"]) <= _settle())
@@ -792,6 +811,7 @@ func _work(h: String, dt: float) -> bool:
 	if r["t"] <= 0.0:
 		r["out"] = r["work"]
 		r["work"] = 0
+		r["since"] = 0.0
 		if not align().is_empty():
 			_missed(h, r)
 	return true
@@ -1328,6 +1348,13 @@ func align_hint(inside := false) -> String:
 			which.append("%d %s" % [here, {"purge": "purging", "fill": "filling", "cap": "closing"}[h]])
 	if far > 0:
 		return "%d of the filler's heads miss%s (%s). %s" % [far, "" if far > 1 else "es", ", ".join(which), "The railings hold them off the middle." if absf(float(a["side"])) > HeadAlign.forgives("cap", is_bottle, a) else "The heads aren't spaced like the %s, and the mistake adds up along the row." % thing()]
+	if inside and float(live.get("cap_air", 0.0)) > 0.08:
+		var first := _foam_wait() + head_takes("cap")
+		if first < HeadAlign.FOAM_UP * 0.92:
+			return "The cap comes down before the foam reaches the top, so air stays in. Wait a little longer."
+		if first > HeadAlign.FOAM_UP + HeadAlign.FOAM_STAYS + 0.08:
+			return "The foam has dropped again before the cap comes down, and pulls air in. Don't wait so long."
+		return "The first ones are closed on foam, but the last ones wait so long that theirs drops and air gets in. As many %s as fill heads close them all at once, or a foam jet makes it foam again." % head_name("cap").to_lower()
 	if float(live.get("waste", 0.0)) + float(live.get("air", 0.0)) > 0.05:
 		if share("filler", NO_HANDS) < 0.02 and _settle() < 0.35:
 			return "Some %s are still wobbling when the heads come down. Give them longer to settle, or fit sensors that wait until they're still." % thing()

@@ -7,6 +7,9 @@
 #   side    mm the railings stand off the middle of the heads
 #   settle  seconds they get to stop wobbling
 #   eyes    a sensor at every head: nothing starts until each one sees something under it
+#   foam    seconds from full to capped. Beer foams up when the tube leaves it; a cap that comes
+#           down on foam shuts no air in, one that's too early or too late does
+#   jet     a fine water jet at the cappers makes it foam again, however long it has waited
 #   guides  bells on the heads that nudge a mouth into line
 # A line without it (the ready-made ones) is always lined up.
 #
@@ -19,9 +22,16 @@ const GATES := [
 	{"name": "Gate on a timer", "price": 0, "slip": 0.03, "wobble": 1.0, "about": "Opens for so many seconds. Now and then one too many gets through, and more often on a fast belt."},
 	{"name": "Gate with a counter", "price": 700, "slip": 0.002, "wobble": 1.0, "about": "A sensor counts them past and shuts it on the right one. A miscount is rare."},
 	{"name": "Two gates that count", "price": 1600, "slip": 0.0, "wobble": 0.7, "about": "One before and one after, both counting. The row is held at both ends and never miscounts."},
+	{"name": "Star wheel", "price": 2400, "slip": 0.0, "wobble": 0.35, "about": "Each pocket takes one, so it counts them in by turning. It holds each one in place, so they hardly wobble."},
 ]
 const EYES_PRICE := 600
 const GUIDES_PRICE := 900
+const JET_PRICE := 1500
+const FOAM_UP := 0.5               # seconds until the foam is at the top
+const FOAM_STAYS := 0.15           # ...how long it stays there
+const FOAM_FALLS := 1.0            # ...and until it's all gone again
+const FOAM_MOST := 1.5             # the longest the player can wait
+const STAR := 4                    # the star wheel, in GATES
 const SEES := 9.0                  # mm off that a sensor still calls "here"
 const OFF_MOST := 6.0              # how far the player can set pitch and side wrong
 const SETTLE_MOST := 1.2
@@ -29,7 +39,7 @@ const CALMS := 0.16                # seconds for the wobble to drop to a third
 const CLEAR_S := 4.0               # someone putting a miscounted row right
 
 static func fresh(bottle: bool) -> Dictionary:
-	return {"gate": 1, "pitch": width(bottle) + 0.5, "side": 1.0, "settle": 0.3, "eyes": false, "guides": false}
+	return {"gate": 1, "pitch": width(bottle) + 0.5, "side": 1.0, "settle": 0.3, "foam": 0.2, "eyes": false, "guides": false, "jet": false}
 
 static func width(bottle: bool) -> float:
 	return 61.0 if bottle else 66.0
@@ -42,7 +52,7 @@ static func forgives(h: String, bottle: bool, a: Dictionary) -> float:
 static func price(a: Dictionary) -> int:
 	if a.is_empty():
 		return 0
-	return int(GATES[int(a["gate"])]["price"]) + (EYES_PRICE if a["eyes"] else 0) + (GUIDES_PRICE if a["guides"] else 0)
+	return int(GATES[int(a["gate"])]["price"]) + (EYES_PRICE if a["eyes"] else 0) + (GUIDES_PRICE if a["guides"] else 0) + (JET_PRICE if a.get("jet", false) else 0)
 
 ## How likely a row is to be let in one too many.
 static func slips(a: Dictionary, speed: float) -> float:
@@ -58,3 +68,13 @@ static func along(a: Dictionary, bottle: bool, h: String, k: int, slipped: bool)
 
 static func missed(a: Dictionary, bottle: bool, h: String, off: float) -> bool:
 	return Vector2(off, float(a["side"])).length() > forgives(h, bottle, a)
+
+## How far up the neck the foam is, `t` seconds after filling: 1 = at the top.
+static func foam(t: float) -> float:
+	if t < FOAM_UP:
+		return clampf(t / FOAM_UP, 0.0, 1.0)
+	return clampf(1.0 - (t - FOAM_UP - FOAM_STAYS) / FOAM_FALLS, 0.0, 1.0)
+
+## How much of the room above the beer is air when it's closed `t` seconds after filling.
+static func air_in(a: Dictionary, t: float) -> float:
+	return 0.0 if a.get("jet", false) else 1.0 - foam(t)

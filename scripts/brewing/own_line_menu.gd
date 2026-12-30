@@ -378,10 +378,12 @@ func _heads_side(h: String) -> void:
 	less.custom_minimum_size.x = 40
 	more.custom_minimum_size.x = 96
 	less.tooltip_text = "Take one off"
-	_label(_side, LineSim.HEADS[h]["about"], 12, NLStyle.CHALK_SOFT)
+	var about := _label(_side, "", 12, NLStyle.CHALK_SOFT)
 	_live.append(func() -> void:
 		var s := _sim()
 		var n := s.heads(h)
+		var air := float(s.live.get("cap_air", 0.0)) if h == "cap" else 0.0
+		about.text = LineSim.HEADS[h]["about"] if air < 0.08 else "Not all are closed on foam, so about %d%% keep air in. Look inside to see it." % roundi(air * 100.0)
 		words.text = "%s\nup to %.0f a min" % [s.head_name(h), s.per_minute(s.head_speed(h))]
 		words.add_theme_color_override("font_color", NLStyle.GOLD if h == s.slowest_heads() else NLStyle.CHALK)
 		count.text = str(n)

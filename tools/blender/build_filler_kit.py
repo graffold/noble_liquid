@@ -8,6 +8,8 @@
 #   bed, rail, back_<purge|fill|cap>   the middle of one unit of length; the bed's top is y = 0
 #   head_<purge|fill|cap|seam>, bell   the middle of a mouth, level with it
 #   gate, blade                        the line the row stops at (blade = the part that moves)
+#   star, star_post                    the middle of the wheel (a pocket points to the back), radius 1
+#   jet, froth_<bottle|can>            the middle of a mouth; foam_<bottle|can>: its own bottom
 #   eye                                the middle of the bed; the sensor stands at the front
 #   bottle, beer_bottle, crown, can, beer_can, lid     the middle of the bottom
 import math
@@ -139,9 +141,68 @@ def lid():
     box((0, .02, 1.205), (.09, .20, .015), dark(), .004)
 
 
+def star():
+    """Ten pockets on a circle of radius 1; the game makes it as big as the bottles need."""
+    pts = []
+    for i in range(360):
+        a = math.radians(i)
+        f = (i + 18) % 36 - 18
+        r = math.cos(math.radians(f)) - math.sqrt(max(.325 ** 2 - math.sin(math.radians(f)) ** 2, 0))
+        pts.append((r * math.sin(a), r * math.cos(a)))
+    for z, h in ((-.20, .09), (.12, .09)):
+        me = bpy.data.meshes.new("s")
+        n = len(pts)
+        me.from_pydata([(x, y, z) for x, y in pts] + [(x, y, z + h) for x, y in pts], [],
+                       [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)])
+        o = bpy.data.objects.new("s", me)
+        bpy.context.collection.objects.link(o)
+        g.fin(o, mat("k_star", (.93, .93, .88), 0, .45))
+        for p in o.data.polygons:
+            p.use_smooth = False
+    cyl((0, 0, -.25), (0, 0, .30), .20, tint("cap"), bev=.02)
+
+
+def star_post():
+    cyl((0, 0, -.60), (0, 0, .50), .09, steel())
+    cyl((0, 0, -.62), (0, 0, -.35), .24, dark(), bev=.02)
+
+
+def jet():
+    cyl((0, .62, .45), (0, .10, .22), .035, steel())
+    cyl((0, .75, .50), (0, .60, .44), .08, tint("cap"))
+    cyl((0, .10, .22), (0, .06, .20), .05, black())
+
+
+def white(): return mat("k_foam", (.97, .95, .88), 0, .8)
+
+
+def foam_bottle(): lathe([(0, 0), (.099, 0), (.099, .325), (0, .325)], white())
+def foam_can(): lathe([(0, 0), (.295, 0), (.285, .14), (0, .14)], white())
+
+
+def froth(r, drips):
+    """It stands over the mouth in lumps and runs down the outside."""
+    def ball(x, y, z, s, k=1.0):
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=s, location=(x, y, z), segments=20, ring_count=12)
+        o = bpy.context.active_object
+        o.scale.z = k
+        g.fin(o, white())
+    ball(0, 0, .02, r, .75)
+    for i in range(7):
+        a = i * 2 * math.pi / 7
+        ball(r * .72 * math.cos(a), r * .72 * math.sin(a), .01 + .02 * (i % 3), r * (.42 + .07 * (i % 2)))
+    for a, d in drips:
+        for j in range(6):
+            ball((r * .98) * math.cos(a), (r * .98) * math.sin(a), -d * j / 5, .035 + (.012 if j == 5 else 0))
+
+
+def froth_bottle(): froth(.155, [(-1.2, .34), (-2.3, .20), (.3, .26)])
+def froth_can(): froth(.29, [(-1.3, .30), (-2.2, .18), (-.4, .22)])
+
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 made = []
-pics = {f.__name__: f for f in (bed, rail, head_purge, head_fill, head_cap, head_seam, bell, gate, blade, eye, bottle, beer_bottle, crown, can, beer_can, lid)}
+pics = {f.__name__: f for f in (bed, rail, head_purge, head_fill, head_cap, head_seam, bell, gate, blade, eye, bottle, beer_bottle, crown, can, beer_can, lid, star, star_post, jet, foam_bottle, foam_can, froth_bottle, froth_can)}
 pics |= {f"back_{k}": (lambda k=k: back(k)) for k in ("purge", "fill", "cap")}
 for name, make in pics.items():
     was = set(bpy.data.objects)

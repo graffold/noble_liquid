@@ -30,6 +30,7 @@ var _kit := {}                     # name → mesh
 var _parts: Node3D                 # the machine; built again when it changes
 var _built := ""
 var _heads := {}                   # kind → [{at, head, ring, dot, line, stream, led}]
+var _stars: Array = []              # [node, whose row, how many went past]
 var _blades: Array = []            # [node, kind]
 var _ones: Array = []              # every bottle, front first: {node, beer, cap, bad, level}
 var _came := 0
@@ -126,6 +127,9 @@ func _build_ui() -> void:
 	_views["down"] = _button(r, "Look down the tubes", func() -> void:
 		down = not down
 		_look_at(view))
+	r = _row(left)
+	for h_: String in LineSim.HEADS:
+		_heads_row(r, h_)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -166,10 +170,52 @@ func _build_side() -> void:
 	_controls["pitch"] = _knob("pitch", wide - HeadAlign.OFF_MOST, wide + HeadAlign.OFF_MOST, 0.25, func(x: float) -> String: return "Heads %.2f mm apart. A %s is %d mm wide." % [x, one, wide])
 	_controls["side"] = _knob("side", -HeadAlign.OFF_MOST, HeadAlign.OFF_MOST, 0.25, func(x: float) -> String: return "Railings: right in the middle" if x == 0.0 else "Railings: %.2f mm too far %s" % [absf(x), "forward" if x > 0.0 else "back"])
 	_controls["settle"] = _knob("settle", 0.0, HeadAlign.SETTLE_MOST, 0.05, func(x: float) -> String: return "Stand still for %.2f s first" % x)
-	_label(_side, "Too short and they still wobble. Too long and the filler slows down.", 12, NLStyle.CHALK_SOFT)
+	(_controls["settle"] as Control).tooltip_text = "Too short and they still wobble. Too long and the filler slows down."
+	_label(_side, "Cap on foam", 16, NLStyle.GOLD)
+	_controls["foam"] = _knob("foam", 0.0, HeadAlign.FOAM_MOST, 0.05, _foam_words)
+	_controls["jet"] = _extra("jet", "foam jet", HeadAlign.JET_PRICE, "Water, thin as a hair, makes it foam again right before it's closed.")
 	_label(_side, "Make sure", 16, NLStyle.GOLD)
 	_controls["eyes"] = _extra("eyes", "sensors", HeadAlign.EYES_PRICE, "One at every head. Nothing starts until they all see a %s standing still." % one)
 	_controls["guides"] = _extra("guides", "centering guides", HeadAlign.GUIDES_PRICE, "A soft bell on each head that nudges the mouth into line. Forgives 4 mm more.")
+
+## How many heads of one kind, bought and taken off here.
+func _heads_row(r: HBoxContainer, h: String) -> void:
+	var words := _label(r, "", 13)
+	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	words.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var less := _button(r, "–", _set_heads.bind(h, -1))
+	less.tooltip_text = "Take one off"
+	var more := _button(r, "", _set_heads.bind(h, 1))
+	more.tooltip_text = LineSim.HEADS[h]["about"]
+	for b: Button in [less, more]:
+		b.size_flags_horizontal = Control.SIZE_SHRINK_END
+	less.custom_minimum_size.x = 34
+	more.custom_minimum_size.x = 76
+	_live.append(func() -> void:
+		var n := sim.heads(h)
+		words.text = "%s: %d" % [sim.head_name(h), n]
+		words.add_theme_color_override("font_color", NLStyle.GOLD if h == sim.slowest_heads() else NLStyle.CHALK)
+		less.disabled = n <= 1
+		more.disabled = n >= int(LineSim.HEADS[h]["max"])
+		more.text = "+  $%d" % LineSim.HEADS[h]["price"] if n >= int(LineSim.HEADS[h]["start"]) else "+")
+
+func _set_heads(h: String, by: int) -> void:
+	var n := sim.heads(h)
+	sim.set_heads(h, n + by)
+	if not OwnLineBuilder.settle(line.own, get_node("/root/EconomyManager")):
+		sim.set_heads(h, n)
+		_msg.text = "You can't afford that yet."
+		return
+	_restart()
+	_shown = null
+	_look_at(view if view == "all" else h)
+
+func _foam_words(x: float) -> String:
+	if a().get("jet", false):
+		return "Close them right away: the jet makes the foam"
+	var at := x + sim.head_takes("cap")
+	var how := "just as it reaches the top" if at >= HeadAlign.FOAM_UP * 0.92 and at <= HeadAlign.FOAM_UP + HeadAlign.FOAM_STAYS + 0.08 else ("before the foam is up" if at < HeadAlign.FOAM_UP else "after the foam has dropped")
+	return "Close them %.2f s after filling: %s" % [at, how]
 
 func _knob(key: String, from: float, upto: float, step: float, words: Callable) -> HSlider:
 	var l := _label(_side, "", 13)
@@ -178,18 +224,18 @@ func _knob(key: String, from: float, upto: float, step: float, words: Callable) 
 	s.max_value = upto
 	s.step = step
 	s.custom_minimum_size = Vector2(120, 20)
-	s.value = float(a()[key])
+	s.value = float(a().get(key, 0.0))
 	s.value_changed.connect(func(x: float) -> void:
 		a()[key] = x
 		_changed())
 	_side.add_child(s)
-	_live.append(func() -> void: l.text = words.call(float(a()[key])))
+	_live.append(func() -> void: l.text = words.call(float(a().get(key, 0.0))))
 	return s
 
 func _extra(key: String, what: String, price: int, about: String) -> Button:
-	var b := _button(_side, "", func() -> void: _buy(key, not a()[key]))
+	var b := _button(_side, "", func() -> void: _buy(key, not a().get(key, false)))
 	_label(_side, about, 12, NLStyle.CHALK_SOFT)
-	_live.append(func() -> void: b.text = "Take off the %s" % what if a()[key] else "Fit %s  $%d" % [what, price])
+	_live.append(func() -> void: b.text = "Take off the %s" % what if a().get(key, false) else "Fit %s%s  $%d" % ["a " if key == "jet" else "", what, price])
 	return b
 
 func _label(to: Control, text: String, size: int, col := NLStyle.CHALK) -> Label:
@@ -221,7 +267,7 @@ func _button(to: Control, text: String, action: Callable) -> Button:
 	return b
 
 func _buy(key: String, v: Variant) -> void:
-	var was: Variant = a()[key]
+	var was: Variant = a().get(key, false)
 	a()[key] = v
 	if OwnLineBuilder.settle(line.own, get_node("/root/EconomyManager")):
 		_changed()
@@ -237,7 +283,7 @@ func _changed() -> void:
 		for o: Dictionary in _ones:
 			o["bad"] = false
 	for s: LineSim in [sim, test]:
-		for k: String in ["waste", "air", "slip"]:
+		for k: String in ["waste", "air", "cap_air", "slip"]:
 			s.live[k] = 0.0
 		for h: String in LineSim.HEADS:
 			s.row(h)["blind"] = false
@@ -333,6 +379,7 @@ func _build_machine() -> void:
 	_root.add_child(_parts)
 	_heads.clear()
 	_blades.clear()
+	_stars.clear()
 	var w := _wide()
 	var from := _front("purge") - (sim.heads("purge") + 3.0) * w
 	var tall := (_tall() + 3.6) / 4.0
@@ -376,7 +423,21 @@ func _build_machine() -> void:
 		if gate >= 1:
 			_gate(h, _front(h) + w * 0.5, gate)
 		if gate >= 3:
-			_gate(h, _front(h) - (sim.heads(h) - 0.5) * w - 0.12, gate)
+			if gate == HeadAlign.STAR:
+				_star(h, _front(h) - sim.heads(h) * w)
+			else:
+				_gate(h, _front(h) - (sim.heads(h) - 0.5) * w - 0.12, gate)
+	if a().get("jet", false):
+		for p: Dictionary in _heads["cap"]:
+			_put("jet", _parts, p["at"] + Vector3(-w * 0.5, 0, 0))
+
+## Ten pockets, each as wide as a bottle: it stands in front of the row and turns them past.
+func _star(h: String, x: float) -> void:
+	var r := 10.0 * _wide() / TAU
+	var n := _put("star", _parts, Vector3(x, 0.62, r))
+	n.scale = Vector3(r, 1, r)
+	_put("star_post", _parts, Vector3(x, 0, r))
+	_stars.append([n, h, -1.0])
 
 func _gate(h: String, x: float, kind: int) -> void:
 	_put("gate", _parts, Vector3(x, 0, 0))
@@ -403,7 +464,11 @@ func _new_one(x: float) -> Dictionary:
 	var out := {"node": n, "bad": false, "level": 0.0,
 		"beer": _put("beer_bottle" if sim.is_bottle else "beer_can", n, Vector3.ZERO, beer),
 		"glass": _put("bottle" if sim.is_bottle else "can", n, Vector3.ZERO, glass),
-		"cap": _put("crown" if sim.is_bottle else "lid", n)}
+		"cap": _put("crown" if sim.is_bottle else "lid", n), "age": -1.0,
+		"foam": _put("foam_bottle" if sim.is_bottle else "foam_can", n, Vector3(0, 1.98 if sim.is_bottle else 1.08, 0)),
+		"head": _put("froth_bottle" if sim.is_bottle else "froth_can", n, Vector3(0, _tall(), 0))}
+	out["foam"].visible = false
+	out["head"].visible = false
 	out["cap"].visible = false
 	out["beer"].visible = false
 	return out
@@ -442,6 +507,16 @@ func _match(s: LineSim) -> void:
 		o["new"] = true
 		_ones.append(o)
 
+## Up the neck, over the top, and down again.
+func _foam(o: Dictionary) -> void:
+	var t := float(o["age"])
+	var up := HeadAlign.foam(t) if t >= 0.0 else 0.0
+	var over := clampf((t - HeadAlign.FOAM_UP * 0.85) / 0.15, 0.0, 1.0) * clampf((HeadAlign.FOAM_UP + HeadAlign.FOAM_STAYS + 0.1 - t) / 0.12, 0.0, 1.0)
+	o["foam"].visible = up > 0.02 and not o["bad"]
+	o["foam"].scale = Vector3(1, maxf(up, 0.02), 1)
+	o["head"].visible = over > 0.02 and not o["bad"]
+	o["head"].scale = Vector3.ONE * maxf(over, 0.02) * (0.75 if o["cap"].visible else 1.0)
+
 ## Into the bin at the front.
 func _throw(n: Node3D) -> void:
 	var t := create_tween().set_parallel()
@@ -464,7 +539,7 @@ func _show_row(s: LineSim, h: String, from: int, d: float) -> int:
 	var still := float(r.get("still", 0.0))
 	var set_ := on > 0 or still > 0.0                     # they've stopped: say how they stand
 	var busy: bool = int(r["work"]) > 0
-	var u := clampf(1.0 - float(r["t"]) / s.head_takes(h), 0.0, 1.0) if busy else (1.0 if int(r["out"]) > 0 else 0.0)
+	var u := clampf(1.0 - (float(r["t"]) - s.between()) / s.head_takes(h), 0.0, 1.0) if busy else (1.0 if int(r["out"]) > 0 else 0.0)
 	var w := _wide()
 	for k in s.heads(h):
 		var p: Dictionary = _heads[h][k]
@@ -479,10 +554,16 @@ func _show_row(s: LineSim, h: String, from: int, d: float) -> int:
 			if busy and h != "purge":
 				o["bad"] = o["bad"] or bad
 			if h == "fill":
-				o["level"] = u * (0.35 if bad else 1.0)
+				o["level"] = smoothstep(0.2, 0.8, u) * (0.35 if bad else 1.0)
+				if int(r["out"]) > 0:
+					o["age"] = float(r.get("since", 0.0))
 			elif h == "cap":
 				o["level"] = maxf(o["level"], 1.0 if not o["bad"] else 0.35)
-				o["cap"].visible = u > 0.6
+				if not o["cap"].visible:                   # closed: the foam stays as it was
+					o["age"] = float(s.row("fill").get("since", 0.0)) if not a().get("jet", false) else (HeadAlign.FOAM_UP + 0.12 if on > 0 else o["age"])
+				if on > 0 and here and not bad and HeadAlign.air_in(a(), float(s.row("fill").get("since", 0.0))) > 0.3:
+					bad = true
+				o["cap"].visible = o["cap"].visible or u > 0.6
 				o["cap"].rotation.z = 0.35 if bad else 0.0
 		var col := IDLE if not here or not set_ else (BAD if bad else GOOD)
 		for q: String in ["ring", "dot", "line"]:
@@ -493,11 +574,11 @@ func _show_row(s: LineSim, h: String, from: int, d: float) -> int:
 		if p["bell"] != null:
 			p["bell"].visible = not down
 		p["line"].visible = not down and not busy
-		# down to work; one that misses only gets as far as the shoulder
-		var lift: float = (0.12 if bad and h != "purge" else 0.0) if busy else LIFT[h]
-		if bad and busy and h == "fill":
-			lift = 2.0
-		p["head"].position.y = move_toward(p["head"].position.y, _tall() + lift, d * 14.0)
+		# down, its work, and up again; one that misses only gets as far as the shoulder
+		var low: float = 0.0 if not bad or h == "purge" else (2.0 if h == "fill" else 0.12)
+		var stroke := (smoothstep(0.0, 0.5, u) if h == "cap" else smoothstep(0.0, 0.3, u) * (1.0 - smoothstep(0.75, 1.0, u))) if busy else 0.0
+		var y := _tall() + lerpf(LIFT[h], low, stroke)
+		p["head"].position.y = y if busy else move_toward(p["head"].position.y, y, d * 2.0)
 		p["stream"].visible = busy and bad and h != "cap" and not down
 		if p.has("led"):
 			(p["led"].material_override as StandardMaterial3D).albedo_color = GOOD if here and set_ and k < off.size() and Vector2(off[k], a()["side"]).length() <= HeadAlign.SEES else IDLE
@@ -526,10 +607,18 @@ func _process(real: float) -> void:
 	_show_row(s, "purge", n, d)
 	for o: Dictionary in _ones:
 		o["beer"].visible = o["level"] > 0.03
+		_foam(o)
 		o["beer"].scale = Vector3(1, maxf(o["level"], 0.03), 1)
 	for b: Array in _blades:                               # shut while its row is held
 		var r := s.row(b[1])
 		b[0].position.z = move_toward(b[0].position.z, 0.75 if int(r["out"]) > 0 else 0.0, d * 6.0)
+	for w: Array in _stars:                                # one pocket on for each that goes in
+		var r := s.row(w[1])
+		var on: int = int(r["work"]) + int(r["out"])
+		var waiting: int = int(r["in"]) - (0 if on > 0 else mini(int(r["in"]), s.heads(w[1])))
+		var past: int = _came - waiting - (s.held("purge") if w[1] == "fill" else 0)
+		w[2] = float(past) if w[2] < 0.0 or absf(past - w[2]) > 30.0 else move_toward(w[2], past, d * MOVES / _wide())
+		w[0].rotation.y = -w[2] * TAU / 10.0
 	_move_camera(real)
 	_words(s)
 
@@ -540,7 +629,7 @@ func _words(s: LineSim) -> void:
 		_views[k].modulate.a = 1.0 if k == view or (k == "down" and down) else 0.65
 	_slow_btn.text = "Full speed" if slow else "Slow it down to watch"
 	_slow_btn.disabled = s == sim
-	_say.text = "%s  Lost lately: %d%%. Air left in: %d%%." % ["The real thing, running." if s == sim else "Trying it out with spare %s." % s.thing(), roundi(float(s.live.get("waste", 0.0)) * 100.0), roundi(float(s.live.get("air", 0.0)) * 100.0)]
+	_say.text = "%s  Lost lately: %d%%. Air left in: %d%%." % ["The real thing, running." if s == sim else "Trying it out with spare %s." % s.thing(), roundi(float(s.live.get("waste", 0.0)) * 100.0), roundi(s.air_share() * 100.0)]
 	_hint.text = s.align_hint(true)
 	_hint.add_theme_color_override("font_color", NLStyle.CHALK if _hint.text == "" else NLStyle.PEACH)
 	if _hint.text == "":

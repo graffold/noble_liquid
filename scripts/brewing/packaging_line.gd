@@ -1977,8 +1977,8 @@ func _stamp_beer_data(pallet: Pallet) -> void:
 		var appeal = FlavorAppealCalculator.evaluate(prof, 0.0, fk.bridge_set())
 		fk.record_brew(prof, appeal.coherence >= 0.75)
 
-	# Bottles the purge missed have air in them, and the beer suffers for it.
-	var air := float(_run.sim.live.get("air", 0.0)) if _run.sim != null else 0.0
+	# Missed by the purge, or not closed on foam: there is air in them, and the beer suffers for it.
+	var air := _run.sim.air_share() if _run.sim != null else 0.0
 	if air > 0.02:
 		score *= 1.0 - AIR_SPOILS * air
 		grade_str = BeerQualityCalculator._grade_from_score(score)

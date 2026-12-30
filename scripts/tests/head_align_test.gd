@@ -26,8 +26,8 @@ func _line(a: Dictionary, bottle := true, heads := {}) -> LineSim:
 func _go(what: String, s: LineSim, secs := 90.0) -> Array:
 	s.step(secs)
 	var all: float = maxf(float(s.live["cases"]) + float(s.live.get("rejects", 0)), 1.0)
-	var out := [float(s.live.get("rejects", 0)) / all, float(s.live.get("airy", 0)) / all, s.live["cases"] / secs]
-	print("  %-26s %2d%% thrown out  %2d%% with air  %.2f a second  | %s" % [what, roundi(out[0] * 100), roundi(out[1] * 100), out[2], s.align_hint()])
+	var out := [float(s.live.get("rejects", 0)) / all, float(s.live.get("airy", 0)) / all, s.live["cases"] / secs, float(s.live.get("cap_air", 0.0))]
+	print("  %-26s %2d%% thrown out  %2d%% with air  %2d%% off the foam  %.2f a second  | %s" % [what, roundi(out[0] * 100), roundi(out[1] * 100), roundi(out[3] * 100), out[2], s.align_hint(true)])
 	return out
 
 func _init() -> void:
@@ -64,6 +64,21 @@ func _init() -> void:
 	_check(int(blind.live["cases"]) == 0 and "won't start" in blind.align_hint(), "a sensor that never sees one: %s" % blind.align_hint())
 	var can := _line({"pitch": 67.5, "side": 0.0, "settle": 0.6, "gate": 3}, false)
 	_check(_go("cans, 1.5 mm out", can)[0] < 0.01, "a can's wide mouth forgives more")
+	# foam: the cap has to come down on it
+	var foamy := right.merged({"foam": 0.4})
+	var six := {"cap": 6}
+	var on := _go("a crowner for each head", _line(foamy, true, six))
+	_check(on[3] < 0.02, "six crowners close six bottles on foam")
+	var two := _go("one for every two", _line(foamy, true, {"cap": 3}))
+	var one := _go("one for all six", _line(foamy))
+	_check(on[3] < two[3] and two[3] < one[3], "the fewer crowners, the more the last ones' foam drops")
+	var jet := _go("...with a foam jet", _line(foamy.merged({"jet": true}, true)))
+	_check(jet[3] == 0.0, "the jet makes it foam again")
+	var early := _go("closed right away", _line(foamy.merged({"foam": 0.0}, true), true, six))
+	var late := _go("closed late", _line(foamy.merged({"foam": 1.4}, true), true, six))
+	_check(early[3] > 0.3 and late[3] > 0.3, "too early or too late, and air gets in")
+	var star := _go("star wheel", _line(foamy.merged({"gate": HeadAlign.STAR, "settle": 0.25}, true), true, six))
+	_check(star[0] + star[1] < 0.01 and star[2] > on[2], "a star wheel counts, and they need less time to stand still")
 	# everything's accounted for
 	var n := {"left": 60, "beer": 0, "cases": 0}
 	var s := _line({"pitch": 62.5})

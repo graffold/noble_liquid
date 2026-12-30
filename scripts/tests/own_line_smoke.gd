@@ -52,9 +52,6 @@ func _wait(n: int) -> void:
 		await physics_frame
 
 ## Click on the floor point `at`, measured from the filler, as it's drawn.
-func r_missed(sim) -> int:
-	return sim.row("fill")["miss"].count(true)
-
 func _click(b, at: Vector2, on_belt := true) -> bool:
 	b.point_to(b.line.global_position + at - Vector2(0, OwnLineArt.BELT * 0.5 if on_belt else 0.0))
 	return b.click()
@@ -332,18 +329,34 @@ func _run() -> void:
 	inside._controls["settle"].value = 0.6
 	inside._controls["pitch"].value = 64.0          # 3 mm too far apart
 	var red := 0
+	var missed := 0
 	for i in 500:
 		inside._process(0.05)
 		var filling: Dictionary = inside.test.row("fill")
 		if int(filling["work"]) > 0:
 			red = inside._heads["fill"].filter(func(p): return p["ring"].material_override.albedo_color == inside.BAD).size()
-	_check(red == r_missed(inside.test) and red >= 3, "%d of 6 heads show red: %s" % [red, inside._hint.text])
+			missed = filling["miss"].count(true)
+	_check(red == missed and red >= 3, "%d of 6 heads show red: %s" % [red, inside._hint.text])
 	_check(int(inside.test.live["rejects"]) > 0 and int(bot.own["live"].get("rejects", 0)) == real, "only spare ones thrown out (%d)" % inside.test.live["rejects"])
 	_check(inside._ones.size() == inside._held(inside.test), "every bottle in it is shown (%d)" % inside._ones.size())
 	inside._controls["pitch"].value = 61.0
+	inside._buy("jet", true)
 	for i in 200:
 		inside._process(0.05)
 	_check(inside._hint.text.begins_with("All lined up"), "put right: %s" % inside._hint.text)
+	purse = em.money
+	inside._buy("jet", false)
+	inside._controls["foam"].value = 0.4
+	purse = em.money
+	for i in 5:
+		inside._set_heads("cap", 1)
+	for i in 200:
+		inside._process(0.05)
+	_check(is_equal_approx(purse - em.money, 9000.0) and inside._heads["cap"].size() == 6 and inside.test.heads("cap") == 6, "six crowners, tried out at once: %s" % inside._hint.text)
+	for i in 5:
+		inside._set_heads("cap", -1)
+	_check(is_equal_approx(purse, em.money), "and given back")
+	inside._buy("jet", false)
 	inside._close()
 	await _wait(2)
 	_check(panel.visible and is_equal_approx(bot.own_art().sim.align()["pitch"], 61.0), "back at the line, lined up")
