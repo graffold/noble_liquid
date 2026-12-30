@@ -245,7 +245,7 @@ func _swap_side(m: String) -> void:
 	line.own["swap"][m] = not line.own["swap"].get(m, false)
 	_settled()
 
-const SHORT_JOBS := {"unload": "Unload", "filler": "Fill", "labeler": "Label", "packer": "Pack", "empties": "Get empties", "cases": "Cold room"}
+const SHORT_JOBS := {"unload": "Unload", "filler": "Fill", "labeler": "Label", "packer": "Pack", "empties": "Empties", "cases": "Cold room", "samples": "Lab"}
 
 ## Everyone on the line: who they are, and which jobs they look after.
 func _crew_side() -> void:
@@ -257,29 +257,46 @@ func _crew_side() -> void:
 		for st: String in ["normal", "hover", "pressed", "focus"]:
 			who.add_theme_color_override("font_%scolor" % ("" if st == "normal" else st + "_"), OwnLineArt.SHIRTS[n % 4].lightened(0.45))
 		var how := _label(r, "", 12, NLStyle.CHALK_SOFT)
+		var helps := _button(r, "", _toggle_help.bind(n))
+		helps.tooltip_text = "When their own work is quiet, they help with anything inside their ring"
+		var boss := _button(r, "", _toggle_lead.bind(n))
+		boss.tooltip_text = "No post of their own: goes wherever help is needed most, moves pallets and takes samples to the lab"
+		for b: Button in [helps, boss]:
+			b.add_theme_font_size_override("font_size", 12)
+			b.size_flags_stretch_ratio = 0.7
 		r = _row(_side)
 		for m: String in LineSim.JOBS:
 			var b := _button(r, SHORT_JOBS[m], _give_job.bind(m, n))
 			b.add_theme_font_size_override("font_size", 12)
 			_live.append(func() -> void:
 				var mine: bool = n in _sim().who_does(m)
-				b.modulate.a = 1.0 if mine else 0.5
-				b.text = ("✓ " if mine else "") + str(SHORT_JOBS[m]))
+				var far := mine and _sim().too_far(n, m)
+				b.modulate = Color("ffb09a") if far else Color(1, 1, 1, 1.0 if mine else 0.5)
+				b.text = "%s: far" % SHORT_JOBS[m] if far else ("✓ " if mine else "") + str(SHORT_JOBS[m])
+				b.tooltip_text = "Too far from their main job, so they never get there" if far else "")
 		_live.append(func() -> void:
 			var p := _sim().person(n)
 			who.text = "%d. %s" % [n + 1, _hand_name(n)]
 			how.text = "%d%% busy, %d%% walking" % [roundi(float(p["did"]) * 100.0), roundi(float(p["went"]) * 100.0)]
 			if str(p["away"]) != "":
-				how.text = "Bringing empties" if p["away"] == "empties" else "Off to the cold room")
+				how.text = {"empties": "Bringing empties", "cases": "Off to the cold room", "samples": "Off to the lab"}[p["away"]]
+			var home := _sim().main_job(n)
+			if home != "":
+				how.text += "\n%s: can go %d steps" % [SHORT_JOBS[home], LineSim.steps(_sim().ring(home))]
+			var leads := _sim().lead() == n
+			helps.disabled = leads
+			helps.text = ("✓ " if _sim().helps(n) and not leads else "") + "Helps nearby"
+			boss.text = ("✓ " if leads else "") + "Shift lead")
 	var r := _row(_side)
 	var more := _button(r, "Add a person", _crew_size.bind(1))
 	var less := _button(r, "One fewer", _crew_size.bind(-1))
 	var help := _button(r, "", _call_helper)
 	help.tooltip_text = "Someone from the brewery helps wherever it's needed most"
-	_label(_side, "Jobs can be shared. With nobody on the last two, you bring the pallets yourself. Someone with two jobs has to walk between them. Put those close together, or bend the line into a U. Machines that do more by themselves need less of anyone's time.", 12, NLStyle.CHALK_SOFT)
+	_label(_side, "The rings show how far each person can go from their main job. Constant work keeps them close. Checking now and then lets them roam, so a machine that does more by itself makes the ring bigger. A shift lead has no ring.", 12, NLStyle.CHALK_SOFT)
+	_label(_side, "Jobs can be shared. With nobody on empties or the cold room, you bring the pallets yourself. Samples to the lab keep the fill heads right.", 12, NLStyle.CHALK_SOFT)
 	_live.append(func() -> void:
 		var s := _sim()
-		var pay: float = line._run.hired_hands() * LineSim.HAND_PAY
+		var pay: float = line._run.pay_rate()
 		top.text = "There's about %.1f people's work here at full speed, before any walking. You have %d%s." % [s.work(), line.own["crew"].size(), ", for $%d an hour while it runs" % pay if pay > 0.0 else ""]
 		for what: String in line.trip_problem:
 			if not what.ends_with("_again") and not s.who_does(what).is_empty():
@@ -326,6 +343,14 @@ func _get_ahead() -> void:
 
 func _give_job(m: String, n: int) -> void:
 	_sim().give_job(m, n)
+	_settled()
+
+func _toggle_help(n: int) -> void:
+	_sim().toggle_help(n)
+	_settled()
+
+func _toggle_lead(n: int) -> void:
+	_sim().toggle_lead(n)
 	_settled()
 
 func _crew_size(by: int) -> void:
@@ -524,6 +549,7 @@ func _aim() -> void:
 		return
 	_strip_art.show_people = false
 	_close_art.show_people = picked == "crew"
+	_close_art.show_rings = picked == "crew"
 	_close_art.bench = picked == "filler"
 	if picked == "crew":                     # the real one, from above
 		var all := OwnLineArt.filler_box(line.own, _close_art.half)

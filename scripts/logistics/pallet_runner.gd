@@ -1,16 +1,19 @@
 # pallet_runner.gd — someone from a player's own bottling line taking a pallet somewhere: fresh
 # empties to the line, or full cases to the cold room (and a bare pallet back). They walk the
 # same routes, lift the same way and pick the same places as the auto forklift; only slower.
-#   PalletRunner.send(line, "empties" | "cases", person)      null = there's nothing to fetch,
+# With "samples" they take a few from the filler to the lab instead, and come back.
+#   PalletRunner.send(line, "empties" | "cases" | "samples", person)      null = there's nothing to fetch,
 #                                                             or nowhere to put it
 class_name PalletRunner
 extends AutoForklift
 
 const PACE := 170.0
+const AT_LAB := 4.0                # seconds they're in there
 
 var line: PackagingLine
 var trip := ""
 var person := 0
+var _wait := AT_LAB
 var _home := false                 # job done, walking back
 var _left := Vector2.INF           # last place, to see which way they're facing
 var _pose := "walk_down"
@@ -39,6 +42,9 @@ func _ready() -> void:
 func _pick_job() -> bool:
 	if _home:
 		return false
+	if trip == "samples":
+		var door: Node2D = line.get_tree().current_scene.find_child("QALabDoor", true, false)
+		return door != null and (state == State.IDLE and not _path.is_empty() or _set_path_to(door.global_position + Vector2(0, 40)))
 	var j := {"kind": "infeed" if trip == "empties" else "outfeed", "line": line}
 	if trip == "empties":
 		j["pallet"] = _find_empties(line._run.expected_empties_var())
@@ -69,7 +75,17 @@ func _finish() -> void:
 func _physics_process(delta: float) -> void:
 	if _left == Vector2.INF:
 		_left = global_position
+	if trip == "samples":
+		_poll = 1.0                                    # no pallets for them
 	super(delta * get_node("/root/TimeManager").time_scale)
+	if trip == "samples" and not _home and _path.is_empty():
+		_wait -= delta * get_node("/root/TimeManager").time_scale
+		visible = false
+		if _wait <= 0.0:
+			visible = true
+			_home = true
+			if not _set_path_to(dock):
+				_path = PackedVector2Array([dock])
 	var went := global_position - _left
 	_left = global_position
 	if went.length() > 0.1:

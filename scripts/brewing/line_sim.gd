@@ -88,10 +88,21 @@ const STACK_S := 1.2          # putting twelve cases on the pallet
 const STACKER_PRICE := 4500   # ... or an arm that does it
 const HELPER_PAY := 10.0      # someone to lend a hand
 const HELPER_S := 6.25        # ... for ten minutes
-## What people do. The last two are trips with a pallet: fresh empties in, full cases to the
-## cold room. With nobody on them the player brings the pallets.
-const JOBS := ["unload", "filler", "labeler", "packer", "empties", "cases"]
-const JOB_NAMES := {"unload": "unloading", "filler": "filling", "labeler": "labeling", "packer": "packing", "empties": "fetching of empties", "cases": "cold room runs"}
+const LEAD_PAY := 30.0        # dollars an hour for a hired shift lead
+## How far from their own job someone can go to do something else: work that never stops keeps
+## them close, a look now and then lets them roam.
+const RING_MIN := 300.0
+const RING_MAX := 700.0
+const RING_BUSY := 0.75       # the share of someone's time a job takes when its ring is smallest
+const STEP_PX := 25.0         # a step, for telling the player
+## Fill heads drift, and low ones have to be topped up. A sample to the lab says how to set them right.
+const SAMPLE_EVERY := 120
+const DRIFT_MOST := 0.1      # how much longer filling takes when nobody ever checks
+## What people do. The last three are trips: fresh empties in, full cases to the cold room (with
+## nobody on those the player brings the pallets), and samples to the lab.
+const TRIPS := ["cases", "empties", "samples"]
+const JOBS := ["unload", "filler", "labeler", "packer", "empties", "cases", "samples"]
+const JOB_NAMES := {"unload": "unloading", "filler": "filling", "labeler": "labeling", "packer": "packing", "empties": "fetching of empties", "cases": "cold room runs", "samples": "lab samples"}
 const NAMES := {"unload": "Unload table", "filler": "Filler", "labeler": "Labeler", "packer": "Packing table"}
 ## The filler's own parts: how many it has is up to the player. Each row of heads works on all
 ## its bottles at once, then hands them on. s = how long that takes; start = what comes with it.
@@ -145,7 +156,11 @@ var start_trip := Callable()
 var give_case: Callable = func() -> bool: return true       # false = no room on the pallet
 
 var _left := 0.0
-var _doing := {}             # job → who has it, this step
+var _doing := {}             # job → who can do it, this step
+var _rings := {}             # job → how far from it someone can go, looked at once a second
+var _ring_t := 0.0
+var _who_t := 0.0
+var _who_n := 0
 var _paths: Array = []       # belt → {pts, at, len}
 
 func _init(state: Dictionary, bottle: bool) -> void:
@@ -468,7 +483,11 @@ func set_heads(h: String, n: int) -> void:
 	own["heads"][h] = clampi(n, 1, HEADS[h]["max"])
 
 func head_takes(h: String) -> float:
-	return HEADS[h]["s"] * (1.0 if is_bottle else CAN_PACE) * (RINSED if h == "purge" and drop().get("rinse", false) else 1.0)
+	return HEADS[h]["s"] * (1.0 if is_bottle else CAN_PACE) * (1.0 + low_fills() if h == "fill" else 1.0) * (RINSED if h == "purge" and drop().get("rinse", false) else 1.0)
+
+## How much longer filling takes, for the low ones that need topping up.
+func low_fills() -> float:
+	return DRIFT_MOST * clampf(float(live.get("drift", 0)) / SAMPLE_EVERY - 1.0, 0.0, 1.0)
 
 ## What's at a row of heads: waiting to start, being worked on, done.
 func row(h: String) -> Dictionary:
@@ -570,8 +589,17 @@ func step(seconds: float) -> void:
 
 func _step(dt: float) -> void:
 	var was: int = live["cases"]
-	for m: String in JOBS:
-		_doing[m] = who_does(m)
+	_ring_t -= dt
+	if _ring_t <= 0.0:
+		_ring_t = 1.0
+		for m: String in MACHINES:
+			_rings[m] = ring(m)
+	_who_t -= dt
+	if _who_t <= 0.0 or _who_n != people():               # who can do what, five times a second
+		_who_t = 0.2
+		_who_n = people()
+		for m: String in JOBS:
+			_doing[m] = who_can(m)
 	_crew(dt)
 	_note("packer", _packer(dt), dt)
 	_run_belt(2, dt)
@@ -646,6 +674,7 @@ func _filler(dt: float) -> int:
 	while cap["out"] > 0 and _has_room(1):
 		_put(1)
 		cap["out"] -= 1
+		live["drift"] = int(live.get("drift", 0)) + 1
 		moved = true
 		if across(1) == 1:
 			break
@@ -870,6 +899,76 @@ func who_does(m: String) -> Array:
 		out.append(own["crew"].size())
 	return out
 
+## Who can really do it: those who have the job and aren't tied up too far away, and anyone
+## near enough who helps out when their own work is quiet.
+func who_can(m: String) -> Array:
+	var out := who_does(m).filter(func(n: int) -> bool: return not too_far(n, m))
+	if m in MACHINES:
+		for n: int in own["crew"].size():
+			if helps(n) and not n in out and main_job(n) != "" and not too_far(n, m):
+				out.append(n)
+	return out
+
+## The share of someone's time `m` takes with the line at its best.
+func activity(m: String) -> float:
+	return hand_time(m) * minf(top_speed(slowest()), drop_pace())
+
+func ring(m: String) -> float:
+	return lerpf(RING_MAX, RING_MIN, clampf(activity(m) / RING_BUSY, 0.0, 1.0))
+
+## The job that ties person `n` down the most ("" = none does: a shift lead, or trips only).
+func main_job(n: int) -> String:
+	var out := ""
+	if n == lead() or n >= own["crew"].size():
+		return out
+	for m: String in jobs_of(n):
+		if m in MACHINES and (out == "" or _ring_of(m) < _ring_of(out)):
+			out = m
+	return out
+
+func _ring_of(m: String) -> float:
+	if not _rings.has(m):
+		_rings[m] = ring(m)
+	return _rings[m]
+
+## Their main job keeps person `n` from going as far as `m`. Trips are always worth it.
+func too_far(n: int, m: String) -> bool:
+	var home := main_job(n) if m in MACHINES else ""
+	return home != "" and home != m and stand(home).distance_to(stand(m)) > _ring_of(home)
+
+static func steps(px: float) -> int:
+	return roundi(px / STEP_PX)
+
+## Helps out inside their ring when their own work is quiet.
+func helps(n: int) -> bool:
+	return own.get("helps", []).any(func(k: Variant) -> bool: return int(k) == n)
+
+func toggle_help(n: int) -> void:
+	var was := helps(n)
+	own["helps"] = own.get("helps", []).filter(func(k: Variant) -> bool: return int(k) != n)
+	if not was:
+		own["helps"].append(n)
+
+## The shift lead has no post: they go to whatever needs help most (-1 = there isn't one).
+func lead() -> int:
+	return int(own.get("lead", -1))
+
+## Make person `n` the shift lead, on every job until the player says otherwise; or go back to
+## what they did before.
+func toggle_lead(n: int) -> void:
+	var was := lead()
+	if was >= 0:
+		for m: String in JOBS:
+			if (was in who_does(m)) != (m in own.get("lead_had", [])):
+				give_job(m, was)
+	own["lead"] = -1
+	if was != n:
+		own["lead_had"] = jobs_of(n)
+		own["lead"] = n
+		for m: String in JOBS:
+			if not n in who_does(m):
+				give_job(m, n)
+
 ## Everyone here, the helper last.
 func people() -> int:
 	return own["crew"].size() + (1 if float(live["helper"]) > 0.0 else 0)
@@ -893,6 +992,10 @@ func add_person() -> void:
 ## The last to join goes home, and what they did is left undone.
 func drop_person() -> void:
 	if own["crew"].size() > 1:
+		if lead() == own["crew"].size() - 1:
+			toggle_lead(lead())
+		if helps(own["crew"].size() - 1):
+			toggle_help(own["crew"].size() - 1)
 		own["crew"].pop_back()
 		live["people"].resize(mini(live["people"].size(), own["crew"].size()))
 		for m: String in JOBS:
@@ -967,6 +1070,8 @@ static func back_east(layout: Dictionary, m: String) -> bool:
 func _calls(m: String) -> float:
 	if m in ["empties", "cases"]:
 		return 1.0 if wants_trip.is_valid() and wants_trip.call(m) else 0.0
+	if m == "samples":
+		return 1.0 if start_trip.is_valid() and int(live.get("drift", 0)) >= SAMPLE_EVERY and not live["people"].any(func(p: Dictionary) -> bool: return p["away"] == m) else 0.0
 	if _fallen(MACHINES.find(m)) or (m == "packer" and own_cell() and cell.is_jammed()):
 		return 1.0
 	if m == "labeler" and float(live["roll_t"]) > 0.0:
@@ -987,6 +1092,20 @@ func _calls(m: String) -> float:
 	if float(live["pack_t"]) > 0.0 or int(live["six"]) == 6:
 		return maxf(0.5, _fullness(2))
 	return 0.0 if is_empty(2) and int(live["six"]) == 0 else 0.1 + 0.9 * _fullness(2)
+
+## How much person `n` thinks `m` needs them. Their own jobs come first; a shift lead looks for
+## where the line is waiting for hands, and leaves what's already looked after.
+func _need(n: int, m: String) -> float:
+	var out := _calls(m)
+	var free := n == lead()
+	if out <= 0.0 or not (free or n in who_does(m)) and _someone_else(n, m):
+		return 0.0
+	if free:
+		return out * (0.4 if _someone_else(n, m) else 1.0) + 0.3 * share(m, NO_HANDS)
+	return out if n in who_does(m) else out * 0.7
+
+func _someone_else(n: int, m: String) -> bool:
+	return _doing[m].any(func(k: int) -> bool: return k != n and (person(k)["at"] == m or person(k)["to"] == m) and person(k)["away"] == "")
 
 func _fullness(i: int) -> float:
 	return clampf(float(on_belt(i).size() + on_table(i)) / maxf(capacity(i), 1.0), 0.0, 1.0)
@@ -1032,7 +1151,7 @@ func _crew(dt: float) -> void:
 		p["care"] = 0.0
 		if worked and at == "packer" and (float(live["pack_t"]) > 0.0 or float(live["stack_t"]) > 0.0):
 			continue                                          # not half way through
-		for trip: String in ["cases", "empties"]:
+		for trip: String in TRIPS:
 			if trip in mine and _calls(trip) > 0.0 and start_trip.call(trip, n):
 				p["away"] = trip
 				break
@@ -1041,18 +1160,21 @@ func _crew(dt: float) -> void:
 		mine = mine.filter(func(m: String) -> bool: return m in MACHINES)
 		if mine.is_empty():
 			continue
-		var here := _calls(at) if at in mine else -1.0
+		var here := _need(n, at) if at in mine else -1.0
 		p["idle"] = 0.0 if here > 0.0 else float(p["idle"]) + dt
 		var best := ""
 		var most := here + 0.35
 		if here <= 0.0:                                       # nothing here: is it worth the walk yet?
 			most = 0.0 if here < 0.0 or float(p["idle"]) > 2.0 else (0.3 if float(p["idle"]) > 0.6 else 0.99)
 		for m: String in mine:
-			if m != at and _calls(m) > most and (here <= 0.0 or _calls(m) >= 0.75):
+			if m == at:
+				continue
+			var need := _need(n, m)
+			if need > most and (here <= 0.0 or need >= 0.75 or not at in jobs_of(n)):
 				best = m
-				most = _calls(m)
+				most = need
 		if not at in mine and best == "":
-			best = str(mine[0])
+			best = main_job(n) if main_job(n) != "" else str(mine[0])
 		if best != "":
 			p["to"] = best
 			p["all"] = maxf(stand(at if at != "" else best).distance_to(stand(best)) / WALK, 0.05)
@@ -1063,7 +1185,9 @@ func _crew(dt: float) -> void:
 func back(n: int, trip: String) -> void:
 	var p := person(n)
 	p["away"] = ""
-	p["at"] = "unload" if trip == "empties" else "packer"
+	p["at"] = {"empties": "unload", "cases": "packer", "samples": "filler"}[trip]
+	if trip == "samples":                 # they come back knowing how to set the fill heads
+		live["drift"] = 0
 
 ## Seconds of someone's time each container takes at `m`.
 func hand_time(m: String) -> float:
@@ -1099,6 +1223,9 @@ func _hands_hint(m: String) -> String:
 	if who.is_empty():
 		return "Nobody does the %s, so the line stops there. Give someone that job." % JOB_NAMES[m]
 	var n: int = who[0]
+	if who_can(m).is_empty():
+		var home := main_job(n)
+		return "Person %d can't get to the %s: it's %d steps away, and the %s only lets them go %d. Bring those closer together, share the jobs out differently, or fit something there that needs less watching." % [n + 1, JOB_NAMES[m], steps(stand(home).distance_to(stand(m))), JOB_NAMES[home], steps(_ring_of(home))]
 	var mine := jobs_of(n).map(func(j: String) -> String: return JOB_NAMES[j])
 	var p := person(n)
 	if str(p["away"]) != "":
@@ -1140,7 +1267,7 @@ func hint() -> String:
 	if float(live["ran"]) < 12.0:
 		return "Let it run for a moment to see where it slows down."
 	for m: String in MACHINES:
-		if who_does(m).is_empty() and share(m, NO_HANDS) > 0.05:
+		if who_can(m).is_empty() and share(m, NO_HANDS) > 0.05:
 			return _hands_hint(m)
 	for i in 3:
 		if _fallen(i) and _at(MACHINES[i]) <= 0.0 and _at(MACHINES[i + 1]) <= 0.0:
@@ -1149,6 +1276,8 @@ func hint() -> String:
 		return cell.hint()
 	if short_of_hands() != "":
 		return _hands_hint(short_of_hands())
+	if low_fills() > 0.05 and slowest() == "filler":
+		return "The fill heads have drifted, so some come up low and filling takes %d%% longer. Someone could take samples to the lab to set them right." % roundi(low_fills() * 100.0)
 	var slow := slowest()
 	if drop_is_slowest():
 		return "Bottleneck: the %s can't let them down any faster. Pick a quicker way down." % str(drop()["name"]).to_lower()

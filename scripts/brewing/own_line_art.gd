@@ -37,6 +37,7 @@ var ghost_ok := true
 var bench := false                 # show just the filler, close up
 var mark := Rect2()                # a machine to show off
 var show_people := true
+var show_rings := false            # how far each person can go from their main job
 var show_pads := 0                 # while laying it out: how many case pallets it has room for
 
 var _prof: Array = []              # belt → [(s, height)]
@@ -271,6 +272,8 @@ func _draw() -> void:
 	for r: Rect2 in ghost:
 		draw_rect(r, Color(0.35, 0.9, 0.4, 0.35) if ghost_ok else Color(0.95, 0.3, 0.25, 0.35))
 		draw_rect(r, Color(0.35, 0.9, 0.4, 0.9) if ghost_ok else Color(0.95, 0.3, 0.25, 0.9), false, 2.0)
+	if show_rings:
+		_draw_rings()
 	for i in own["belts"].size():
 		_lay_belt(i)
 	if own.has("unload"):
@@ -712,6 +715,15 @@ static func folk(n: int, pose: String) -> Array:
 				return ImageTexture.create_from_image(im))
 	return _folk[n].get(pose, _folk[n].get("idle_down", []))
 
+## Each person's ring, round the job that ties them down the most.
+func _draw_rings() -> void:
+	for n: int in sim.own["crew"].size():
+		var m := sim.main_job(n)
+		if m != "":
+			var col: Color = SHIRTS[n % 4].lightened(0.35)
+			draw_circle(sim.stand(m), sim.ring(m), Color(col, 0.10))
+			draw_arc(sim.stand(m), sim.ring(m), 0.0, TAU, 96, col, 3.0, true)
+
 ## Everyone working on the line: at their machine, or walking to the next one.
 func _people() -> void:
 	for n in sim.people():
@@ -737,9 +749,12 @@ func _people() -> void:
 		if pics.is_empty():
 			continue
 		var moving := float(p["walk"]) > 0.0 and running
-		_add(at.y, _person.bind(pics[int(_t * CharacterBuilder.WALK_FPS) % pics.size() if moving else 0], at, flip))
+		_add(at.y, _person.bind(pics[int(_t * CharacterBuilder.WALK_FPS) % pics.size() if moving else 0], at, flip, n == sim.lead()))
 
-func _person(t: Texture2D, at: Vector2, flip: bool) -> void:
+func _person(t: Texture2D, at: Vector2, flip: bool, lead: bool) -> void:
 	draw_set_transform(at, 0.0, Vector2(-1 if flip else 1, 1))
 	draw_texture(t, Vector2(-t.get_width() * 0.5, 4.0 - t.get_height()))
 	draw_set_transform(Vector2.ZERO)
+	if lead:
+		draw_string_outline(ThemeDB.fallback_font, at + Vector2(-30, 2 - t.get_height()), "LEAD", HORIZONTAL_ALIGNMENT_CENTER, 60, 11, 4, Color(0, 0, 0, 0.7))
+		draw_string(ThemeDB.fallback_font, at + Vector2(-30, 2 - t.get_height()), "LEAD", HORIZONTAL_ALIGNMENT_CENTER, 60, 11, NLStyle.GOLD)

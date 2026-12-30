@@ -143,6 +143,8 @@ func _wants_trip(what: String) -> bool:
 func _start_trip(what: String, who: int) -> bool:
 	if Time.get_ticks_msec() < int(trip_problem.get(what + "_again", 0)):
 		return false
+	if what == "samples":
+		return _send_runner(what, who, "filler", "There's no way through to the lab.")
 	var s: Dictionary = slot_at(what == "cases")
 	if what == "empties" and s.pallet != null:         # the bare one goes on the pile for cases
 		var bare: Pallet = s.pallet
@@ -152,9 +154,14 @@ func _start_trip(what: String, who: int) -> bool:
 	if what == "cases" and s.pallet == null:           # nothing to take away: just put one down
 		_set_out_pallet()
 		return false
-	var r := PalletRunner.send(self, what, who, global_position + _run.sim.stand("unload" if what == "empties" else "packer"))
+	if what == "empties":
+		return _send_runner(what, who, "unload", "There are no more pallets of empty %s in the brewery. Order some." % _run.sim.thing())
+	return _send_runner(what, who, "packer", "The cold room is full, or there's no way through to it, so the full pallet stays here.")
+
+func _send_runner(what: String, who: int, from: String, no_go: String) -> bool:
+	var r := PalletRunner.send(self, what, who, global_position + _run.sim.stand(from))
 	if r == null:
-		trip_problem[what] = "There are no more pallets of empty %s in the brewery. Order some." % _run.sim.thing() if what == "empties" else "The cold room is full, or there's no way through to it, so the full pallet stays here."
+		trip_problem[what] = no_go
 		trip_problem[what + "_again"] = Time.get_ticks_msec() + 3000
 		return false
 	trip_problem.erase(what)

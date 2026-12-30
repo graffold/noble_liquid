@@ -74,6 +74,7 @@ func _upright(host: Node, can, beer: Beer) -> void:
 	_check(can.is_own() and can._half_size() == Vector2(50, 50), "laid out")
 	var menu = host.get_node("OwnLineMenu")
 	var sim: LineSim = can._run.sim
+	_check(not sim.too_far(1, "filler"), "a new line's people can reach their jobs")
 	_check(sim.stand("unload").distance_to(sim.stand("packer")) < 300.0, "the two ends are %d apart" % sim.stand("unload").distance_to(sim.stand("packer")))
 	menu.pick("labeler")
 	var side := sim.stand("labeler")
@@ -118,6 +119,30 @@ func _upright(host: Node, can, beer: Beer) -> void:
 	var fresh: Variant = can.slot_at(true)["pallet"]
 	_check(fresh != null and fresh != out, "a bare pallet in its place")
 	_check(can._runners.is_empty() and can.own["live"]["people"].all(func(p: Dictionary) -> bool: return p["away"] == ""), "both back at work")
+	# the shift lead takes a sample to the lab
+	sim = can._run.sim
+	var was_pay: float = can._run.pay_rate()
+	sim.add_person()
+	sim.toggle_lead(2)
+	_check(can._run.pay_rate() == was_pay + LineSim.LEAD_PAY, "a hired shift lead costs $%d an hour" % LineSim.LEAD_PAY)
+	sim.live["drift"] = LineSim.SAMPLE_EVERY
+	var door := Node2D.new()
+	door.name = "QALabDoor"
+	host.add_child(door)
+	door.global_position = can.global_position + Vector2(-420, 260)
+	can.trip_problem.clear()
+	for i in 40:
+		can._run.tick_second(4.0)
+		if not can._runners.is_empty():
+			break
+	_check(can._runners.any(func(r: Node2D) -> bool: return r.trip == "samples"), "off to the lab: %s" % [can.trip_problem])
+	for i in 4000:
+		await physics_frame
+		if not can._runners.any(func(r: Node2D) -> bool: return r.trip == "samples"):
+			break
+	_check(int(sim.live["drift"]) < LineSim.SAMPLE_EVERY and sim.person(2)["away"] != "samples", "...and back, with the fill heads set right")
+	sim.toggle_lead(2)
+	sim.drop_person()
 	can._run.stop("test")
 	root.get_node("StaffRoster").employees.erase("emp_test")
 	can._run.meet_crew()

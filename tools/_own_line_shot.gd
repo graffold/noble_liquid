@@ -114,6 +114,10 @@ func _process(_dt: float) -> bool:
 			_pl.own["levels"] = {"unload": 1, "labeler": 1, "packer": 3}
 			_pl._run.sim.cell.example()
 			_pl._run.tick_second(96.0 * 30)
+		if SHOTS[0] == "crew":
+			_pl._run.sim.add_person()
+			_pl._run.sim.toggle_lead(3)
+			_pl._run.sim.toggle_help(1)
 		if rich:
 			_pl.own["levels"] = {"unload": 1, "labeler": 5, "packer": 2}
 			_pl.own["heads"] = {"purge": 10, "fill": 8, "cap": 3}

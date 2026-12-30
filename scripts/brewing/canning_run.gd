@@ -450,9 +450,14 @@ func meet_crew() -> void:
 func hired_hands() -> int:
 	return sim.own["crew"].count("")
 
+## Dollars an hour for everyone who's hired in.
+func pay_rate() -> float:
+	var lead := sim.lead()
+	return hired_hands() * LineSim.HAND_PAY + (LineSim.LEAD_PAY - LineSim.HAND_PAY if lead >= 0 and sim.own["crew"][lead] == "" else 0.0)
+
 func _pay_crew(game_seconds: float) -> void:
 	meet_crew()
-	_owed += hired_hands() * LineSim.HAND_PAY * game_seconds / 3600.0
+	_owed += pay_rate() * game_seconds / 3600.0
 	if _owed >= LineSim.HAND_PAY:
 		EconomyManager.spend_money(minf(_owed, maxf(EconomyManager.money, 0.0)))     # they'll wait if you're short
 		_owed = 0.0
