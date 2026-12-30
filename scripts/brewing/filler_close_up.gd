@@ -186,7 +186,19 @@ func _build_side() -> void:
 	_controls["foam"] = _knob("foam", 0.0, HeadAlign.FOAM_MOST, 0.05, _foam_words)
 	_controls["jet"] = _extra("jet", "foam jet", HeadAlign.JET_PRICE, "Water, thin as a hair, makes it foam again right before it's closed.")
 	_label(_side, "Make sure", 16, NLStyle.GOLD)
-	_controls["eyes"] = _extra("eyes", "sensors", HeadAlign.EYES_PRICE, "One at every head. Nothing starts until they all see a %s standing still." % one)
+	_label(_side, "Sensors that hold the heads back until a %s stands in place:" % one, 12, NLStyle.CHALK_SOFT)
+	var three := _row(_side)
+	for n in HeadAlign.EYES.size():
+		var e: Dictionary = HeadAlign.EYES[n]
+		var pick := _button(three, "", _buy.bind("eyes", n))
+		if n == 1:
+			_controls["eyes"] = pick
+		_live.append(func() -> void:
+			var mine := int(a()["eyes"]) == n
+			pick.text = "%s\n%s" % [e["name"], "(fitted)" if mine else ("$%d" % e["price"] if n > 0 else "free")]
+			pick.modulate.a = 1.0 if mine else 0.7)
+	var sees := _label(_side, "", 12, NLStyle.CHALK_SOFT)
+	_live.append(func() -> void: sees.text = str(HeadAlign.EYES[int(a()["eyes"])]["about"]).replace("%s", one))
 	_controls["guides"] = _extra("guides", "centering guides", HeadAlign.GUIDES_PRICE, "A soft bell on each head that nudges the mouth into line. Forgives 4 mm more.")
 
 ## How many heads of one kind, bought and taken off here.
@@ -484,7 +496,7 @@ func _build_machine() -> void:
 				"line": _shape(_rod(0.008, LIFT[h] + 0.1), _parts, at + Vector3(0, LIFT[h] * 0.5, 0), IDLE),
 				"stream": _shape(_rod(0.045, _tall()), _parts, at - Vector3(0, _tall() * 0.5, 0), Color(0.97, 0.68, 0.18) if h == "fill" else Color(0.9, 0.95, 1.0, 0.45), h != "fill")}
 			d["stream"].visible = false
-			if a()["eyes"] and h != "cap":
+			if h != "cap" and HeadAlign.watched(a(), k, sim.heads(h)):
 				_put("eye", _parts, Vector3(at.x, 0, 0))
 				var led := SphereMesh.new()
 				led.radius = 0.05
