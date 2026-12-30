@@ -321,9 +321,12 @@ func _run() -> void:
 	var real: int = bot.own["live"].get("rejects", 0)
 	var purse: float = em.money
 	inside._buy("gate", 2)
-	inside._buy("eyes", true)
+	inside._buy("eyes", 1)
+	inside._process(0.05)
+	_check(["purge", "fill"].all(func(h: String) -> bool: return inside._heads[h].back().has("led") and inside._heads[h].filter(func(p: Dictionary) -> bool: return p.has("led")).size() == 1), "one sensor a row, on the last one")
+	inside._buy("eyes", 2)
 	_check(is_equal_approx(purse - em.money, 1300.0), "a counter and sensors are paid for: $%d" % (purse - em.money))
-	inside._buy("eyes", false)
+	inside._buy("eyes", 0)
 	_check(is_equal_approx(purse - em.money, 700.0), "and sensors given back")
 	var rich: float = em.money
 	em.money = 0.0
@@ -474,9 +477,9 @@ func _run() -> void:
 	await _wait(2)
 	var round_ = host.get_node("FillerCloseUp")
 	round_.set_process(false)
-	round_.test.rng.seed = 5
 	round_._more("valves", 6)
 	round_._more("caps", 1)
+	round_.test.rng.seed = 5
 	_check(int(bot.own["ring"]["valves"]) == 18 and OLB.price(bot.own) - ring_costs == 7200, "more valves and a capper")
 	for i in 300:
 		round_._process(0.05)
