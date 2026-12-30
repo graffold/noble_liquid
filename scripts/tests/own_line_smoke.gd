@@ -267,6 +267,8 @@ func _run() -> void:
 	var empties = _pallet(host, bot.global_position + bot._in_pad_offsets()[0], "empty_bottles_bulk")
 	var had: int = empties.cargo_qty
 	bot._run.bbt = beer
+	var gates: Dictionary = bot.own["align"]           # no miscounts yet: this counts every case
+	bot.own["align"] = {}
 	await _wait(4)
 	_check(bot._input_pallet == empties, "empties on their place")
 	bot._try_start()
@@ -304,6 +306,7 @@ func _run() -> void:
 		bot._run.tick_second(48.0)
 	_check(out2.cargo_qty > 0, "a fresh pallet and it carries on: %d" % out2.cargo_qty)
 	bot._run.stop("test")
+	bot.own["align"] = gates
 
 	# ── Inside the filler, in 3D ──
 	load("res://scripts/brewing/own_line_menu.gd").open(bot)
@@ -313,6 +316,7 @@ func _run() -> void:
 	load("res://scripts/brewing/filler_close_up.gd").open(bot, panel)
 	await _wait(2)
 	var inside = host.get_node("FillerCloseUp")
+	inside.set_process(false)                          # only the steps below move it
 	inside.test.rng.seed = 5
 	var real: int = bot.own["live"].get("rejects", 0)
 	var purse: float = em.money
@@ -469,6 +473,8 @@ func _run() -> void:
 	load("res://scripts/brewing/filler_close_up.gd").open(bot, panel)
 	await _wait(2)
 	var round_ = host.get_node("FillerCloseUp")
+	round_.set_process(false)
+	round_.test.rng.seed = 5
 	round_._more("valves", 6)
 	round_._more("caps", 1)
 	_check(int(bot.own["ring"]["valves"]) == 18 and OLB.price(bot.own) - ring_costs == 7200, "more valves and a capper")
