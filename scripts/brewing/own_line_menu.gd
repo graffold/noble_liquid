@@ -218,6 +218,7 @@ func _fill_side() -> void:
 	else:
 		_side_title.text = LineSim.NAMES[picked]
 		if picked == "filler":
+			_button(_side, "Look inside and line them up", func() -> void: FillerCloseUp.open(line, self))
 			for h: String in LineSim.HEADS:
 				_heads_side(h)
 		else:
@@ -417,9 +418,9 @@ func _set_kind(m: String, n: int) -> void:
 func _build_table() -> void:
 	PackCellMenu.open(line, self)
 
-func back_from_table() -> void:
+func back_from_table(part := "packer") -> void:
 	_settled()
-	(_tabs["packer"] as Button).grab_focus()
+	(_tabs[part] as Button).grab_focus()
 
 func _belt_side(i: int) -> void:
 	var words := _label(_side, "", 14)

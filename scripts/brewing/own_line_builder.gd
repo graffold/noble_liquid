@@ -53,7 +53,7 @@ func _ready() -> void:
 	if draft.has("at"):
 		line.global_position = Vector2(draft["at"][0], draft["at"][1])
 	if draft.is_empty():
-		draft = {"belts": [], "levels": {}, "paid": 0, "crew": ["", "", ""], "jobs": {"unload": [0], "filler": [1], "labeler": [1], "packer": [2]}}
+		draft = {"belts": [], "levels": {}, "paid": 0, "crew": ["", "", ""], "jobs": {"unload": [0], "filler": [1], "labeler": [1], "packer": [2]}, "align": HeadAlign.fresh(line.line_type_export != PackagingLineSpec.CAN)}
 	if only >= 0:
 		_was_belt = draft["belts"][only].duplicate(true)
 		draft["belts"][only]["pts"] = [_was_belt["pts"][0]]
@@ -432,6 +432,7 @@ static func price(d: Dictionary) -> int:
 		n += maxi(int(d["heads"][h]) - int(LineSim.HEADS[h]["start"]), 0) * int(LineSim.HEADS[h]["price"])
 	if int(d["levels"].get("packer", 0)) == LineSim.CELL:
 		n += PackCell.price(d.get("cell", {}))
+	n += HeadAlign.price(d.get("align", {}))
 	n += LineSim.STACKER_PRICE if d.get("stacker", false) else 0
 	return roundi(n)
 

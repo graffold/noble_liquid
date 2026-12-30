@@ -1,0 +1,60 @@
+# head_align.gd — are they standing under the heads? (LineSim's filler; seen in FillerCloseUp)
+#
+# own["align"] is how the player set it up:
+#   gate    what stops a row in place (GATES)
+#   pitch   mm between two heads. They stand against each other, so it should be one's width:
+#           a small mistake adds up along the row
+#   side    mm the railings stand off the middle of the heads
+#   settle  seconds they get to stop wobbling
+#   eyes    a sensor at every head: nothing starts until each one sees something under it
+#   guides  bells on the heads that nudge a mouth into line
+# A line without it (the ready-made ones) is always lined up.
+#
+# Each row of heads keeps where it all stood when it last started: off = mm along the line, by
+# head (0 = the one nearest the way out), miss = that head missed.
+class_name HeadAlign
+
+const GATES := [
+	{"name": "No gate", "price": 0, "slip": 0.25, "wobble": 1.8, "about": "They just pile up against each other. Hardly ever still, and often one too many."},
+	{"name": "Gate on a timer", "price": 0, "slip": 0.03, "wobble": 1.0, "about": "Opens for so many seconds. Now and then one too many gets through, and more often on a fast belt."},
+	{"name": "Gate with a counter", "price": 700, "slip": 0.002, "wobble": 1.0, "about": "A sensor counts them past and shuts it on the right one. A miscount is rare."},
+	{"name": "Two gates that count", "price": 1600, "slip": 0.0, "wobble": 0.7, "about": "One before and one after, both counting. The row is held at both ends and never miscounts."},
+]
+const EYES_PRICE := 600
+const GUIDES_PRICE := 900
+const SEES := 9.0                  # mm off that a sensor still calls "here"
+const OFF_MOST := 6.0              # how far the player can set pitch and side wrong
+const SETTLE_MOST := 1.2
+const CALMS := 0.16                # seconds for the wobble to drop to a third
+const CLEAR_S := 4.0               # someone putting a miscounted row right
+
+static func fresh(bottle: bool) -> Dictionary:
+	return {"gate": 1, "pitch": width(bottle) + 0.5, "side": 1.0, "settle": 0.3, "eyes": false, "guides": false}
+
+static func width(bottle: bool) -> float:
+	return 61.0 if bottle else 66.0
+
+## How far off a head can be and still hit: a bottle's mouth is small, a can's is wide open, but
+## the lid has to sit just right on both.
+static func forgives(h: String, bottle: bool, a: Dictionary) -> float:
+	return (3.0 if h == "cap" else (4.0 if bottle else 9.0)) + (4.0 if a["guides"] else 0.0)
+
+static func price(a: Dictionary) -> int:
+	if a.is_empty():
+		return 0
+	return int(GATES[int(a["gate"])]["price"]) + (EYES_PRICE if a["eyes"] else 0) + (GUIDES_PRICE if a["guides"] else 0)
+
+## How likely a row is to be let in one too many.
+static func slips(a: Dictionary, speed: float) -> float:
+	return float(GATES[int(a["gate"])]["slip"]) * maxf(speed / 70.0, 0.5)
+
+## mm the wobble still swings, `still` seconds after they stopped. Cans are lighter.
+static func wobble(a: Dictionary, bottle: bool, speed: float, still: float) -> float:
+	return (10.0 if bottle else 14.0) * speed / 70.0 * float(GATES[int(a["gate"])]["wobble"]) * exp(-still / CALMS)
+
+## mm along the line for head `k` once it's all still. The crowner's own stop is the last gate.
+static func along(a: Dictionary, bottle: bool, h: String, k: int, slipped: bool) -> float:
+	return (float(a["pitch"]) - width(bottle)) * k + (width(bottle) * 0.5 if slipped and h != "cap" else 0.0)
+
+static func missed(a: Dictionary, bottle: bool, h: String, off: float) -> bool:
+	return Vector2(off, float(a["side"])).length() > forgives(h, bottle, a)
