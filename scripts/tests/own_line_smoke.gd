@@ -368,6 +368,7 @@ func _run() -> void:
 	panel._build_table()
 	await _wait(2)
 	var table = host.get_node("PackCellMenu")
+	table._process(0.5)             # however short the frames are
 	_check(not panel.visible and "carrier" in table._hint.text, "an empty table: %s" % table._hint.text)
 	table._example()
 	_check(is_equal_approx(cash - em.money, float(PackCell.price(table.cell().cell))), "the parts are paid for: $%d" % (cash - em.money))
