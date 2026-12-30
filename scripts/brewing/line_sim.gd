@@ -549,8 +549,11 @@ func _is_clear(to_belt: int) -> bool:
 func _filler_done() -> bool:
 	return bool(live["dry"]) or (bool(live["no_empties"]) and _is_clear(0) and held("purge") == 0 and int(row("fill")["in"]) == 0)
 
-## Everything that was started has been packed and there's nothing to go on with.
+## Everything that was started has been packed and there's nothing to go on with. (Someone out
+## fetching empties is something to go on with.)
 func is_finished() -> bool:
+	if not bool(live["dry"]) and live["people"].any(func(p: Dictionary) -> bool: return p["away"] == "empties"):
+		return false
 	return _filler_done() and _full() == 0 and is_empty(1) and is_empty(2) \
 		and not _labeler_holds() and cell.live["items"].is_empty() and int(live["six"]) == 0 and int(live["packs"]) == 0 and int(live["ready"]) == 0 and float(live["pack_t"]) <= 0.0
 
