@@ -23,6 +23,7 @@ func _initialize() -> void:
 		elif a == "rich": rich = true
 		elif a == "up": up = true
 		elif a == "inside": SHOTS = ["filler", "inside fill", "inside purge", "inside cap", "inside all", "inside down", "inside foam", "inside star", "inside motors", "inside shared"]
+		elif a == "ring": SHOTS = ["filler", "ring all", "ring star", "ring cap", "ring down", "ring big", "back", "floor"]
 		elif a == "motors": SHOTS = ["filler", "inside fill", "inside foam", "inside motors", "inside shared"]
 		elif a == "table": SHOTS = ["packer", "table", "table running", "floor"]
 		elif a == "can": kind = "CanLine"
@@ -173,6 +174,27 @@ func _process(_dt: float) -> bool:
 					if p == "inside foam":
 						if i > 200 and int(r["work"]) + int(r["in"]) > 3 and float(c.test.row("fill")["since"]) > 0.5: break
 					elif i > 200 and int(r["work"]) > 0 and float(r["t"]) < 0.5: break
+			elif p.begins_with("ring"):
+				if p == "ring all":
+					_pl._run.is_running = false
+					_pl.own["ring"] = RingFiller.fresh()
+					_pl.own["live"] = LineSim.blank_live()
+					_pl.show_own(_pl.own)
+					menu.pick("filler")
+					load("res://scripts/brewing/filler_close_up.gd").open(_pl, menu)
+				var c = current_scene.get_node("FillerCloseUp")
+				if p == "ring big":
+					_pl.own["ring"].merge({"valves": 36, "caps": 8, "speed": 9.0, "reach": 170.0, "jet": true}, true)
+					c._changed()
+				c.down = p == "ring down"
+				c._look_at("all" if p in ["ring down", "ring big"] else p.get_slice(" ", 1))
+				for i in 400: c._process(0.03)
+			elif p == "back":
+				current_scene.get_node("FillerCloseUp")._close()
+				_pl._run.sim = _pl.own_art().sim
+				_pl.own_art().running = true
+				_pl._run.is_running = true
+				for i in 60: _pl.own_art().sim.step(1.0)
 			elif p == "floor": menu.visible = false
 			else: menu.pick(p)
 		if (_f - 400) % 20 == 10: RenderingServer.render_loop_enabled = true

@@ -492,7 +492,7 @@ func low_fills() -> float:
 
 ## How the heads are lined up (HeadAlign); empty = it never goes wrong.
 func align() -> Dictionary:
-	return own.get("align", {})
+	return own.get("align", {}) if not RingFiller.is_on(own) else {}
 
 ## What moves the heads (HeadDrive); empty = something that always works.
 func drive() -> Dictionary:
@@ -621,12 +621,14 @@ func row(h: String) -> Dictionary:
 	return live["heads"][h]
 
 func held(h: String) -> int:
+	if RingFiller.is_on(own):
+		return RingFiller.held(self, h)
 	var r := row(h)
 	return int(r["in"]) + int(r["work"]) + int(r["out"])
 
 ## Full ones at the filler.
 func _full() -> int:
-	return int(row("fill")["work"]) + int(row("fill")["out"]) + held("cap")
+	return held("cap") + (held("fill") if RingFiller.is_on(own) else int(row("fill")["work"]) + int(row("fill")["out"]))
 
 ## The most one row of heads can do, in containers a second.
 func head_speed(h: String) -> float:
@@ -663,7 +665,7 @@ func top_speed(m: String) -> float:
 		"unload":
 			return bite(m) / takes(m)
 		"filler":
-			return head_speed(slowest_heads())
+			return RingFiller.rate(own["ring"]) if RingFiller.is_on(own) else head_speed(slowest_heads())
 		"labeler":
 			var roll := float(kind(m).get("roll", 1))
 			return minf(roll / (roll * takes(m) / bite(m) + float(kind(m).get("change", 0.0))), minf(float(belt(1)["speed"]), float(belt(2)["speed"]) * across(2)) / GAP)
@@ -802,6 +804,8 @@ func _unload(dt: float) -> int:
 ## Purge heads → fill heads → crowners. A purged row can wait in front of the fill heads; a full
 ## row has to stay under them until the crowners have taken it.
 func _filler(dt: float) -> int:
+	if RingFiller.is_on(own):
+		return RingFiller.step(self, dt)
 	var moved := false
 	var busy := false
 	_clear_slip(dt)
@@ -1224,7 +1228,7 @@ func _calls(m: String) -> float:
 		return 1.0 if wants_trip.is_valid() and wants_trip.call(m) else 0.0
 	if m == "samples":
 		return 1.0 if start_trip.is_valid() and int(live.get("drift", 0)) >= SAMPLE_EVERY and not live["people"].any(func(p: Dictionary) -> bool: return p["away"] == m) else 0.0
-	if m == "filler" and (float(live.get("slip", 0.0)) > 0.0 or broken() >= 0):
+	if m == "filler" and (float(live.get("slip", 0.0)) > 0.0 or broken() >= 0 or (RingFiller.is_on(own) and float(RingFiller.state(self)["broke"]) > 0.0)):
 		return 1.0
 	if _fallen(MACHINES.find(m)) or (m == "packer" and own_cell() and cell.is_jammed()):
 		return 1.0
@@ -1397,6 +1401,8 @@ func thing(many := true) -> String:
 
 ## What the heads are missing, and why ("" = next to nothing).
 func align_hint(inside := false) -> String:
+	if RingFiller.is_on(own):
+		return RingFiller.hint(self)
 	var a := align()
 	if a.is_empty():
 		return ""
@@ -1485,6 +1491,8 @@ func hint() -> String:
 		"filler": "The filler sets the pace now, and everything else keeps up.",
 		"labeler": "The labeler is the slowest. The filler ends up standing still with full %s." % thing(),
 		"packer": "Packing is the slowest. Everything before it backs up."}
+	if slow == "filler" and RingFiller.is_on(own):
+		return "The ring sets the pace. Turn it faster if every step still gets its time, or put more valves on."
 	if slow == "filler":
 		if heads("purge") * GAP / float(belt(0)["speed"]) > head_takes("fill") * 1.6 and slowest_heads() == "purge":
 			return "The filler spends longer loading than filling. Speed up the first belt."

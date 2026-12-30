@@ -218,9 +218,23 @@ func _fill_side() -> void:
 	else:
 		_side_title.text = LineSim.NAMES[picked]
 		if picked == "filler":
-			_button(_side, "Look inside and line them up", func() -> void: FillerCloseUp.open(line, self))
-			for h: String in LineSim.HEADS:
-				_heads_side(h)
+			var r := _row(_side)
+			for ring: bool in [false, true]:
+				var b := _button(r, "", _set_ring.bind(ring))
+				_live.append(func() -> void:
+					b.text = "%s%s" % ["Ring filler" if ring else "Filler in rows", "  (fitted)" if ring == RingFiller.is_on(line.own) else ("  $%d" % RingFiller.PRICE if ring else "")]
+					b.modulate.a = 1.0 if ring == RingFiller.is_on(line.own) else 0.7)
+			if RingFiller.is_on(line.own):
+				_button(_side, "Look inside and set it up", func() -> void: FillerCloseUp.open(line, self))
+				_label(_side, "Bottles never stop: they're purged and filled going round, and a star wheel hands them to the cappers. It turns on one motor and is always lined up, but it needs a steady line around it.".replace("Bottles", _sim().thing().capitalize()), 13, NLStyle.CHALK_SOFT)
+				var words := _label(_side, "", 14)
+				_live.append(func() -> void:
+					var own_ring: Dictionary = line.own["ring"]
+					words.text = "%d valves, %d cappers, %.0f turns a minute\nup to %.0f a min" % [own_ring["valves"], own_ring["caps"], own_ring["speed"], _sim().per_minute(_sim().top_speed("filler"))])
+			else:
+				_button(_side, "Look inside and line them up", func() -> void: FillerCloseUp.open(line, self))
+				for h: String in LineSim.HEADS:
+					_heads_side(h)
 		else:
 			var kinds := range(LineSim.LEVELS[picked].size())
 			kinds.sort_custom(func(a: int, b: int) -> bool: return LineSim.LEVELS[picked][a]["price"] < LineSim.LEVELS[picked][b]["price"])
@@ -390,6 +404,31 @@ func _heads_side(h: String) -> void:
 		less.disabled = n <= 1
 		more.disabled = n >= int(LineSim.HEADS[h]["max"])
 		more.text = "+  $%d" % LineSim.HEADS[h]["price"] if n >= int(LineSim.HEADS[h]["start"]) else "+")
+
+## The other kind of filler. What's in the old one goes with it, like when a line is taken apart.
+func _set_ring(on: bool) -> void:
+	if on == RingFiller.is_on(line.own):
+		return
+	if line._run.is_running or _sim().has_beer():
+		_msg.text = "Let the line run itself empty and stop it first."
+		return
+	var was: Variant = line.own.get("ring")
+	var ring: Dictionary = RingFiller.fresh() if was == null else was.duplicate()
+	ring["on"] = on
+	line.own["ring"] = ring
+	if not OwnLineBuilder.settle(line.own, get_node("/root/EconomyManager")):
+		if was == null:
+			line.own.erase("ring")
+		else:
+			line.own["ring"] = was
+		_msg.text = "You can't afford that yet."
+		return
+	_sim().live["heads"] = {}
+	_sim().live.erase("ring")
+	for k: String in ["waste", "air", "cap_air", "slip"]:
+		_sim().live[k] = 0.0
+	_settled()
+	_fill_side()
 
 func _set_heads(h: String, by: int) -> void:
 	var n := _sim().heads(h)

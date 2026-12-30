@@ -428,11 +428,13 @@ static func price(d: Dictionary) -> int:
 	for m: String in d["levels"]:
 		if LineSim.LEVELS.has(m):
 			n += LineSim.LEVELS[m][int(d["levels"][m])]["price"]
-	for h: String in d.get("heads", {}):
+	var ring := RingFiller.is_on(d)
+	n += RingFiller.price(d["ring"]) if ring else 0
+	for h: String in d.get("heads", {}) if not ring else {}:
 		n += maxi(int(d["heads"][h]) - int(LineSim.HEADS[h]["start"]), 0) * int(LineSim.HEADS[h]["price"])
 	if int(d["levels"].get("packer", 0)) == LineSim.CELL:
 		n += PackCell.price(d.get("cell", {}))
-	n += HeadAlign.price(d.get("align", {}))
+	n += HeadAlign.price(d.get("align", {})) if not ring else 0
 	n += LineSim.STACKER_PRICE if d.get("stacker", false) else 0
 	return roundi(n)
 
