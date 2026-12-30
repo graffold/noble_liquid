@@ -29,6 +29,7 @@ const FLOOR_MAX := Vector2(9640.0, 5860.0)
 const KEEPOUT: Array = [
 	{"pos": Vector2(160.0, 5600.0), "radius": 170.0},   # ExitDoor + player spawn
 	{"pos": Vector2(600.0, 5050.0), "radius": 170.0},  # CharringPit
+	{"pos": Vector2(290.0, 5510.0), "radius": 90.0},   # Hollis's drop-off stump (MoonshineState.DROP_POS)
 ]
 
 const TREE_SPECIES: Array = [
