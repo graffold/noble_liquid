@@ -33,6 +33,8 @@ var half := 37.5                   # half the filler
 var glow := -1                     # a belt to show off (the panel is on it)
 var ghost: Array = []              # floor rects being offered (OwnLineBuilder)
 var ghost_ok := true
+var bench := false                 # show just the filler, close up
+var mark := Rect2()                # a machine to show off
 var show_pads := 0                 # while laying it out: how many case pallets it has room for
 
 var _prof: Array = []              # belt → [(s, height)]
@@ -77,6 +79,22 @@ static func spot(piece: Array) -> Vector2:
 
 static func box(at: Vector2, w: float, d: float) -> Rect2:
 	return Rect2(at.x - w, at.y - d, w * 2.0, d * 2.0)
+
+## The line pulled out straight along y = 0, for OwnLineMenu. Shares everything but where it stands.
+static func straight(own: Dictionary, s: LineSim, half_f: float) -> Dictionary:
+	var out := own.duplicate()
+	var starts := [-half_f - s.length(0), half_f, half_f + s.length(1) + HALF * 2.0]
+	out["belts"] = []
+	for i in 3:
+		var b: Dictionary = s.belt(i).duplicate()
+		var stops := [0.0, s.length(i)] if s.table_at(i) == INF else [0.0, s.table_at(i), s.length(i)]
+		b["pts"] = stops.map(func(at: float) -> Array: return [starts[i] + at, 0.0])
+		b["table"] = 1 if stops.size() > 2 else -1
+		out["belts"].append(b)
+	out["unload"] = [starts[0], 0.0, false]
+	out["labeler"] = [starts[2] - HALF, 0.0, false]
+	out["packer"] = [starts[2] + s.length(2) + HALF, 0.0, false]
+	return out
 
 static func pad_box(at: Vector2) -> Rect2:
 	return box(at, PackagingLineSpec.PAD_W * 0.5, PackagingLineSpec.PAD_D * 0.5)
@@ -205,6 +223,12 @@ func _add(y: float, what: Callable) -> void:
 func _draw() -> void:
 	if sim == null:
 		return
+	if bench:
+		_draw_bench()
+		return
+	if mark.has_area():
+		draw_rect(mark, Color(NLStyle.GOLD, 0.16))
+		draw_rect(mark, Color(NLStyle.GOLD, 0.8), false, 2.0)
 	_items.clear()
 	var own := sim.own
 	for f: Array in floor_of(own, 0):
@@ -224,7 +248,11 @@ func _draw() -> void:
 		_unload_table(spot(own["unload"]), way(own["unload"]))
 	_filler()
 	if own.has("labeler"):
-		_machine("labeler", "bot_t0_labeler", own["labeler"], 92.0)
+		if sim.level("labeler") == 0:
+			_machine("labeler", "bot_t0_labeler", own["labeler"], 92.0)
+		else:
+			_add(spot(own["labeler"]).y - 0.4, _centred.bind("labeler_%d" % sim.level("labeler"), spot(own["labeler"]), bool(own["labeler"][2])))
+			_add(spot(own["labeler"]).y + 0.5, _lamp.bind("labeler", spot(own["labeler"]) - Vector2(0, 104)))
 		if sim._labeler_holds():
 			_add(spot(own["labeler"]).y, _container.bind(spot(own["labeler"]), BELT, 2 if sim.live["labelled"] else 1))
 	if own.has("packer"):
@@ -273,6 +301,10 @@ func _lay_belt(i: int) -> void:
 		elif sim.drop_key() == "vacuum":
 			var fan: Vector2 = along(0, minf(74.0, sim.length(0) * 0.6))[0]
 			_add(fan.y - hw - 1.0, _centred.bind("vacuum", fan))
+	if sim.belt(i).get("eye", false) and last > 0:
+		var a := along(i, maxf(sim.length(i) - 34.0, sim.length(i) * 0.5))
+		var front: Vector2 = a[0] + (Vector2(0, hw + 3.0) if absf(a[1].x) > 0.5 else Vector2(hw + 3.0, 0))
+		_add(front.y, _centred.bind("eye", front))
 	if last > 0:
 		_lay_rails(i)
 
@@ -482,12 +514,71 @@ func _filler() -> void:
 		_add(-0.4, _station.bind(p[0], Vector2(p[1], 0), p[2], false))
 		_add(0.4, _station.bind(p[0] + "_front", Vector2(p[1], 0), p[2], false))
 	_add(0.5, _lamp.bind("filler", Vector2(0, -112)))
-	var out: int = sim.live["out"]
-	var n: int = out + int(sim.live["in"])
-	var gap := minf(12.0, (half * 2.0 - 14.0) / sim.bite("filler"))
-	var full: bool = sim.live["phase"] != "work" or float(sim.live["t"]) < sim.takes("filler") * 0.4
-	for k in n:
-		_add(0.0, _container.bind(Vector2(half - 8.0 - gap * k, 0), BELT, 1 if k < out and full else 0))
+	# there's only room to see the row under the fill heads, and what's being closed
+	var under: Array = _under_heads("fill")
+	var gap := minf(12.0, (half * 2.0 - 22.0) / sim.heads("fill"))
+	for k in under.size():
+		_add(0.0, _product.bind(Vector2(half - 20.0 - gap * k, -BELT), under[k], false))
+	if sim.held("cap") > 0:
+		_add(0.0, _product.bind(Vector2(half - 7.0, -BELT), true, false))
+
+## What's under a row of heads, from the front of it: filled or not. Those that don't fit wait.
+func _under_heads(h: String) -> Array:
+	var r := sim.row(h)
+	var out: Array = []
+	if h == "cap":
+		for k in sim.held("cap"):
+			out.append(true)
+	elif int(r["work"]) + int(r["out"]) > 0:
+		var full: bool = h == "fill" and (int(r["work"]) == 0 or float(r["t"]) < sim.head_takes("fill") * 0.4)
+		for k in int(r["work"]) + int(r["out"]):
+			out.append(full)
+	else:
+		for k in mini(int(r["in"]), sim.heads(h)):
+			out.append(false)
+	return out
+
+func _product(p: Vector2, filled: bool, closed: bool) -> void:
+	if not _draw_real_product(p, {"filled": filled, "closed": closed, "labeled": false}):
+		_draw_sprite("can_open" if line_type == PackagingLineSpec.CAN else ("bottle_full" if filled else "bottle_empty"), p)
+
+# ── The filler close up (OwnLineMenu): every head on it ───────────
+
+const SLOT := 12.0                 # one head's width, floor px
+const WAIT := 36.0                 # where purged ones wait
+const BENCH_TOP := 106.0           # the bench pictures: from here above the floor ...
+const BENCH_H := 98.0              # ... this far down
+
+func bench_width() -> float:
+	return (sim.heads("purge") + sim.heads("fill") + sim.heads("cap")) * SLOT + WAIT * 2.0
+
+func _draw_bench() -> void:
+	var x := -bench_width() * 0.5
+	for h: String in LineSim.HEADS:
+		var n := sim.heads(h)
+		var r := sim.row(h)
+		if h != "purge":           # the stretch before it
+			for k in 3:
+				_bench_piece("bench", x + k * SLOT)
+			var spare := maxi(int(r["in"]) - (_under_heads(h).size() if int(r["work"]) + int(r["out"]) == 0 else 0), 0) if h == "fill" else 0
+			for k in spare:
+				_product(Vector2(x + WAIT - 5.0 - (WAIT - 8.0) / maxf(spare, 3.0) * k, -BELT), false, false)
+			x += WAIT
+		for k in n:
+			_bench_piece("bench_" + h, x + k * SLOT)
+		var under := _under_heads(h)
+		var dip: float = 4.0 if int(r["work"]) > 0 else 0.0
+		for k in under.size():
+			_product(Vector2(x + (n - 0.5 - k) * SLOT, -BELT), under[k], h == "cap" and int(r["out"]) > 0)
+		var key := "head_" + (h if h != "cap" or line_type != PackagingLineSpec.CAN else "seam")
+		for k in n:
+			_bench_piece(key, x + k * SLOT, dip + (PROD_H_BOTTLE - PROD_H_CAN if line_type == PackagingLineSpec.CAN else 0.0))
+		draw_string(ThemeDB.fallback_font, Vector2(x - 40.0, 2.0), "%d %s" % [n, sim.head_name(h).to_lower() if n > 1 else sim.head_name(h).to_lower().trim_suffix("s")],
+			HORIZONTAL_ALIGNMENT_CENTER, n * SLOT + 80.0, 7, NLStyle.GOLD if h == sim.slowest_heads() else NLStyle.CHALK)
+		x += n * SLOT
+
+func _bench_piece(key: String, x: float, down := 0.0) -> void:
+	draw_texture_rect(pic(key), Rect2(x, -BENCH_TOP + down, SLOT, BENCH_H), false)
 
 func _unload_table(at: Vector2, dir: float) -> void:
 	_add(at.y - 0.4, _centred.bind("unload", at, dir < 0.0))

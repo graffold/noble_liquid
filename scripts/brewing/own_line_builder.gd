@@ -396,9 +396,12 @@ static func price(d: Dictionary) -> int:
 			n += Vector2(float(pts[k][0]), float(pts[k][1])).distance_to(Vector2(float(pts[k - 1][0]), float(pts[k - 1][1]))) * BELT_PRICE
 		n += LineSim.TABLE_PRICE if int(b["table"]) >= 0 else 0
 		n += int(LineSim.DROPS.get(b.get("drop", "ramp"), {}).get("price", 0))
+		n += LineSim.EYE_PRICE if b.get("eye", false) else 0
 	for m: String in d["levels"]:
-		for k in int(d["levels"][m]):
-			n += LineSim.LEVELS[m][k + 1][1]
+		if LineSim.LEVELS.has(m):
+			n += LineSim.LEVELS[m][int(d["levels"][m])]["price"]
+	for h: String in d.get("heads", {}):
+		n += maxi(int(d["heads"][h]) - int(LineSim.HEADS[h]["start"]), 0) * int(LineSim.HEADS[h]["price"])
 	return roundi(n)
 
 ## Pay for what's new on `d`, or get money back for what's gone. False = can't afford it.
@@ -439,7 +442,7 @@ func _finish() -> void:
 		get_node("/root/VesselMoveManager")._disconnect_plumbing(line)
 	line.keep_own(draft)
 	_leave()
-	OwnLinePanel.open(line)
+	OwnLineMenu.open(line)
 
 ## Done, finished or not: an unfinished line is put aside for later.
 func stop() -> void:

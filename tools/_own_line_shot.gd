@@ -1,13 +1,16 @@
 # Pictures of a line the player lays out themselves, in the starting brewery (needs a window):
 #   Godot --path . --fixed-fps 60 -s res://tools/_own_line_shot.gd -- out=<dir>/ [can]
-# Writes own_line_laying.png (half laid), own_line_panel.png (running, being tuned), own_line_ways.png
-# (the list of ways down from the pallet), own_line_floor.png.
+# Writes own_line_laying.png (half laid), own_line_floor.png and own_line_menu_<part>.png
+# (setting it up, with that part picked). `rich` fits better parts first.
 # render_loop_enabled is off between pictures to save time: it needs --fixed-fps, and has to go if
 # the brewery gets GPU particles.
 extends SceneTree
 
+const SHOTS := ["filler", "labeler", "belt0", "ways", "belt1", "packer", "floor"]
+
 var OUT := "user://"
 var kind := "Bottler"
+var rich := false
 var _f := 0
 var _pl
 var _b
@@ -15,6 +18,7 @@ var _b
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("out="): OUT = a.substr(4)
+		elif a == "rich": rich = true
 		elif a == "can": kind = "CanLine"
 	root.size = Vector2i(1280, 720)
 	RenderingServer.render_loop_enabled = false
@@ -83,21 +87,22 @@ func _process(_dt: float) -> bool:
 		_pl._run.sim.give_case = func() -> bool: return true
 		_pl._run.sim.belt(0)["rail"] = 12.0
 		_pl._run.tick_second(96.0 * 40)
-	if _f == 415: RenderingServer.render_loop_enabled = true
-	if _f == 420:
-		_shot("own_line_panel")
-		_pl.own_art().sim.set_drop("spiral")
-		_pl.own_art().relay()
-		current_scene.get_node("OwnLinePanel")._show_ways(true)
-	if _f == 424: RenderingServer.render_loop_enabled = true
-	if _f == 427:
-		_shot("own_line_ways")
-		var p = current_scene.get_node("OwnLinePanel")
-		p.visible = false
-		p._cam.position.x -= 192.0 / p._cam.zoom.x
-		p._cam.zoom *= 1.35
-	if _f == 430: RenderingServer.render_loop_enabled = true
-	if _f == 435:
-		_shot("own_line_floor")
-		return true
-	return false
+		if rich:
+			_pl.own["levels"] = {"unload": 1, "labeler": 3, "packer": 2}
+			_pl.own["heads"] = {"purge": 10, "fill": 8, "cap": 3}
+			_pl._run.sim.belt(1)["eye"] = true
+			_pl._run.sim.set_drop("spiral")
+			_pl._run.sim.belt(1)["table"] = 1
+			_pl.own_art().relay()
+			_pl._run.tick_second(96.0 * 30)
+			current_scene.get_node("OwnLineMenu")._relay()
+	if _f >= 400 and _f < 400 + SHOTS.size() * 20:
+		var menu = current_scene.get_node("OwnLineMenu")
+		var p: String = SHOTS[(_f - 400) / 20]
+		if (_f - 400) % 20 == 0:
+			if p == "ways": menu._show_ways(true)
+			elif p == "floor": menu.visible = false
+			else: menu.pick(p)
+		if (_f - 400) % 20 == 10: RenderingServer.render_loop_enabled = true
+		if (_f - 400) % 20 == 15: _shot("own_line_floor" if p == "floor" else "own_line_menu_" + p)
+	return _f >= 400 + SHOTS.size() * 20

@@ -1200,7 +1200,7 @@ func _input(event: InputEvent) -> void:
 			_open_menu()
 			get_viewport().set_input_as_handled()
 		elif _is_click_on_piece(event.position):
-			OwnLinePanel.open(self)
+			OwnLineMenu.open(self)
 			get_viewport().set_input_as_handled()
 
 ## Called by VesselInteractionManager when this node wins the E-key contest.
@@ -1426,13 +1426,13 @@ func _open_menu() -> void:
 		var pair := HBoxContainer.new()
 		vbox.add_child(pair)
 		var own_btn := Button.new()
-		own_btn.text = "Tune your line" if is_own() else ("Finish your own line" if not unfinished.is_empty() else "Lay out your own line")
+		own_btn.text = "Set up your line" if is_own() else ("Finish your own line" if not unfinished.is_empty() else "Lay out your own line")
 		own_btn.disabled = is_running and not is_own()
 		own_btn.tooltip_text = "Stop the line first" if own_btn.disabled else "Belts, railings and machines, where you want them"
 		own_btn.pressed.connect(func():
 			_close_menu(layer)
 			if is_own():
-				OwnLinePanel.open(self)
+				OwnLineMenu.open(self)
 			else:
 				OwnLineBuilder.start(self)
 		)

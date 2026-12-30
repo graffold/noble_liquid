@@ -22,7 +22,7 @@ func _process(_dt: float) -> bool:
 			var pts := [[-150.0, 60.0], [-150.0, -60.0], [-38.0, -60.0], [-38.0, 0.0]] if "up" in args else [[-150.0, 0.0], [-38.0, 0.0]]
 			var belts := [LineSim.new_belt(pts), LineSim.new_belt([[38.0, 0.0], [90.0, 0.0]]), LineSim.new_belt([[0, 0], [1, 0]])]
 			belts[0]["drop"] = key
-			var own := {"belts": belts.slice(0, 3), "levels": {"filler": 1}, "unload": pts[0] + [false]}
+			var own := {"belts": belts.slice(0, 3), "levels": {}, "unload": pts[0] + [false]}
 			var sim := LineSim.new(own, not "can" in args)
 			sim.step(23.0)
 			var art := OwnLineArt.new()

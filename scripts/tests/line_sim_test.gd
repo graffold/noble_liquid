@@ -23,7 +23,13 @@ func _line(lens: Array, lv := {}, opts := {}) -> LineSim:
 	if opts.has("table"):
 		belts[1]["pts"] = [[0, 0], [lens[1] / 2.0, 0], [lens[1], 0]]
 		belts[1]["table"] = 1
-	var s := LineSim.new({"belts": belts, "levels": lv}, not opts.get("cans", false))
+	var hd := {}
+	for h: String in LineSim.HEADS:
+		if lv.has(h):
+			hd[h] = lv[h]
+	for b: Dictionary in belts:
+		b["eye"] = opts.get("eye", false)
+	var s := LineSim.new({"belts": belts, "levels": lv, "heads": hd}, not opts.get("cans", false))
 	s.rng.seed = 7
 	return s
 
@@ -51,7 +57,7 @@ func _init() -> void:
 	var both := _rate("+ better packing", c)
 	_check(both > better, "fixing that one helps again")
 	_check(c.slowest() == "filler", "...and the filler sets the pace")
-	var top := _rate("everything", _line([240, 300, 100], {"labeler": 2, "packer": 2, "filler": 2, "unload": 2}, {"across": [3, 3, 1]}))
+	var top := _rate("everything", _line([240, 300, 100], {"labeler": 3, "packer": 2, "purge": 12, "fill": 12, "cap": 4, "unload": 2}, {"across": [3, 3, 1]}))
 	_check(top > start * 1.6, "a fully fitted line is much faster than a new one")
 
 	# ── Room after the filler ──
@@ -61,6 +67,23 @@ func _init() -> void:
 	var hold := _line([240, 200, 100], {"labeler": 1, "packer": 1}, {"table": true})
 	_check(hold.capacity(1) > _line([240, 200, 100]).capacity(1) + 20, "...because it holds more")
 	_check(_line([240, 200, 100], {}, {"across": [3, 3, 1]}).capacity(1) > _line([240, 200, 100], {}, {"across": [3, 2, 1]}).capacity(1), "opening the railings wider holds more")
+
+	# ── The filler's own parts ──
+	var fast_ends := {"labeler": 3, "packer": 2, "unload": 2}
+	var one := _line([240, 300, 100], fast_ends, room)
+	var got_one := _rate("6 purge, 6 fill, 1 crowner", one, 80.0)
+	_check(one.slowest() == "filler" and one.slowest_heads() == "fill", "one crowner keeps a full row waiting")
+	var two := _line([240, 300, 100], fast_ends.merged({"cap": 3}), room)
+	var got_two := _rate("... 3 crowners", two, 80.0)
+	_check(got_two > got_one and two.slowest_heads() == "purge", "more crowners help, until purging can't keep up")
+	var three := _rate("... 10 purge heads", _line([240, 300, 100], fast_ends.merged({"cap": 3, "purge": 10}), room), 80.0)
+	_check(three > got_two, "then more purge heads do")
+	var few := _rate("2 fill heads", _line([240, 300, 100], fast_ends.merged({"fill": 2}), room), 80.0)
+	_check(few < got_one, "fewer fill heads than it came with is slower, and allowed")
+	_check(_line([240, 200, 100], {"labeler": 2}, {"cans": true}).top_speed("labeler") < _line([240, 200, 100], {"labeler": 1}, {"cans": true}).top_speed("labeler") \
+		and _line([240, 200, 100], {"labeler": 2}).top_speed("labeler") > _line([240, 200, 100], {"labeler": 1}).top_speed("labeler"), "cold glue is for glass")
+	var seen := _line([240, 200, 100], {"labeler": 1, "packer": 1}, {"speed": 150.0, "eye": true})
+	_check(_rate("belts at 150 with queue sensors", seen, 80.0) > 18.0 and int(seen.live["falls"]) == 0, "a queue sensor makes fast belts safe")
 
 	# ── Things that go wrong ──
 	var sharp := _line([240, 200, 100], {"labeler": 1, "packer": 1}, {"rail": 45.0})
@@ -81,7 +104,7 @@ func _init() -> void:
 			got[[key, cans]] = [_rate("%s, %s" % [key, "cans" if cans else "bottles"], w, 60.0), int(w.live["falls"]), w]
 	_check(got[["slide", false]][1] > got[["slide", true]][1], "a slide is harder on glass than on cans")
 	_check(got[["twist", false]][0] < got[["ramp", false]][0], "a twist rinser is a bad idea for bottles")
-	_check(got[["twist", true]][1] < 8 and got[["twist", true]][2].takes("filler") < got[["grip", true]][2].takes("filler"), "...and good with cans, which come to the filler rinsed")
+	_check(got[["twist", true]][1] < 8 and got[["twist", true]][2].head_takes("purge") < got[["grip", true]][2].head_takes("purge"), "...and good with cans, which come to the filler rinsed")
 	_check(got[["vacuum", true]][1] == 0 and got[["vacuum", false]][1] > 0 and got[["ramp", true]][1] > 0, "suction holds cans on a steep ramp, not glass")
 	for key: String in ["drum", "grip", "grip_rinse", "switchback", "spiral"]:
 		_check(got[[key, false]][1] == 0 and got[[key, true]][1] == 0, "%s never tips them" % key)
@@ -89,9 +112,9 @@ func _init() -> void:
 	var hurry := _line([140, 200, 100], lv, {"drop": "steps", "speed": 110.0})
 	_rate("steps, belts at 110", hurry)
 	_check(int(hurry.live["falls"]) > 5, "...and not on a fast one")
-	var quick := {"labeler": 2, "packer": 2, "filler": 2, "unload": 2}
-	var rinsed := _rate("fast labeler, grip + rinser", _line([240, 300, 100], {"labeler": 2, "packer": 2}, {"drop": "grip_rinse", "across": [3, 3, 1]}))
-	_check(rinsed > _rate("fast labeler, grip", _line([240, 300, 100], {"labeler": 2, "packer": 2}, {"drop": "grip", "across": [3, 3, 1]})), "rinsing on the way down makes filling quicker")
+	var quick := {"labeler": 3, "packer": 2, "purge": 12, "fill": 12, "cap": 4, "unload": 2}
+	var rinsed := _rate("fast labeler, grip + rinser", _line([240, 300, 100], {"labeler": 3, "packer": 2, "cap": 3, "unload": 2}, {"drop": "grip_rinse", "across": [3, 3, 1]}))
+	_check(rinsed > _rate("fast labeler, grip", _line([240, 300, 100], {"labeler": 3, "packer": 2, "cap": 3, "unload": 2}, {"drop": "grip", "across": [3, 3, 1]})), "rinsing on the way down makes purging quicker")
 	var held := _line([240, 300, 100], quick, {"drop": "drum", "across": [3, 3, 1]})
 	var wound := _line([240, 300, 100], quick, {"drop": "spiral", "across": [3, 3, 1]})
 	_check(_rate("fast line, drum", held) < _rate("fast line, spiral", wound) and held.drop_is_slowest() and "drum" in held.hint(), "a drum holds back a fast line, and it says so")
@@ -105,8 +128,8 @@ func _init() -> void:
 	_rate("cans, new line", _line([240, 100, 100], {}, {"cans": true}))
 
 	# ── Nothing goes missing ──
-	for shape: Dictionary in [{}, {"table": true}, {"across": [3, 3, 2]}, {"rail": 45.0, "speed": 120.0}, {"drop": "slide"}, {"drop": "spiral", "table": true}, {"drop": "drum"}]:
-		var z := _line([240, 200, 100], {}, shape)
+	for shape: Dictionary in [{}, {"table": true}, {"across": [3, 3, 2]}, {"rail": 45.0, "speed": 120.0}, {"drop": "slide"}, {"drop": "spiral", "table": true}, {"drop": "drum"}, {"heads": {"purge": 5, "fill": 7, "cap": 4}}]:
+		var z := _line([240, 200, 100], shape.get("heads", {}), shape)
 		var n := {"empties": 100, "beer": 0, "cases": 0}
 		z.take_empty = func() -> bool:
 			if n["empties"] <= 0:

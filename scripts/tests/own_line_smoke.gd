@@ -109,22 +109,25 @@ func _run() -> void:
 	_check(_click(b, b._end() + Vector2(96, 0)), "last belt")
 	_check(b.put_machine(), "packing table: %s" % b.why)
 	await _wait(3)
-	var panel = host.get_node_or_null("OwnLinePanel")
-	_check(bot.is_own() and panel != null and stack.is_open(), "done: the tuning panel opens")
+	var panel = host.get_node_or_null("OwnLineMenu")
+	_check(bot.is_own() and panel != null and stack.is_open(), "done: the set-up screen opens")
 	_check(money - em.money == OLB.price(bot.own) and em.money < money, "paid for it: $%d" % (money - em.money))
 	_check(bot._slots.size() == 2 and bot._pieces.size() > 8, "pallet places and floor taken")
 	var r: Array = load("res://scripts/taproom/release_line.gd").obstacles(self).filter(func(o: Rect2) -> bool: return o.has_point(bot.global_position + OwnLineArt.spot(bot.own["labeler"])))
 	_check(r.size() == 1, "nothing else can be put on the labeler")
 
 	# ── Tuning it ──
-	panel._set_across(2)
+	panel.pick("belt0")
+	panel._set_across(0, 2)
 	_check(bot.own["belts"][0]["across"] == 2, "railings two wide")
-	panel._speed.value = 90
-	panel._rail.value = 12
+	panel._speeds[0].value = 90
+	panel._speeds[2].value = 60
+	_check(bot.own["belts"][1]["speed"] == 70.0 and bot.own["belts"][2]["speed"] == 60.0, "every belt has its own speed")
+	(panel._side.find_children("*", "HSlider", true, false)[0] as HSlider).value = 12
 	_check(bot.own["belts"][0]["speed"] == 90.0 and bot.own["belts"][0]["rail"] == 12.0, "belt speed and railings")
 	var before: float = em.money
 	panel._show_ways(true)
-	_check(panel._way_rows.size() == LineSim.DROPS.size() and not panel._main.visible, "a list of ways down")
+	_check(panel._side.find_children("*", "Button", true, false).size() == LineSim.DROPS.size() + 1, "a list of ways down")
 	for key: String in LineSim.DROPS:
 		panel._set_drop(key)
 		await _wait(2)
@@ -132,12 +135,35 @@ func _run() -> void:
 	panel._set_drop("ramp")
 	panel._show_ways(false)
 	_check(em.money == before, "...and its money back")
-	panel._upgrade("labeler")
-	_check(int(bot.own["levels"]["labeler"]) == 1 and em.money < before, "a better labeler")
+	panel._toggle_eye(1)
+	_check(bot.own["belts"][1]["eye"] and before - em.money == LineSim.EYE_PRICE, "a queue sensor on the second belt")
+	panel._toggle_eye(1)
+	# the picture up top is the same line, pulled out straight
+	for i in 3:
+		_check(is_equal_approx(panel._strip_art.sim.length(i), bot.own_art().sim.length(i)) and panel._strip_art.sim.live == bot.own["live"], "belt %d is as long on the screen" % i)
+	var tap := InputEventMouseButton.new()
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.pressed = true
+	for p: String in panel.PARTS:
+		tap.position = Vector2(panel._strip_art.position.x + panel._span(p).get_center().x * panel._strip_art.scale.x, 90)
+		panel._on_strip_input(tap)
+		await _wait(2)
+		_check(panel.picked == p, "clicking the %s picks it" % p)
+	panel.pick("filler")
+	panel._set_heads("cap", 1)
+	_check(bot.own_art().sim.heads("cap") == 2 and before - em.money == LineSim.HEADS["cap"]["price"], "another crowner")
+	panel._set_heads("cap", -1)
+	panel._set_heads("fill", -1)
+	_check(bot.own_art().sim.heads("fill") == 5 and em.money == before, "fewer fill heads than it came with, no money back")
+	panel._set_heads("fill", 1)
+	panel._set_kind("labeler", 3)
+	_check(before - em.money == LineSim.LEVELS["labeler"][3]["price"], "a sleeve labeler")
+	panel._set_kind("labeler", 1)
+	_check(int(bot.own["levels"]["labeler"]) == 1 and before - em.money == LineSim.LEVELS["labeler"][1]["price"], "...or a wrap-around, for the difference")
 	before = em.money
 	em.money = 10.0
-	panel._upgrade("filler")
-	_check(int(bot.own["levels"].get("filler", 0)) == 0 and em.money == 10.0 and panel._msg.text != "", "can't afford: %s" % panel._msg.text)
+	panel._set_heads("fill", 1)
+	_check(bot.own_art().sim.heads("fill") == 6 and em.money == 10.0 and panel._msg.text != "", "can't afford: %s" % panel._msg.text)
 	em.money = before
 	panel._close()
 	await _wait(2)
@@ -196,7 +222,7 @@ func _run() -> void:
 	_check(_click(b, Vector2(0, 0)), "a longer first belt: %s" % b.why)
 	await _wait(3)
 	_check(bot.own_art().sim.length(0) > was_len and bot.is_own() and bot.own.has("packer"), "just that one changed")
-	host.get_node("OwnLinePanel")._close()
+	host.get_node("OwnLineMenu")._close()
 	b = OLB.start(bot, 1)
 	await _wait(2)
 	b.stop()

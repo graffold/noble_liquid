@@ -10,6 +10,8 @@
 #   leg                   the tall leg OwnLineArt cuts to length under a belt
 #   table                 a round table
 #   twist drum grip grip_rinse switchback spiral vacuum     ways down from the pallet (LineSim.DROPS)
+#   labeler_1 _2 _3       wrap-around, cold glue, shrink sleeve (LineSim.LEVELS); eye = the queue sensor
+#   bench, bench_<purge|fill|cap>, head_<purge|fill|cap|seam>     one 12 px slot of the filler, close up
 #   belt_<w|n>_slide_h, _v     the steel chute of the gravity slide
 #   unload                the table that takes the top layer off a pallet, at the pallet's height
 # OwnLineArt knows where the belt's middle is in each: CUT below.
@@ -23,6 +25,7 @@ import build_stills as st
 from build_cellar_gear import box, cyl, mat
 from PIL import Image
 
+BIG = 2.5                                 # the filler's heads are seen this much closer (OwnLineMenu)
 OUT = g.ROOT / "assets/brewery/own_line"
 OUT.mkdir(parents=True, exist_ok=True)
 BELT = .9
@@ -265,6 +268,151 @@ def grip():
     return 2.4, 5.4
 
 
+def frame(panel):
+    """A labeler's table with the belt through it, 50 x 100 floor px, and a panel at the back."""
+    w = 50 * M
+    box((0, 0, BELT - .09), (w, .80, .10), g.steel(), .012)
+    box((0, 0, BELT - .002), (w, 14 * M, .012), g.black(), 0)
+    for y in (-10 * M, 10 * M):
+        cyl((-w / 2, y, BELT + .09), (w / 2, y, BELT + .09), .012, g.steel())
+    for x in (-w / 2 + .06, w / 2 - .06):
+        for y in (-.36, .36):
+            cyl((x, y, 0), (x, y, BELT - .12), .028, g.steel())
+    box((0, .34, BELT + panel / 2), (w, .05, panel), g.steel(), .01)
+    box((w / 2 - .10, -.40, BELT + .10), (.16, .05, .14), g.black(), .01)
+    box((w / 2 - .10, -.43, BELT + .11), (.11, .01, .08), mat("lcd", (.45, .85, .95), 0, .3), .003)
+
+
+def labeler_1():
+    """Wrap-around: a roll of labels in, the backing paper out, a pad that turns them."""
+    frame(.62)
+    blue = mat("lineblue", (.26, .50, .78), 0, .45)
+    for x, r in ((-.22, .19), (.24, .12)):
+        cyl((x, .30, BELT + .72), (x, .20, BELT + .72), r, g.white(), bev=.01)
+        cyl((x, .20, BELT + .72), (x, .17, BELT + .72), r * .3, g.black())
+    cyl((.02, .24, BELT), (.02, .24, BELT + .42), .05, blue, bev=.01)
+    box((-.10, .24, BELT + .30), (.26, .02, .20), g.white(), .003, (0, 0, .3))
+    box((.10, -.20, BELT + .22), (.40, .05, .26), blue, .02)
+    return 2.4, 5.0
+
+
+def labeler_2():
+    """Cold glue: a tall stack of paper labels, a glue roller and its pot."""
+    frame(.40)
+    red = mat("linered", (.72, .24, .18), 0, .45)
+    amber = mat("glue", (.93, .72, .34), 0, .35)
+    box((-.26, .24, BELT + .55), (.22, .16, .80), red, .02)
+    box((-.26, .155, BELT + .52), (.15, .02, .62), g.white(), .004)
+    cyl((.02, .22, BELT + .06), (.02, .22, BELT + .46), .11, amber, bev=.015)
+    cyl((.02, .22, BELT + .46), (.02, .22, BELT + .62), .035, g.steel())
+    cyl((.29, .22, BELT + .04), (.29, .22, BELT + .42), .12, g.steel(), bev=.015)
+    cyl((.29, .22, BELT + .42), (.29, .22, BELT + .425), .10, amber)
+    g.tube([(.29, .22, BELT + .42), (.26, .20, BELT + .66), (.10, .20, BELT + .66), (.03, .21, BELT + .58)], .016, g.black())
+    return 2.4, 5.0
+
+
+def labeler_3():
+    """Shrink sleeve: a reel of sleeves on top, then a hot tunnel glowing inside."""
+    frame(.30)
+    glow = mat("hot", (1.0, .48, .14), 0, .4)
+    b = glow.node_tree.nodes["Principled BSDF"]
+    b.inputs["Emission Color"].default_value = (1.0, .30, .05, 1)
+    b.inputs["Emission Strength"].default_value = 1.6
+    box((.14, .22, BELT + .52), (.54, .14, 1.0), g.steel(), .02)
+    box((.14, .145, BELT + .46), (.44, .01, .74), g.black(), 0)
+    for i in range(4):
+        box((.14, .135, BELT + .18 + i * .19), (.38, .02, .035), glow, .008)
+    box((.14, .06, BELT + 1.02), (.56, .48, .07), g.steel(), .02)
+    cyl((.14, .06, BELT + 1.05), (.14, .06, BELT + 1.24), .05, g.dsteel())
+    box((-.28, .28, BELT + .55), (.08, .08, 1.1), mat("lineblue", (.26, .50, .78), 0, .45), .01)
+    cyl((-.26, .24, BELT + 1.02), (-.26, .12, BELT + 1.02), .20, mat("sleeve", (.62, .80, .74), 0, .3), bev=.01)
+    cyl((-.26, .12, BELT + 1.02), (-.26, .09, BELT + 1.02), .06, g.black())
+    return 2.4, 5.4
+
+
+def eye():
+    """A sensor on a post, looking across the belt."""
+    cyl((0, 0, 0), (0, 0, BELT + .20), .022, g.steel())
+    cyl((0, 0, 0), (0, 0, .02), .06, g.black())
+    box((0, .01, BELT + .25), (.13, .10, .13), mat("lineyellow", (.95, .74, .12), 0, .4), .02)
+    cyl((0, -.045, BELT + .25), (0, -.055, BELT + .25), .035, mat("lens", (.90, .16, .12), 0, .25))
+    return 1.4, 4.0
+
+
+# The filler, close up. Every tile is one head wide and they stand side by side, so what runs
+# along the line runs past both edges.
+def bench(kind=""):
+    e = .8
+    box((0, 0, BELT - .06), (e, 26 * M, .12), g.steel(), 0)
+    box((0, 0, BELT - .002), (e, 18 * M, .014), g.black(), 0)
+    for y in (-12 * M, 12 * M):
+        cyl((-e / 2, y, BELT + .10), (e / 2, y, BELT + .10), .014, g.steel())
+    box((0, -.24, BELT - .30), (e, .03, .42), g.dsteel(), 0)
+    tint = {"": (.62, .65, .68), "purge": (.44, .60, .50), "fill": (.66, .55, .36), "cap": (.40, .52, .68)}[kind]
+    box((0, .27, BELT + .85), (e, .03, 1.74), mat("back" + kind, tint, 0, .55), 0)
+    if kind:
+        pipe = {"purge": (.30, .62, .38), "fill": (.86, .58, .16), "cap": (.26, .50, .78)}[kind]
+        cyl((-e / 2, .16, BELT + 1.56), (e / 2, .16, BELT + 1.56), .062, mat("pipe" + kind, pipe, 0, .35))
+        cyl((-e / 2, .22, BELT + 1.36), (e / 2, .22, BELT + 1.36), .022, g.steel())
+    return 1.2, 4.1
+
+
+TOP = BELT + 31 / 35                      # a bottle's mouth, as tall as the game draws it
+
+
+def head_purge():
+    green = mat("pipepurge", (.30, .62, .38), 0, .35)
+    cyl((0, .12, TOP + .28), (0, .16, TOP + .70), .018, green)
+    cyl((0, 0, TOP + .16), (0, 0, TOP + .32), .052, green, bev=.01)
+    g.tube([(0, 0, TOP + .30), (0, .06, TOP + .38), (0, .12, TOP + .34)], .018, green)
+    cyl((0, 0, TOP + .02), (0, 0, TOP + .17), .036, g.steel(), .046)
+    return 1.2, 4.1
+
+
+def head_fill():
+    gold = mat("pipefill", (.86, .58, .16), 0, .35)
+    cyl((0, .14, TOP + .30), (0, .16, TOP + .70), .024, gold)
+    cyl((0, 0, TOP + .06), (0, 0, TOP + .40), .064, g.steel(), bev=.012)
+    g.tor((0, 0, TOP + .24), .064, .012, gold)
+    cyl((0, 0, TOP + .0), (0, 0, TOP + .08), .046, g.black(), .060)
+    cyl((0, 0, TOP + .40), (0, 0, TOP + .47), .03, gold)
+    cyl((0, .02, TOP + .34), (0, .14, TOP + .34), .026, g.steel())
+    return 1.2, 4.1
+
+
+def head_cap():
+    blue = mat("pipecap", (.26, .50, .78), 0, .45)
+    cyl((0, .04, TOP + .30), (0, .04, TOP + .74), .046, g.steel())
+    box((0, .04, TOP + .30), (.17, .15, .20), blue, .02)
+    cyl((0, 0, TOP + .04), (0, 0, TOP + .22), .056, g.dsteel(), .066, bev=.008)
+    cyl((0, 0, TOP + .0), (0, 0, TOP + .045), .050, mat("lineyellow", (.95, .74, .12), 0, .4))
+    return 1.2, 4.1
+
+
+def head_seam():
+    blue = mat("pipecap", (.26, .50, .78), 0, .45)
+    cyl((0, .04, TOP + .30), (0, .04, TOP + .74), .046, g.steel())
+    box((0, .04, TOP + .28), (.18, .15, .16), blue, .02)
+    cyl((0, 0, TOP + .02), (0, 0, TOP + .10), .070, g.steel(), bev=.008)
+    for x in (-.075, .075):
+        cyl((x, -.02, TOP + .0), (x, -.02, TOP + .20), .022, g.dsteel(), bev=.004)
+    return 1.2, 4.1
+
+
+def close_up(todo):
+    pics = {f"bench{'_' + k if k else ''}": (lambda k=k: bench(k)) for k in ("", "purge", "fill", "cap")}
+    pics |= {f.__name__: f for f in (head_purge, head_fill, head_cap, head_seam)}
+    pxm, g.PXM = g.PXM, g.PXM * BIG
+    for n, f in pics.items():
+        if todo and n not in todo:
+            continue
+        g.render(n, OUT, f)
+        im = Image.open(OUT / f"{n}.png")
+        cx, cy, k = im.width / 2, im.height / 2, 2 * BIG
+        im.crop((round(cx - 6 * k), round(cy - 106 * k), round(cx + 6 * k), round(cy - 8 * k))).save(OUT / f"{n}.png")
+    g.PXM = pxm
+
+
 if __name__ == "__main__":
     todo = sys.argv[1:]
     belts(todo)
@@ -277,7 +425,9 @@ if __name__ == "__main__":
         g.render("unload", OUT, unload)
         st.feather(OUT / "unload.png")
     for n, f in {"table": table, "twist": twist, "drum": drum, "grip": grip, "grip_rinse": grip_rinse, "switchback": switchback,
-                 "spiral": spiral, "vacuum": vacuum}.items():
+                 "spiral": spiral, "vacuum": vacuum,
+                 "labeler_1": labeler_1, "labeler_2": labeler_2, "labeler_3": labeler_3, "eye": eye}.items():
         if not todo or n in todo:
             g.render(n, OUT, f)
             st.feather(OUT / f"{n}.png")
+    close_up(todo)

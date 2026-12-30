@@ -4,7 +4,7 @@
 # Pure logic on a plain Dictionary (saved with the line, FixtureMover.packaging_lines[…]["own"]),
 # so the floor and the tests run the very same line.
 #
-#   pallet → unload table → BELT 0 → filler (rinse, purge, fill, cap: a batch at a time)
+#   pallet → unload table → BELT 0 → filler (purge heads → fill heads → crowners: a row at a time)
 #          → BELT 1 → labeler (one at a time) → BELT 2 → packing table (sixes, then cases)
 #
 # The puzzle is keeping the filler busy. Machines work at different speeds and in different
@@ -33,8 +33,6 @@ const SPEED_MAX := 160.0
 const SAFE_SPEED := [110.0, 80.0]    # can, bottle: running into a queue faster than this knocks them over
 const JAM_S := 3.0
 const FALL_S := 3.0
-const ROLL := 80             # labels on a roll
-const ROLL_S := 6.0          # changing it
 const TABLE_R := 42.0        # a round table's edge, from its middle
 const TABLE_HOLDS := 40      # what can go round on it, waiting
 const TABLE_S := 0.8         # the quickest way round it
@@ -42,7 +40,7 @@ const TABLE_PRICE := 600
 const MEMORY := 15.0         # seconds the busy / waiting shares look back over
 
 const DROP_AT := 44.0         # where on the first belt the way down starts
-const RINSED := 0.8           # the filler's time when they come to it already rinsed
+const RINSED := 0.4           # the purge heads' time when they come already rinsed (else they rinse too)
 ## Ways down from the pallet's top layer. price; pace = the most it lets through a second;
 ## holds = how many can be on it; s = how long it takes; long = px of belt it's on;
 ## fall = the share that tip over [cans, bottles]; hurry = how much of that is the belt's speed;
@@ -55,7 +53,7 @@ const DROPS := {
 	"steps": {"name": "Step drops", "price": 400, "pace": 6.0, "holds": 8, "s": 1.0, "long": 62.0, "fall": [0.05, 0.08], "hurry": true,
 		"about": "Short belts, each a little lower. Steady on a slow belt. On a fast one they topple off the steps."},
 	"twist": {"name": "Twist rinser", "price": 700, "pace": 5.0, "holds": 6, "s": 0.8, "fall": [0.006, 0.30], "rinse": true,
-		"about": "They drop through a cage that turns them over and rinses them, so filling is quicker. Made for cans. Glass is too heavy."},
+		"about": "They drop through a cage that turns them over and rinses them, so purging is quicker. Made for cans. Glass is too heavy."},
 	"drum": {"name": "Turning drum", "price": 900, "pace": 2.7, "holds": 8, "s": 2.0,
 		"about": "Each one rides down a rail in its own pocket. Never tips, but it's slow and will hold back a fast line."},
 	"grip": {"name": "Grip lowerator", "price": 1200, "pace": 3.4, "holds": 5, "s": 0.9,
@@ -65,7 +63,7 @@ const DROPS := {
 	"switchback": {"name": "Switchback", "price": 2000, "pace": 4.5, "holds": 24, "s": 3.0,
 		"about": "The belt zigzags down like a mountain road. Gentle, and holds 24 spares for the filler."},
 	"grip_rinse": {"name": "Grip lowerator with rinser", "price": 2600, "pace": 3.4, "holds": 5, "s": 0.9, "rinse": true,
-		"about": "The grip lowerator, with sprays on the way down. Filling is quicker, and it's fine with glass."},
+		"about": "The grip lowerator, with sprays on the way down. Purging is quicker, and it's fine with glass."},
 	"spiral": {"name": "Spiral", "price": 4000, "pace": 10.0, "holds": 36, "s": 2.5,
 		"about": "The belt winds down round a post. Gentle, very fast, and holds 36 spares."},
 }
@@ -73,13 +71,34 @@ const DROPS := {
 const CAN_PACE := 1.4         # a can case is twice the containers, so each one shown takes longer
 const MACHINES := ["unload", "filler", "labeler", "packer"]
 const NAMES := {"unload": "Unload table", "filler": "Filler", "labeler": "Labeler", "packer": "Packing table"}
-## What each machine can be: [name, price, how many at a time, seconds each time].
-const LEVELS := {
-	"unload": [["By hand, a row at a time", 0, 3, 0.9], ["Sweep arm", 1500, 6, 1.2], ["Layer pusher", 5000, 12, 1.8]],
-	"filler": [["6 heads", 0, 6, 1.0], ["9 heads", 8000, 9, 1.0], ["12 heads", 18000, 12, 1.0]],
-	"labeler": [["Hand-fed", 0, 1, 0.36], ["Steady feed", 2500, 1, 0.25], ["Quick feed", 6000, 1, 0.17]],
-	"packer": [["Packed by hand", 0, 6, 2.1], ["Handle press", 2000, 6, 1.5], ["Press and case folder", 5500, 6, 0.95]],
+## The filler's own parts: how many it has is up to the player. Each row of heads works on all
+## its bottles at once, then hands them on. s = how long that takes; start = what comes with it.
+const HEADS := {
+	"purge": {"start": 6, "max": 12, "price": 350, "s": 0.9, "about": "Blow CO2 in, so no air is left to spoil the beer."},
+	"fill": {"start": 6, "max": 12, "price": 1200, "s": 1.1, "about": "A row fills together, and waits until every head has one."},
+	"cap": {"start": 1, "max": 4, "price": 1800, "s": 0.18, "about": "Close them one each at a time, while the full row waits."},
 }
+const HEAD_NAMES := {"purge": "Purge heads", "fill": "Fill heads", "cap": "Crowners"}
+## What each other machine can be: price, how many at a time, seconds each time.
+## Labelers: roll = labels before it stops for more, change = how long that takes,
+## cans = how much slower it is with cans.
+const LEVELS := {
+	"unload": [
+		{"name": "By hand", "price": 0, "n": 3, "s": 0.9, "about": "A row of three at a time."},
+		{"name": "Sweep arm", "price": 1500, "n": 6, "s": 1.2, "about": "Pushes six at a time off the pallet."},
+		{"name": "Layer pusher", "price": 5000, "n": 12, "s": 1.8, "about": "Twelve at a time. Needs a wide first belt to land on."}],
+	"labeler": [
+		{"name": "Hand-fed roller", "price": 0, "n": 1, "s": 0.36, "roll": 80, "change": 6.0, "about": "Someone feeds each one through. Rolls of 80 labels."},
+		{"name": "Wrap-around", "price": 2500, "n": 1, "s": 0.25, "roll": 120, "change": 6.0, "about": "Sticky labels off a roll of 120. A good all-rounder."},
+		{"name": "Cold glue", "price": 4200, "n": 1, "s": 0.19, "roll": 400, "change": 20.0, "cans": 1.8, "about": "Paper labels, 400 before a long stop to refill. Slow on cans, where the glue slips."},
+		{"name": "Shrink sleeve", "price": 6500, "n": 1, "s": 0.15, "roll": 200, "change": 9.0, "about": "Slides a sleeve on and shrinks it with heat. The fastest, on anything."}],
+	"packer": [
+		{"name": "Packed by hand", "price": 0, "n": 6, "s": 2.1, "about": "Six packs made up on a table."},
+		{"name": "Handle press", "price": 2000, "n": 6, "s": 1.5, "about": "Presses the carrier on all six at once."},
+		{"name": "Press and case folder", "price": 5500, "n": 6, "s": 0.95, "about": "Folds the cases too."}],
+}
+const EYE_PRICE := 350        # a sensor that slows a belt just before its queue
+const EYE_SEES := 45.0        # ... from this far off
 
 var own: Dictionary
 var live: Dictionary
@@ -103,12 +122,12 @@ func _init(state: Dictionary, bottle: bool) -> void:
 	relay()
 
 static func new_belt(pts: Array, across := 1) -> Dictionary:
-	return {"pts": pts, "across": across, "speed": 70.0, "rail": 20.0, "table": -1, "drop": "ramp"}   # table = the corner it's on
+	return {"pts": pts, "across": across, "speed": 70.0, "rail": 20.0, "table": -1, "drop": "ramp", "eye": false}   # table = the corner it's on
 
 static func blank_live() -> Dictionary:
 	return {"belts": [[], [], []], "tables": [[], [], []], "drop": [], "drop_t": 0.0, "jam": [0.0, 0.0, 0.0], "jams": 0, "falls": 0, "cases": 0,
-		"in": 0, "out": 0, "phase": "load", "t": 0.0, "dry": false, "no_empties": false,
-		"unload_t": 0.0, "label": 0.0, "labelled": false, "roll": ROLL, "roll_t": 0.0,
+		"heads": {}, "dry": false, "no_empties": false,
+		"unload_t": 0.0, "label": 0.0, "labelled": false, "roll": LEVELS["labeler"][0]["roll"], "roll_t": 0.0,
 		"six": 0, "pack_t": 0.0, "packs": 0, "ready": 0,
 		"share": {"unload": [0.0, 0.0, 0.0], "filler": [0.0, 0.0, 0.0], "labeler": [0.0, 0.0, 0.0], "packer": [0.0, 0.0, 0.0]},
 		"rate": 0.0, "ran": 0.0}
@@ -269,6 +288,7 @@ func _run_belt(i: int, dt: float) -> void:
 	var steep := float(belt(i)["rail"]) - SAFE_RAIL
 	var tip := maxf(slope() - safe_slope(), 0.0) / 20.0 * 0.05 if i == 0 else 0.0
 	var bump := maxf(v - safe_speed(), 0.0) / 100.0 * 0.08
+	var eye: bool = belt(i).get("eye", false)
 	var from := rails_from(i)
 	var to := length(i) - TAIL
 	live["jam"][i] = maxf(float(live["jam"][i]) - dt, 0.0)
@@ -289,11 +309,12 @@ func _run_belt(i: int, dt: float) -> void:
 			if s <= g[0]:
 				limit = g[0] if ahead < 0 or float(on[ahead][0]) >= g[1] else minf(limit, g[0])
 				break
-		var want := s + v * dt
+		var pace := minf(v, safe_speed()) if eye and limit - s < EYE_SEES else v       # it sees a queue, or the end
+		var want := s + pace * dt
 		var got := maxf(s, minf(want, limit))
 		c[0] = got
 		# running into the queue
-		if bump > 0.0 and got < want and got > s and got < end - 1.0 and rng.randf() < bump:
+		if bump > 0.0 and pace > safe_speed() and got < want and got > s and got < end - 1.0 and rng.randf() < bump:
 			_fall(c)
 		# the slope down from the pallet
 		if tip > 0.0 and s < end * 0.5 and got >= end * 0.5 and rng.randf() < tip:
@@ -336,7 +357,8 @@ func _hold(i: int, held: Array, t_in: float, t_out: float, holds: int, secs: flo
 	var n := lanes(i, t_out)
 	if may and not held.is_empty() and float(held[0][0]) >= secs and (past < n or float(on[past - n][0]) - t_out >= GAP):
 		held.pop_front()
-		back = [t_out, _lane(i, past), 0.0]
+		live["lane"] = int(live.get("lane", 0)) + 1
+		back = [t_out, _lane(i, int(live["lane"])), 0.0]
 		on.insert(past, back)
 		past += 1
 	while past < on.size() and float(on[past][0]) >= t_in - 0.5 and held.size() < holds and float(on[past][2]) <= 0.0:
@@ -361,22 +383,71 @@ func _take(i: int) -> bool:
 func level(m: String) -> int:
 	return clampi(int(own.get("levels", {}).get(m, 0)), 0, LEVELS[m].size() - 1)
 
+func kind(m: String) -> Dictionary:
+	return LEVELS[m][level(m)]
+
 func bite(m: String) -> int:
-	return LEVELS[m][level(m)][2]
+	return kind(m)["n"]
 
 func takes(m: String) -> float:
-	var rinsed := RINSED if m == "filler" and drop().get("rinse", false) else 1.0
-	return LEVELS[m][level(m)][3] * (1.0 if is_bottle else CAN_PACE) * rinsed
+	return kind(m)["s"] * (1.0 if is_bottle else CAN_PACE * float(kind(m).get("cans", 1.0)))
+
+## How many of these heads the filler has.
+func heads(h: String) -> int:
+	return clampi(int(own.get("heads", {}).get(h, HEADS[h]["start"])), 1, HEADS[h]["max"])
+
+func set_heads(h: String, n: int) -> void:
+	if not own.has("heads"):
+		own["heads"] = {}
+	own["heads"][h] = clampi(n, 1, HEADS[h]["max"])
+
+func head_takes(h: String) -> float:
+	return HEADS[h]["s"] * (1.0 if is_bottle else CAN_PACE) * (RINSED if h == "purge" and drop().get("rinse", false) else 1.0)
+
+## What's at a row of heads: waiting to start, being worked on, done.
+func row(h: String) -> Dictionary:
+	if not live["heads"].has(h):
+		live["heads"][h] = {"in": 0, "work": 0, "out": 0, "t": 0.0}
+	return live["heads"][h]
+
+func held(h: String) -> int:
+	var r := row(h)
+	return int(r["in"]) + int(r["work"]) + int(r["out"])
+
+## Full ones at the filler.
+func _full() -> int:
+	return int(row("fill")["work"]) + int(row("fill")["out"]) + held("cap")
+
+## The most one row of heads can do, in containers a second.
+func head_speed(h: String) -> float:
+	var n := heads(h)
+	match h:
+		"purge":             # a row has to come in off the belt first
+			return n / (head_takes("purge") + n * GAP / float(belt(0)["speed"]))
+		"fill":              # and wait while the crowners work through it
+			return n / (head_takes("fill") + (ceili(float(n) / heads("cap")) - 1) * head_takes("cap"))
+	return minf(n / head_takes("cap"), float(belt(1)["speed"]) * across(1) / GAP)
+
+func slowest_heads() -> String:
+	var out := "purge"
+	for h: String in HEADS:
+		if head_speed(h) < head_speed(out):
+			out = h
+	return out
+
+func head_name(h: String) -> String:
+	return "Seamers" if h == "cap" and not is_bottle else str(HEAD_NAMES[h])
 
 ## The most this machine can do on its own, in containers a second.
 func top_speed(m: String) -> float:
 	match m:
 		"unload":
 			return bite(m) / takes(m)
-		"filler":            # in and out are at the speed of the slower belt beside it
-			return bite(m) / (takes(m) + bite(m) * GAP / minf(float(belt(0)["speed"]), float(belt(1)["speed"]) * across(1)))
+		"filler":
+			return head_speed(slowest_heads())
 		"labeler":
-			return minf(ROLL / (ROLL * takes(m) + ROLL_S), minf(float(belt(1)["speed"]), float(belt(2)["speed"]) * across(2)) / GAP)
+			var roll: int = kind(m)["roll"]
+			return minf(roll / (roll * takes(m) + float(kind(m)["change"])), minf(float(belt(1)["speed"]), float(belt(2)["speed"]) * across(2)) / GAP)
 	return minf(bite(m) / takes(m), float(belt(2)["speed"]) / GAP)
 
 ## The way down lets through less than any machine could do.
@@ -405,16 +476,16 @@ func _is_clear(to_belt: int) -> bool:
 
 ## Nothing more is coming to the filler.
 func _filler_done() -> bool:
-	return bool(live["dry"]) or (bool(live["no_empties"]) and _is_clear(0) and int(live["in"]) == 0)
+	return bool(live["dry"]) or (bool(live["no_empties"]) and _is_clear(0) and held("purge") == 0 and int(row("fill")["in"]) == 0)
 
 ## Everything that was started has been packed and there's nothing to go on with.
 func is_finished() -> bool:
-	return _filler_done() and int(live["out"]) == 0 and live["phase"] != "work" and is_empty(1) and is_empty(2) \
+	return _filler_done() and _full() == 0 and is_empty(1) and is_empty(2) \
 		and not _labeler_holds() and int(live["six"]) == 0 and int(live["packs"]) == 0 and int(live["ready"]) == 0 and float(live["pack_t"]) <= 0.0
 
 ## Full ones anywhere on the line (they're some beer's, so another beer has to wait).
 func has_beer() -> bool:
-	return int(live["out"]) > 0 or live["phase"] == "work" or not is_empty(1) or not is_empty(2) \
+	return _full() > 0 or not is_empty(1) or not is_empty(2) \
 		or _labeler_holds() or int(live["six"]) > 0 or int(live["packs"]) > 0 or int(live["ready"]) > 0
 
 func _labeler_holds() -> bool:
@@ -476,41 +547,76 @@ func _unload(dt: float) -> int:
 	live["unload_t"] = takes("unload")
 	return BUSY
 
+## Purge heads → fill heads → crowners. A purged row can wait in front of the fill heads; a full
+## row has to stay under them until the crowners have taken it.
 func _filler(dt: float) -> int:
-	var heads := bite("filler")
-	if live["phase"] == "work":
-		live["t"] = float(live["t"]) - dt
-		if float(live["t"]) <= 0.0:
-			live["phase"] = "load"
-		return BUSY
 	var moved := false
-	while int(live["out"]) > 0 and _has_room(1):
+	var busy := false
+	for h: String in HEADS:
+		busy = _work(h, dt) or busy
+	var purge := row("purge")
+	var fill := row("fill")
+	var cap := row("cap")
+	while cap["out"] > 0 and _has_room(1):
 		_put(1)
-		live["out"] = int(live["out"]) - 1
+		cap["out"] -= 1
 		moved = true
 		if across(1) == 1:
 			break
-	if int(live["in"]) + int(live["out"]) < heads and _take(0):
-		live["in"] = int(live["in"]) + 1
+	if _is_open(cap):
+		moved = _hand_on(fill, cap, heads("cap")) or moved
+	moved = _hand_on(purge, fill, heads("fill") * 2) or moved
+	if _is_open(purge) and purge["in"] < heads("purge") and not bool(live["dry"]) and _take(0):
+		purge["in"] += 1
 		moved = true
-	var short_batch: bool = live["no_empties"] and is_empty(0) and int(live["in"]) > 0
-	if not bool(live["dry"]) and int(live["out"]) == 0 and (int(live["in"]) == heads or short_batch):
+	# start a row when every head has one, or when no more are coming
+	var last: bool = live["no_empties"] and is_empty(0)
+	if _is_open(purge) and purge["in"] > 0 and (purge["in"] >= heads("purge") or last):
+		_start("purge", purge["in"])
+	last = last and held("purge") == 0
+	if _is_open(fill) and fill["in"] > 0 and not bool(live["dry"]) and (fill["in"] >= heads("fill") or last):
 		var filled := 0
-		while filled < int(live["in"]) and take_beer.call():
+		var want := mini(int(fill["in"]), heads("fill"))
+		while filled < want and take_beer.call():
 			filled += 1
-		live["dry"] = filled < int(live["in"])
+		live["dry"] = filled < want
 		if filled > 0:
-			live["in"] = int(live["in"]) - filled
-			live["out"] = filled
-			live["phase"] = "work"
-			live["t"] = takes("filler")
-			return BUSY
-		return WAITING
+			_start("fill", filled)
+	last = (last and held("fill") == 0) or (bool(live["dry"]) and fill["work"] + fill["out"] == 0)
+	if _is_open(cap) and cap["in"] > 0 and (cap["in"] >= heads("cap") or last):
+		_start("cap", cap["in"])
 	# loading and pushing out are part of the job, as long as they keep coming
-	live["still"] = 0.0 if moved else float(live.get("still", 0.0)) + dt
+	live["still"] = 0.0 if moved or busy else float(live.get("still", 0.0)) + dt
 	if float(live["still"]) < GAP / minf(float(belt(0)["speed"]), float(belt(1)["speed"])) * 1.3:
 		return BUSY
-	return STUCK if int(live["out"]) > 0 else WAITING
+	return STUCK if cap["out"] > 0 else WAITING
+
+func _is_open(r: Dictionary) -> bool:
+	return r["work"] == 0 and r["out"] == 0
+
+func _start(h: String, n: int) -> void:
+	var r := row(h)
+	r["in"] -= n
+	r["work"] = n
+	r["t"] = head_takes(h)
+
+func _work(h: String, dt: float) -> bool:
+	var r := row(h)
+	if r["work"] == 0:
+		return false
+	r["t"] = float(r["t"]) - dt
+	if r["t"] <= 0.0:
+		r["out"] = r["work"]
+		r["work"] = 0
+	return true
+
+func _hand_on(from: Dictionary, to: Dictionary, room: int) -> bool:
+	var n := mini(int(from["out"]), room - int(to["in"]))
+	if n <= 0:
+		return false
+	from["out"] -= n
+	to["in"] += n
+	return true
 
 func _labeler(dt: float) -> int:
 	if float(live["roll_t"]) > 0.0:
@@ -531,8 +637,8 @@ func _labeler(dt: float) -> int:
 		live["labelled"] = true
 		live["roll"] = int(live["roll"]) - 1
 		if int(live["roll"]) <= 0:
-			live["roll"] = ROLL
-			live["roll_t"] = ROLL_S
+			live["roll"] = kind("labeler")["roll"]
+			live["roll_t"] = kind("labeler")["change"]
 	return BUSY
 
 func _packer(dt: float) -> int:
@@ -540,7 +646,7 @@ func _packer(dt: float) -> int:
 		live["ready"] = int(live["ready"]) - 1
 		live["cases"] = int(live["cases"]) + 1
 	# what's left at the end of a run goes in a part pack
-	var last: bool = _filler_done() and int(live["out"]) == 0 and live["phase"] != "work" and is_empty(1) \
+	var last: bool = _filler_done() and _full() == 0 and is_empty(1) \
 		and is_empty(2) and not _labeler_holds()
 	if int(live["ready"]) > 0:
 		return STUCK
@@ -591,8 +697,8 @@ func hint() -> String:
 			return "The first belt is too fast for the step drops, so %s topple off them. Slow it down, or pick another way down." % thing()
 		return "%s knock each other over coming off the %s. A gentler way down would stop that." % [thing().capitalize(), str(drop()["name"]).to_lower()]
 	for i in 3:
-		if float(belt(i)["speed"]) > safe_speed() and float(live["falls"]) > lots:
-			return "A belt is so fast that %s fall over when they run into the queue. Slow it down." % thing()
+		if float(belt(i)["speed"]) > safe_speed() and not belt(i).get("eye", false) and float(live["falls"]) > lots:
+			return "A belt is so fast that %s fall over when they run into the queue. Slow it down, or fit a queue sensor." % thing()
 	if float(live["jams"]) > lots:
 		return "The railings close in too sharply and %s wedge between them. Make the angle smaller, if the belt is long enough." % thing()
 	for i in 3:
@@ -604,14 +710,18 @@ func hint() -> String:
 	if drop_is_slowest():
 		return "Bottleneck: the %s can't let them down any faster. Pick a quicker way down." % str(drop()["name"]).to_lower()
 	var why := {"unload": "The unload table can't keep up, so the filler waits for empties.",
-		"filler": "The filler is the slowest now, which is how most breweries want it: everything else keeps up with it.",
+		"filler": "The filler sets the pace now, and everything else keeps up.",
 		"labeler": "The labeler is the slowest. The filler ends up standing still with full %s." % thing(),
 		"packer": "Packing is the slowest. Everything before it backs up."}
 	if slow == "filler":
-		if bite("filler") * GAP / minf(float(belt(0)["speed"]), float(belt(1)["speed"])) > takes("filler") * 1.6:
-			return "The filler spends longer loading than filling. Speed up the belts on either side of it."
+		if heads("purge") * GAP / float(belt(0)["speed"]) > head_takes("fill") * 1.6 and slowest_heads() == "purge":
+			return "The filler spends longer loading than filling. Speed up the first belt."
 		if share("filler", STUCK) > 0.08:
-			return "The filler sometimes has nowhere to put its %d full %s. Give the belt after it more room: longer, wider, or with a round table." % [bite("filler"), thing()]
+			return "The filler sometimes has nowhere to put its %d full %s. Give the belt after it more room: longer, wider, or with a round table." % [heads("fill"), thing()]
 		if share("filler", WAITING) > 0.12:
 			return "The filler sometimes runs out of empties. Speed up the first belt, or the unload table."
+		var short := {"purge": "Purging is what holds the filler back. More purge heads, or a rinser on the way down, would help.",
+			"fill": "Filling is what holds the filler back. More fill heads would help%s." % (", and so would another %s" % head_name("cap").to_lower().trim_suffix("s") if heads("cap") * 2 < heads("fill") else ""),
+			"cap": "The %s hold the filler back. Add one, or speed up the second belt." % head_name("cap").to_lower()}
+		return str(why[slow]) + " " + str(short[slowest_heads()])
 	return "Bottleneck: " + str(why[slow])
