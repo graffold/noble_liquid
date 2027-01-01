@@ -450,7 +450,7 @@ func _draw() -> void:
 	elif cart != null:
 		# The real wheeled pump draws itself; we only run hoses to its ports —
 		# and only when it's hooked to THIS tank.
-		if int(cart.bound_tank_id()) == CipSupplies.reg_id(tank):
+		if int(cart.bound_tank_id()) == get_node("/root/CipSupplies").reg_id(tank):
 			_draw_hoses_to(to_local(cart.outlet_global()), to_local(cart.inlet_global()), to_local(cart.global_position).y)
 	else:
 		_draw_hoses_and_pump()   # no cart in the scene (preview/tests) → built-in stand-in

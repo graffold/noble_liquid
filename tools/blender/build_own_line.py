@@ -11,6 +11,7 @@
 #   table, table_big      a round table
 #   twist drum grip grip_rinse switchback spiral vacuum     ways down from the pallet (LineSim.DROPS)
 #   labeler_1 ... _6      wrap-around, cold glue, shrink sleeve, hot glue, rotary, printer (LineSim.LEVELS); eye = the queue sensor
+#   caps_box lids_box carton label_roll spare_roller(_full)     what it uses up, standing beside it (LineStock)
 #   packer_3              the packing table the player builds (its parts close up: build_pack_cell.py)
 #   <machine>_v           the same standing up and down the screen; filler_v_<bot|can>, and its _heads to go over the bottles
 #   ring, ring_heads      the ring filler, and what hangs over its bottles
@@ -494,6 +495,73 @@ def eye():
     return 1.4, 4.0
 
 
+# What the line uses up, standing beside it (LineStock). Each is carried by whoever fetched it, too.
+def carton(w, d, h, z, m, tape=True):
+    box((0, 0, z + h / 2), (w, d, h), m, .012)
+    if tape: box((0, 0, z + h + .001), (.06, d * 1.005, .004), mat("tape", (.86, .74, .50), 0, .5), 0)
+
+
+def caps_box():
+    """An open box of crowns on a low stool."""
+    cardboard = mat("carton", (.62, .43, .25), 0, .8)
+    box((0, 0, .20), (.46, .36, .04), g.steel(), .01)
+    for x in (-.19, .19):
+        for y in (-.14, .14):
+            cyl((x, y, 0), (x, y, .19), .016, g.steel())
+    for x, y, w, d in ((-.20, 0, .02, .32), (.20, 0, .02, .32), (0, -.15, .42, .02), (0, .15, .42, .02)):
+        box((x, y, .36), (w, d, .28), cardboard, .004)
+    for side in (-1, 1):
+        box((side * .26, 0, .48), (.14, .30, .012), cardboard, .003, (0, side * .7, 0))
+    gold = mat("crowngold", (.88, .66, .22), .8, .3)
+    for i in range(40):
+        x, y = -.16 + (i * .37 % 1) * .32, -.11 + (i * .61 % 1) * .22
+        cyl((x, y, .43 + (i % 5) * .012), (x + .008, y, .448 + (i % 5) * .012), .032, gold, bev=.005)
+    return 1.6, 2.6
+
+
+def lids_box():
+    """A case of lids in paper sleeves, one standing open."""
+    cardboard = mat("carton", (.62, .43, .25), 0, .8)
+    carton(.46, .34, .26, 0, cardboard, False)
+    paper = mat("sleeve", (.93, .90, .82), 0, .7)
+    for i in range(3):
+        for k in range(2):
+            cyl((-.14 + i * .14, -.08 + k * .16, .25), (-.14 + i * .14, -.08 + k * .16, .44 - .06 * ((i + k) % 2)), .060, paper, bev=.008)
+            cyl((-.14 + i * .14, -.08 + k * .16, .44 - .06 * ((i + k) % 2)), (-.14 + i * .14, -.08 + k * .16, .452 - .06 * ((i + k) % 2)), .056, g.steel(), bev=.004)
+    return 1.6, 2.6
+
+
+def carton_shut():
+    """What someone carries from the storage."""
+    carton(.40, .30, .26, 0, mat("carton", (.62, .43, .25), 0, .8))
+    return 1.2, 1.8
+
+
+def label_roll():
+    """One roll of labels lying flat. They stack."""
+    cyl((0, 0, 0), (0, 0, .03), .20, mat("core", (.50, .36, .22), 0, .8))          # the card between two rolls
+    cyl((0, 0, .03), (0, 0, .13), .19, g.white(), bev=.01)
+    cyl((0, 0, .128), (0, 0, .134), .15, mat("labelblue", (.26, .50, .78), 0, .45))
+    cyl((0, 0, .130), (0, 0, .138), .055, mat("core", (.50, .36, .22), 0, .8))
+    return 1.2, 1.6
+
+
+def spare_roller():
+    """The second spindle on its post, for the next roll."""
+    cyl((0, 0, 0), (0, 0, .03), .17, g.black())
+    cyl((0, 0, 0), (0, 0, 1.25), .028, g.steel())
+    cyl((0, .03, 1.20), (0, -.14, 1.20), .035, g.steel())
+    cyl((0, -.13, 1.20), (0, -.16, 1.20), .07, mat("lineyellow", (.95, .74, .12), 0, .4))
+    return 1.4, 4.0
+
+
+def spare_roller_full():
+    spare_roller()
+    cyl((0, .0, 1.20), (0, -.12, 1.20), .19, g.white(), bev=.01)
+    cyl((0, -.12, 1.20), (0, -.123, 1.20), .15, mat("labelblue", (.26, .50, .78), 0, .45))
+    return 1.4, 4.0
+
+
 # The filler, close up. Every tile is one head wide and they stand side by side, so what runs
 # along the line runs past both edges.
 def bench(kind=""):
@@ -587,7 +655,8 @@ if __name__ == "__main__":
     standing |= {"ring": lambda: ring(False), "ring_heads": lambda: ring(True)}
     for n, f in (standing | {"table": table, "table_big": table_big, "twist": twist, "drum": drum, "grip": grip, "grip_rinse": grip_rinse, "switchback": switchback,
                  "spiral": spiral, "vacuum": vacuum,
-                 "labeler_1": labeler_1, "labeler_2": labeler_2, "labeler_3": labeler_3, "labeler_4": labeler_4, "labeler_5": labeler_5, "labeler_6": labeler_6, "packer_3": packer_3, "eye": eye}).items():
+                 "labeler_1": labeler_1, "labeler_2": labeler_2, "labeler_3": labeler_3, "labeler_4": labeler_4, "labeler_5": labeler_5, "labeler_6": labeler_6, "packer_3": packer_3, "eye": eye,
+                 "caps_box": caps_box, "lids_box": lids_box, "carton": carton_shut, "label_roll": label_roll, "spare_roller": spare_roller, "spare_roller_full": spare_roller_full}).items():
         if not todo or n in todo:
             g.render(n, OUT, f)
             st.feather(OUT / f"{n}.png")
