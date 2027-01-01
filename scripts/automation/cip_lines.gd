@@ -258,14 +258,15 @@ static func set_by_hand(wrong: Array) -> void:
 	_root().get_node("TimeManager").spend_minutes(VALVE_MINUTES * wrong.size())
 
 ## Caustic goes through the open valves of these other vessels ([vessel, line, …] as from
-## valves_wrong()): the beer in them is lost. Returns their names.
-static func spill(wrong: Array) -> Array[String]:
+## valves_wrong()): the beer in them is lost, and the next batch runs that risk of an infection
+## unless they're cleaned. Returns their names.
+static func spill(wrong: Array, infection: float) -> Array[String]:
 	var lost: Array[String] = []
 	for w: Array in wrong:
 		if not w[2] and has_beer(w[0]):
 			lost.append(name_of(w[0]))
 			var t := vessel(w[0])
-			t.apply_cip({"band": "skipped", "cleanliness": 0.0, "infection_chance": CipSession.INFECT_SKIPPED_STEP})
+			t.apply_cip({"band": "skipped", "cleanliness": 0.0, "infection_chance": infection})
 			t.is_clean = false
 	return lost
 
