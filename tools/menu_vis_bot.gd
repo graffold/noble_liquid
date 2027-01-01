@@ -134,6 +134,9 @@ func _stock_brewery() -> void:
 # ── one full sweep at the current size ─────────────────────────────────────────
 func _pass() -> void:
 	await _load_scene(BREWERY)
+	# the tips card for a first bottling line is part of the floor, not a menu: its one button can't
+	# be reached with a pad, so it would only be there by chance while another menu opens
+	root.get_node("LessonRunner").flags["line_tips"] = false
 	if _size == SIZES[0] and not _busy:
 		await _canaries()
 	for path in OFFICE:
