@@ -141,6 +141,7 @@ func _build_buttons(v: Control) -> void:
 	var h := _row(v)
 	_run_btn = _button(h, "", _start_stop)
 	_ahead_btn = _button(h, "Fill the first belt, then start", _get_ahead)
+	_button(h, "What next?", _what_next).tooltip_text = "Small steps to a better line, and what every part is good and bad at"
 	_button(h, "Change layout", _edit.bind(-1))
 	_button(h, "Take it apart", _take_apart)
 	_button(h, "Close", _close)
@@ -458,6 +459,24 @@ func _set_kind(m: String, n: int) -> void:
 	_pay(_sim().set_level.bind(m, n), _sim().set_level.bind(m, _sim().level(m)))
 	if m == "packer":
 		_fill_side()
+
+func _what_next() -> void:
+	LineLessonMenu.open(line, self)
+
+## Back from there, with something to look at (LineLesson's `go`).
+func go_to(where: String) -> void:
+	match where:
+		"inside":
+			pick("filler")
+			FillerCloseUp.open(line, self)
+		"ways":
+			pick("belt0")
+			_show_ways(true)
+		"layout":
+			_edit(-1)
+		_:
+			pick(where)
+			(_tabs[where] as Button).grab_focus()
 
 func _build_table() -> void:
 	PackCellMenu.open(line, self)

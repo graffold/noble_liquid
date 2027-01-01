@@ -346,6 +346,15 @@ func _pass() -> void:
 			if page == "ways down":
 				p._show_ways(true)
 			return p)
+	for page in ["straight", "quicker", "down", "labeler"]:
+		await _run("what next for your bottling line: " + page, "res://scripts/brewing/line_lesson_menu.gd", func():
+			var pl = current_scene.find_child("Bottler", true, false)
+			pl.keep_own({"placed": true, "paid": 0, "levels": {}, "unload": [-260.0, -120.0, false], "labeler": [250.0, 0.0, false], "packer": [372.0, 0.0, false],
+				"belts": [LineSim.new_belt([[-260.0, -120.0], [-160.0, -120.0], [-160.0, 0.0], [-37.5, 0.0]], 3), LineSim.new_belt([[37.5, 0.0], [225.0, 0.0]], 3), LineSim.new_belt([[275.0, 0.0], [347.0, 0.0]])]})
+			load("res://scripts/brewing/own_line_menu.gd").open(pl)._what_next()
+			var p = current_scene.get_node("LineLessonMenu")
+			p.show_page(page)
+			return p)
 	for part in ["lining up", "motors", "ring"]: await _run("inside the filler, " + part, "res://scripts/brewing/filler_close_up.gd", func():
 		var pl = current_scene.find_child("Bottler", true, false)
 		pl.keep_own({"placed": true, "paid": 0, "levels": {}, "unload": [-260.0, -120.0, false], "labeler": [250.0, 0.0, false], "packer": [372.0, 0.0, false],
