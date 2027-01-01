@@ -459,6 +459,45 @@ func _run() -> void:
 	bot._run.sim.step(1.0)
 	_check(PL.owned_tiers(self)[1] == 0 and bot.upgrade_block_reason(1) != "", "a bigger ready-made line has to wait: %s" % bot.upgrade_block_reason(1))
 
+	# ── A ring filler instead ──
+	bot._run.stop("test")
+	bot.own["live"] = LineSim.blank_live()
+	bot.own["cell"].erase("live")
+	bot.show_own(bot.own)
+	load("res://scripts/brewing/own_line_menu.gd").open(bot)
+	await _wait(2)
+	panel = host.get_node("OwnLineMenu")
+	panel.pick("filler")
+	var in_rows: int = OLB.price(bot.own)
+	before = em.money
+	panel._set_ring(true)
+	var ring_costs: int = OLB.price(bot.own)
+	_check(RingFiller.is_on(bot.own) and is_equal_approx(before - em.money, ring_costs - in_rows), "a ring filler, and money back for the old one: $%d %s" % [before - em.money, panel._msg.text])
+	load("res://scripts/brewing/filler_close_up.gd").open(bot, panel)
+	await _wait(2)
+	var round_ = host.get_node("FillerCloseUp")
+	round_.set_process(false)
+	round_._more("valves", 6)
+	round_._more("caps", 1)
+	round_.test.rng.seed = 5
+	_check(int(bot.own["ring"]["valves"]) == 18 and OLB.price(bot.own) - ring_costs == 7200, "more valves and a capper")
+	for i in 300:
+		round_._process(0.05)
+	_check(round_._by_id.size() == round_._held(round_.test) and round_._held(round_.test) > 12, "%d of them going round" % round_._by_id.size())
+	round_._controls["speed"].value = 40.0
+	for i in 300:
+		round_._process(0.05)
+	_check("before they're full" in round_._hint.text and int(round_.test.live["rejects"]) > 0, "too fast: %s" % round_._hint.text)
+	round_._controls["speed"].value = 13.0
+	round_._close()
+	await _wait(2)
+	panel._set_ring(false)
+	_check(OLB.price(bot.own) == in_rows and is_equal_approx(em.money, before), "back to rows, as they were")
+	panel._set_ring(true)
+	_check(int(bot.own["ring"]["valves"]) == 18, "the ring's settings are kept too")
+	panel._close()
+	await _wait(2)
+
 	# ── Apart ──
 	bot.own["live"] = LineSim.blank_live()
 	bot.show_own(bot.own)

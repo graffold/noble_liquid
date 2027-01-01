@@ -38,6 +38,7 @@ var _threw := 0
 var _shown: LineSim                # whose bottles those are
 var _yaw := 12.0
 var _pitch := -10.0
+var _yaw_most := 75.0
 var _far := 9.0
 var _look := Vector3.ZERO
 var _turning := false
@@ -58,7 +59,7 @@ static func open(pl: PackagingLine, under: CanvasLayer = null) -> FillerCloseUp:
 	var scene := pl.get_tree().current_scene
 	if not pl.is_own() or scene == null or scene.get_node_or_null("FillerCloseUp") != null:
 		return null
-	var m := FillerCloseUp.new()
+	var m: FillerCloseUp = load("res://scripts/brewing/ring_close_up.gd").new() if RingFiller.is_on(pl.own) else FillerCloseUp.new()
 	m.name = "FillerCloseUp"
 	m.line = pl
 	m._under = under
@@ -69,18 +70,41 @@ func _ready() -> void:
 	layer = 93
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	sim = line.own_art().sim
-	if sim.align().is_empty():
-		line.own["align"] = HeadAlign.fresh(sim.is_bottle).merged({"pitch": HeadAlign.width(sim.is_bottle), "side": 0.0}, true)
-	if sim.drive().is_empty():
-		a()["drive"] = HeadDrive.fresh()
+	_set_up()
 	if _under != null:
 		_under.visible = false
 	get_node("/root/MenuStack").push()
 	_restart()
 	_build_ui()
 	_build_world()
-	_look_at("fill")
-	(_views["fill"] as Button).grab_focus.call_deferred()
+	var first := "fill" if views().has("fill") else "all"
+	_look_at(first)
+	(_views[first] as Button).grab_focus.call_deferred()
+
+## Lines from before players could set these.
+func _set_up() -> void:
+	if sim.align().is_empty():
+		line.own["align"] = HeadAlign.fresh(sim.is_bottle).merged({"pitch": HeadAlign.width(sim.is_bottle), "side": 0.0}, true)
+	if sim.drive().is_empty():
+		a()["drive"] = HeadDrive.fresh()
+
+# What another kind of filler has of its own (RingCloseUp).
+func views() -> Dictionary:
+	return VIEWS
+
+func pages() -> Array:
+	return [["Lining up", _build_side], ["Motors", _build_motors]]
+
+func _counts(r: HBoxContainer) -> void:
+	for h: String in LineSim.HEADS:
+		_heads_row(r, h)
+
+## When this changes the machine is built again.
+func _looks() -> String:
+	return str([a(), sim.heads("purge"), sim.heads("fill"), sim.heads("cap")])
+
+func _all_well(s: LineSim) -> String:
+	return "All lined up. The filler can do %.0f a minute." % s.per_minute(s.top_speed("filler"))
 
 func a() -> Dictionary:
 	return line.own["align"]
@@ -97,6 +121,9 @@ func _restart() -> void:
 
 # ── The screen ────────────────────────────────────────────────────
 
+func _title() -> String:
+	return "Inside the filler"
+
 func _build_ui() -> void:
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.6)
@@ -111,7 +138,7 @@ func _build_ui() -> void:
 	v.add_theme_constant_override("separation", 6)
 	panel.add_child(v)
 	var h := _row(v)
-	_label(h, "Inside the filler", 22, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
+	_label(h, _title(), 22, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
 	_say = _label(h, "", 15)
 	_say.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	h = _row(v)
@@ -127,14 +154,13 @@ func _build_ui() -> void:
 	_box.tooltip_text = "Drag to look round, wheel to zoom"
 	left.add_child(_box)
 	var r := _row(left)
-	for k: String in VIEWS:
-		_views[k] = _button(r, VIEWS[k], _look_at.bind(k))
+	for k: String in views():
+		_views[k] = _button(r, views()[k], _look_at.bind(k))
 	_views["down"] = _button(r, "Look down the tubes", func() -> void:
 		down = not down
 		_look_at(view))
 	r = _row(left)
-	for h_: String in LineSim.HEADS:
-		_heads_row(r, h_)
+	_counts(r)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -144,7 +170,7 @@ func _build_ui() -> void:
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(side)
 	var tabs := _row(side)
-	for page: Array in [["Lining up", _build_side], ["Motors", _build_motors]]:
+	for page: Array in pages():
 		_side = VBoxContainer.new()
 		_side.add_theme_constant_override("separation", 4)
 		_side.visible = _pages.is_empty()
@@ -747,10 +773,15 @@ func _process(real: float) -> void:
 	_t += d
 	if s == test:
 		test.step(minf(d, 0.2))
-	var now := str([a(), sim.heads("purge"), sim.heads("fill"), sim.heads("cap")])
+	var now := _looks()
 	if now != _built:
 		_built = now
 		_build_machine()
+	_show(s, d)
+	_move_camera(real)
+	_words(s)
+
+func _show(s: LineSim, d: float) -> void:
 	_match(s)
 	var n := _show_row(s, "cap", 0, d)
 	n = _show_row(s, "fill", n, d)
@@ -770,8 +801,6 @@ func _process(real: float) -> void:
 		var past: int = _came - waiting - (s.held("purge") if w[1] == "fill" else 0)
 		w[2] = float(past) if w[2] < 0.0 or absf(past - w[2]) > 30.0 else move_toward(w[2], past, d * MOVES / _wide())
 		w[0].rotation.y = -w[2] * TAU / 10.0
-	_move_camera(real)
-	_words(s)
 
 func _words(s: LineSim) -> void:
 	for c in _live:
@@ -786,7 +815,7 @@ func _words(s: LineSim) -> void:
 	_hint.text = s.align_hint(true)
 	_hint.add_theme_color_override("font_color", NLStyle.CHALK if _hint.text == "" else NLStyle.PEACH)
 	if _hint.text == "":
-		_hint.text = "All lined up. The filler can do %.0f a minute." % s.per_minute(s.top_speed("filler"))
+		_hint.text = _all_well(s)
 
 # ── Looking round ─────────────────────────────────────────────────
 
@@ -833,7 +862,7 @@ func _on_view(e: InputEvent) -> void:
 			if e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 				_pick(e.position)
 	elif e is InputEventMouseMotion and _turning:
-		_yaw = clampf(_yaw - e.relative.x * 0.3, -75.0, 75.0)
+		_yaw = clampf(_yaw - e.relative.x * 0.3, -_yaw_most, _yaw_most)
 		_pitch = clampf(_pitch - e.relative.y * 0.3, -88.0, 20.0)
 
 ## Click a part: go to what sets it.

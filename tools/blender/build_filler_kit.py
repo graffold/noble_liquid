@@ -11,6 +11,8 @@
 #   star, star_post                    the middle of the wheel (a pocket points to the back), radius 1
 #   jet, froth_<bottle|can>            the middle of a mouth; foam_<bottle|can>: its own bottom
 #   motor_*, cam                       the middle of the shaft, which leaves the motor to the left
+#   ring_table, ring_bowl, turret, star6   radius 1, made as big as the ring needs (RingCloseUp)
+#   valve, small_head                  the middle of a mouth; lift: the bottom of the bottle on it
 #   eye                                the middle of the bed; the sensor stands at the front
 #   bottle, beer_bottle, crown, can, beer_can, lid     the middle of the bottom
 import math
@@ -208,6 +210,72 @@ def cam():
     cyl((-.07, 0, 0), (.07, 0, 0), .07, dark())
 
 
+def star6():
+    """A star wheel with six pockets, radius 1: hands bottles from one ring to the next."""
+    pts = []
+    for i in range(360):
+        a = math.radians(i)
+        f = math.radians((i + 30) % 60 - 30)
+        s = .47 ** 2 - math.sin(f) ** 2
+        r = math.cos(f) - math.sqrt(s) if s > 0 else 1.0
+        pts.append((min(r, 1.0) * math.sin(a), min(r, 1.0) * math.cos(a)))
+    n = len(pts)
+    for z in (-.05, .75):
+        me = bpy.data.meshes.new("s")
+        me.from_pydata([(x, y, z) for x, y in pts] + [(x, y, z + .09) for x, y in pts], [],
+                       [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)])
+        o = bpy.data.objects.new("s", me)
+        bpy.context.collection.objects.link(o)
+        g.fin(o, mat("k_star", (.93, .93, .88), 0, .45))
+        for p in o.data.polygons:
+            p.use_smooth = False
+    cyl((0, 0, -.6), (0, 0, .95), .22, tint("cap"), bev=.03)
+
+
+def ring_table():
+    """What they ride on: a round plate of radius 1 with a toothed edge."""
+    cyl((0, 0, -.16), (0, 0, 0), 1.0, steel())
+    cyl((0, 0, -.42), (0, 0, -.17), .93, dark())
+
+
+def ring_bowl():
+    """The beer waits in a ring-shaped tank over the valves."""
+    lathe([(.80, .05), (.80, .72), (.86, .78), (1.10, .78), (1.16, .72), (1.16, .05), (1.10, 0), (.86, 0), (.80, .05)], steel(), 96)
+    lathe([(1.165, .26), (1.18, .28), (1.18, .48), (1.165, .50)], tint("fill"), 96)
+    lathe([(0, .52), (.12, .60), (.80, .50), (.80, .40), (0, .40)], steel(), 96)
+
+
+def ring_post():
+    """The column in the middle, one unit high."""
+    cyl((0, 0, 0), (0, 0, 1), .30, steel())
+
+
+def turret():
+    """What the cappers hang from, radius 1."""
+    cyl((0, 0, 0), (0, 0, .34), 1.0, tint("cap"), bev=.03)
+    cyl((0, 0, .34), (0, 0, .62), .55, steel(), bev=.03)
+
+
+def valve():
+    cyl((0, 0, -.42), (0, 0, .10), .055, steel())
+    cyl((0, 0, .02), (0, 0, .16), .17, black(), .14, bev=.01)
+    cyl((0, 0, .16), (0, 0, .62), .16, steel(), bev=.02)
+    cyl((0, 0, .62), (0, 0, .90), .11, tint("fill"))
+    box((0, -.19, .42), (.14, .12, .18), dark(), .02)
+
+
+def lift():
+    """A bottle's own little table; it goes up and down on its rod."""
+    cyl((0, 0, -.06), (0, 0, 0), .27, black(), bev=.01)
+    cyl((0, 0, -.80), (0, 0, -.06), .08, steel())
+
+
+def small_head():
+    cyl((0, 0, .02), (0, 0, .24), .17, dark(), .19, bev=.015)
+    cyl((0, 0, .24), (0, 0, .70), .17, tint("cap"), bev=.03)
+    cyl((0, 0, .70), (0, 0, 1.6), .08, steel())
+
+
 def white(): return mat("k_foam", (.97, .95, .88), 0, .8)
 
 
@@ -237,7 +305,7 @@ def froth_can(): froth(.29, [(-1.3, .30), (-2.2, .18), (-.4, .22)])
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 made = []
-pics = {f.__name__: f for f in (bed, rail, head_purge, head_fill, head_cap, head_seam, bell, gate, blade, eye, bottle, beer_bottle, crown, can, beer_can, lid, star, star_post, jet, foam_bottle, foam_can, froth_bottle, froth_can, motor_air, motor_electric, motor_press, cam)}
+pics = {f.__name__: f for f in (bed, rail, head_purge, head_fill, head_cap, head_seam, bell, gate, blade, eye, bottle, beer_bottle, crown, can, beer_can, lid, star, star_post, jet, foam_bottle, foam_can, froth_bottle, froth_can, motor_air, motor_electric, motor_press, cam, star6, ring_table, ring_bowl, ring_post, turret, valve, lift, small_head)}
 pics |= {f"back_{k}": (lambda k=k: back(k)) for k in ("purge", "fill", "cap")}
 for name, make in pics.items():
     was = set(bpy.data.objects)

@@ -13,6 +13,7 @@
 #   labeler_1 ... _6      wrap-around, cold glue, shrink sleeve, hot glue, rotary, printer (LineSim.LEVELS); eye = the queue sensor
 #   packer_3              the packing table the player builds (its parts close up: build_pack_cell.py)
 #   <machine>_v           the same standing up and down the screen; filler_v_<bot|can>, and its _heads to go over the bottles
+#   ring, ring_heads      the ring filler, and what hangs over its bottles
 #   bench, bench_<purge|fill|cap>, head_<purge|fill|cap|seam>     one 12 px slot of the filler, close up
 #   belt_<w|n>_slide_h, _v     the steel chute of the gravity slide
 #   unload                the table that takes the top layer off a pallet, at the pallet's height
@@ -451,6 +452,28 @@ def filler_v(can, heads):
     return 2.8, 6.0
 
 
+def ring(heads):
+    """The ring filler: it looks the same from every side, so there's one picture for all ways."""
+    r, n = 23 * M, 12
+    amber = mat("pipefill", (.86, .58, .16), 0, .35)
+    if heads:                                 # over the bottles
+        cyl((0, 0, BELT + .74), (0, 0, BELT + 1.02), r + .10, g.steel(), bev=.03)
+        cyl((0, 0, BELT + .80), (0, 0, BELT + .88), r + .108, amber)
+        cyl((0, 0, BELT + 1.02), (0, 0, BELT + 1.22), .17, mat("press", (.72, .26, .18), 0, .4), bev=.03)
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            x, y = r * math.cos(a), r * math.sin(a)
+            cyl((x, y, BELT + .54), (x, y, BELT + .75), .042, g.dsteel(), .05)
+        return 2.8, 6.0
+    blue = mat("lineblue", (.26, .50, .78), 0, .45)
+    box((0, 0, .40), (75 * M, .96, .74), blue, .04)
+    box((0, 0, BELT - .09), (75 * M, .98, .05), g.steel(), .01)
+    cyl((0, 0, BELT - .06), (0, 0, BELT), r + .13, g.steel(), bev=.01)
+    cyl((0, 0, BELT), (0, 0, BELT + .75), .10, g.steel())
+    box((-.42, -.49, .56), (.20, .03, .16), mat("lcd", (.45, .85, .95), 0, .3), .006)
+    return 2.8, 6.0
+
+
 def upright(make):
     """The same thing, a quarter turn round: what faced the back faces right."""
     def turned():
@@ -561,6 +584,7 @@ if __name__ == "__main__":
     for k, can in (("bot", False), ("can", True)):
         standing[f"filler_v_{k}"] = lambda can=can: filler_v(can, False)
         standing[f"filler_v_{k}_heads"] = lambda can=can: filler_v(can, True)
+    standing |= {"ring": lambda: ring(False), "ring_heads": lambda: ring(True)}
     for n, f in (standing | {"table": table, "table_big": table_big, "twist": twist, "drum": drum, "grip": grip, "grip_rinse": grip_rinse, "switchback": switchback,
                  "spiral": spiral, "vacuum": vacuum,
                  "labeler_1": labeler_1, "labeler_2": labeler_2, "labeler_3": labeler_3, "labeler_4": labeler_4, "labeler_5": labeler_5, "labeler_6": labeler_6, "packer_3": packer_3, "eye": eye}).items():

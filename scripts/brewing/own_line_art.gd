@@ -565,7 +565,23 @@ func _lamp(m: String, at: Vector2) -> void:
 	draw_circle(at, 4.5, col.darkened(0.35))
 	draw_circle(at, 3.4, col)
 
+## Bottles going round between its two pictures.
+func _ring_filler() -> void:
+	_add(-half, _centred.bind("ring", Vector2.ZERO, false))
+	_add(half, _centred.bind("ring_heads", Vector2.ZERO, false))
+	_add(half + 0.1, _lamp.bind("filler", Vector2(30, -118)))
+	var r: Dictionary = sim.own["ring"]
+	for it: Dictionary in RingFiller.state(sim)["items"]:
+		var on := (float(it["p"]) - RingFiller.LEAD) / (int(r["valves"]) * RingFiller.ROUND)
+		if on >= 0.0 and on <= 1.0:
+			var p := Vector2.from_angle(TAU * (0.25 + on * RingFiller.ROUND)) * 23.0
+			if p.y > -8.0:                             # those behind the post don't show
+				_add(p.y * 0.1, _product.bind(p - Vector2(0, BELT + 6.0), it["beer"], false))
+
 func _filler() -> void:
+	if RingFiller.is_on(sim.own):
+		_ring_filler()
+		return
 	var dir := face(sim.own)
 	if dir.y != 0.0:
 		var key := "filler_v_" + ("can" if line_type == PackagingLineSpec.CAN else "bot")
@@ -626,6 +642,12 @@ func bench_width() -> float:
 	return (sim.heads("purge") + sim.heads("fill") + sim.heads("cap")) * SLOT + WAIT * 2.0
 
 func _draw_bench() -> void:
+	if RingFiller.is_on(sim.own):
+		for key: String in ["ring", "ring_heads"]:
+			var tex := pic(key)
+			var size_ := tex.get_size() * 0.42
+			draw_texture_rect(tex, Rect2(-size_ * 0.5 - Vector2(0, 45), size_), false)
+		return
 	var x := -bench_width() * 0.5
 	for h: String in LineSim.HEADS:
 		var n := sim.heads(h)
