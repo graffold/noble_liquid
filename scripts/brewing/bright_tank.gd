@@ -311,7 +311,7 @@ func _sync_cip_registry() -> void:
 		if cs.has_method("clear_cip_status"):
 			cs.clear_cip_status(cip_reg_id())
 	elif cs.has_method("set_cip_status"):
-		cs.set_cip_status(cip_reg_id(), get_display_name(), cip_phase, cip_start_gm, cip_end_gm, int(cip_inputs.get("path", 0)))
+		cs.set_cip_status(cip_reg_id(), get_display_name(), cip_phase, cip_start_gm, cip_end_gm, int(cip_inputs.get("path", 0)), CipSession.spray_flow_gpm(self, String(cip_inputs.get("sprayball", "static"))))
 
 func start_cip_caustic(minutes: int, inputs: Dictionary) -> void:
 	cip_inputs = inputs.duplicate(true)

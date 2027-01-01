@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_cellar_gear as g
-from PIL import Image
+from PIL import Image, ImageChops
 
 OUT = g.ROOT / "assets/brewery/automation"
 SIZE = (2.2, 3.1)          # metres
@@ -147,12 +147,46 @@ def bypass():
 
 
 def return_meter():
-    """The conductivity meter, on the return."""
+    """The conductivity meter, drawn on the return: the game slides it along either pipe."""
     x, y, z = .02, -.08, .58
     g.cyl((x - .07, y, z), (x + .07, y, z), .055, g.dsteel())
     g.cyl((x, y - .04, z), (x, y - .13, z), .034, g.steel())
     g.box((x, y - .18, z + .03), (.24, .10, .24), g.white(), .02)
     g.box((x, y - .235, z + .06), (.17, .012, .10), g.mat("lcd2", (.35, .75, .95), 0, .3), .004)
+    return SIZE
+
+
+def temp_meter():
+    """A dial thermometer, where the conductivity meter sits: the game slides them along."""
+    x, y, z = .02, -.08, .58
+    g.cyl((x, y - .02, z), (x, y - .14, z), .030, g.steel())
+    g.cyl((x, y - .14, z + .03), (x, y - .19, z + .03), .115, g.dsteel(), bev=.01)
+    g.cyl((x, y - .19, z + .03), (x, y - .197, z + .03), .098, g.white())
+    g.box((x + .025, y - .20, z + .055), (.075, .008, .018), g.mat("needle", (.85, .12, .10), 0, .4), .002, rot=(0, -.8, 0))
+    g.cyl((x, y - .197, z + .03), (x, y - .21, z + .03), .016, g.black())
+    return SIZE
+
+
+def flow_meter():
+    x, y, z = .02, -.08, .58
+    for dx in (-.10, .10):
+        g.cyl((x + dx - .015, y, z), (x + dx + .015, y, z), .075, g.steel())
+    g.cyl((x - .09, y, z), (x + .09, y, z), .066, g.mat("flowbody", (.12, .45, .50), 0, .4))
+    g.cyl((x, y - .02, z + .05), (x, y - .06, z + .13), .028, g.steel())
+    g.box((x, y - .08, z + .18), (.20, .11, .13), g.mat("flowbox", (.12, .45, .50), 0, .4), .02)
+    g.box((x, y - .137, z + .185), (.14, .012, .06), g.mat("lcd3", (.75, .92, .55), 0, .3), .004)
+    return SIZE
+
+
+def turb_meter():
+    """A sight glass with a lamp shining through it: how cloudy is what goes past?"""
+    x, y, z = .02, -.08, .58
+    for dx in (-.085, .085):
+        g.cyl((x + dx - .015, y, z), (x + dx + .015, y, z), .080, g.steel())
+    g.cyl((x - .075, y, z), (x + .075, y, z), .060, g.mat("glass", (.62, .82, .86), 0, .15))
+    g.cyl((x, y, z + .05), (x, y, z + .17), .045, g.black(), bev=.01)
+    g.cyl((x, y, z - .17), (x, y, z - .05), .045, g.black(), bev=.01)
+    g.sph((x, y - .02, z + .18), .035, g.mat("lamp", (1, .85, .35), 0, .3))
     return SIZE
 
 
@@ -210,11 +244,17 @@ def soften(path):
     im.save(path)
 
 
+PER_M = (54.7 * 6, 35.0 * 6)      # part-picture px per metre along / up (hot_water_tank_art.gd)
+
+
 def ready_made(name, parts=("valve", "control_box")):
-    """The tank you buy finished: the same picture with the valve and control box on it."""
+    """The tank you buy finished: the same picture with its parts on. (part, along, up) = slid that far."""
     im = Image.open(g.GEAR / f"{name}.png").convert("RGBA")
     for part in parts:
-        im.alpha_composite(Image.open(OUT / f"part_{part}.png").convert("RGBa").resize(im.size, Image.LANCZOS).convert("RGBA"))
+        part, along, up = part if isinstance(part, tuple) else (part, 0, 0)
+        pic = Image.open(OUT / f"part_{part}.png")
+        pic = ImageChops.offset(pic, round(along * PER_M[0]), round(-up * PER_M[1]))
+        im.alpha_composite(pic.convert("RGBa").resize(im.size, Image.LANCZOS).convert("RGBA"))
     im.save(g.GEAR / f"{name}_auto.png")
 
 
@@ -237,7 +277,7 @@ if __name__ == "__main__":
         big("pathway_big", pathway, True)
         soften(g.GEAR / "cip_pathway.png")
         soften(OUT / "pathway_big.png")
-    for f in (valve, control_box, sensor, empty_sensor, radar, doser, heater, bypass, return_meter):
+    for f in (valve, control_box, sensor, empty_sensor, radar, doser, heater, bypass, return_meter, temp_meter, flow_meter, turb_meter):
         if not want or f.__name__ in want:
             big("part_" + f.__name__, f, False)
     if not want or "ready" in want:
@@ -246,4 +286,4 @@ if __name__ == "__main__":
         chem = ("valve", "control_box", "doser")
         ready_made("caustic_tank", chem + ("heater",))
         ready_made("acid_tank", chem)
-        ready_made("cip_pathway", ("bypass", "return_meter"))
+        ready_made("cip_pathway", ("bypass", ("return_meter", -.004, 0), ("temp_meter", .254, 0), ("flow_meter", .088, .4)))   # CipPathway.new_state

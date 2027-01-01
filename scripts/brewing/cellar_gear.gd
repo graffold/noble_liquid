@@ -56,7 +56,7 @@ const ITEMS := {
 	"acid_tank": {"name": "Acid tank (empty, add parts)", "price": 450, "kind": "solid", "foot": Rect2(-35, -23, 73, 70)},
 	"acid_tank_auto": {"name": "Self-dosing acid tank", "price": 2100, "kind": "solid", "foot": Rect2(-35, -23, 73, 70)},
 	"cip_pathway": {"name": "Cleaning pathway (outlet and return)", "price": 500, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
-	"cip_pathway_auto": {"name": "Cleaning pathway with bypass and meter", "price": 1700, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
+	"cip_pathway_auto": {"name": "Cleaning pathway with bypass and meters", "price": 2100, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
 }
 
 var item: String = ""
@@ -128,7 +128,7 @@ static func _tank_state(tree: SceneTree, id: String) -> Dictionary:
 		return s
 	if _last_setup.is_empty() or _last_setup["factory"] != s["factory"] or _last_setup["cold"] != s["cold"] or _last_setup.get("chem", "") != s.get("chem", ""):
 		return s
-	for k: String in ["low_at", "high_at", "start_at", "stop_at", "source", "target", "rate", "heat_to", "path"]:
+	for k: String in ["low_at", "high_at", "start_at", "stop_at", "source", "target", "rate", "heat_to", "heat_on", "path"]:
 		if s.has(k):
 			s[k] = _last_setup[k]
 	var parts := ChemTank.parts_for(s)
@@ -146,6 +146,9 @@ func _strip_tank() -> void:
 	for part: String in parts:
 		if entry[4][part] and not (entry[4]["factory"] and part != "radar"):
 			get_node("/root/CraftingInventory").add(parts[part]["item"])
+	for m: Dictionary in entry[4].get("meters", []) if CipPathway.is_path(entry[4]) else []:
+		if not m["factory"]:
+			get_node("/root/CraftingInventory").add(CipPathway.METERS[m["type"]]["item"])
 
 ## Why it can't be picked up ("" = it can).
 func busy_reason() -> String:
@@ -203,6 +206,8 @@ static func _spawn(tree: SceneTree, e: Array) -> CellarGear:
 	if TANKS.has(id):
 		if e.size() < 5:
 			e.append({})
+		if CipPathway.is_path(e[4]):
+			CipPathway.bring_up_to_date(e[4])
 		(e[4] as Dictionary).merge(_blank_tank(id))    # older saves miss the newer parts
 	g.entry = e
 	g.name = "Gear_" + id

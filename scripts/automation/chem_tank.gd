@@ -5,11 +5,14 @@
 # the outlet runs strong at first and weak later.
 #   by hand      pour in what you think is right and hope: the cheap way
 #   going round  through its pathway's bypass (CipPathway) mixes the tank in a few minutes
-#   meter        on the pathway's return, reads the strength of what goes past
+#   meters       on the pathway read the strength and heat of what goes past them
 #   dosing pump  feeds the tank as it goes round until the meter reads the target. Dose
 #                faster than it mixes and the meter reads low, so it goes past the target.
-# TankAutomation says when the pathway is this tank's to use: `loops` and `meters` are its
-# bypass and meter while it is, `busy_with` is what has it otherwise.
+#   heater       holds the heat you set while a temperature meter sees the tank going
+#                round. Without one it's a switch, and it keeps heating until it's off.
+# TankAutomation says when the pathway is this tank's to use: `loops` is its bypass and
+# `meters` its conductivity meter ("" or the pipe it's on) while it is, `busy_with` is what
+# has it otherwise. `can_read` and `can_feel` say if the pathway has the meters at all.
 class_name ChemTank
 
 const KINDS := {"caustic": "Caustic", "acid": "Acid"}
@@ -39,13 +42,17 @@ const RATE_MAX := 40.0
 const EASE := 0.5              # % short of the target where the dosing pump starts to ease off
 const HEAT_MIN := 80.0
 const HEAT_MAX := 180.0
+const BOIL_DRY := 200.0        # as hot as a heater nobody watches will get it
+const TOO_HOT := 165.0         # caustic bakes the dirt on above this (as CipSession)
+const LOOP_GPM := 20.0         # how fast a tank goes round the bypass
+const HOLD := 5.0              # °F it may cool before going round to warm up again
 const PAST := 1.1              # this far over the target counts as a miss
 
 static func new_state(kind: String, factory: bool) -> Dictionary:
 	var s := LevelControl.new_state(factory)
 	s.merge({
 		"chem": kind, "oz": 0.0, "mixed": 0.0, "temp": ROOM_F, "source": "supply", "starved": false,
-		"loops": false, "meters": false, "busy_with": "", "doser": factory, "heater": factory and kind == "caustic",
+		"loops": false, "meters": "", "feels": false, "can_read": false, "can_feel": false, "busy_with": "", "heat_on": false, "doser": factory, "heater": factory and kind == "caustic",
 		"loop_on": true, "target": 2.0 if kind == "caustic" else 1.0, "rate": 6.0, "heat_to": 150.0,
 		"dosing": false, "out_of": false, "past": false,
 	})
@@ -84,19 +91,33 @@ static func outlet_strength(s: Dictionary) -> float:
 static func loop_runs(s: Dictionary) -> bool:
 	return s["loops"] and s["loop_on"] and float(s["gal"]) >= LOOP_GAL
 
-## What the meter says, or -1 when it has nothing moving past it.
+## What the conductivity meter says, or -1 when it has nothing moving past it. On the
+## outlet it reads what leaves the tank, on the return what has mixed on the way round.
 static func reading(s: Dictionary) -> float:
-	return pct_of(s["mixed"], s["gal"]) if s["meters"] and loop_runs(s) else -1.0
+	if s["meters"] == "" or not loop_runs(s):
+		return -1.0
+	return outlet_strength(s) if s["meters"] == "out" else pct_of(s["mixed"], s["gal"])
+
+## The heat in words: a number if a temperature meter sees it, else what a hand would say.
+static func heat_text(s: Dictionary) -> String:
+	if s["feels"] and loop_runs(s):
+		return "%.0f°F" % s["temp"]
+	return "Feels hot" if float(s["temp"]) > 120.0 else ("Feels warm" if float(s["temp"]) > 90.0 else "Feels cold")
+
+static func holds_heat(s: Dictionary) -> bool:
+	return s["heater"] and s["box"] and s["can_feel"]
 
 static func doses_itself(s: Dictionary) -> bool:
-	return s["box"] and s["doser"] and s["meters"] and s["loops"]
+	return s["box"] and s["doser"] and s["meters"] != "" and s["loops"]
 
-## True when this tank has a reason to go round: something to mix in or to dose.
+## True when this tank has a reason to go round: something to mix in, to dose or to warm.
 static func wants_loop(s: Dictionary) -> bool:
 	if not s["loop_on"] or float(s["gal"]) < LOOP_GAL:
 		return false
 	var loose := float(s["oz"]) - float(s["mixed"])
-	return loose > float(s["oz"]) * 0.02 or (s["box"] and s["doser"] and not s["out_of"] and pct_of(s["mixed"], s["gal"]) < float(s["target"]) * 0.98)
+	if holds_heat(s) and float(s["gal"]) >= HEATER_GAL and float(s["temp"]) < float(s["heat_to"]) - HOLD:
+		return true
+	return loose > float(s["oz"]) * 0.02 or (s["box"] and s["doser"] and s["can_read"] and not s["out_of"] and pct_of(s["mixed"], s["gal"]) < float(s["target"]) * 0.98)
 
 ## Caustic comes back from a clean: `gal` gallons with `oz` in them went out. With a meter
 ## on the return the valve turns as soon as it sees caustic, and again when it turns to
@@ -170,8 +191,13 @@ static func _dose(s: Dictionary, dt: float, stock: float) -> float:
 
 static func _warm(s: Dictionary, dt: float) -> void:
 	var t: float = s["temp"]
-	if s["heater"] and t < float(s["heat_to"]) and float(s["gal"]) >= HEATER_GAL:
-		s["temp"] = minf(t + HEAT_RATE * dt, s["heat_to"])
+	var up_to := 0.0
+	if holds_heat(s):
+		up_to = s["heat_to"] if s["feels"] and loop_runs(s) else 0.0
+	elif s["heater"] and s["heat_on"]:
+		up_to = BOIL_DRY
+	if t < up_to and float(s["gal"]) >= HEATER_GAL:
+		s["temp"] = minf(t + HEAT_RATE * dt, up_to)
 	else:
 		s["temp"] = maxf(t - COOL_RATE * dt, ROOM_F)
 
@@ -182,10 +208,14 @@ static func hint(s: Dictionary) -> String:
 		return "Fill the tank first. Going round needs %d gallons, or the pump pulls air." % int(LOOP_GAL)
 	if s["out_of"]:
 		return "The %s on the shelf has run out. Order more on the brewery computer." % what
+	if s["heater"] and float(s["temp"]) > TOO_HOT and float(s["heat_to"]) <= TOO_HOT:
+		return "It's far too hot, and that bakes dirt on. %s" % ("Let it cool." if holds_heat(s) or not s["heat_on"] else "Switch the heater off. A temperature meter and a control box would hold it for you.")
 	if s["past"]:
 		return "It went past the target: the dose went in faster than it could mix. Dose slower next time. More water brings it back down."
 	if s["busy_with"] != "":
 		return "Pathway %d is busy %s, so this tank waits its turn. A second pathway would let both run." % [s["path"], s["busy_with"]]
+	if s["heater"] and not holds_heat(s) and float(s["temp"]) < float(s["heat_to"]) - HOLD:
+		return "%s With a control box and a temperature meter on its pathway, the tank would hold %.0f°F by itself." % ["The heater is on, and stays on until you switch it off." if s["heat_on"] else "The heater is off.", s["heat_to"]]
 	if doses_itself(s):
 		if not s["loop_on"]:
 			return "The tank isn't going round, so the meter can't see it and nothing is dosed."
@@ -194,6 +224,6 @@ static func hint(s: Dictionary) -> String:
 		if float(s["oz"]) > 0.0 and float(s["oz"]) - float(s["mixed"]) > float(s["oz"]) * 0.15:
 			return "The %s is lying at the bottom. The first clean gets it strong and later ones weak. Going round a pathway with a bypass evens it out." % what
 		return "Pouring by hand is cheap, but it's a guess. About %.1f oz a gallon makes %.0f%%." % [float(s["target"]) * OZ_PER_GAL_PCT, s["target"]]
-	if not s["meters"]:
-		return "Going round mixes it, but nothing reads the strength. Fit a conductivity meter on the pathway's return."
+	if s["meters"] == "":
+		return "Going round mixes it, but no conductivity meter sees it. Put one on the pathway, on the skid side of the bypass."
 	return "You can see the strength. A dosing pump and a control box would keep it there for you."
