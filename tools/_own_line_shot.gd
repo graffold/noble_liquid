@@ -1,13 +1,13 @@
 # Pictures of a line the player lays out themselves, in the starting brewery (needs a window):
 #   Godot --path . --fixed-fps 60 -s res://tools/_own_line_shot.gd -- out=<dir>/ [can]
 # Writes own_line_laying.png (half laid), own_line_floor.png and own_line_menu_<part>.png
-# (setting it up, with that part picked). `rich` fits better parts first. `up` bends the line into a
+# (setting it up, with that part picked). `table` shows the packing table the player builds instead. `rich` fits better parts first. `up` bends the line into a
 # U with the filler and labeler running up and down the screen.
 # render_loop_enabled is off between pictures to save time: it needs --fixed-fps, and has to go if
 # the brewery gets GPU particles.
 extends SceneTree
 
-const SHOTS := ["crew", "filler", "labeler", "belt0", "ways", "belt1", "packer", "floor"]
+var SHOTS := ["crew", "filler", "labeler", "belt0", "ways", "belt1", "packer", "floor"]
 
 var OUT := "user://"
 var kind := "Bottler"
@@ -22,6 +22,7 @@ func _initialize() -> void:
 		if a.begins_with("out="): OUT = a.substr(4)
 		elif a == "rich": rich = true
 		elif a == "up": up = true
+		elif a == "table": SHOTS = ["packer", "table", "table running", "floor"]
 		elif a == "can": kind = "CanLine"
 	root.size = Vector2i(1280, 720)
 	RenderingServer.render_loop_enabled = false
@@ -109,6 +110,10 @@ func _process(_dt: float) -> bool:
 		_pl._run.sim.give_case = func() -> bool: return true
 		_pl._run.sim.belt(0)["rail"] = 12.0
 		_pl._run.tick_second(96.0 * 40)
+		if SHOTS.size() == 4:
+			_pl.own["levels"] = {"unload": 1, "labeler": 1, "packer": 3}
+			_pl._run.sim.cell.example()
+			_pl._run.tick_second(96.0 * 30)
 		if rich:
 			_pl.own["levels"] = {"unload": 1, "labeler": 5, "packer": 2}
 			_pl.own["heads"] = {"purge": 10, "fill": 8, "cap": 3}
@@ -123,8 +128,19 @@ func _process(_dt: float) -> bool:
 		var p: String = SHOTS[(_f - 400) / 20]
 		if (_f - 400) % 20 == 0:
 			if p == "ways": menu._show_ways(true)
+			elif p.begins_with("table"):
+				_pl._run.is_running = p != "table"
+				menu._build_table()
+				var t = current_scene.get_node("PackCellMenu")
+				if p == "table": t.press(Vector2i(2, 4))
+				else:
+					t._pick_tool("carrier")
+					t.cursor = Vector2i(5, 1)
+					t._sees = true
 			elif p == "floor": menu.visible = false
 			else: menu.pick(p)
 		if (_f - 400) % 20 == 10: RenderingServer.render_loop_enabled = true
-		if (_f - 400) % 20 == 15: _shot("own_line_floor" if p == "floor" else "own_line_menu_" + p)
+		if (_f - 400) % 20 == 15: _shot("own_line_floor" if p == "floor" else "own_line_menu_" + p.replace(" ", "_"))
+		if (_f - 400) % 20 == 18 and p.begins_with("table"):
+			current_scene.get_node("PackCellMenu")._close()
 	return _f >= 400 + SHOTS.size() * 20

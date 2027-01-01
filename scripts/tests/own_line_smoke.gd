@@ -280,6 +280,59 @@ func _run() -> void:
 	_check(out2.cargo_qty > 0, "a fresh pallet and it carries on: %d" % out2.cargo_qty)
 	bot._run.stop("test")
 
+	# ── A packing table the player builds ──
+	var cash: float = em.money
+	load("res://scripts/brewing/own_line_menu.gd").open(bot)
+	await _wait(2)
+	panel = host.get_node("OwnLineMenu")
+	panel.pick("packer")
+	panel._set_kind("packer", LineSim.CELL)
+	panel._build_table()
+	await _wait(2)
+	var table = host.get_node("PackCellMenu")
+	table._process(0.5)             # however short the frames are
+	_check(not panel.visible and "carrier" in table._hint.text, "an empty table: %s" % table._hint.text)
+	table._example()
+	_check(is_equal_approx(cash - em.money, float(PackCell.price(table.cell().cell))), "the parts are paid for: $%d" % (cash - em.money))
+	for i in 600:
+		table._process(0.1)
+	_check(int(table.test.live["sixes"]) > 10 and int(table.cell().live["sixes"]) == 0, "tried out with spare ones: %d sixes" % table.test.live["sixes"])
+	table.press(Vector2i(5, 5))
+	table.move(table.picked, Vector2i(1, 0))
+	_check(PackCell.at(table.cell().part(table.picked)) == Vector2i(6, 5) and table.cell().cell["rules"].size() == 3, "a part moved, the rules kept")
+	table.put("plate", Vector2i(6, 5))
+	_check("already" in table._msg.text, "no room: %s" % table._msg.text)
+	var left: float = em.money
+	em.money = 0.0
+	table.put("pusher", Vector2i(5, 0))
+	_check(table.cell().parts("pusher").size() == 1 and "afford" in table._msg.text, "can't afford another pusher")
+	em.money = left
+	table._board.grab_focus()
+	for key in [KEY_RIGHT, KEY_DOWN, KEY_ENTER]:
+		var e := InputEventKey.new()
+		e.physical_keycode = key
+		e.pressed = true
+		table._board.gui_input.emit(e)
+	_check(table.cursor == Vector2i(1, 4) and table.cell().part(table.picked)["k"] == "pusher", "the table works without a mouse: at %s, %s" % [table.cursor, table.cell().name_of(table.picked)])
+	table._close()
+	await _wait(2)
+	_check(panel.visible, "back at the line")
+	panel._close()
+	await _wait(2)
+	bot._run.stop("test")
+	out2.global_position += Vector2(0, 700)
+	bot._release_slot(bot._seated_slot(out2))
+	empties.cargo_var = "empty_bottles_bulk"
+	empties.cargo_qty = 600
+	var out3 = _pallet(host, bot.global_position + bot._out_pad_offsets()[0])
+	await _wait(4)
+	bot._sync_pallets_to_run()
+	_check(bot._run.start() == "", "running again")
+	for i in 60:
+		bot._run.tick_second(48.0)
+	_check(out3.cargo_qty > 0 and int(bot.own["cell"]["live"]["sixes"]) > 0, "real cases off the player's own table: %d (%s)" % [out3.cargo_qty, bot.own_art().sim.hint()])
+	bot._run.stop("test")
+
 	# ── One belt again ──
 	var was_len: float = bot.own_art().sim.length(0)
 	b = OLB.start(bot, 0)

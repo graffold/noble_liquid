@@ -122,8 +122,10 @@ const LEVELS := {
 	"packer": [
 		{"name": "Packed by hand", "price": 0, "n": 6, "s": 1.5, "hand": true, "about": "Six packs made up on a table. Keeps someone busy."},
 		{"name": "Handle press", "price": 2000, "n": 6, "s": 0.9, "hand": true, "about": "Presses the carrier on all six at once. Someone has to pull it."},
-		{"name": "Press and case folder", "price": 5500, "n": 6, "s": 0.6, "every": 72, "care": 3.0, "about": "Folds the cases too. Someone only tops up the cardboard."}],
+		{"name": "Press and case folder", "price": 5500, "n": 6, "s": 0.6, "every": 72, "care": 3.0, "about": "Folds the cases too. Someone only tops up the cardboard."},
+		{"name": "Build your own", "price": 0, "n": 6, "s": 0.0, "every": 90, "care": 3.0, "about": "An empty table, and small parts to build a packing machine from. Done well, nobody has to pack."}],
 }
+const CELL := 3               # LEVELS["packer"]: the player's own table (PackCell)
 const EYE_PRICE := 350        # a sensor that slows a belt just before its queue
 const EYE_SEES := 45.0        # ... from this far off
 
@@ -131,6 +133,7 @@ var own: Dictionary
 var live: Dictionary
 var is_bottle := true
 var rng := RandomNumberGenerator.new()
+var cell: PackCell            # the packing table the player builds
 var hands: Array = []         # how quick each person is (1.0 = a hired hand); CanningRun knows
 
 # The world the line stands in. Each is called for ONE container (= one case's worth).
@@ -155,7 +158,26 @@ func _init(state: Dictionary, bottle: bool) -> void:
 	if not own.has("crew"):       # nobody's been picked: someone for every job
 		own["crew"] = ["", "", "", ""]
 		own["jobs"] = {"unload": [0], "filler": [1], "labeler": [2], "packer": [3]}
+	if not own.has("cell"):
+		own["cell"] = {}
+	cell = PackCell.new(own["cell"])
+	cell.packed = _packed
 	relay()
+
+func _packed() -> void:
+	live["packs"] = int(live["packs"]) + 6
+	_count("packer", 6)
+
+## Seconds between two in single file on belt `i`.
+func belt_gap(i: int) -> float:
+	return GAP / float(belt(i)["speed"])
+
+## What's on the player's own table goes back to be packed by hand.
+func clear_cell() -> void:
+	live["packs"] = int(live["packs"]) + cell.sweep_up()
+
+func own_cell() -> bool:
+	return level("packer") == CELL
 
 static func new_belt(pts: Array, across := 1) -> Dictionary:
 	return {"pts": pts, "across": across, "speed": 70.0, "rail": 20.0, "table": -1, "drop": "ramp", "eye": false}   # table = the corner it's on
@@ -493,6 +515,9 @@ func top_speed(m: String) -> float:
 			var roll := float(kind(m).get("roll", 1))
 			return minf(roll / (roll * takes(m) / bite(m) + float(kind(m).get("change", 0.0))), minf(float(belt(1)["speed"]), float(belt(2)["speed"]) * across(2)) / GAP)
 	var stack := STACK_S / 12.0
+	if own_cell():
+		var cell_: float = maxf(cell.best(belt_gap(2)), 0.01)
+		return cell_ if own.get("stacker", false) else minf(cell_, 1.0 / stack)
 	var pack := takes(m) / bite(m)
 	return minf(1.0 / (pack if own.get("stacker", false) else (pack + stack if by_hand(m) else maxf(pack, stack))), float(belt(2)["speed"]) / GAP)
 
@@ -530,11 +555,11 @@ func is_finished() -> bool:
 	if not bool(live["dry"]) and live["people"].any(func(p: Dictionary) -> bool: return p["away"] == "empties"):
 		return false
 	return _filler_done() and _full() == 0 and is_empty(1) and is_empty(2) \
-		and not _labeler_holds() and int(live["six"]) == 0 and int(live["packs"]) == 0 and int(live["ready"]) == 0 and float(live["pack_t"]) <= 0.0
+		and not _labeler_holds() and cell.live["items"].is_empty() and int(live["six"]) == 0 and int(live["packs"]) == 0 and int(live["ready"]) == 0 and float(live["pack_t"]) <= 0.0
 
 ## Full ones anywhere on the line (they're some beer's, so another beer has to wait).
 func has_beer() -> bool:
-	return _full() > 0 or not is_empty(1) or not is_empty(2) \
+	return _full() > 0 or not is_empty(1) or not is_empty(2) or not cell.live["items"].is_empty() \
 		or _labeler_holds() or int(live["six"]) > 0 or int(live["packs"]) > 0 or int(live["ready"]) > 0
 
 func _labeler_holds() -> bool:
@@ -735,6 +760,8 @@ func _packer(dt: float) -> int:
 	# what's left at the end of a run goes in a part pack
 	var last: bool = _filler_done() and _full() == 0 and is_empty(1) \
 		and is_empty(2) and not _labeler_holds()
+	if own_cell():
+		return _packer_cell(dt, last)
 	if int(live["six"]) < 6 and _take(2):
 		live["six"] = int(live["six"]) + 1
 	if needs_care("packer"):
@@ -776,10 +803,40 @@ func _packer(dt: float) -> int:
 		return BUSY
 	return state
 
+## The player's own table: it packs, and someone puts the cases on the pallet.
+func _packer_cell(dt: float, last: bool) -> int:
+	if needs_care("packer"):
+		return NO_HANDS
+	var hand := _at("packer") > 0.0
+	var was: int = cell.live["items"].size() + int(live["packs"])
+	if int(live["packs"]) < 24:
+		cell.step(dt, _take.bind(2), belt_gap(2), hand)
+	if last and int(live["ready"]) == 0:                  # the last few get packed by hand
+		clear_cell()
+	var state := BUSY if float(cell.live["idle"]) < 1.2 or cell.live["items"].size() + int(live["packs"]) != was else (WAITING if on_belt(2).is_empty() else STUCK)
+	if cell.is_jammed():
+		if not hand:
+			return NO_HANDS
+		_mark("packer")
+	if int(live["ready"]) > 0:
+		var by: float = 1.0 if own.get("stacker", false) else _at("packer")
+		if by <= 0.0:
+			return NO_HANDS if int(live["packs"]) >= 12 else state
+		if not own.get("stacker", false):
+			_mark("packer")
+		live["stack_t"] = float(live["stack_t"]) - dt * by
+	elif int(live["packs"]) >= 12 or (last and int(live["packs"]) > 0):
+		live["ready"] = mini(int(live["packs"]), 12)
+		live["packs"] = int(live["packs"]) - int(live["ready"])
+		live["stack_t"] = STACK_S
+	return state
+
 ## Switch a machine for a better one, or back. What's inside it stays.
 func set_level(m: String, n: int) -> void:
 	if not own.has("levels"):
 		own["levels"] = {}
+	if m == "packer":
+		clear_cell()
 	own["levels"][m] = clampi(n, 0, LEVELS[m].size() - 1)
 	if m == "labeler":
 		live["roll"] = kind(m).get("roll", 1)
@@ -913,7 +970,7 @@ static func back_east(layout: Dictionary, m: String) -> bool:
 func _calls(m: String) -> float:
 	if m in ["empties", "cases"]:
 		return 1.0 if wants_trip.is_valid() and wants_trip.call(m) else 0.0
-	if _fallen(MACHINES.find(m)):
+	if _fallen(MACHINES.find(m)) or (m == "packer" and own_cell() and cell.is_jammed()):
 		return 1.0
 	if m == "labeler" and float(live["roll_t"]) > 0.0:
 		return 1.0
@@ -1091,6 +1148,8 @@ func hint() -> String:
 	for i in 3:
 		if _fallen(i) and _at(MACHINES[i]) <= 0.0 and _at(MACHINES[i + 1]) <= 0.0:
 			return "One has fallen over on the %s belt, and nobody's near to pick it up." % ["first", "second", "third"][i]
+	if own_cell() and cell.hint() != "" and (slowest() == "packer" or cell.is_jammed()):
+		return cell.hint()
 	if short_of_hands() != "":
 		return _hands_hint(short_of_hands())
 	var slow := slowest()

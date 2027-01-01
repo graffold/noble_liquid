@@ -11,6 +11,7 @@
 #   table, table_big      a round table
 #   twist drum grip grip_rinse switchback spiral vacuum     ways down from the pallet (LineSim.DROPS)
 #   labeler_1 ... _6      wrap-around, cold glue, shrink sleeve, hot glue, rotary, printer (LineSim.LEVELS); eye = the queue sensor
+#   packer_3              the packing table the player builds (its parts close up: build_pack_cell.py)
 #   <machine>_v           the same standing up and down the screen; filler_v_<bot|can>, and its _heads to go over the bottles
 #   bench, bench_<purge|fill|cap>, head_<purge|fill|cap|seam>     one 12 px slot of the filler, close up
 #   belt_<w|n>_slide_h, _v     the steel chute of the gravity slide
@@ -405,6 +406,26 @@ def packer():
     return 2.4, 5.0
 
 
+def packer_3():
+    """The packing table the player builds: a steel top with a pusher, a stop, a sensor and the control box."""
+    w = 50 * M
+    box((0, 0, BELT - .05), (w, .84, .08), g.steel(), .012)
+    for x in (-w / 2 + .06, w / 2 - .06):
+        for y in (-.36, .36):
+            cyl((x, y, 0), (x, y, BELT - .08), .028, g.steel())
+    yellow = mat("lineyellow", (.95, .74, .12), 0, .4)
+    box((-.12, .32, BELT + .07), (.12, .20, .12), mat("lineblue", (.26, .50, .78), 0, .45), .015)
+    cyl((-.12, .24, BELT + .07), (-.12, .16, BELT + .07), .016, g.steel())
+    box((-.12, .15, BELT + .08), (.34, .03, .12), yellow, .006)
+    cyl((-.38, -.12, BELT), (-.38, -.12, BELT + .20), .022, mat("stopred", (.84, .20, .15), 0, .4))
+    cyl((.10, .30, BELT), (.10, .30, BELT + .26), .014, g.steel())
+    box((.10, .29, BELT + .28), (.07, .07, .08), mat("darksteel", (.30, .33, .37), 0, .5), .01)
+    box((.33, .32, BELT + .34), (.20, .13, .30), mat("cabinet", (.60, .66, .72), 0, .45), .015)
+    cyl((.33, .34, BELT), (.33, .34, BELT + .22), .022, g.steel())
+    box((.33, .25, BELT + .40), (.13, .01, .08), mat("lcd", (.45, .85, .95), 0, .3), .003)
+    return 2.4, 5.0
+
+
 # Machines standing up and down the screen: the filler on its own, the rest are the ones above
 # turned a quarter, tall side to the right.
 def filler_v(can, heads):
@@ -535,14 +556,14 @@ if __name__ == "__main__":
     if not todo or "unload" in todo:
         g.render("unload", OUT, unload)
         st.feather(OUT / "unload.png")
-    standing = {f"{k}_v": upright(f) for k, f in {"unload": unload, "packer": packer, "labeler_0": labeler_0, "labeler_1": labeler_1, "labeler_2": labeler_2,
+    standing = {f"{k}_v": upright(f) for k, f in {"unload": unload, "packer": packer, "packer_3": packer_3, "labeler_0": labeler_0, "labeler_1": labeler_1, "labeler_2": labeler_2,
                                                   "labeler_3": labeler_3, "labeler_4": labeler_4, "labeler_5": labeler_5, "labeler_6": labeler_6}.items()}
     for k, can in (("bot", False), ("can", True)):
         standing[f"filler_v_{k}"] = lambda can=can: filler_v(can, False)
         standing[f"filler_v_{k}_heads"] = lambda can=can: filler_v(can, True)
     for n, f in (standing | {"table": table, "table_big": table_big, "twist": twist, "drum": drum, "grip": grip, "grip_rinse": grip_rinse, "switchback": switchback,
                  "spiral": spiral, "vacuum": vacuum,
-                 "labeler_1": labeler_1, "labeler_2": labeler_2, "labeler_3": labeler_3, "labeler_4": labeler_4, "labeler_5": labeler_5, "labeler_6": labeler_6, "eye": eye}).items():
+                 "labeler_1": labeler_1, "labeler_2": labeler_2, "labeler_3": labeler_3, "labeler_4": labeler_4, "labeler_5": labeler_5, "labeler_6": labeler_6, "packer_3": packer_3, "eye": eye}).items():
         if not todo or n in todo:
             g.render(n, OUT, f)
             st.feather(OUT / f"{n}.png")
