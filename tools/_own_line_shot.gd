@@ -1,7 +1,7 @@
 # Pictures of a line the player lays out themselves, in the starting brewery (needs a window):
 #   Godot --path . --fixed-fps 60 -s res://tools/_own_line_shot.gd -- out=<dir>/ [can]
 # Writes own_line_laying.png (half laid), own_line_floor.png and own_line_menu_<part>.png
-# (setting it up, with that part picked). `table` shows the packing table the player builds instead. `rich` fits better parts first. `up` bends the line into a
+# (setting it up, with that part picked). `table` shows the packing table the player builds instead, `inside` the filler in 3D. `rich` fits better parts first. `up` bends the line into a
 # U with the filler and labeler running up and down the screen.
 # render_loop_enabled is off between pictures to save time: it needs --fixed-fps, and has to go if
 # the brewery gets GPU particles.
@@ -22,6 +22,7 @@ func _initialize() -> void:
 		if a.begins_with("out="): OUT = a.substr(4)
 		elif a == "rich": rich = true
 		elif a == "up": up = true
+		elif a == "inside": SHOTS = ["filler", "inside fill", "inside purge", "inside cap", "inside all", "inside down", "inside foam", "inside star"]
 		elif a == "table": SHOTS = ["packer", "table", "table running", "floor"]
 		elif a == "can": kind = "CanLine"
 	root.size = Vector2i(1280, 720)
@@ -141,6 +142,31 @@ func _process(_dt: float) -> bool:
 					t._pick_tool("carrier")
 					t.cursor = Vector2i(5, 1)
 					t._sees = true
+			elif p.begins_with("inside"):
+				_pl._run.is_running = false
+				if p == "inside fill":
+					_pl.own["align"] = HeadAlign.fresh(_pl._run.sim.is_bottle).merged({"pitch": HeadAlign.width(_pl._run.sim.is_bottle) + 1.25, "settle": 0.6}, true)
+					load("res://scripts/brewing/filler_close_up.gd").open(_pl, menu)
+				var c = current_scene.get_node("FillerCloseUp")
+				if p == "inside cap":
+					for n in 5: c._set_heads("cap", 1)
+				if p == "inside all":
+					_pl.own["align"].merge({"gate": 3, "eyes": 2, "guides": true}, true)
+					c._changed()
+				if p in ["inside foam", "inside star"]:
+					c.down = false
+					_pl.own["align"] = HeadAlign.fresh(_pl._run.sim.is_bottle).merged({"pitch": HeadAlign.width(_pl._run.sim.is_bottle), "side": 0.0, "settle": 0.6, "foam": 0.45, "gate": 4 if p == "inside star" else 2, "eyes": 1 if p == "inside star" else 0}, true)
+					_pl._run.sim.set_heads("cap", 6)
+					c._restart()
+				if p == "inside down":
+					c.down = true
+				c._look_at("fill" if p in ["inside down", "inside star"] else "cap" if p == "inside foam" else p.get_slice(" ", 1))
+				for i in 400:                      # on until the row's being worked on, missed heads and all
+					c._process(0.03)
+					var r: Dictionary = c.test.row(c.view if c.view != "all" else "fill")
+					if p == "inside foam":
+						if i > 200 and int(r["work"]) + int(r["in"]) > 3 and float(c.test.row("fill")["since"]) > 0.5: break
+					elif i > 200 and int(r["work"]) > 0 and float(r["t"]) < 0.5: break
 			elif p == "floor": menu.visible = false
 			else: menu.pick(p)
 		if (_f - 400) % 20 == 10: RenderingServer.render_loop_enabled = true

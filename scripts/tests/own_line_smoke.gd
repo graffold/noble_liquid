@@ -267,6 +267,8 @@ func _run() -> void:
 	var empties = _pallet(host, bot.global_position + bot._in_pad_offsets()[0], "empty_bottles_bulk")
 	var had: int = empties.cargo_qty
 	bot._run.bbt = beer
+	var gates: Dictionary = bot.own["align"]           # no miscounts yet: this counts every case
+	bot.own["align"] = {}
 	await _wait(4)
 	_check(bot._input_pallet == empties, "empties on their place")
 	bot._try_start()
@@ -291,7 +293,7 @@ func _run() -> void:
 	_check(bot._run.is_running and bot.own["live"]["dry"], "a new beer: the line runs itself empty first")
 	for i in 400:
 		bot._run.tick_second(48.0)
-	_check(not bot._run.is_running and not bot.own_art().sim.has_beer() and out.cargo_qty == roundi(used), "every case of it packed: %d" % out.cargo_qty)
+	_check(not bot._run.is_running and not bot.own_art().sim.has_beer() and out.cargo_qty + int(bot.own["live"].get("rejects", 0)) == roundi(used), "every case of it packed (%d) or thrown out (%d)" % [out.cargo_qty, bot.own["live"].get("rejects", 0)])
 	bot._try_start()
 	for i in 1500:
 		bot._run.tick_second(48.0)
@@ -304,12 +306,71 @@ func _run() -> void:
 		bot._run.tick_second(48.0)
 	_check(out2.cargo_qty > 0, "a fresh pallet and it carries on: %d" % out2.cargo_qty)
 	bot._run.stop("test")
+	bot.own["align"] = gates
 
-	# ── A packing table the player builds ──
-	var cash: float = em.money
+	# ── Inside the filler, in 3D ──
 	load("res://scripts/brewing/own_line_menu.gd").open(bot)
 	await _wait(2)
 	panel = host.get_node("OwnLineMenu")
+	panel.pick("filler")
+	load("res://scripts/brewing/filler_close_up.gd").open(bot, panel)
+	await _wait(2)
+	var inside = host.get_node("FillerCloseUp")
+	inside.set_process(false)                          # only the steps below move it
+	inside.test.rng.seed = 5
+	var real: int = bot.own["live"].get("rejects", 0)
+	var purse: float = em.money
+	inside._buy("gate", 2)
+	inside._buy("eyes", 1)
+	inside._process(0.05)
+	_check(["purge", "fill"].all(func(h: String) -> bool: return inside._heads[h].back().has("led") and inside._heads[h].filter(func(p: Dictionary) -> bool: return p.has("led")).size() == 1), "one sensor a row, on the last one")
+	inside._buy("eyes", 2)
+	_check(is_equal_approx(purse - em.money, 1300.0), "a counter and sensors are paid for: $%d" % (purse - em.money))
+	inside._buy("eyes", 0)
+	_check(is_equal_approx(purse - em.money, 700.0), "and sensors given back")
+	var rich: float = em.money
+	em.money = 0.0
+	inside._buy("guides", true)
+	_check(not bot.own["align"]["guides"] and "afford" in inside._msg.text, "can't afford guides")
+	em.money = rich
+	inside._controls["side"].value = 0.0
+	inside._controls["settle"].value = 0.6
+	inside._controls["pitch"].value = 64.0          # 3 mm too far apart
+	var red := 0
+	var missed := 0
+	for i in 500:
+		inside._process(0.05)
+		var filling: Dictionary = inside.test.row("fill")
+		if int(filling["work"]) > 0:
+			red = inside._heads["fill"].filter(func(p): return p["ring"].material_override.albedo_color == inside.BAD).size()
+			missed = filling["miss"].count(true)
+	_check(red == missed and red >= 3, "%d of 6 heads show red: %s" % [red, inside._hint.text])
+	_check(int(inside.test.live["rejects"]) > 0 and int(bot.own["live"].get("rejects", 0)) == real, "only spare ones thrown out (%d)" % inside.test.live["rejects"])
+	_check(inside._ones.size() == inside._held(inside.test), "every bottle in it is shown (%d)" % inside._ones.size())
+	inside._controls["pitch"].value = 61.0
+	inside._buy("jet", true)
+	for i in 200:
+		inside._process(0.05)
+	_check(inside._hint.text.begins_with("All lined up"), "put right: %s" % inside._hint.text)
+	purse = em.money
+	inside._buy("jet", false)
+	inside._controls["foam"].value = 0.4
+	purse = em.money
+	for i in 5:
+		inside._set_heads("cap", 1)
+	for i in 200:
+		inside._process(0.05)
+	_check(is_equal_approx(purse - em.money, 9000.0) and inside._heads["cap"].size() == 6 and inside.test.heads("cap") == 6, "six crowners, tried out at once: %s" % inside._hint.text)
+	for i in 5:
+		inside._set_heads("cap", -1)
+	_check(is_equal_approx(purse, em.money), "and given back")
+	inside._buy("jet", false)
+	inside._close()
+	await _wait(2)
+	_check(panel.visible and is_equal_approx(bot.own_art().sim.align()["pitch"], 61.0), "back at the line, lined up")
+
+	# ── A packing table the player builds ──
+	var cash: float = em.money
 	panel.pick("packer")
 	panel._set_kind("packer", LineSim.CELL)
 	panel._build_table()
@@ -394,7 +455,7 @@ func _run() -> void:
 	var paid: int = bot.own["paid"]
 	bot.take_apart()
 	await _wait(3)
-	_check(not bot.is_own() and em.money - before == paid and paid > 0, "taken apart, all the money back ($%d)" % paid)
+	_check(not bot.is_own() and em.money - before == paid and paid > 0, "taken apart, all the money back ($%d of $%d)" % [em.money - before, paid])
 	_check(bot._run.sim == null and bot._pieces.is_empty() and not fm.packaging_lines.values()[0].has("own"), "the ready-made line again")
 	if vmm.is_moving:
 		vmm.cancel_move()

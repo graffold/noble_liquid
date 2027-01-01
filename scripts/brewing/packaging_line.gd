@@ -114,7 +114,7 @@ func _hire(sim: LineSim) -> void:
 ## Back to the ready-made machine, and all the money back. It's a good bit longer than the
 ## filler was: if it doesn't fit where it stands, the player puts it somewhere else.
 func take_apart() -> void:
-	OwnLineBuilder.settle(own.merged({"belts": [], "levels": {}}, true), get_node("/root/EconomyManager"))
+	OwnLineBuilder.settle({"belts": [], "levels": {}, "paid": own.get("paid", 0)}, get_node("/root/EconomyManager"))
 	keep_own({})
 	var here := Rect2(global_position + reserved_rect().position, reserved_rect().size)
 	var vmm := get_node("/root/VesselMoveManager")
@@ -123,6 +123,7 @@ func take_apart() -> void:
 
 # People taking pallets to and from it (LineSim.JOBS "empties" and "cases").
 var _runners: Array = []
+const AIR_SPOILS := 0.2          # what beer loses with air in every bottle
 var trip_problem := {}           # why the last one couldn't go, by job
 
 ## The pallet place at one end of the line, or null.
@@ -1975,6 +1976,13 @@ func _stamp_beer_data(pallet: Pallet) -> void:
 		var prof := FlavorProfile.from_dict(data["flavor_profile"])
 		var appeal = FlavorAppealCalculator.evaluate(prof, 0.0, fk.bridge_set())
 		fk.record_brew(prof, appeal.coherence >= 0.75)
+
+	# Missed by the purge, or not closed on foam: there is air in them, and the beer suffers for it.
+	var air := _run.sim.air_share() if _run.sim != null else 0.0
+	if air > 0.02:
+		score *= 1.0 - AIR_SPOILS * air
+		grade_str = BeerQualityCalculator._grade_from_score(score)
+		data["air_share"] = air
 
 	data["packaged_date"]   = date_str
 	data["packaging_line"]  = line_name
