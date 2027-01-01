@@ -8,9 +8,11 @@
 #   belt_<w|n>_h, _v      48 game px of wide / narrow belt running across, and up the screen
 #   belt_<w|n>_<en|es|wn|ws>   a corner, by the two sides it joins
 #   leg                   the tall leg OwnLineArt cuts to length under a belt
-#   table                 a round table
+#   table, table_big      a round table
 #   twist drum grip grip_rinse switchback spiral vacuum     ways down from the pallet (LineSim.DROPS)
-#   labeler_1 _2 _3       wrap-around, cold glue, shrink sleeve (LineSim.LEVELS); eye = the queue sensor
+#   labeler_1 ... _6      wrap-around, cold glue, shrink sleeve, hot glue, rotary, printer (LineSim.LEVELS); eye = the queue sensor
+#   packer_3              the packing table the player builds (its parts close up: build_pack_cell.py)
+#   <machine>_v           the same standing up and down the screen; filler_v_<bot|can>, and its _heads to go over the bottles
 #   bench, bench_<purge|fill|cap>, head_<purge|fill|cap|seam>     one 12 px slot of the filler, close up
 #   belt_<w|n>_slide_h, _v     the steel chute of the gravity slide
 #   unload                the table that takes the top layer off a pallet, at the pallet's height
@@ -23,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_cellar_gear as g
 import build_stills as st
 from build_cellar_gear import box, cyl, mat
+from mathutils import Matrix
 from PIL import Image
 
 BIG = 2.5                                 # the filler's heads are seen this much closer (OwnLineMenu)
@@ -126,9 +129,13 @@ def unload():
     return 2.6, 5.4
 
 
-def table():
+def table_big():
+    return table(66)                      # LineSim.BIG_R
+
+
+def table(size=42):
     """A round table turning slowly: bottles waiting their turn go round on it."""
-    r = 42 * M                            # LineSim.TABLE_R
+    r = size * M                          # LineSim.TABLE_R
     cyl((0, 0, 0), (0, 0, BELT - .10), .10, g.steel())
     cyl((0, 0, 0), (0, 0, .03), .34, g.dsteel(), bev=.01)
     cyl((0, 0, BELT - .10), (0, 0, BELT - .02), r, g.steel(), bev=.01)
@@ -136,7 +143,7 @@ def table():
     for k in (.35, .68):
         g.tor((0, 0, BELT), r * k, .006, g.dsteel())
     g.tor((0, 0, BELT + .045), r, .014, g.steel())
-    return 2.8, 4.0
+    return 2.8 * size / 42, 4.0 * size / 42
 
 
 def helix(r, turns, start, n, z0=HIGH, z1=BELT):
@@ -330,6 +337,131 @@ def labeler_3():
     return 2.4, 5.4
 
 
+def labeler_0():
+    """Hand-fed: a tilted roll and one pad, for someone to feed bottles past."""
+    frame(.30)
+    cyl((-.04, .30, BELT + .55), (-.04, .16, BELT + .55), .20, g.white(), bev=.01)
+    cyl((-.04, .16, BELT + .55), (-.04, .13, BELT + .55), .06, g.black())
+    box((.18, .20, BELT + .20), (.08, .10, .34), mat("lineblue", (.26, .50, .78), 0, .45), .02)
+    box((-.04, .30, BELT + .30), (.06, .06, .5), g.steel(), .008)
+    return 2.4, 5.0
+
+
+def labeler_4():
+    """Hot glue wrap: a tall reel of film, a heated glue tank and its hose."""
+    frame(.34)
+    amber = mat("glue", (.93, .72, .34), 0, .35)
+    cyl((-.20, .26, BELT + .10), (-.20, .26, BELT + .72), .17, mat("film", (.86, .90, .84), 0, .25), bev=.01)
+    cyl((-.20, .26, BELT + .72), (-.20, .26, BELT + .80), .05, g.black())
+    cyl((.04, .22, BELT + .05), (.04, .22, BELT + .60), .06, g.steel(), bev=.01)
+    box((.28, .24, BELT + .34), (.22, .20, .56), mat("lineorange", (.86, .46, .16), 0, .45), .03)
+    box((.28, .13, BELT + .42), (.12, .01, .12), amber, .004)
+    g.tube([(.28, .24, BELT + .60), (.24, .22, BELT + .82), (.10, .20, BELT + .78), (.05, .18, BELT + .55)], .02, g.black())
+    return 2.4, 5.0
+
+
+def labeler_5():
+    """Rotary: a wheel with six places, and the label head behind it."""
+    w = 50 * M
+    blue = mat("lineblue", (.26, .50, .78), 0, .45)
+    box((0, .04, .44), (w, .84, .76), blue, .03)
+    box((0, 0, BELT - .05), (w, .86, .08), g.steel(), .012)
+    box((0, 0, BELT - .002), (w, 14 * M, .012), g.black(), 0)
+    cyl((0, .10, BELT - .02), (0, .10, BELT + .012), .36, g.dsteel(), bev=.006)
+    cyl((0, .10, BELT), (0, .10, BELT + .95), .10, g.steel(), bev=.01)
+    cyl((0, .10, BELT + .86), (0, .10, BELT + 1.0), .34, blue, bev=.03)
+    for k in range(6):
+        a = math.tau * k / 6 + .26
+        cyl((.27 * math.cos(a), .10 + .27 * math.sin(a), BELT + .70), (.27 * math.cos(a), .10 + .27 * math.sin(a), BELT + .88), .035, g.steel())
+    cyl((.30, .40, BELT + .10), (.30, .40, BELT + .62), .13, g.white(), bev=.01)
+    box((w / 2 - .12, -.44, BELT - .26), (.18, .03, .14), mat("lcd", (.45, .85, .95), 0, .3), .006)
+    return 2.4, 5.4
+
+
+def labeler_6():
+    """Printer: a clean white hood with four ink colours along the top."""
+    frame(.30)
+    box((0, .20, BELT + .62), (44 * M, .30, .62), g.white(), .05)
+    box((0, .04, BELT + .46), (30 * M, .06, .20), g.black(), .01)
+    for i, c in enumerate(((.10, .62, .78), (.82, .16, .46), (.95, .80, .16), (.14, .14, .16))):
+        x = (-13.5 + 9 * i) * M
+        cyl((x, .22, BELT + .92), (x, .22, BELT + 1.14), .055, mat(f"ink{i}", c, 0, .25), bev=.01)
+    box((.22, .045, BELT + .74), (.16, .01, .10), mat("lcd", (.45, .85, .95), 0, .3), .003)
+    return 2.4, 5.4
+
+
+def packer():
+    """The packing table: a press bar at the back and a flat place to stand cases."""
+    w = 50 * M
+    box((0, 0, BELT - .05), (w, .84, .08), g.steel(), .012)
+    for x in (-w / 2 + .06, w / 2 - .06):
+        for y in (-.36, .36):
+            cyl((x, y, 0), (x, y, BELT - .08), .028, g.steel())
+    box((-.10, 0, BELT - .002), (30 * M, 14 * M, .012), g.black(), 0)
+    kraft = mat("kraft", (.78, .60, .40), 0, .7)
+    for i in range(3):
+        box((-.08, .30, BELT + .03 + i * .05), (.50, .16, .045), kraft, .004)
+    cyl((.34, .34, BELT), (.34, .34, BELT + .52), .03, g.steel())
+    box((.22, .34, BELT + .50), (.30, .08, .06), mat("lineyellow", (.95, .74, .12), 0, .4), .01)
+    return 2.4, 5.0
+
+
+def packer_3():
+    """The packing table the player builds: a steel top with a pusher, a stop, a sensor and the control box."""
+    w = 50 * M
+    box((0, 0, BELT - .05), (w, .84, .08), g.steel(), .012)
+    for x in (-w / 2 + .06, w / 2 - .06):
+        for y in (-.36, .36):
+            cyl((x, y, 0), (x, y, BELT - .08), .028, g.steel())
+    yellow = mat("lineyellow", (.95, .74, .12), 0, .4)
+    box((-.12, .32, BELT + .07), (.12, .20, .12), mat("lineblue", (.26, .50, .78), 0, .45), .015)
+    cyl((-.12, .24, BELT + .07), (-.12, .16, BELT + .07), .016, g.steel())
+    box((-.12, .15, BELT + .08), (.34, .03, .12), yellow, .006)
+    cyl((-.38, -.12, BELT), (-.38, -.12, BELT + .20), .022, mat("stopred", (.84, .20, .15), 0, .4))
+    cyl((.10, .30, BELT), (.10, .30, BELT + .26), .014, g.steel())
+    box((.10, .29, BELT + .28), (.07, .07, .08), mat("darksteel", (.30, .33, .37), 0, .5), .01)
+    box((.33, .32, BELT + .34), (.20, .13, .30), mat("cabinet", (.60, .66, .72), 0, .45), .015)
+    cyl((.33, .34, BELT), (.33, .34, BELT + .22), .022, g.steel())
+    box((.33, .25, BELT + .40), (.13, .01, .08), mat("lcd", (.45, .85, .95), 0, .3), .003)
+    return 2.4, 5.0
+
+
+# Machines standing up and down the screen: the filler on its own, the rest are the ones above
+# turned a quarter, tall side to the right.
+def filler_v(can, heads):
+    long, y = (100 if can else 75) * M, 0
+    blue = mat("lineblue", (.26, .50, .78), 0, .45)
+    n = 6
+    ys = [(long / 2 - 18 * M - i * (long - 36 * M) / (n - 1)) for i in range(n)]
+    if heads:                                 # hang over the bottles, so they're drawn after them
+        box((.05, 0, BELT + 1.16), (.16, long - 14 * M, .14), g.steel(), .02)
+        for v in ys:
+            cyl((0, v, BELT + .94), (0, v, BELT + 1.10), .034, g.dsteel(), .044)
+        for v in ys[::2]:
+            cyl((.08, v, BELT + 1.18), (.36, v, BELT + 1.18), .022, g.steel())
+        return 2.8, 6.0
+    box((.03, 0, .44), (.86, long, .78), blue, .03)
+    box((0, 0, BELT - .05), (.90, long, .08), g.steel(), .012)
+    box((0, 0, BELT - .002), (20 * M, long, .012), g.black(), 0)
+    for x in (-11 * M, 11 * M):
+        cyl((x, -long / 2, BELT + .09), (x, long / 2, BELT + .09), .012, g.steel())
+    box((.38, 0, BELT + .72), (.07, long, 1.40), g.steel(), .015)
+    cyl((.30, long / 2 - .16, BELT + 1.18), (.30, -long / 2 + .16, BELT + 1.18), .07, mat("pipefill", (.86, .58, .16), 0, .35), bev=.01)
+    box((-.40, -long / 2 + .16, BELT - .20), (.03, .18, .14), mat("lcd", (.45, .85, .95), 0, .3), .006)
+    return 2.8, 6.0
+
+
+def upright(make):
+    """The same thing, a quarter turn round: what faced the back faces right."""
+    def turned():
+        size = make()
+        g.bpy.context.view_layer.update()
+        for o in list(g.bpy.context.scene.objects):
+            o.matrix_world = Matrix.Rotation(-math.pi / 2, 4, "Z") @ o.matrix_world
+        return 2.8, size[1]
+    return turned
+
+
 def eye():
     """A sensor on a post, looking across the belt."""
     cyl((0, 0, 0), (0, 0, BELT + .20), .022, g.steel())
@@ -424,9 +556,14 @@ if __name__ == "__main__":
     if not todo or "unload" in todo:
         g.render("unload", OUT, unload)
         st.feather(OUT / "unload.png")
-    for n, f in {"table": table, "twist": twist, "drum": drum, "grip": grip, "grip_rinse": grip_rinse, "switchback": switchback,
+    standing = {f"{k}_v": upright(f) for k, f in {"unload": unload, "packer": packer, "packer_3": packer_3, "labeler_0": labeler_0, "labeler_1": labeler_1, "labeler_2": labeler_2,
+                                                  "labeler_3": labeler_3, "labeler_4": labeler_4, "labeler_5": labeler_5, "labeler_6": labeler_6}.items()}
+    for k, can in (("bot", False), ("can", True)):
+        standing[f"filler_v_{k}"] = lambda can=can: filler_v(can, False)
+        standing[f"filler_v_{k}_heads"] = lambda can=can: filler_v(can, True)
+    for n, f in (standing | {"table": table, "table_big": table_big, "twist": twist, "drum": drum, "grip": grip, "grip_rinse": grip_rinse, "switchback": switchback,
                  "spiral": spiral, "vacuum": vacuum,
-                 "labeler_1": labeler_1, "labeler_2": labeler_2, "labeler_3": labeler_3, "eye": eye}.items():
+                 "labeler_1": labeler_1, "labeler_2": labeler_2, "labeler_3": labeler_3, "labeler_4": labeler_4, "labeler_5": labeler_5, "labeler_6": labeler_6, "packer_3": packer_3, "eye": eye}).items():
         if not todo or n in todo:
             g.render(n, OUT, f)
             st.feather(OUT / f"{n}.png")

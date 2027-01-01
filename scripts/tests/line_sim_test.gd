@@ -35,12 +35,19 @@ func _line(lens: Array, lv := {}, opts := {}) -> LineSim:
 
 ## Bottles a game minute, once it's been going a while.
 func _rate(what: String, s: LineSim, secs := 150.0) -> float:
-	s.step(minf(40.0, secs))
+	_run(s, minf(40.0, secs))
 	var from: int = s.live["cases"]
-	s.step(secs)
+	_run(s, secs)
 	var r := s.per_minute((int(s.live["cases"]) - from) / secs)
 	print("  %-26s %.1f/min  slowest %s  falls %d  jams %d  | %s" % [what, r, s.slowest(), s.live["falls"], s.live["jams"], s.hint()])
 	return r
+
+## With someone taking samples to the lab, so the fill heads stay right.
+func _run(s: LineSim, secs: float) -> void:
+	while secs > 0.0:
+		s.step(minf(secs, 10.0))
+		s.live["drift"] = 0
+		secs -= 10.0
 
 func _init() -> void:
 	# ── The bottleneck moves ──

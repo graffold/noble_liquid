@@ -336,7 +336,7 @@ func _pass() -> void:
 		var state: Dictionary = load("res://scripts/automation/cip_pathway.gd").new_state(1, false)
 		load("res://scripts/automation/cip_pathway_menu.gd").open(["cip_pathway", 0.0, 0.0, false, state])
 		return current_scene.get_node("HotWaterTankMenu"))
-	for page in ["filler", "unload", "labeler", "packer", "belt0", "belt2", "ways down"]:
+	for page in ["filler", "unload", "labeler", "packer", "belt0", "belt2", "ways down", "crew"]:
 		await _run("set up your own bottling line: " + page, "res://scripts/brewing/own_line_menu.gd", func():
 			var pl = current_scene.find_child("Bottler", true, false)
 			pl.keep_own({"placed": true, "paid": 0, "levels": {}, "unload": [-260.0, -120.0, false], "labeler": [250.0, 0.0, false], "packer": [372.0, 0.0, false],
@@ -345,6 +345,16 @@ func _pass() -> void:
 			p.pick("belt0" if page == "ways down" else page)
 			if page == "ways down":
 				p._show_ways(true)
+			return p)
+	for part in ["nothing picked", "a counter picked"]:
+		await _run("build a packing table: " + part, "res://scripts/brewing/pack_cell_menu.gd", func():
+			var pl = current_scene.find_child("Bottler", true, false)
+			pl.keep_own({"placed": true, "paid": 0, "levels": {"packer": 3}, "unload": [-260.0, -120.0, false], "labeler": [250.0, 0.0, false], "packer": [372.0, 0.0, false],
+				"belts": [LineSim.new_belt([[-260.0, -120.0], [-160.0, -120.0], [-160.0, 0.0], [-37.5, 0.0]], 3), LineSim.new_belt([[37.5, 0.0], [225.0, 0.0]], 3), LineSim.new_belt([[275.0, 0.0], [347.0, 0.0]])]})
+			var p = load("res://scripts/brewing/pack_cell_menu.gd").open(pl)
+			p._example()
+			if part != "nothing picked":
+				p.put("counter", Vector2i(2, 3))
 			return p)
 	for state in ["the pot is empty", "a wash and a test are ready"]:
 		await _run("moonshine still: " + state, "res://scripts/forest/moonshine_still.gd", func():
