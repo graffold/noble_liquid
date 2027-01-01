@@ -34,6 +34,8 @@ var half := 37.5                   # half the filler
 var glow := -1                     # a belt to show off (the panel is on it)
 var ghost: Array = []              # floor rects being offered (OwnLineBuilder)
 var ghost_ok := true
+var advice: Array = []            # floor rects of a layout shown to someone new (OwnLineBuilder)
+var advice_at := Vector2.INF       # ...and where the next click goes
 var bench := false                 # show just the filler, close up
 var mark := Rect2()                # a machine to show off
 var show_people := true
@@ -244,7 +246,7 @@ func along(i: int, s: float) -> Array:
 func _process(delta: float) -> void:
 	if running:
 		_t += delta
-	if running or not ghost.is_empty() or glow >= 0:
+	if running or not ghost.is_empty() or glow >= 0 or not advice.is_empty():
 		queue_redraw()
 
 func _add(y: float, what: Callable) -> void:
@@ -269,6 +271,9 @@ func _draw() -> void:
 			if f[0] == "pad":
 				draw_rect(f[1], Color(0.35, 0.65, 1.0, 0.18))
 				draw_rect(f[1], Color(0.35, 0.65, 1.0, 0.7), false, 2.0)
+	for r: Rect2 in advice:
+		draw_rect(r, Color(NLStyle.SKY, 0.12))
+		draw_rect(r, Color(NLStyle.SKY, 0.6), false, 1.5)
 	for r: Rect2 in ghost:
 		draw_rect(r, Color(0.35, 0.9, 0.4, 0.35) if ghost_ok else Color(0.95, 0.3, 0.25, 0.35))
 		draw_rect(r, Color(0.35, 0.9, 0.4, 0.9) if ghost_ok else Color(0.95, 0.3, 0.25, 0.9), false, 2.0)
@@ -296,6 +301,10 @@ func _draw() -> void:
 	_items.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
 	for it: Array in _items:
 		(it[2] as Callable).call()
+	if advice_at != Vector2.INF:
+		var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)
+		draw_circle(advice_at, 5.0, NLStyle.GOLD)
+		draw_arc(advice_at, 15.0 + 5.0 * beat, 0.0, TAU, 32, Color(NLStyle.GOLD, 1.0 - 0.5 * beat), 3.0, true)
 
 # ── Belts ─────────────────────────────────────────────────────────
 
