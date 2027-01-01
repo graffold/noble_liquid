@@ -18,8 +18,8 @@ const DESTINATIONS := [
 	["🚚 The Heights 2.0  ·  daily deliveries", NH_SCENE],
 	["🚚 Maple Meadows  ·  daily deliveries", MAPLE_SCENE],
 ]
-## Always on the car's first menu, any day, with or without orders (user 12-28).
-const BOROUGHS := [["Maple Meadows", MAPLE_SCENE], ["The Heights", NH_SCENE]]
+## Always on the car's first menu, any day, with or without orders (user 12-28): name, scene, daily route.
+const BOROUGHS := [["Maple Meadows", MAPLE_SCENE, "mm"], ["The Heights", NH_SCENE, "nh"]]
 
 const VDB := preload("res://scripts/data/delivery_vehicle_database.gd")
 
@@ -124,7 +124,7 @@ func _open_menu() -> void:
 				continue
 			var path: String = DeliveryRoutes.DAILY_MAPS[map]["scene"] if nh else HEIGHTS_SCENE
 			var where: String = DeliveryRoutes.DAILY_MAPS[map]["name"] if nh else "The Heights"
-			var loaded: bool = _packed_pieces(dr) > 0 and dr.plan_stops(nh).any(func(s): return s["status"] == "loaded")
+			var loaded: bool = _is_loaded(dr, nh)
 			var stops_text: String = "%d stop%s to go" % [open_n, "" if open_n == 1 else "s"]
 			var b: Button = null
 			if loaded:
@@ -183,7 +183,7 @@ func _take_in_hand(map: String) -> void:
 func _destinations() -> Array:
 	return DESTINATIONS.filter(func(d): return d[1] == NH_SCENE or not OS.has_feature("demo"))
 
-## Maple Meadows or The Heights, side by side: go for a drive there now. Returns the first button.
+## Maple Meadows or The Heights, side by side: each opens its own menu. Returns the first button.
 ## The friends' demo only has The Heights, so there's nothing to choose (null).
 func _add_boroughs(box: Control) -> Button:
 	if OS.has_feature("demo"):
@@ -195,7 +195,7 @@ func _add_boroughs(box: Control) -> Button:
 		var b := _button(d[0], row)
 		b.custom_minimum_size = Vector2(206, 52)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.pressed.connect(_go.bind(d[1]))
+		b.pressed.connect(_open_borough.bind(d))
 		if first == null:
 			first = b
 	box.add_child(row)
@@ -214,6 +214,11 @@ func _add_destinations(dests: Array, box: Control) -> Button:
 
 ## Not delivering: the test track, other maps, other breweries.
 func _open_elsewhere(dests: Array) -> void:
+	var box := _sub_menu("Where do you want to drive?")
+	_finish_sub_menu(box, _add_destinations(dests, box))
+
+## An empty menu one step in from the first one.
+func _sub_menu(heading: String) -> VBoxContainer:
 	_hide_menu()
 	_new_layer()
 	var dim := ColorRect.new()
@@ -226,14 +231,71 @@ func _open_elsewhere(dests: Array) -> void:
 	box.add_theme_constant_override("separation", 8)
 	panel.add_child(box)
 	var title := Label.new()
-	title.text = "Where do you want to drive?"
+	title.text = heading
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 26)
 	box.add_child(title)
-	var first := _add_destinations(dests, box)
+	return box
+
+func _finish_sub_menu(box: Control, first: Button) -> void:
 	_button("← Back", box).pressed.connect(func(): _hide_menu(); _open_menu())
+	var panel : Control = box.get_parent()
 	panel.position = ((get_viewport().get_visible_rect().size - panel.get_combined_minimum_size()) * 0.5).max(Vector2(0, 8))
 	first.grab_focus()
+
+## One borough (user 12-29: "i hit maple meadows but dont pick the car or get deliveries"):
+## its deliveries first, or just pick a car and drive.
+func _open_borough(place: Array) -> void:
+	var map: String = place[2]
+	var box := _sub_menu(place[0])
+	var first : Button = null
+	var dr = get_node_or_null("/root/DeliveryRoutes")
+	if dr:
+		dr.daily_map = map
+		dr.ensure_nh_today()
+		var open_n: int = dr.plan_stops(true).size()
+		var stops_text: String = "%d stop%s to go today" % [open_n, "" if open_n == 1 else "s"]
+		if open_n > 0 and _is_loaded(dr, true):
+			_note(box, stops_text + "\nYour car is loaded and ready.")
+			first = _button("🚚 Drive the route", box)
+			first.pressed.connect(_go.bind(place[1]))
+			_button("Change the route, car or load", box).pressed.connect(_open_tickets.bind(true, true))
+		elif open_n > 0 and _beer_to_load(dr, true):
+			_note(box, stops_text + "\nOrders  →  Route  →  Car  →  Load  →  Drive")
+			first = _button("📒 Start today's deliveries", box)
+			first.pressed.connect(_open_tickets.bind(true, true))
+		elif open_n > 0:
+			_note(box, stops_text + "\nNo packaged beer to load yet: fill some kegs or cases first.")
+			first = _button("📒 Look at today's orders", box)
+			first.pressed.connect(_open_tickets.bind(true))
+		elif dr.can_ask_for_orders(map):
+			_note(box, "Nobody here has a delivery booked for today.")
+			first = _button("📞 Ask around for orders", box)
+			first.pressed.connect(func():
+				dr.ask_for_orders(map)
+				_open_borough(place))
+		else:
+			_note(box, "Today's deliveries are all done. Nice work!")
+	var free := _button("🚗 Just drive: pick a car", box)
+	free.pressed.connect(_pick_and_go.bind(place))
+	_finish_sub_menu(box, first if first != null else free)
+
+## No deliveries, just a drive: pick the car, then go.
+func _pick_and_go(place: Array) -> void:
+	_hide_menu()
+	var dr = get_node_or_null("/root/DeliveryRoutes")
+	if dr == null:
+		_go(place[1])
+		return
+	var cs := CarSelectScreen.new()
+	add_child(cs)
+	cs.picked.connect(func(i: int):
+		dr.set_van_vehicle(i)
+		_go(place[1]))
+	cs.cancelled.connect(func():
+		get_tree().paused = true         # closing the picker un-pauses
+		_open_borough(place))
+	cs.open(int(dr.van_vehicle), (dr.van_pallets as Array).size(), "Drive this car")
 
 func _note(box: Control, text: String) -> void:
 	var l := Label.new()
@@ -400,6 +462,9 @@ func _pick_and_load(nh: bool = false) -> void:
 		_open_packer(nh))
 	cs.cancelled.connect(_plan_route.bind(nh, true))
 	cs.open(int(dr.van_vehicle), (dr.van_pallets as Array).size(), "Next: load this car")
+
+static func _is_loaded(dr, nh: bool) -> bool:
+	return _packed_pieces(dr) > 0 and dr.plan_stops(nh).any(func(s): return s["status"] == "loaded")
 
 static func _packed_pieces(dr) -> int:
 	var n := 0
