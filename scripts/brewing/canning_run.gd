@@ -434,7 +434,7 @@ func _case_made() -> void:
 
 # ── The people on it ──
 
-const STAFF_EDGE := 0.35       # how much quicker than a hired hand someone who knows packaging inside out is
+const LOW_PALLET := 100.0      # cases' worth of empties that still counts as plenty
 var _owed := 0.0               # hired hands' pay, taken an hour's worth at a time
 
 ## Who's working: hired hands ("") or your own staff, who are quicker the better they know packaging.
@@ -445,7 +445,7 @@ func meet_crew() -> void:
 		if id != "" and StaffRoster.get_employee(id) == null:
 			sim.own["crew"][n] = ""                    # they've left: a hired hand steps in
 			id = ""
-		sim.hands.append(1.0 + STAFF_EDGE * LearningSystem.skill("packaging_do", id) / 100.0 if id != "" else 1.0)
+		sim.hands.append(1.0 + LineStock.STAFF_EDGE * LearningSystem.skill("packaging_do", id) / 100.0 if id != "" else 1.0)
 
 func hired_hands() -> int:
 	return sim.own["crew"].count("")
@@ -453,7 +453,9 @@ func hired_hands() -> int:
 ## Dollars an hour for everyone who's hired in.
 func pay_rate() -> float:
 	var lead := sim.lead()
-	return hired_hands() * LineSim.HAND_PAY + (LineSim.LEAD_PAY - LineSim.HAND_PAY if lead >= 0 and sim.own["crew"][lead] == "" else 0.0)
+	var driver := sim.driver()
+	return hired_hands() * LineSim.HAND_PAY + (LineSim.LEAD_PAY - LineSim.HAND_PAY if lead >= 0 and sim.own["crew"][lead] == "" else 0.0) \
+		+ (LineSim.DRIVER_PAY - LineSim.HAND_PAY if driver >= 0 and sim.own["crew"][driver] == "" else 0.0)
 
 func _pay_crew(game_seconds: float) -> void:
 	meet_crew()
@@ -467,6 +469,7 @@ func use_sim(s: LineSim) -> void:
 	sim = s
 	if sim != null:
 		sim.take_empty = _take_empties
+		sim.empties_left = _empties_left
 		sim.take_beer = _take_beer
 		sim.give_case = _give_case
 		meet_crew()
@@ -490,6 +493,12 @@ func _take_empties() -> bool:
 	_told.erase("empties")
 	input_pallet.unload_cargo(units_per_case())
 	return true
+
+## How much there is left to unload: 1.0 until the last pallet runs down.
+func _empties_left() -> float:
+	if input_pallet == null or not reserve_input_pallets.is_empty():
+		return 1.0
+	return clampf(float(input_pallet.cargo_qty) / units_per_case() / LOW_PALLET, 0.0, 1.0)
 
 func _take_beer() -> bool:
 	if _src_pints() <= 0.0 or _src_draw_pints(pints_per_case()) < pints_per_case() * 0.5:

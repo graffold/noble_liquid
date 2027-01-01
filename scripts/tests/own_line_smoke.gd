@@ -86,6 +86,7 @@ func _upright(host: Node, can, beer: Beer) -> void:
 	menu._give_job("packer", 0)
 	menu._give_job("cases", 0)
 	menu._give_job("empties", 1)
+	menu._give_job("empties", 0)              # whoever unloads has it on a new line
 	menu._give_job("unload", 1)
 	_check(can._run.sim.jobs_of(0) == ["unload", "packer", "cases"] and can._run.sim.who_does("unload") == [0, 1], "jobs shared out by the player")
 	var staff := Employee.new()
@@ -142,6 +143,43 @@ func _upright(host: Node, can, beer: Beer) -> void:
 			break
 	_check(int(sim.live["drift"]) < LineSim.SAMPLE_EVERY and sim.person(2)["away"] != "samples", "...and back, with the fill heads set right")
 	sim.toggle_lead(2)
+	var storage := Node2D.new()
+	host.add_child(storage)
+	storage.global_position = can.global_position + Vector2(-420, 400)
+	storage.add_to_group("keg_storage_manager")
+	# labels have run out: whoever labels walks to the storage for a box of rolls
+	sim.live["stock"]["rolls"] = 0
+	sim.live["roll"] = 0
+	for i in 200:
+		can._run.tick_second(1.0)
+		if can._runners.any(func(r: Node2D) -> bool: return r.trip == "labels"):
+			break
+	_check(can._runners.any(func(r: Node2D) -> bool: return r.trip == "labels"), "off for more labels: %s" % [can.trip_problem])
+	for i in 4000:
+		await physics_frame
+		if not can._runners.any(func(r: Node2D) -> bool: return r.trip == "labels"):
+			break
+	_check(int(sim.live["stock"]["rolls"]) > 0, "...and back with %d rolls" % int(sim.live["stock"]["rolls"]))
+	# a forklift driver brings the next pallet
+	sim.toggle_driver(2)
+	_check(can._run.pay_rate() == was_pay + LineSim.DRIVER_PAY, "a hired driver costs $%d an hour" % LineSim.DRIVER_PAY)
+	var old = can.slot_at(false)["pallet"] if can.slot_at(false).get("pallet") != null else spare
+	var next = _pallet(host, can.global_position + Vector2(-500, 260), "empty_cans_bulk")
+	old.unload_cargo(old.cargo_qty)
+	var on_forks := false
+	for i in 4000:
+		if i % 10 == 0:
+			can._run.tick_second(1.0)
+		await physics_frame
+		for r: Node2D in can._runners:
+			if r.drives() and r.carried == next:
+				on_forks = on_forks or next.global_position.distance_to(r.global_position) > 60.0
+		if can._seated_slot(next) != null:
+			break
+	await _wait(60)
+	var off: float = next.global_position.distance_to(can.global_position + can._in_pad_offsets()[0])
+	_check(on_forks and can._seated_slot(next) != null and not next.is_being_moved and off < 3.0, "the driver set the next pallet down in its place: %.0f off %s" % [off, can.trip_problem])
+	sim.toggle_driver(2)
 	sim.drop_person()
 	can._run.stop("test")
 	root.get_node("StaffRoster").employees.erase("emp_test")
@@ -264,6 +302,7 @@ func _run() -> void:
 	# ── Running it ──
 	var beer := Beer.new()
 	host.add_child(beer)
+	bot.own["jobs"]["empties"] = []           # this time the player brings every pallet
 	var empties = _pallet(host, bot.global_position + bot._in_pad_offsets()[0], "empty_bottles_bulk")
 	var had: int = empties.cargo_qty
 	bot._run.bbt = beer

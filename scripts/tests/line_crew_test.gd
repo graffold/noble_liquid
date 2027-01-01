@@ -76,8 +76,9 @@ func _people() -> void:
 	none.give_job("packer", 0)
 	none.step(20.0)
 	_check(int(none.live["cases"]) > 0, "two people can share a job")
-	# getting ahead before the start
-	var ahead := _shape(true, {})
+	# getting ahead before the start. The labels look after themselves, so it's the one
+	# who both unloads and packs that sets the pace
+	var ahead := _shape(true, {"labeler": 6})
 	ahead.belt(0)["pts"] = [[0, 0], [120, 0], [240, 0]]
 	ahead.belt(0)["table"] = 1
 	ahead.belt(0)["big"] = true
@@ -86,15 +87,15 @@ func _people() -> void:
 	ahead.live["prep"] = true
 	ahead.step(20.0)
 	_check(ahead.held("purge") == 0 and ahead._fullness(0) > 0.3, "the filler waits while the first belt fills up")
-	ahead.step(60.0)
+	ahead.step(20.0)
 	_check(not ahead.live["prep"] and ahead.has_beer(), "...then it starts")
 	var from: int = ahead.live["cases"]
+	ahead.step(80.0)
+	var quick := (int(ahead.live["cases"]) - from) / 80.0
 	ahead.step(40.0)
-	var quick := (int(ahead.live["cases"]) - from) / 40.0
-	ahead.step(120.0)
 	from = ahead.live["cases"]
-	ahead.step(60.0)
-	_check(quick > (int(ahead.live["cases"]) - from) / 60.0, "being ahead makes it quicker, until it runs out")
+	ahead.step(160.0)
+	_check(quick > (int(ahead.live["cases"]) - from) / 160.0 * 1.1, "being ahead makes it quicker, until it runs out")
 	_rings()
 	# a hand for ten minutes
 	var help := _shape(false, {})

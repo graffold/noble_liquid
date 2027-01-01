@@ -34,6 +34,7 @@ var _hud: CanvasLayer
 var _text: Label
 var _btns: Dictionary = {}
 var _over: Button = null
+var _plan_for_them: Dictionary = {}  # the layout shown to someone new (LineLesson.PLANS)
 
 static func start(pl: PackagingLine, belt := -1) -> OwnLineBuilder:
 	var tree := pl.get_tree()
@@ -53,7 +54,7 @@ func _ready() -> void:
 	if draft.has("at"):
 		line.global_position = Vector2(draft["at"][0], draft["at"][1])
 	if draft.is_empty():
-		draft = {"belts": [], "levels": {}, "paid": 0, "crew": ["", "", ""], "jobs": {"unload": [0], "filler": [1], "labeler": [1], "packer": [2]}, "align": HeadAlign.fresh(line.line_type_export != PackagingLineSpec.CAN)}
+		draft = {"belts": [], "levels": {}, "paid": 0, "crew": ["", "", ""], "jobs": {"unload": [0], "filler": [1], "labeler": [1], "packer": [2], "empties": [0]}, "align": HeadAlign.fresh(line.line_type_export != PackagingLineSpec.CAN)}
 	if only >= 0:
 		_was_belt = draft["belts"][only].duplicate(true)
 		draft["belts"][only]["pts"] = [_was_belt["pts"][0]]
@@ -63,6 +64,7 @@ func _ready() -> void:
 	line.show_own(draft)                             # its own parts don't count as in the way
 	_look_round()
 	_build_hud()
+	_find_plan()
 	_show()
 
 func _process(_d: float) -> void:
@@ -411,7 +413,63 @@ func undo() -> void:
 func _show() -> void:
 	line.show_own(draft)
 	line.own_art().show_pads = _pads()
+	_show_plan()
 	_think()
+
+# ── Showing someone new where things could go ─────────────────────
+
+## The nearest spot where one of the simple layouts fits, or the one they're already following.
+func _find_plan() -> void:
+	_plan_for_them = {}
+	if only >= 0 or not LineLesson.tips_on(get_tree()) or stage() == "done":
+		return
+	var spots: Array = [Vector2.ZERO]
+	if stage() == "filler":
+		for y in range(-720, 721, 48):
+			for x in range(-720, 721, 48):
+				spots.append(Vector2(x, y))
+		spots.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.length_squared() < b.length_squared())
+	for off: Vector2 in spots:
+		for p: Dictionary in LineLesson.PLANS:
+			if LineLesson.follows(draft, p) and _plan_fits(LineLesson.layout(p, _half()), off):
+				_plan_for_them = {"at": off, "plan": p}
+				return
+
+func _plan_fits(whole: Dictionary, off: Vector2) -> bool:
+	return _plan_floor(whole).all(func(f: Array) -> bool:
+		var w := Rect2((f[1] as Rect2).position + off + line.global_position, (f[1] as Rect2).size).grow(-1.0)
+		return _bounds.encloses(w) and not (_solid + (_strays if f[0] == "pad" else _pallets)).any(func(o: Rect2) -> bool: return w.intersects(o)))
+
+func _plan_floor(whole: Dictionary) -> Array:
+	return [["filler", _filler_box(), -1]] + OwnLineArt.floor_of(whole, _pads())
+
+## The next click the plan wants, or INF.
+func plan_click() -> Vector2:
+	if _plan_for_them.is_empty() or stage() == "done":
+		return Vector2.INF
+	return _plan_for_them["at"] if stage() == "filler" else LineLesson.next_click(draft, _plan_for_them["plan"])
+
+func _show_plan() -> void:
+	var art := line.own_art()
+	art.advice = []
+	art.advice_at = Vector2.INF
+	if only >= 0 or not LineLesson.tips_on(get_tree()):
+		return
+	var on_it: bool = not _plan_for_them.is_empty() and (stage() == "filler" or LineLesson.follows(draft, _plan_for_them["plan"]))
+	if stage() != "filler" and (not on_it or _plan_for_them["at"] != Vector2.ZERO):
+		_find_plan()                                 # they went their own way: does another one fit?
+	if _plan_for_them.is_empty() or stage() == "done":
+		return
+	for f: Array in _plan_floor(LineLesson.layout(_plan_for_them["plan"], _half())):
+		art.advice.append(Rect2((f[1] as Rect2).position + _plan_for_them["at"], (f[1] as Rect2).size))
+	art.advice_at = plan_click()
+	if stage() in ["join", "labeler", "packer"] and art.advice_at != Vector2.INF:
+		art.advice_at.y -= OwnLineArt.BELT * 0.5      # the belt is drawn above its floor
+
+func _toggle_tips() -> void:
+	LineLesson.set_tips(get_tree(), not LineLesson.tips_on(get_tree()))
+	_find_plan()
+	_show()
 
 # ── Paying for it, and stopping ───────────────────────────────────
 
@@ -436,6 +494,7 @@ static func price(d: Dictionary) -> int:
 		n += PackCell.price(d.get("cell", {}))
 	n += HeadAlign.price(d.get("align", {})) if not ring else 0
 	n += LineSim.STACKER_PRICE if d.get("stacker", false) else 0
+	n += LineStock.ROLLER_PRICE if d.get("roller", false) else 0
 	return roundi(n)
 
 ## Pay for what's new on `d`, or get money back for what's gone. False = can't afford it.
@@ -471,6 +530,7 @@ func _finish() -> void:
 	line.unfinished = {}
 	line.drafting = false
 	line.own_art().ghost = []
+	_hide_plan()
 	line.own_art().show_pads = 0
 	if line.global_position.distance_to(_was_at) > 1.0:
 		get_node("/root/VesselMoveManager")._disconnect_plumbing(line)
@@ -484,6 +544,7 @@ func stop() -> void:
 		_finish()
 		return
 	line.own_art().ghost = []
+	_hide_plan()
 	line.own_art().show_pads = 0
 	if only < 0 and draft.has("placed"):
 		draft["at"] = [line.global_position.x, line.global_position.y]
@@ -496,6 +557,10 @@ func stop() -> void:
 	if line.is_own():
 		line.keep_own(_was)
 	_leave()
+
+func _hide_plan() -> void:
+	line.own_art().advice = []
+	line.own_art().advice_at = Vector2.INF
 
 func _leave() -> void:
 	set_process_input(false)
@@ -571,10 +636,10 @@ func _build_hud() -> void:
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 8)
 	v.add_child(h)
-	for b: Array in [["undo", undo], ["machine", put_machine], ["table", put_table], ["turn", turn_it], ["done", stop]]:
+	for b: Array in [["undo", undo], ["machine", put_machine], ["table", put_table], ["turn", turn_it], ["tips", _toggle_tips], ["done", stop]]:
 		var btn := Button.new()
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.custom_minimum_size = Vector2(180, 36)
+		btn.custom_minimum_size = Vector2(110 if b[0] == "tips" else 180, 36)
 		btn.add_theme_font_size_override("font_size", 14)
 		btn.pressed.connect(b[1])
 		h.add_child(btn)
@@ -594,10 +659,18 @@ func _say() -> void:
 		"labeler": "Now the belt out of the filler. Room here keeps the filler going. Turn it back on itself to make a U, so people have less walking. Then put the labeler at its end.",
 		"packer": "Last belt, to the packing table. Close to the unload table, one person can do both.",
 		"done": "Your line is laid out. Undo takes it back a step at a time, from the end."}[st]
+	var tips := only < 0 and LineLesson.tips_on(get_tree())
+	if tips:
+		what = LineLesson.BUILD.get(st, what)
+		if st in ["labeler", "packer"] and plan_click() == Vector2.INF and not _plan_for_them.is_empty():
+			what = "That's far enough. Press Q to put the %s here." % ("labeler" if st == "labeler" else "packing table")
 	if pad:
+		what = what.replace("ress Q", "ress Y")
 		what = what.replace("Click", "Press A").replace("click", "press A")
 	_text.text = what + "\n" + (why if why != OK else "Belts and extras so far: $%d. You get it back if you take the line apart." % price(draft))
 	_text.add_theme_color_override("font_color", NLStyle.PEACH if why != OK else NLStyle.CHALK)
+	_btns["tips"].visible = only < 0
+	_btns["tips"].text = "Hide tips" if tips else "Show tips"
 	_btns["undo"].text = "Undo  (%s)" % ("X" if pad else "Right-click")
 	_btns["undo"].disabled = st == "filler" or (only >= 0 and _pts().size() < 2)
 	_btns["machine"].visible = st in ["labeler", "packer"]

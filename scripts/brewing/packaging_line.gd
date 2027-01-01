@@ -146,6 +146,8 @@ func _start_trip(what: String, who: int) -> bool:
 		return false
 	if what == "samples":
 		return _send_runner(what, who, "filler", "There's no way through to the lab.")
+	if LineStock.TRIPS.has(what):
+		return _send_runner(what, who, LineStock.TRIPS[what], "")
 	var s: Dictionary = slot_at(what == "cases")
 	if what == "empties" and s.pallet != null:         # the bare one goes on the pile for cases
 		var bare: Pallet = s.pallet
@@ -162,7 +164,8 @@ func _start_trip(what: String, who: int) -> bool:
 func _send_runner(what: String, who: int, from: String, no_go: String) -> bool:
 	var r := PalletRunner.send(self, what, who, global_position + _run.sim.stand(from))
 	if r == null:
-		trip_problem[what] = no_go
+		if no_go != "":
+			trip_problem[what] = no_go
 		trip_problem[what + "_again"] = Time.get_ticks_msec() + 3000
 		return false
 	trip_problem.erase(what)
@@ -191,6 +194,7 @@ func _send_runners_home() -> void:
 	if own.has("live"):
 		for p: Dictionary in own["live"].get("people", []):
 			p["away"] = ""
+			p["gone"] = 0.0
 
 func own_art() -> OwnLineArt:
 	return _art as OwnLineArt
@@ -559,12 +563,37 @@ const _GAME_S_PER_DAY       : float = 86400.0   # 24 × 3600
 
 func _process(delta: float) -> void:
 	_update_art_state(delta)
+	if is_own():
+		_teach(delta)
 	if _run == null or not _run.is_running:
 		return
 	var tm := get_node_or_null("/root/TimeManager")
 	var scale : float = tm.time_scale if tm else 1.0
 	var game_delta : float = delta * scale * (_GAME_S_PER_DAY / _REAL_S_PER_GAME_DAY)
 	_run.tick_second(game_delta)
+
+
+var _guide: LineGuide = null
+var _teach_t := 0.0
+
+## Tips for someone's first line, and a word when a goal is met (LineLesson).
+func _teach(delta: float) -> void:
+	_teach_t -= delta
+	if _teach_t > 0.0 or drafting:
+		return
+	_teach_t = 1.0
+	if _guide == null and LineLesson.tips_on(get_tree()) and not LineLesson.is_done(own, "run"):
+		_guide = LineGuide.new()
+		_guide.line = self
+		add_child(_guide)
+	if not _run.is_running or _run.sim == null:
+		return
+	for id: String in LineLesson.watch(_run.sim):
+		if id == "run":
+			LineLesson.set_tips(get_tree(), false)
+			_show_alert("Your line works! Want it better? Choose Set up your line, then What next?", true)
+		else:
+			_show_alert("Goal reached: %s." % LineLesson.goal(id)["name"], true)
 
 
 ## Legacy entry-point kept in case external code calls it directly.
