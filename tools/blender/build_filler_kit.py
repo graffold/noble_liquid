@@ -10,6 +10,7 @@
 #   gate, blade                        the line the row stops at (blade = the part that moves)
 #   star, star_post                    the middle of the wheel (a pocket points to the back), radius 1
 #   jet, froth_<bottle|can>            the middle of a mouth; foam_<bottle|can>: its own bottom
+#   motor_*, cam                       the middle of the shaft, which leaves the motor to the left
 #   eye                                the middle of the bed; the sensor stands at the front
 #   bottle, beer_bottle, crown, can, beer_can, lid     the middle of the bottom
 import math
@@ -173,6 +174,40 @@ def jet():
     cyl((0, .10, .22), (0, .06, .20), .05, black())
 
 
+def motor_air():
+    cyl((0, 0, -.42), (0, 0, .42), .20, steel(), bev=.03)
+    for z in (-.42, .42):
+        box((0, 0, z), (.46, .46, .10), dark(), .02)
+    cyl((-.42, 0, 0), (0, 0, 0), .07, steel())
+    g.tube([(0, -.18, .30), (.10, -.42, .40), (.10, -.42, .85)], .04, black())
+
+
+def motor_electric():
+    cyl((0, 0, 0), (.95, 0, 0), .34, tint("cap"), bev=.05)
+    for i in range(5):
+        cyl((.20 + i * .14, 0, 0), (.25 + i * .14, 0, 0), .375, tint("cap"))
+    cyl((.95, 0, 0), (1.05, 0, 0), .30, dark(), bev=.03)
+    cyl((-.35, 0, 0), (0, 0, 0), .08, steel())
+    box((.45, -.30, .22), (.34, .20, .24), dark(), .03)
+
+
+def motor_press():
+    cyl((.10, 0, 0), (1.45, 0, 0), .52, mat("k_press", (.72, .26, .18), 0, .4), bev=.07)
+    for i in range(7):
+        cyl((.35 + i * .15, 0, 0), (.41 + i * .15, 0, 0), .56, mat("k_press", (.72, .26, .18), 0, .4))
+    cyl((1.45, 0, 0), (1.58, 0, 0), .44, dark(), bev=.04)
+    cyl((-.45, 0, 0), (.10, 0, 0), .12, steel())
+    box((-.02, 0, 0), (.36, .74, .84), dark(), .05)
+    box((.80, -.46, .34), (.50, .26, .34), yellow(), .04)
+
+
+def cam():
+    """An egg-shaped disc on the shaft: turning it pushes the bar down."""
+    cyl((-.05, 0, 0), (.05, 0, 0), .19, steel(), bev=.01)
+    cyl((-.05, 0, .13), (.05, 0, .13), .13, steel(), bev=.01)
+    cyl((-.07, 0, 0), (.07, 0, 0), .07, dark())
+
+
 def white(): return mat("k_foam", (.97, .95, .88), 0, .8)
 
 
@@ -202,7 +237,7 @@ def froth_can(): froth(.29, [(-1.3, .30), (-2.2, .18), (-.4, .22)])
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 made = []
-pics = {f.__name__: f for f in (bed, rail, head_purge, head_fill, head_cap, head_seam, bell, gate, blade, eye, bottle, beer_bottle, crown, can, beer_can, lid, star, star_post, jet, foam_bottle, foam_can, froth_bottle, froth_can)}
+pics = {f.__name__: f for f in (bed, rail, head_purge, head_fill, head_cap, head_seam, bell, gate, blade, eye, bottle, beer_bottle, crown, can, beer_can, lid, star, star_post, jet, foam_bottle, foam_can, froth_bottle, froth_can, motor_air, motor_electric, motor_press, cam)}
 pics |= {f"back_{k}": (lambda k=k: back(k)) for k in ("purge", "fill", "cap")}
 for name, make in pics.items():
     was = set(bpy.data.objects)
