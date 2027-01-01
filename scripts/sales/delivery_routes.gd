@@ -438,17 +438,36 @@ func _nh_beer_for(nm: String) -> String:
 func _build_nh_manifest(dow: int, day_count: int) -> void:
 	nh_last_built = day_count
 	for nm in nh_names_on(dow):
-		var a: Dictionary = NH_ACCOUNTS[nm]
 		var dup := false
 		for s in stops:
 			if is_nh(s) and s["name"] == nm and int(s["day"]) == dow and s["status"] in ["pending", "loaded"]:
 				dup = true
 		if dup:
 			continue
-		_nh_account(nm)
-		stops.append({ "venue_id": "nh:" + nm, "name": nm, "borough": DAILY_MAPS[map_of(nm)]["borough"], "type": str(a["type"]),
-			"day": dow, "beer": _nh_beer_for(nm), "cases": int(a["cases"]), "bbl": float(a["bbl"]), "pkg": str(a["pkg"]),
-			"status": "pending", "late": false, "map": map_of(nm) })
+		_add_nh_stop(nm, dow)
+
+func _add_nh_stop(nm: String, dow: int, extra: bool = false) -> void:
+	var a: Dictionary = NH_ACCOUNTS[nm]
+	_nh_account(nm)
+	stops.append({ "venue_id": "nh:" + nm, "name": nm, "borough": DAILY_MAPS[map_of(nm)]["borough"], "type": str(a["type"]),
+		"day": dow, "beer": _nh_beer_for(nm), "cases": int(a["cases"]), "bbl": float(a["bbl"]), "pkg": str(a["pkg"]),
+		"status": "pending", "late": false, "map": map_of(nm), "extra": extra })
+
+const EXTRA_STOPS: int = 4
+
+## Nobody in this borough ordered for today: ring round the open accounts for a few extra orders.
+## Once a day, and nobody minds if you don't get to them. Returns how many stops were added.
+func ask_for_orders(map: String) -> int:
+	if not can_ask_for_orders(map):
+		return 0
+	var names: Array = NH_ACCOUNTS.keys().filter(func(nm): return map_of(nm) == map and nh_is_open(nm)).slice(0, EXTRA_STOPS)
+	for nm in names:
+		_add_nh_stop(nm, _today(), true)
+	manifest_changed.emit()
+	return names.size()
+
+func can_ask_for_orders(map: String) -> bool:
+	return nh_enabled and not todays_stops().any(func(s): return str(s.get("map", "")) == map)
 
 ## Make sure TODAY's route exists (a new game, or a save from before the
 ## daily route) — the nightly pass posts tomorrow's.
@@ -473,6 +492,8 @@ func _nh_nightly(dow: int, notes: Array) -> void:
 	for s in stops:
 		if is_nh(s) and int(s["day"]) == dow and s["status"] in ["pending", "loaded"]:
 			s["status"] = "missed"
+			if bool(s.get("extra", false)):          # you asked them, so no hard feelings
+				continue
 			var acc: Dictionary = _nh_account(str(s["name"]))
 			acc["missed"] = int(acc["missed"]) + 1
 			acc["relationship"] = clampf(float(acc["relationship"]) + NH_MISSED_REL, 0.0, 100.0)

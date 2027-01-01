@@ -89,6 +89,8 @@ for t in $tests; do
 		problems=$((problems + 1))
 		mark="**FAIL**"; [ "$code" = "124" ] && mark="**TIMEOUT**"
 		table+="| $mark | $base | $code | $secs |"$'\n'
+		echo "      $mark $base (exit $code, ${secs}s)"
+		{ [ -n "$errs" ] && printf '%s\n' "$errs" || grep -E 'FAIL' "$LOGS/$base.log" || tail -5 "$LOGS/$base.log"; } | head -10
 		fails+=$'\n'"### FAIL: $base"$'\n'"Rerun: \`godot --headless --path . --script res://$t\`"$'\n''```'$'\n'
 		if [ "$code" = "124" ]; then fails+="timed out after ${TIMEOUT}s"$'\n'; fi
 		if [ -n "$errs" ]; then fails+="$errs"$'\n'; else fails+="$(tail -25 "$LOGS/$base.log")"$'\n'; fi
