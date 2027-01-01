@@ -321,7 +321,7 @@ func _show_valves(end: String) -> bool:
 ## What the wash gets into through valves the player left open.
 func _spill() -> void:
 	if _path > 0:
-		var lost := CipLines.spill(CipLines.valves_wrong(_path, CipLines.end_of(_tank)))
+		var lost := CipLines.spill(CipLines.valves_wrong(_path, CipLines.end_of(_tank)), CipSession.INFECT_SKIPPED_STEP)
 		if not lost.is_empty():
 			_toast("The wash got into %s. That beer is lost." % " and ".join(lost))
 
