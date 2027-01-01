@@ -1,0 +1,256 @@
+# own_line_smoke.gd — lay out a bottling line the way a player does (clicks), run it on real
+# pallets and beer, tune it, save it, take it apart.
+#   Godot --headless --path . -s res://scripts/tests/own_line_smoke.gd
+extends SceneTree
+
+class Beer extends Node:
+	var pints := 100000.0
+	var beer := "Test Ale"
+	func pkg_ready() -> bool: return pints > 0.0
+	func pkg_pints() -> float: return pints
+	func pkg_draw_pints(p: float) -> float:
+		var got := minf(p, pints)
+		pints -= got
+		return got
+	func pkg_batch() -> Dictionary: return {"recipe_name": beer}
+	func pkg_display() -> String: return beer
+
+var fail := 0
+var PL = null
+var OLB = null
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, msg: String) -> void:
+	print("[OWN] %s %s" % ["ok  " if ok else "FAIL", msg])
+	if not ok:
+		push_error(msg)
+		fail += 1
+
+func _line(node_name: String, kind: int):
+	var pl = PL.new()
+	pl.name = node_name
+	pl.line_name = node_name
+	pl.line_type_export = kind
+	for n: Array in [[ColorRect.new(), "Visual"], [CollisionShape2D.new(), "Col"], [Label.new(), "Label"]]:
+		n[0].name = n[1]
+		pl.add_child(n[0])
+	(pl.get_node("Col") as CollisionShape2D).shape = RectangleShape2D.new()
+	return pl
+
+func _pallet(host: Node, at: Vector2, cargo := ""):
+	var p = load("res://scripts/logistics/pallet.gd").new()
+	host.add_child(p)
+	p.global_position = at
+	if cargo != "":
+		p.load_cargo(cargo, 99999)
+	return p
+
+func _wait(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+## Click on the floor point `at`, measured from the filler, as it's drawn.
+func _click(b, at: Vector2, on_belt := true) -> bool:
+	b.point_to(b.line.global_position + at - Vector2(0, OwnLineArt.BELT * 0.5 if on_belt else 0.0))
+	return b.click()
+
+func _run() -> void:
+	await process_frame
+	PL = load("res://scripts/brewing/packaging_line.gd")
+	OLB = load("res://scripts/brewing/own_line_builder.gd")
+	var em = root.get_node("EconomyManager")
+	var fm = root.get_node("FixtureMover")
+	var vmm = root.get_node("VesselMoveManager")
+	var stack = root.get_node("MenuStack")
+	fm.packaging_lines = {}
+	vmm.brewery_bounds_override = Rect2(0, 0, 3000, 2000)
+	var host := Node2D.new()
+	host.name = "Floor"
+	root.add_child(host)
+	current_scene = host
+	var bot = _line("Bottler", 1)
+	bot.position = Vector2(1000, 700)
+	host.add_child(bot)
+	var other = _line("CanLine", 0)
+	other.position = Vector2(1000, 1600)
+	host.add_child(other)
+	await _wait(3)
+
+	# ── Laying it ──
+	var money: float = em.money
+	var b = OLB.start(bot)
+	await _wait(2)
+	_check(b.stage() == "filler" and bot._slots.is_empty(), "starts with the filler, pallets out of the way")
+	_check(not _click(b, Vector2(0, 900), false), "the filler can't go on the other line: %s" % b.why)
+	_check(_click(b, Vector2(96, 24), false) and bot.global_position == Vector2(1096, 724), "the filler stands where you click")
+	_check(_click(b, Vector2(-360, -120), false) and b.stage() == "join", "then the unload table")
+	_check(not _click(b, Vector2(-460, -120)), "the belt can't go through the pallet: %s" % b.why)
+	_check(_click(b, Vector2(-216, -120)), "a first stretch of belt")
+	b.undo()
+	b.undo()
+	_check(b.stage() == "unload", "undo takes back a step at a time")
+	_click(b, Vector2(-360, -120), false)
+	_click(b, Vector2(-216, -120))
+	_check(_click(b, Vector2(0, 0)) and b.stage() == "labeler", "clicking the filler joins the belt up: %s" % [b.draft["belts"][0]["pts"]])
+	_check(not _click(b, Vector2(-200, 0)), "the next belt can't go back through the filler: %s" % b.why)
+	_check(_click(b, Vector2(134, 0)), "out of the filler")
+	_check(b.put_table(), "a round table at the corner: %s" % b.table_problem())
+	_check(_click(b, Vector2(134, 144)), "round the corner")
+	_check(b.machine_problem() != "", "no labeler on a stretch going up or down: %s" % b.machine_problem())
+	_check(_click(b, Vector2(230, 144)) and b.put_machine() and b.stage() == "packer", "the labeler at its end")
+	b.stop()
+	await _wait(3)
+	_check(not bot.is_own() and bot._slots.size() == 3 and bot.global_position == Vector2(1000, 700) and em.money == money, "stopping half way puts the old line back")
+	b = OLB.start(bot)
+	await _wait(2)
+	_check(b.stage() == "packer" and bot.global_position == Vector2(1096, 724), "...and it picks up where it was")
+	_check(_click(b, b._end() + Vector2(96, 0)), "last belt")
+	_check(b.put_machine(), "packing table: %s" % b.why)
+	await _wait(3)
+	var panel = host.get_node_or_null("OwnLineMenu")
+	_check(bot.is_own() and panel != null and stack.is_open(), "done: the set-up screen opens")
+	_check(money - em.money == OLB.price(bot.own) and em.money < money, "paid for it: $%d" % (money - em.money))
+	_check(bot._slots.size() == 2 and bot._pieces.size() > 8, "pallet places and floor taken")
+	var r: Array = load("res://scripts/taproom/release_line.gd").obstacles(self).filter(func(o: Rect2) -> bool: return o.has_point(bot.global_position + OwnLineArt.spot(bot.own["labeler"])))
+	_check(r.size() == 1, "nothing else can be put on the labeler")
+
+	# ── Tuning it ──
+	panel.pick("belt0")
+	panel._set_across(0, 2)
+	_check(bot.own["belts"][0]["across"] == 2, "railings two wide")
+	panel._speeds[0].value = 90
+	panel._speeds[2].value = 60
+	_check(bot.own["belts"][1]["speed"] == 70.0 and bot.own["belts"][2]["speed"] == 60.0, "every belt has its own speed")
+	(panel._side.find_children("*", "HSlider", true, false)[0] as HSlider).value = 12
+	_check(bot.own["belts"][0]["speed"] == 90.0 and bot.own["belts"][0]["rail"] == 12.0, "belt speed and railings")
+	var before: float = em.money
+	panel._show_ways(true)
+	_check(panel._side.find_children("*", "Button", true, false).size() == LineSim.DROPS.size() + 1, "a list of ways down")
+	for key: String in LineSim.DROPS:
+		panel._set_drop(key)
+		await _wait(2)
+		_check(bot.own["belts"][0]["drop"] == key and before - em.money == LineSim.DROPS[key]["price"], "%s fitted and paid for" % key)
+	panel._set_drop("ramp")
+	panel._show_ways(false)
+	_check(em.money == before, "...and its money back")
+	panel._toggle_eye(1)
+	_check(bot.own["belts"][1]["eye"] and before - em.money == LineSim.EYE_PRICE, "a queue sensor on the second belt")
+	panel._toggle_eye(1)
+	# the picture up top is the same line, pulled out straight
+	for i in 3:
+		_check(is_equal_approx(panel._strip_art.sim.length(i), bot.own_art().sim.length(i)) and panel._strip_art.sim.live == bot.own["live"], "belt %d is as long on the screen" % i)
+	var tap := InputEventMouseButton.new()
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.pressed = true
+	for p: String in panel.PARTS:
+		tap.position = Vector2(panel._strip_art.position.x + panel._span(p).get_center().x * panel._strip_art.scale.x, 90)
+		panel._on_strip_input(tap)
+		await _wait(2)
+		_check(panel.picked == p, "clicking the %s picks it" % p)
+	panel.pick("filler")
+	panel._set_heads("cap", 1)
+	_check(bot.own_art().sim.heads("cap") == 2 and before - em.money == LineSim.HEADS["cap"]["price"], "another crowner")
+	panel._set_heads("cap", -1)
+	panel._set_heads("fill", -1)
+	_check(bot.own_art().sim.heads("fill") == 5 and em.money == before, "fewer fill heads than it came with, no money back")
+	panel._set_heads("fill", 1)
+	panel._set_kind("labeler", 3)
+	_check(before - em.money == LineSim.LEVELS["labeler"][3]["price"], "a sleeve labeler")
+	panel._set_kind("labeler", 1)
+	_check(int(bot.own["levels"]["labeler"]) == 1 and before - em.money == LineSim.LEVELS["labeler"][1]["price"], "...or a wrap-around, for the difference")
+	before = em.money
+	em.money = 10.0
+	panel._set_heads("fill", 1)
+	_check(bot.own_art().sim.heads("fill") == 6 and em.money == 10.0 and panel._msg.text != "", "can't afford: %s" % panel._msg.text)
+	em.money = before
+	panel._close()
+	await _wait(2)
+	_check(not stack.is_open(), "panel closed")
+
+	# ── Running it ──
+	var beer := Beer.new()
+	host.add_child(beer)
+	var empties = _pallet(host, bot.global_position + bot._in_pad_offsets()[0], "empty_bottles_bulk")
+	var had: int = empties.cargo_qty
+	bot._run.bbt = beer
+	await _wait(4)
+	_check(bot._input_pallet == empties, "empties on their place")
+	bot._try_start()
+	_check(not bot._run.is_running, "needs a pallet for the cases")
+	var out = _pallet(host, bot.global_position + bot._out_pad_offsets()[0])
+	await _wait(4)
+	bot._try_start()
+	_check(bot._run.is_running, "running")
+	for i in 400:
+		bot._run.tick_second(48.0)
+		if out.cargo_qty > 0:
+			break
+	_check(out.cargo_qty > 0 and out.cargo_var == "bottle_cases_full", "cases on the pallet: %d" % out.cargo_qty)
+	var used: float = (100000.0 - beer.pints) / 18.0
+	_check(is_equal_approx(used, roundf(used)) and used > out.cargo_qty, "%d cases of beer drawn, the rest still on the line" % roundi(used))
+	_check((had - empties.cargo_qty) % 12 == 0 and (had - empties.cargo_qty) / 12.0 > used, "and more empties than that taken")
+
+	# another beer has to wait until this one is off the line
+	bot._run.stop("test")
+	beer.beer = "Other Ale"
+	bot._try_start()
+	_check(bot._run.is_running and bot.own["live"]["dry"], "a new beer: the line runs itself empty first")
+	for i in 400:
+		bot._run.tick_second(48.0)
+	_check(not bot._run.is_running and not bot.own_art().sim.has_beer() and out.cargo_qty == roundi(used), "every case of it packed: %d" % out.cargo_qty)
+	bot._try_start()
+	for i in 1500:
+		bot._run.tick_second(48.0)
+	_check(bot._run.is_running and out.cargo_qty == 50, "a full pallet stops it packing, not the line (%d)" % out.cargo_qty)
+	out.global_position += Vector2(0, 600)
+	bot._release_slot(bot._seated_slot(out))
+	var out2 = _pallet(host, bot.global_position + bot._out_pad_offsets()[0])
+	await _wait(4)
+	for i in 100:
+		bot._run.tick_second(48.0)
+	_check(out2.cargo_qty > 0, "a fresh pallet and it carries on: %d" % out2.cargo_qty)
+	bot._run.stop("test")
+
+	# ── One belt again ──
+	var was_len: float = bot.own_art().sim.length(0)
+	b = OLB.start(bot, 0)
+	await _wait(2)
+	_click(b, Vector2(-360, -216))
+	_click(b, Vector2(-168, -216))
+	_check(_click(b, Vector2(0, 0)), "a longer first belt: %s" % b.why)
+	await _wait(3)
+	_check(bot.own_art().sim.length(0) > was_len and bot.is_own() and bot.own.has("packer"), "just that one changed")
+	host.get_node("OwnLineMenu")._close()
+	b = OLB.start(bot, 1)
+	await _wait(2)
+	b.stop()
+	await _wait(3)
+	_check(int(bot.own["belts"][1]["table"]) == 1 and bot._slots.size() == 2, "never mind: it stays as it was")
+
+	# ── Saved ──
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(fm.get_save_data()))
+	host.remove_child(bot)
+	bot.free()
+	fm.packaging_lines = saved["packaging_lines"]
+	bot = _line("Bottler", 1)
+	host.add_child(bot)
+	await _wait(3)
+	_check(bot.is_own() and bot.global_position == Vector2(1096, 724) and bot._run.sim != null, "it's still there after loading")
+	_check(int(bot.own["levels"]["labeler"]) == 1 and bot._slots.size() == 2, "...as it was tuned")
+	bot._run.sim.step(1.0)
+	_check(PL.owned_tiers(self)[1] == 0 and bot.upgrade_block_reason(1) != "", "a bigger ready-made line has to wait: %s" % bot.upgrade_block_reason(1))
+
+	# ── Apart ──
+	bot.own["live"] = LineSim.blank_live()
+	bot.show_own(bot.own)
+	bot.take_apart()
+	await _wait(3)
+	_check(not bot.is_own() and em.money == money, "taken apart, all the money back ($%d)" % (em.money - money))
+	_check(bot._run.sim == null and bot._pieces.is_empty() and not fm.packaging_lines.values()[0].has("own"), "the ready-made line again")
+	if vmm.is_moving:
+		vmm.cancel_move()
+	vmm.brewery_bounds_override = Rect2()
+	print("[OWN] %s" % ("ALL OK" if fail == 0 else "%d FAILED" % fail))
+	quit(1 if fail > 0 else 0)
