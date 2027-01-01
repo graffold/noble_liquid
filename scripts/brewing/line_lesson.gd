@@ -95,7 +95,7 @@ static func to_start(line: PackagingLine) -> Array:
 	var empties := "bottles" if run.sim.is_bottle else "cans"
 	var out: Array = [
 		["Pick a tank of beer", run.is_running or (src != null and src.pkg_ready()), "Press E on the line and choose Change BBT Source. Only a bright tank with finished beer can be picked."],
-		["Bring empty %s" % empties, line._input_pallet != null and not line._input_pallet.is_empty(), "Take the forklift to the pallet of empty %s and set it down on the blue place by the unload table." % empties],
+		["Bring empty %s" % empties, line._input_pallet != null and not line._input_pallet.is_empty(), "Take the forklift to the pallet of empty %s and set it down on the blue place by the unload table. Whoever unloads fetches the next ones." % empties],
 		["Bring a bare pallet", line._output_pallet != null, "Set an empty wooden pallet on the green place past the packing table. Finished cases go on it."]]
 	if run.get_status().get("needs_cip", false):
 		out.append(["Clean the line", false, "Press E on the line and choose Run CIP."])
@@ -123,10 +123,10 @@ const GOALS := [
 	{"id": "hands", "name": "Help where it's needed", "go": "crew",
 		"why": "Hand work only gets done while someone stands there. One person with two busy jobs holds up the whole line.",
 		"first": "Open People. The filler and the labeler start out with the same person. Add a fourth person and give them the labeler.",
-		"ways": [["people", 2], ["people", 0], ["people", 1], ["people", 3], ["labeler", 1], ["people", 4]]},
+		"ways": [["people", 2], ["people", 0], ["people", 1], ["people", 3], ["labeler", 1], ["people", 4], ["supplies", 2]]},
 	{"id": "foam", "name": "Keep the air out", "go": "inside",
 		"why": "Beer foams up when the tube leaves it. A cap that comes down on foam shuts no air in. One crowner can't reach a whole row in time.",
-		"first": "Give the crowners a stronger motor, then put on more of them. Weak presses make caps that leak. Last, look inside and set the wait, so the caps meet the foam at the top.",
+		"first": "Give the crowners a stronger motor, then put on more of them. Weak presses make caps that leak. If full ones queue right back to the filler, quicken the labeler, because foam drops while they wait. Last, look inside and set the wait, so the caps meet the foam at the top.",
 		"ways": [["heads", 2], ["motors", 1], ["motors", 2], ["heads", 3], ["heads", 4]]},
 	{"id": "quicker", "name": "Half as quick again", "go": "filler",
 		"why": "Only the slowest part sets the pace. Money spent anywhere else changes nothing. Fix the slowest, and something else becomes the slowest.",
@@ -135,7 +135,7 @@ const GOALS := [
 	{"id": "lean", "name": "Run it with two people", "go": "crew",
 		"why": "People cost money every hour it runs. Fewer can do it if they walk less, or if the machines need them less. It still has to go as quick as when you started.",
 		"first": "Fit machines that work by themselves where someone stands all day, then take a person off and share out their jobs.",
-		"ways": [["people", 3], ["labeler", 1], ["unload", 1], ["packer", 2], ["packer", 3], ["people", 6]]},
+		"ways": [["people", 3], ["labeler", 1], ["unload", 1], ["packer", 2], ["packer", 3], ["people", 6], ["supplies", 1]]},
 ]
 
 static func goal(id: String) -> Dictionary:
@@ -278,11 +278,11 @@ const PARTS := {
 		{"good": "Twelve at a time with hardly any help.", "bad": "Needs a first belt three wide, and is far quicker than a small filler."},
 		{"good": "A cheap way to make the same person much quicker.", "bad": "Still someone's hands on it the whole time."}]},
 	"labeler": {"name": "Labelers", "go": "labeler", "from": "labeler", "about": "Most do one at a time, just after the filler hands over a whole row.", "list": [
-		{"good": "Free, and works from the first day.", "bad": "Someone has to feed every one through, so they can't do much else."},
-		{"good": "The cheapest that runs by itself. Frees a person.", "bad": "Stops for a new roll every 120."},
-		{"good": "Quick, and 400 labels before it stops.", "bad": "That stop is a long one, and cans make it nearly half as quick."},
-		{"good": "Fast on bottles and on cans.", "bad": "Dear, and it stops for a new roll every 200."},
-		{"good": "Quick on cans, with 300 on a roll.", "bad": "Slower on bottles."},
+		{"good": "Free, and works from the first day.", "bad": "Someone has to feed every one through, and a roll is only 1,000 labels."},
+		{"good": "The cheapest that runs by itself. Frees a person.", "bad": "Stops for a new roll every 1,500, unless you buy a spare roller."},
+		{"good": "Quick, and 5,000 labels before it stops.", "bad": "That stop is a long one, and cans make it nearly half as quick."},
+		{"good": "Fast on bottles and on cans.", "bad": "Dear, and it stops for a new roll every 2,500."},
+		{"good": "Quick on cans, with 3,500 on a roll.", "bad": "Slower on bottles."},
 		{"good": "The fastest. Takes a whole row of six at once.", "bad": "Wasted money unless the labeler is your slowest part."},
 		{"good": "Never stops for labels, so nobody has to look after it.", "bad": "The dearest, and no quicker than cold glue."}]},
 	"packer": {"name": "Packing", "go": "packer", "from": "packer", "about": "Six packs, then cases, then onto the pallet.", "list": [
@@ -290,6 +290,11 @@ const PARTS := {
 		{"good": "Much quicker than by hand, for not much money.", "bad": "Someone has to pull it every time."},
 		{"good": "Packs by itself. Someone only tops up the cardboard.", "bad": "Dear, and no quicker than your slowest part lets it be."},
 		{"good": "Packing without hands, from cheap parts you choose yourself.", "bad": "You have to work out how. A table that's wrong jams."}]},
+	"supplies": {"name": "Supplies", "go": "crew", "about": "Empties, crowns or lids, and labels all run out. Whoever has that job fetches more, and nobody does their work while they're gone.", "list": [
+		{"name": "Top up crowns or lids early", "price": "free", "go": "filler", "good": "They can be poured in at any time, so the filler never has to stop for them.", "bad": "When the box beside it is empty too, someone has to walk to the storage."},
+		{"name": "Spare roller", "price": LineStock.ROLLER_PRICE, "go": "labeler", "good": "The next roll is loaded while this one runs, and swapped in about a second.", "bad": "A roll still has to run out first, and someone still has to load it."},
+		{"name": "Your own staff", "price": "their usual pay", "good": "They see it running low, work quicker and fetch more in good time.", "bad": "They can't do their other work meanwhile. A hired hand only notices when it's nearly gone."},
+		{"name": "Forklift driver", "price": "$%d an hour" % LineSim.DRIVER_PAY, "good": "Brings empties and takes full pallets away much quicker, and nobody leaves the line.", "bad": "Does nothing else. On a small line they mostly sit and wait."}]},
 	"people": {"name": "People", "go": "crew", "about": "A hired hand costs $20 an hour while the line runs. Your own staff can do it too.", "list": [
 		{"name": "Share the jobs out again", "price": "free", "good": "Two quiet jobs fit one person, if they're close together.", "bad": "Two busy ones don't, and time spent walking is lost."},
 		{"name": "Helps nearby", "price": "free", "good": "They step in by themselves when their own work is quiet.", "bad": "Only inside their ring, and busy work has a small ring."},
@@ -335,6 +340,8 @@ static func fitted(s: LineSim, topic: String, i: int) -> bool:
 			return LineSim.DROPS.keys()[i] == s.drop_key()
 		"unload", "labeler", "packer":
 			return s.level(topic) == i
+		"supplies":
+			return (i == 1 and LineStock.roller(s)) or (i == 3 and s.driver() >= 0)
 		"fillers":
 			return RingFiller.is_on(s.own) == (i == 1)
 		"gates":

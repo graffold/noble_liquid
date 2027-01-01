@@ -54,7 +54,7 @@ func _ready() -> void:
 	if draft.has("at"):
 		line.global_position = Vector2(draft["at"][0], draft["at"][1])
 	if draft.is_empty():
-		draft = {"belts": [], "levels": {}, "paid": 0, "crew": ["", "", ""], "jobs": {"unload": [0], "filler": [1], "labeler": [1], "packer": [2]}, "align": HeadAlign.fresh(line.line_type_export != PackagingLineSpec.CAN)}
+		draft = {"belts": [], "levels": {}, "paid": 0, "crew": ["", "", ""], "jobs": {"unload": [0], "filler": [1], "labeler": [1], "packer": [2], "empties": [0]}, "align": HeadAlign.fresh(line.line_type_export != PackagingLineSpec.CAN)}
 	if only >= 0:
 		_was_belt = draft["belts"][only].duplicate(true)
 		draft["belts"][only]["pts"] = [_was_belt["pts"][0]]
@@ -494,6 +494,7 @@ static func price(d: Dictionary) -> int:
 		n += PackCell.price(d.get("cell", {}))
 	n += HeadAlign.price(d.get("align", {})) if not ring else 0
 	n += LineSim.STACKER_PRICE if d.get("stacker", false) else 0
+	n += LineStock.ROLLER_PRICE if d.get("roller", false) else 0
 	return roundi(n)
 
 ## Pay for what's new on `d`, or get money back for what's gone. False = can't afford it.

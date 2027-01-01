@@ -161,7 +161,12 @@ func _better(line) -> void:
 		"lean": func() -> void:
 			s.drop_person()
 			s.drop_person()
-			s.give_job("packer", 0),
+			for j: String in LineSim.JOBS:                  # one at each end: they only walk between neighbours
+				var who := 0 if j in ["unload", "filler", "empties", "samples"] else 1
+				if not who in s.who_does(j):
+					s.give_job(j, who)
+				if (1 - who) in s.who_does(j):
+					s.give_job(j, 1 - who),
 	}
 	for id: String in fixes:
 		fixes[id].call()
