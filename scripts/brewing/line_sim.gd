@@ -88,6 +88,7 @@ const STACK_S := 1.2          # putting twelve cases on the pallet
 const STACKER_PRICE := 4500   # ... or an arm that does it
 const HELPER_PAY := 10.0      # someone to lend a hand
 const HELPER_S := 6.25        # ... for ten minutes
+const DRIVER_PAY := 25.0      # ... or forklift driver
 const LEAD_PAY := 30.0        # dollars an hour for a hired shift lead
 ## How far from their own job someone can go to do something else: work that never stops keeps
 ## them close, a look now and then lets them roam.
@@ -114,7 +115,8 @@ const HEADS := {
 }
 const HEAD_NAMES := {"purge": "Purge heads", "fill": "Fill heads", "cap": "Crowners"}
 ## What each other machine can be: price, how many at a time, seconds each time.
-## Labelers: roll = labels before it stops for more, change = how long that takes,
+## Labelers: roll = labels before it stops for more, change = how long that takes, miss = the share
+## that come out without one (put right by whoever's watching, LineStock),
 ## cans / glass = how much slower it is with those. More than one at a time (n) go round on a
 ## wheel, s seconds each. A labeler without a roll never stops for one.
 const LEVELS := {
@@ -124,12 +126,12 @@ const LEVELS := {
 		{"name": "Layer pusher", "price": 5000, "n": 12, "s": 1.8, "every": 120, "care": 3.0, "about": "Twelve at a time. Needs a wide first belt to land on, and hardly any help."},
 		{"name": "Case lifter", "price": 700, "n": 6, "s": 1.1, "hand": true, "about": "Lifts a whole case at once, so whoever unloads gets through more. Still someone's hands on it."}],
 	"labeler": [
-		{"name": "Hand-fed roller", "price": 0, "n": 1, "s": 0.36, "roll": 80, "change": 6.0, "hand": true, "about": "Someone has to stand there and feed each one through. Rolls of 80 labels."},
-		{"name": "Wrap-around", "price": 2500, "n": 1, "s": 0.25, "roll": 120, "change": 6.0, "about": "Sticky labels off a roll of 120. A good all-rounder."},
-		{"name": "Cold glue", "price": 4200, "n": 1, "s": 0.19, "roll": 400, "change": 20.0, "cans": 1.8, "about": "Paper labels, 400 before a long stop to refill. Slow on cans, where the glue slips."},
-		{"name": "Shrink sleeve", "price": 6500, "n": 1, "s": 0.15, "roll": 200, "change": 9.0, "about": "Slides a sleeve on and shrinks it with heat. Fast, on anything."},
-		{"name": "Hot glue wrap", "price": 3400, "n": 1, "s": 0.2, "roll": 300, "change": 10.0, "glass": 1.4, "about": "A film label with a line of hot glue. Long rolls and quick on straight cans. Slower on bottles."},
-		{"name": "Rotary labeler", "price": 9500, "n": 6, "s": 0.78, "roll": 360, "change": 14.0, "about": "Six go round on a wheel at once, so it can take a whole row from the filler. The fastest."},
+		{"name": "Hand-fed roller", "price": 0, "n": 1, "s": 0.36, "roll": 1000, "change": 3.0, "hand": true, "about": "Someone has to stand there and feed each one through. Rolls of 1,000 labels."},
+		{"name": "Wrap-around", "price": 2500, "n": 1, "s": 0.25, "roll": 1500, "change": 6.0, "miss": 0.01, "about": "Sticky labels off a roll of 1,500. A good all-rounder."},
+		{"name": "Cold glue", "price": 4200, "n": 1, "s": 0.19, "roll": 5000, "change": 20.0, "miss": 0.03, "cans": 1.8, "about": "Paper labels, 5,000 before a long stop to refill. Slow on cans, where the glue slips."},
+		{"name": "Shrink sleeve", "price": 6500, "n": 1, "s": 0.15, "roll": 2500, "change": 9.0, "miss": 0.01, "about": "Slides a sleeve on and shrinks it with heat. Fast, on anything."},
+		{"name": "Hot glue wrap", "price": 3400, "n": 1, "s": 0.2, "roll": 3500, "change": 10.0, "miss": 0.02, "glass": 1.4, "about": "A film label with a line of hot glue. Long rolls and quick on straight cans. Slower on bottles."},
+		{"name": "Rotary labeler", "price": 9500, "n": 6, "s": 0.78, "roll": 4500, "change": 14.0, "miss": 0.015, "about": "Six go round on a wheel at once, so it can take a whole row from the filler. The fastest."},
 		{"name": "Printer", "price": 12000, "n": 1, "s": 0.19, "about": "Prints straight on, with no labels at all. It never stops for a roll, so nobody has to look after it."}],
 	"packer": [
 		{"name": "Packed by hand", "price": 0, "n": 6, "s": 1.5, "hand": true, "about": "Six packs made up on a table. Keeps someone busy."},
@@ -150,6 +152,7 @@ var hands: Array = []         # how quick each person is (1.0 = a hired hand); C
 
 # The world the line stands in. Each is called for ONE container (= one case's worth).
 var take_empty: Callable = func() -> bool: return true      # false = no empties left
+var empties_left: Callable = func() -> float: return 1.0    # how full the pallet still is, 0 to 1
 var take_beer: Callable = func() -> bool: return true       # false = the tank's dry
 ## Trips with a pallet (JOBS): is one needed, and set off (false = they can't).
 var wants_trip := Callable()
@@ -683,8 +686,8 @@ func top_speed(m: String) -> float:
 		"filler":
 			return RingFiller.rate(own["ring"]) if RingFiller.is_on(own) else head_speed(slowest_heads())
 		"labeler":
-			var roll := float(kind(m).get("roll", 1))
-			return minf(roll / (roll * takes(m) / bite(m) + float(kind(m).get("change", 0.0))), minf(float(belt(1)["speed"]), float(belt(2)["speed"]) * across(2)) / GAP)
+			var roll := maxf(floorf(float(kind(m).get("roll", 1000)) / LineStock.each(self)), 1.0)
+			return minf(roll / (roll * takes(m) / bite(m) + (LineStock.SWAP_S if LineStock.roller(self) else float(kind(m).get("change", 0.0)))), minf(float(belt(1)["speed"]), float(belt(2)["speed"]) * across(2)) / GAP)
 	var stack := STACK_S / 12.0
 	if own_cell():
 		var cell_: float = maxf(cell.best(belt_gap(2)), 0.01)
@@ -734,7 +737,7 @@ func has_beer() -> bool:
 		or _labeler_holds() or int(live["six"]) > 0 or int(live["packs"]) > 0 or int(live["ready"]) > 0
 
 func _labeler_holds() -> bool:
-	return not live["lab"].is_empty()
+	return not live["lab"].is_empty() or int(LineStock.state(self)["aside"]) > 0
 
 func step(seconds: float) -> void:
 	_left += seconds
@@ -875,7 +878,8 @@ func _filler(dt: float) -> int:
 	last = (last and held("fill") == 0) or (bool(live["dry"]) and fill["work"] + fill["out"] == 0)
 	if _is_open(cap) and cap["in"] > 0 and float(fill.get("since", 0.0)) < _foam_wait():
 		moved = true                               # not yet: they wait for the foam
-	elif _is_open(cap) and cap["in"] > 0 and (cap["in"] >= heads("cap") or last) and _lined_up("cap", int(cap["in"]), dt):
+	elif _is_open(cap) and cap["in"] > 0 and (cap["in"] >= heads("cap") or last) and LineStock.has_caps(self, cap["in"]) and _lined_up("cap", int(cap["in"]), dt):
+		LineStock.use_caps(self, cap["in"])
 		_start("cap", cap["in"])
 	for h: String in ["purge", "fill"]:          # standing still to be lined up is, too
 		moved = moved or (float(row(h).get("still", 0.0)) > 0.0 and float(row(h)["still"]) <= _settle())
@@ -883,7 +887,7 @@ func _filler(dt: float) -> int:
 	live["still"] = 0.0 if moved or busy else float(live.get("still", 0.0)) + dt
 	if float(live["still"]) < GAP / minf(float(belt(0)["speed"]), float(belt(1)["speed"])) * 1.3:
 		return BUSY
-	if (stopped and fill["in"] > 0) or float(live.get("slip", 0.0)) > 0.0 or broken() >= 0:
+	if (stopped and fill["in"] > 0) or float(live.get("slip", 0.0)) > 0.0 or broken() >= 0 or (cap["in"] > 0 and not LineStock.has_caps(self, cap["in"])):
 		return NO_HANDS
 	return STUCK if cap["out"] > 0 else WAITING
 
@@ -924,6 +928,7 @@ func _hand_on(from: Dictionary, to: Dictionary, room: int) -> bool:
 func _labeler(dt: float) -> int:
 	var on: Array = live["lab"]
 	var k := kind("labeler")
+	var stock := LineStock.state(self)
 	if float(live["roll_t"]) > 0.0:
 		var who := _at("labeler")
 		if who <= 0.0:
@@ -935,19 +940,25 @@ func _labeler(dt: float) -> int:
 	if not on.is_empty() and float(on[0]) >= takes("labeler"):
 		if not _has_room(2):
 			return STUCK
-		_put(2)
+		if rng.randf() >= float(k.get("miss", 0.0)) or _at("labeler") > 0.0:       # whoever's there puts it right
+			_put(2)
+		elif int(stock["aside"]) >= LineStock.MOST_ASIDE:
+			return NO_HANDS
+		else:
+			stock["aside"] = int(stock["aside"]) + 1
 		on.pop_front()
-	if k.has("roll") and int(live["roll"]) <= 0:
+	if LineStock.roll_ended(self):
 		if on.is_empty():
-			live["roll"] = k["roll"]
-			live["roll_t"] = k["change"]
+			if _at("labeler") <= 0.0 or not LineStock.can_change(self):
+				return WAITING if on_belt(1).is_empty() else NO_HANDS
+			live["roll_t"] = LineStock.change(self)
 			return BUSY
 	elif on.size() < bite("labeler") and (on.is_empty() or float(on[-1]) >= takes("labeler") / bite("labeler")) and (by > 0.0 or on.is_empty()):
 		if by <= 0.0:
 			return NO_HANDS if not on_belt(1).is_empty() else WAITING
 		if _take(1):
 			on.append(0.0)
-			live["roll"] = int(live["roll"]) - 1
+			live["roll"] = int(live["roll"]) - LineStock.each(self)
 	if on.is_empty():
 		return WAITING
 	if by <= 0.0:
@@ -1047,6 +1058,7 @@ func set_level(m: String, n: int) -> void:
 	if m == "labeler":
 		live["roll"] = kind(m).get("roll", 1)
 		live["roll_t"] = 0.0
+		LineStock.state(self).merge({"rolls": LineStock.ROLLS, "spare": false}, true)      # other labels
 	if m != "filler":
 		live["since"][m] = 0
 
@@ -1136,6 +1148,8 @@ func lead() -> int:
 ## Make person `n` the shift lead, on every job until the player says otherwise; or go back to
 ## what they did before.
 func toggle_lead(n: int) -> void:
+	if driver() == n:
+		toggle_driver(n)
 	var was := lead()
 	if was >= 0:
 		for m: String in JOBS:
@@ -1148,6 +1162,30 @@ func toggle_lead(n: int) -> void:
 		for m: String in JOBS:
 			if not n in who_does(m):
 				give_job(m, n)
+
+## The forklift driver (-1 = there isn't one) only moves pallets: fresh empties in, full cases out,
+## and much quicker than someone on foot.
+func driver() -> int:
+	return int(own.get("driver", -1))
+
+func toggle_driver(n: int) -> void:
+	if lead() == n:
+		toggle_lead(n)
+	var was := driver()
+	if was >= 0:
+		_only(was, own.get("driver_had", []))
+	own["driver"] = -1
+	if was != n:
+		own["driver_had"] = jobs_of(n)
+		own["driver"] = n
+		_only(n, ["empties", "cases"])
+		if helps(n):
+			toggle_help(n)
+
+func _only(n: int, jobs: Array) -> void:
+	for m: String in JOBS:
+		if (n in who_does(m)) != (m in jobs):
+			give_job(m, n)
 
 ## Everyone here, the helper last.
 func people() -> int:
@@ -1174,6 +1212,8 @@ func drop_person() -> void:
 	if own["crew"].size() > 1:
 		if lead() == own["crew"].size() - 1:
 			toggle_lead(lead())
+		if driver() == own["crew"].size() - 1:
+			toggle_driver(driver())
 		if helps(own["crew"].size() - 1):
 			toggle_help(own["crew"].size() - 1)
 		own["crew"].pop_back()
@@ -1207,7 +1247,7 @@ func _at(m: String) -> float:
 
 ## How fast `m` goes: by itself, or as quick as the people at it.
 func _speed_of(m: String) -> float:
-	return minf(_at(m), 1.4 if m == "labeler" else 9.0) if by_hand(m) else 1.0
+	return (minf(_at(m), 1.4 if m == "labeler" else 9.0) if by_hand(m) else 1.0) * LineStock.hurry(self, m)
 
 func _did(m: String) -> void:
 	if by_hand(m) or m == "labeler" and float(live["roll_t"]) > 0.0:
@@ -1258,18 +1298,24 @@ func _calls(m: String) -> float:
 		return 1.0
 	if m == "labeler" and float(live["roll_t"]) > 0.0:
 		return 1.0
+	var low := LineStock.calls(self, m)
+	if low >= 1.0:
+		return low
 	if m == "packer" and int(live["ready"]) > 0 and not own.get("stacker", false):
 		return 0.9 if float(live["stack_t"]) > 0.0 else 0.0
 	if every(m) > 0:
-		return 1.0 if needs_care(m) else (0.4 if int(live["since"].get(m, 0)) * 2 >= every(m) else 0.0)
+		return 1.0 if needs_care(m) else maxf(low, 0.4 if int(live["since"].get(m, 0)) * 2 >= every(m) else 0.0)
 	if not by_hand(m):
-		return 0.0
+		return low
 	match m:
 		"unload":
 			if bool(live["dry"]) or bool(live["no_empties"]) or (_fullness(0) > 0.8 and not _has_room(0)):
 				return 0.0
 			return 1.0 - 0.9 * _fullness(0)
 		"labeler":
+			var on: Array = live["lab"]
+			if not on.is_empty() and float(on[0]) >= takes(m) and not _has_room(2):
+				return 0.0                                          # nowhere to put it: packing is what's needed
 			return 0.0 if is_empty(1) and not _labeler_holds() else 0.1 + 0.9 * _fullness(1)
 	if float(live["pack_t"]) > 0.0 or int(live["six"]) == 6:
 		return maxf(0.5, _fullness(2))
@@ -1312,6 +1358,10 @@ func _crew(dt: float) -> void:
 		p["did"] = lerpf(float(p["did"]), 1.0 if worked else 0.0, f)
 		p["went"] = lerpf(float(p["went"]), 1.0 if walking else 0.0, f)
 		if str(p["away"]) != "":
+			if float(p.get("gone", 0.0)) > 0.0:             # nobody draws this walk: it just takes a while
+				p["gone"] = float(p["gone"]) - dt
+				if float(p["gone"]) <= 0.0:
+					back(n, p["away"])
 			continue
 		if walking:
 			p["walk"] = float(p["walk"]) - dt
@@ -1331,9 +1381,18 @@ func _crew(dt: float) -> void:
 				live["since"][at] = 0
 			continue
 		p["care"] = 0.0
+		if at in mine and LineStock.tend(self, n, at, dt):
+			continue
 		if worked and at == "packer" and (float(live["pack_t"]) > 0.0 or float(live["stack_t"]) > 0.0):
 			continue                                          # not half way through
+		var fetch := LineStock.to_fetch(self, n)
+		if fetch != "":
+			p["away"] = fetch
+			p["gone"] = 0.0 if start_trip.is_valid() and start_trip.call(fetch, n) else LineStock.FETCH_S
+			continue
 		for trip: String in TRIPS:
+			if trip != "samples" and driver() >= 0 and n != driver():
+				continue                                         # it's brought to them
 			if trip in mine and _calls(trip) > 0.0 and start_trip.call(trip, n):
 				p["away"] = trip
 				break
@@ -1367,7 +1426,10 @@ func _crew(dt: float) -> void:
 func back(n: int, trip: String) -> void:
 	var p := person(n)
 	p["away"] = ""
-	p["at"] = {"empties": "unload", "cases": "packer", "samples": "filler"}[trip]
+	p["gone"] = 0.0
+	p["at"] = LineStock.TRIPS.get(trip, {"empties": "unload", "cases": "packer", "samples": "filler"}.get(trip, ""))
+	if trip in LineStock.TRIPS:
+		LineStock.brought(self, trip)
 	if trip == "samples":                 # they come back knowing how to set the fill heads
 		live["drift"] = 0
 
@@ -1379,7 +1441,7 @@ func hand_time(m: String) -> float:
 	if m == "packer" and not own.get("stacker", false):
 		out += STACK_S / 12.0
 	if m == "labeler" and kind(m).has("roll"):
-		out += float(kind(m)["change"]) / float(kind(m)["roll"])
+		out += float(kind(m)["change"]) * LineStock.each(self) / float(kind(m)["roll"])
 	return out
 
 ## How many people's work there is with every machine keeping up, walking aside.
@@ -1511,6 +1573,8 @@ func hint() -> String:
 	for i in 3:
 		if _fallen(i) and _at(MACHINES[i]) <= 0.0 and _at(MACHINES[i + 1]) <= 0.0:
 			return "One has fallen over on the %s belt, and nobody's near to pick it up." % ["first", "second", "third"][i]
+	if LineStock.hint(self) != "":
+		return LineStock.hint(self)
 	if align_hint() != "":
 		return align_hint()
 	if own_cell() and cell.hint() != "" and (slowest() == "packer" or cell.is_jammed()):

@@ -146,6 +146,8 @@ func _start_trip(what: String, who: int) -> bool:
 		return false
 	if what == "samples":
 		return _send_runner(what, who, "filler", "There's no way through to the lab.")
+	if LineStock.TRIPS.has(what):
+		return _send_runner(what, who, LineStock.TRIPS[what], "")
 	var s: Dictionary = slot_at(what == "cases")
 	if what == "empties" and s.pallet != null:         # the bare one goes on the pile for cases
 		var bare: Pallet = s.pallet
@@ -162,7 +164,8 @@ func _start_trip(what: String, who: int) -> bool:
 func _send_runner(what: String, who: int, from: String, no_go: String) -> bool:
 	var r := PalletRunner.send(self, what, who, global_position + _run.sim.stand(from))
 	if r == null:
-		trip_problem[what] = no_go
+		if no_go != "":
+			trip_problem[what] = no_go
 		trip_problem[what + "_again"] = Time.get_ticks_msec() + 3000
 		return false
 	trip_problem.erase(what)
@@ -191,6 +194,7 @@ func _send_runners_home() -> void:
 	if own.has("live"):
 		for p: Dictionary in own["live"].get("people", []):
 			p["away"] = ""
+			p["gone"] = 0.0
 
 func own_art() -> OwnLineArt:
 	return _art as OwnLineArt

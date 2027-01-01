@@ -49,6 +49,17 @@ static var _pics: Dictionary = {}
 static func half_filler(line: int) -> float:
 	return 50.0 if line == PackagingLineSpec.CAN else 37.5
 
+const PARK := Vector2(0, 74)       # the forklift waits this far from where its driver would stand
+const TRUCK := "res://assets/brewery/forklift/"
+const LAYERS := ["shadow", "tines", "carriage", "yellow_back", "", "yellow_front"]       # "" = the driver
+static var _seats := {}            # person and way they face → picture, sitting
+
+## Loaded once and kept: a picture that's only drawn, and not held by anything, comes out white.
+static func _kept(path: String) -> Texture2D:
+	if not _pics.has(path):
+		_pics[path] = load(path)
+	return _pics[path]
+
 static func pic(key: String) -> Texture2D:
 	if not _pics.has(key):
 		_pics[key] = load(OWN_DIR + key + ".png")
@@ -290,6 +301,7 @@ func _draw() -> void:
 		_packing(own["packer"])
 		if show_people:
 			_people()
+			_supplies()
 	for i in own["belts"].size():
 		for c: Array in sim.on_belt(i):
 			var a := along(i, float(c[0]))
@@ -762,6 +774,9 @@ func _people() -> void:
 		if str(p["at"]) == "" or str(p["away"]) != "" or (sim.jobs_of(n).is_empty() and float(p["walk"]) <= 0.0):
 			continue
 		var at := sim.stand(p["at"])
+		if n == sim.driver():
+			_add(at.y + PARK.y, func() -> void: draw_truck(self, at + PARK, PI * 0.5, n))
+			continue
 		var pose := "idle_up"
 		var flip := false
 		if float(p["walk"]) > 0.0:
@@ -782,6 +797,27 @@ func _people() -> void:
 		var moving := float(p["walk"]) > 0.0 and running
 		_add(at.y, _person.bind(pics[int(_t * CharacterBuilder.WALK_FPS) % pics.size() if moving else 0], at, flip, n == sim.lead()))
 
+## What the line uses up, standing where it's needed: the box of crowns or lids, rolls of labels and
+## the spare roller. It goes down as they use it.
+func _supplies() -> void:
+	var st := LineStock.state(sim)
+	if int(st["box"]) > 0:
+		var at := _beside("filler", 34.0)
+		_add(at.y, _centred.bind("caps_box" if sim.is_bottle else "lids_box", at))
+	if not sim.kind("labeler").has("roll"):
+		return
+	var by := _beside("labeler", 30.0)
+	for k: int in int(st["rolls"]):
+		_add(by.y + k * 0.01, _centred.bind("label_roll", by - Vector2(0, 5.5 * k)))
+	if LineStock.roller(sim):
+		var post := _beside("labeler", -30.0)
+		_add(post.y, _centred.bind("spare_roller_full" if st["spare"] else "spare_roller", post))
+
+## Next to where someone stands to work at `m`.
+func _beside(m: String, far: float) -> Vector2:
+	var up: Vector2 = face(sim.own) if m == "filler" else way(sim.own[m])
+	return sim.stand(m) + (Vector2(far, -4) if up.y == 0.0 else Vector2(0, far - 10.0))
+
 func _person(t: Texture2D, at: Vector2, flip: bool, lead: bool) -> void:
 	draw_set_transform(at, 0.0, Vector2(-1 if flip else 1, 1))
 	draw_texture(t, Vector2(-t.get_width() * 0.5, 4.0 - t.get_height()))
@@ -789,3 +825,31 @@ func _person(t: Texture2D, at: Vector2, flip: bool, lead: bool) -> void:
 	if lead:
 		draw_string_outline(ThemeDB.fallback_font, at + Vector2(-30, 2 - t.get_height()), "LEAD", HORIZONTAL_ALIGNMENT_CENTER, 60, 11, 4, Color(0, 0, 0, 0.7))
 		draw_string(ThemeDB.fallback_font, at + Vector2(-30, 2 - t.get_height()), "LEAD", HORIZONTAL_ALIGNMENT_CENTER, 60, 11, NLStyle.GOLD)
+
+## A forklift with person `n` on it, from the same pictures as the player's. `heading` 0 = up the screen.
+static func draw_truck(on: CanvasItem, at: Vector2, heading: float, n: int) -> void:
+	var meta := HeadingArt.load_meta(TRUCK + "forklift_meta.json")
+	if meta.is_empty():
+		return
+	var k := posmod(roundi(heading / HeadingArt.STEP), HeadingArt.N_HEAD)
+	var frame: Dictionary = meta["frames"][k]
+	var big := float(meta.get("scale", 2))
+	var mid := Vector2(frame["anchor"][0], frame["anchor"][1])
+	for what: String in LAYERS:
+		if what == "":
+			_draw_driver(on, at + (Vector2(frame["hip"][0], frame["hip"][1]) - mid) / big, k * HeadingArt.STEP, n)
+		elif frame["layers"].get(what) is Array:
+			var t := _kept("%s%s_%02d.png" % [TRUCK, what, k])
+			on.draw_texture_rect(t, Rect2(at + (Vector2(frame["layers"][what][0], frame["layers"][what][1]) - mid) / big, t.get_size() / big), false)
+
+static func _draw_driver(on: CanvasItem, hip: Vector2, heading: float, n: int) -> void:
+	var way := "n" if cos(heading) > 0.7 else ("s" if cos(heading) < -0.7 else "e")
+	var key := "%d%s" % [n, way]
+	if not _seats.has(key):
+		var pics := folk(n, {"n": "idle_up", "s": "idle_down", "e": "idle_side"}[way])
+		_seats[key] = load("res://scripts/logistics/forklift.gd")._seat_image(pics[0].get_image(), way) if not pics.is_empty() else null
+	var t: Texture2D = _seats[key]
+	if t != null:
+		on.draw_set_transform(hip, 0.0, Vector2(-1 if way == "e" and sin(heading) < 0.0 else 1, 1))
+		on.draw_texture(t, Vector2(-t.get_width() * 0.5, -float(t.get_meta("hip"))))
+		on.draw_set_transform(Vector2.ZERO)

@@ -218,6 +218,18 @@ func _fill_side() -> void:
 		_crew_side()
 	else:
 		_side_title.text = LineSim.NAMES[picked]
+		if picked in ["filler", "labeler"]:
+			var stock := _label(_side, "", 13, NLStyle.MINT)
+			_live.append(func() -> void:
+				stock.text = LineStock.words(_sim(), picked)
+				stock.visible = stock.text != ""
+				stock.add_theme_color_override("font_color", NLStyle.PEACH if LineStock.left(_sim(), picked) < LineStock.LOW else NLStyle.MINT))
+		if picked == "labeler":
+			var roller := _button(_side, "", _toggle_roller)
+			_label(_side, "The next roll is put on this while the labeler runs, and swapped in with hardly a stop.", 12, NLStyle.CHALK_SOFT)
+			_live.append(func() -> void:
+				roller.disabled = not _sim().kind("labeler").has("roll")
+				roller.text = "Take off the spare roller" if line.own.get("roller", false) else "Fit a spare roller  $%d" % LineStock.ROLLER_PRICE)
 		if picked == "filler":
 			var r := _row(_side)
 			for ring: bool in [false, true]:
@@ -277,7 +289,9 @@ func _crew_side() -> void:
 		helps.tooltip_text = "When their own work is quiet, they help with anything inside their ring"
 		var boss := _button(r, "", _toggle_lead.bind(n))
 		boss.tooltip_text = "No post of their own: goes wherever help is needed most, moves pallets and takes samples to the lab"
-		for b: Button in [helps, boss]:
+		var drive := _button(r, "", _toggle_driver.bind(n))
+		drive.tooltip_text = "Only moves pallets, with a forklift: empties in, full cases to the cold room. Much quicker than on foot. $%d an hour" % LineSim.DRIVER_PAY
+		for b: Button in [helps, boss, drive]:
 			b.add_theme_font_size_override("font_size", 12)
 			b.size_flags_stretch_ratio = 0.7
 		r = _row(_side)
@@ -295,12 +309,14 @@ func _crew_side() -> void:
 			who.text = "%d. %s" % [n + 1, _hand_name(n)]
 			how.text = "%d%% busy, %d%% walking" % [roundi(float(p["did"]) * 100.0), roundi(float(p["went"]) * 100.0)]
 			if str(p["away"]) != "":
-				how.text = {"empties": "Bringing empties", "cases": "Off to the cold room", "samples": "Off to the lab"}[p["away"]]
+				how.text = {"empties": "Bringing empties", "cases": "Off to the cold room", "samples": "Off to the lab", "caps": "Getting %s" % LineStock.cap_name(_sim()), "labels": "Getting labels"}[p["away"]]
 			var home := _sim().main_job(n)
 			if home != "":
 				how.text += "\n%s: can go %d steps" % [SHORT_JOBS[home], LineSim.steps(_sim().ring(home))]
 			var leads := _sim().lead() == n
-			helps.disabled = leads
+			var drives := _sim().driver() == n
+			helps.disabled = leads or drives
+			drive.text = ("✓ " if drives else "") + "Forklift"
 			helps.text = ("✓ " if _sim().helps(n) and not leads else "") + "Helps nearby"
 			boss.text = ("✓ " if leads else "") + "Shift lead")
 	var r := _row(_side)
@@ -309,7 +325,7 @@ func _crew_side() -> void:
 	var help := _button(r, "", _call_helper)
 	help.tooltip_text = "Someone from the brewery helps wherever it's needed most"
 	_label(_side, "The rings show how far each person can go from their main job. Constant work keeps them close. Checking now and then lets them roam, so a machine that does more by itself makes the ring bigger. A shift lead has no ring.", 12, NLStyle.CHALK_SOFT)
-	_label(_side, "Jobs can be shared. With nobody on empties or the cold room, you bring the pallets yourself. Samples to the lab keep the fill heads right.", 12, NLStyle.CHALK_SOFT)
+	_label(_side, "Jobs can be shared. With nobody on empties or the cold room, you bring the pallets yourself. Whoever fills gets more %s, and whoever labels gets more labels. Your own staff see it running low and get ahead first; a hired hand notices late. Samples to the lab keep the fill heads right." % LineStock.cap_name(_sim()), 12, NLStyle.CHALK_SOFT)
 	_live.append(func() -> void:
 		var s := _sim()
 		var pay: float = line._run.pay_rate()
@@ -364,6 +380,17 @@ func _give_job(m: String, n: int) -> void:
 func _toggle_help(n: int) -> void:
 	_sim().toggle_help(n)
 	_settled()
+
+func _toggle_driver(n: int) -> void:
+	_sim().toggle_driver(n)
+	_settled()
+
+func _toggle_roller() -> void:
+	var flip := func() -> void:
+		line.own["roller"] = not line.own.get("roller", false)
+		if not line.own["roller"]:
+			LineStock.take_off(_sim())
+	_pay(flip, flip)
 
 func _toggle_lead(n: int) -> void:
 	_sim().toggle_lead(n)
