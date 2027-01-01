@@ -1,7 +1,7 @@
 # Pictures of a line the player lays out themselves, in the starting brewery (needs a window):
 #   Godot --path . --fixed-fps 60 -s res://tools/_own_line_shot.gd -- out=<dir>/ [can]
 # Writes own_line_laying.png (half laid), own_line_floor.png and own_line_menu_<part>.png
-# (setting it up, with that part picked). `table` shows the packing table the player builds instead, `inside` the filler in 3D. `rich` fits better parts first. `up` bends the line into a
+# (setting it up, with that part picked). `table` shows the packing table the player builds instead, `inside` the filler in 3D. `supplies` shows what runs out, and the forklift. `rich` fits better parts first. `up` bends the line into a
 # U with the filler and labeler running up and down the screen.
 # render_loop_enabled is off between pictures to save time: it needs --fixed-fps, and has to go if
 # the brewery gets GPU particles.
@@ -24,6 +24,7 @@ func _initialize() -> void:
 		elif a == "up": up = true
 		elif a == "inside": SHOTS = ["filler", "inside fill", "inside purge", "inside cap", "inside all", "inside down", "inside foam", "inside star", "inside motors", "inside shared"]
 		elif a == "ring": SHOTS = ["filler", "ring all", "ring star", "ring cap", "ring down", "ring big", "back", "floor"]
+		elif a == "supplies": SHOTS = ["crew", "labeler", "filler", "floor", "driving"]
 		elif a == "motors": SHOTS = ["filler", "inside fill", "inside waiting"]
 		elif a == "table": SHOTS = ["packer", "table", "table running", "floor"]
 		elif a == "can": kind = "CanLine"
@@ -119,7 +120,11 @@ func _process(_dt: float) -> bool:
 			_pl._run.tick_second(96.0 * 30)
 		if SHOTS[0] == "crew":
 			_pl._run.sim.add_person()
-			_pl._run.sim.toggle_lead(3)
+			if "driving" in SHOTS:
+				_pl.own["roller"] = true
+				_pl._run.sim.toggle_driver(3)
+			else:
+				_pl._run.sim.toggle_lead(3)
 			_pl._run.sim.toggle_help(1)
 		if rich:
 			_pl.own["levels"] = {"unload": 1, "labeler": 5, "packer": 2}
@@ -206,6 +211,23 @@ func _process(_dt: float) -> bool:
 				_pl._run.is_running = true
 				for i in 60: _pl.own_art().sim.step(1.0)
 			elif p == "floor": menu.visible = false
+			elif p == "driving":
+				var full = load("res://scripts/logistics/pallet.gd").new()
+				full.sync_to_physics = false
+				_pl.get_parent().add_child(full)
+				full.global_position = _pl.global_position + Vector2(40, 190)
+				full.load_cargo("empty_bottles_bulk", 99999)
+				var r = load("res://scripts/logistics/pallet_runner.gd").new()
+				r.line = _pl
+				r.trip = "empties"
+				r.person = 3
+				_pl.add_child(r)
+				r.global_position = _pl.global_position + Vector2(-60, 190)
+				r._heading = PI * 0.5
+				r.carried = full
+				r.set_physics_process(false)
+				r._carry_pallet()
+				r.queue_redraw()
 			else: menu.pick(p)
 		if (_f - 400) % 20 == 10: RenderingServer.render_loop_enabled = true
 		if (_f - 400) % 20 == 15: _shot("own_line_floor" if p == "floor" else "own_line_menu_" + p.replace(" ", "_"))

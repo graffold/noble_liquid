@@ -91,7 +91,7 @@ static func step(sim: LineSim, dt: float) -> int:
 			sim._mark("filler")
 			st["broke"] = float(st["broke"]) - dt * sim._at("filler")
 		return LineSim.NO_HANDS
-	if sim.needs_care("filler"):
+	if sim.needs_care("filler") or not LineStock.has_caps(sim):
 		return LineSim.NO_HANDS
 	if sim.live["prep"]:
 		sim.live["prep"] = sim._fullness(0) < 0.95 and not bool(sim.live["no_empties"]) and not bool(sim.live["dry"])
@@ -140,6 +140,7 @@ static func step(sim: LineSim, dt: float) -> int:
 ## The cap comes down. False = that one's thrown out: not full, or not closed tight.
 static func _close(sim: LineSim, r: Dictionary, it: Dictionary) -> bool:
 	var t := times(r)
+	LineStock.use_caps(sim)
 	var short: bool = float(it["f"]) < needs_fill(sim) * sim.rng.randf_range(0.9, 0.98)
 	var loose := sim.rng.randf() < clampf((1.0 - float(t["press"]) / PRESS_S) * 1.5, 0.0, 1.0)
 	var bad := short or loose
