@@ -8,7 +8,7 @@ extends CanvasLayer
 
 const PARTS := ["unload", "belt0", "filler", "belt1", "labeler", "belt2", "packer"]
 const BELT_NAMES := ["Pallet to filler", "Filler to labeler", "Labeler to packing"]
-const STATES := ["working", "waiting", "backed up"]
+const STATES := ["working", "waiting", "backed up", "needs a hand"]
 const STRIP := Vector2(1200, 186)
 const CLOSE := Vector2(590, 284)
 
@@ -29,6 +29,7 @@ var _rate: Label
 var _hint: Label
 var _msg: Label
 var _run_btn: Button
+var _ahead_btn: Button
 
 static func open(pl: PackagingLine) -> OwnLineMenu:
 	var scene := pl.get_tree().current_scene
@@ -61,6 +62,9 @@ func _ready() -> void:
 	panel.add_child(v)
 	var h := _row(v)
 	_label(h, "Your %s line" % ("bottling" if _sim().is_bottle else "canning"), 22, NLStyle.GOLD).add_theme_font_override("font", NLStyle.title_font())
+	_tabs["crew"] = _button(h, "", pick.bind("crew"))
+	_tabs["crew"].size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_tabs["crew"].custom_minimum_size.x = 330
 	_rate = _label(h, "", 15)
 	_rate.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_strip = _view(v, STRIP, _on_strip_input)
@@ -136,6 +140,7 @@ func _build_side(h: Control) -> void:
 func _build_buttons(v: Control) -> void:
 	var h := _row(v)
 	_run_btn = _button(h, "", _start_stop)
+	_ahead_btn = _button(h, "Fill the first belt, then start", _get_ahead)
 	_button(h, "Change layout", _edit.bind(-1))
 	_button(h, "Take it apart", _take_apart)
 	_button(h, "Close", _close)
@@ -190,7 +195,7 @@ func pick(p: String) -> void:
 	picked = p
 	_ways = false
 	_fill_side()
-	_aim()
+	_relay()
 	_refresh()
 
 func _belt_at() -> int:
@@ -207,14 +212,127 @@ func _fill_side() -> void:
 	elif _belt_at() >= 0:
 		_side_title.text = "%s belt" % BELT_NAMES[_belt_at()]
 		_belt_side(_belt_at())
+	elif picked == "crew":
+		_side_title.text = "Who does what"
+		_crew_side()
 	else:
 		_side_title.text = LineSim.NAMES[picked]
 		if picked == "filler":
 			for h: String in LineSim.HEADS:
 				_heads_side(h)
 		else:
-			for n in LineSim.LEVELS[picked].size():
+			var kinds := range(LineSim.LEVELS[picked].size())
+			kinds.sort_custom(func(a: int, b: int) -> bool: return LineSim.LEVELS[picked][a]["price"] < LineSim.LEVELS[picked][b]["price"])
+			for n: int in kinds:
 				_kind_side(picked, n)
+		if picked == "packer":
+			var arm := _button(_side, "", _toggle_stacker)
+			_label(_side, "Lifts finished cases onto the pallet, twelve at a time, so nobody has to.", 12, NLStyle.CHALK_SOFT)
+			_live.append(func() -> void: arm.text = "Take off the stacking arm" if line.own.get("stacker", false) else "Fit a stacking arm  $%d" % LineSim.STACKER_PRICE)
+		if _stands_up(picked):
+			_button(_side, "Work from the other side", _swap_side.bind(picked))
+
+## Runs up or down the screen, so its tall side can be on the left or the right.
+func _stands_up(m: String) -> bool:
+	return (OwnLineArt.face(line.own) if m == "filler" else OwnLineArt.way(line.own[m])).y != 0.0 and m != "unload"
+
+func _swap_side(m: String) -> void:
+	if not line.own.has("swap"):
+		line.own["swap"] = {}
+	line.own["swap"][m] = not line.own["swap"].get(m, false)
+	_settled()
+
+const SHORT_JOBS := {"unload": "Unload", "filler": "Fill", "labeler": "Label", "packer": "Pack", "empties": "Get empties", "cases": "Cold room"}
+
+## Everyone on the line: who they are, and which jobs they look after.
+func _crew_side() -> void:
+	var top := _label(_side, "", 13)
+	for n: int in line.own["crew"].size():
+		var r := _row(_side)
+		var who := _button(r, "", _next_hand.bind(n))
+		who.tooltip_text = "Pick someone else: a hired hand, or one of your staff"
+		for st: String in ["normal", "hover", "pressed", "focus"]:
+			who.add_theme_color_override("font_%scolor" % ("" if st == "normal" else st + "_"), OwnLineArt.SHIRTS[n % 4].lightened(0.45))
+		var how := _label(r, "", 12, NLStyle.CHALK_SOFT)
+		r = _row(_side)
+		for m: String in LineSim.JOBS:
+			var b := _button(r, SHORT_JOBS[m], _give_job.bind(m, n))
+			b.add_theme_font_size_override("font_size", 12)
+			_live.append(func() -> void:
+				var mine: bool = n in _sim().who_does(m)
+				b.modulate.a = 1.0 if mine else 0.5
+				b.text = ("✓ " if mine else "") + str(SHORT_JOBS[m]))
+		_live.append(func() -> void:
+			var p := _sim().person(n)
+			who.text = "%d. %s" % [n + 1, _hand_name(n)]
+			how.text = "%d%% busy, %d%% walking" % [roundi(float(p["did"]) * 100.0), roundi(float(p["went"]) * 100.0)]
+			if str(p["away"]) != "":
+				how.text = "Bringing empties" if p["away"] == "empties" else "Off to the cold room")
+	var r := _row(_side)
+	var more := _button(r, "Add a person", _crew_size.bind(1))
+	var less := _button(r, "One fewer", _crew_size.bind(-1))
+	var help := _button(r, "", _call_helper)
+	help.tooltip_text = "Someone from the brewery helps wherever it's needed most"
+	_label(_side, "Jobs can be shared. With nobody on the last two, you bring the pallets yourself. Someone with two jobs has to walk between them. Put those close together, or bend the line into a U. Machines that do more by themselves need less of anyone's time.", 12, NLStyle.CHALK_SOFT)
+	_live.append(func() -> void:
+		var s := _sim()
+		var pay: float = line._run.hired_hands() * LineSim.HAND_PAY
+		top.text = "There's about %.1f people's work here at full speed, before any walking. You have %d%s." % [s.work(), line.own["crew"].size(), ", for $%d an hour while it runs" % pay if pay > 0.0 else ""]
+		for what: String in line.trip_problem:
+			if not what.ends_with("_again") and not s.who_does(what).is_empty():
+				top.text += " " + str(line.trip_problem[what])
+		more.disabled = line.own["crew"].size() >= LineSim.MOST_PEOPLE
+		less.disabled = line.own["crew"].size() <= 1
+		help.disabled = float(s.live["helper"]) > 0.0 or not line._run.is_running
+		help.text = "Helping out now" if float(s.live["helper"]) > 0.0 else "10 min of help $%d" % int(LineSim.HELPER_PAY))
+
+func _hand_name(n: int) -> String:
+	var id := str(line.own["crew"][n])
+	var e: Employee = get_node("/root/StaffRoster").get_employee(id) if id != "" else null
+	return e.employee_name if e != null else "Hired hand"
+
+## The next one who could do it: a hired hand, then each of your staff who isn't on a line already.
+func _next_hand(n: int) -> void:
+	var taken: Array = line.own["crew"].duplicate()
+	for pl: Node in get_tree().get_nodes_in_group("packaging_lines"):
+		if pl != line and pl is PackagingLine and pl.is_own():
+			taken.append_array(pl.own["crew"])
+	var free: Array = [""]
+	for e: Employee in get_node("/root/StaffRoster").all_employees():
+		if not e.id in taken or e.id == line.own["crew"][n]:
+			free.append(e.id)
+	if free.size() == 1:
+		_msg.text = "None of your staff are free. You can hire more from the office."
+	line.own["crew"][n] = free[(free.find(line.own["crew"][n]) + 1) % free.size()]
+	line._run.meet_crew()
+
+func _call_helper() -> void:
+	if get_node("/root/EconomyManager").spend_money(LineSim.HELPER_PAY):
+		_sim().call_helper()
+	else:
+		_msg.text = "You can't afford that yet."
+
+func _toggle_stacker() -> void:
+	var flip := func() -> void: line.own["stacker"] = not line.own.get("stacker", false)
+	_pay(flip, flip)
+
+## Fill the first belt while the filler waits, so whoever unloads starts well ahead.
+func _get_ahead() -> void:
+	_sim().live["prep"] = true
+	_start_stop()
+
+func _give_job(m: String, n: int) -> void:
+	_sim().give_job(m, n)
+	_settled()
+
+func _crew_size(by: int) -> void:
+	if by > 0:
+		_sim().add_person()
+	else:
+		_sim().drop_person()
+	line._run.meet_crew()
+	_fill_side()
+	_settled()
 
 ## One kind of head on the filler: how many, and what they can do.
 func _heads_side(h: String) -> void:
@@ -366,7 +484,7 @@ func _relay() -> void:
 	var s := _sim()
 	var own := OwnLineArt.straight(line.own, s, OwnLineArt.half_filler(line.line_type_export))
 	for art: OwnLineArt in [_strip_art, _close_art]:
-		art.show_line(line.line_type_export, LineSim.new(own, s.is_bottle))
+		art.show_line(line.line_type_export, s if art == _close_art and picked == "crew" else LineSim.new(own, s.is_bottle))
 		if not line.own_art()._design.is_empty():
 			art.set_beer_design(line.own_art()._design)
 	var all := _span("unload").merge(_span("packer"))
@@ -388,7 +506,18 @@ func _span(p: String) -> Rect2:
 func _aim() -> void:
 	if _strip_art.sim == null:
 		return
+	_strip_art.show_people = false
+	_close_art.show_people = picked == "crew"
 	_close_art.bench = picked == "filler"
+	if picked == "crew":                     # the real one, from above
+		var all := OwnLineArt.filler_box(line.own, _close_art.half)
+		for f: Array in OwnLineArt.floor_of(line.own, 0):
+			all = all.merge(f[1])
+		all = all.grow_individual(10, 100, 10, 30)
+		var z := minf(minf(CLOSE.x / all.size.x, CLOSE.y / all.size.y), 1.4)
+		_close_art.scale = Vector2(z, z)
+		_close_art.position = CLOSE * 0.5 - all.get_center() * z
+		return
 	if _close_art.bench:
 		var z := minf(CLOSE.x / (_close_art.bench_width() + 44.0), 2.5)
 		_close_art.scale = Vector2(z, z)
@@ -421,7 +550,9 @@ func _refresh() -> void:
 	_strip_art.running = on
 	_close_art.running = on
 	_strip_art.glow = _belt_at()
-	_strip_art.mark = _span(picked) if _belt_at() < 0 else Rect2()
+	_strip_art.mark = _span(picked) if _belt_at() < 0 and picked != "crew" else Rect2()
+	_tabs["crew"].text = "People: %d, %d%% busy" % [line.own["crew"].size(), _busy()] if on else "People: %d" % line.own["crew"].size()
+	_tabs["crew"].modulate.a = 1.0 if picked == "crew" else 0.7
 	_rate.text = "%.0f %s a minute lately" % [s.per_minute(s.live["rate"]), s.thing()] if on else "Stopped"
 	for p: String in PARTS:
 		_refresh_tab(p, s, on)
@@ -430,7 +561,16 @@ func _refresh() -> void:
 	for c in _live:
 		c.call()
 	_hint.text = s.hint() if on else "Start the line and watch where %s pile up. That's just before the bottleneck." % s.thing()
+	_ahead_btn.disabled = on
+	if on and s.live["prep"]:
+		_hint.text = "Getting ahead: the filler waits until the first belt is full. Anyone who does unloading helps."
 	_run_btn.text = "Stop the line" if on else "Start the line"
+
+func _busy() -> int:
+	var all := 0.0
+	for n in _sim().people():
+		all += float(_sim().person(n)["did"]) + float(_sim().person(n)["went"])
+	return roundi(all * 100.0 / _sim().people())
 
 func _refresh_tab(p: String, s: LineSim, on: bool) -> void:
 	var tab: Button = _tabs[p]

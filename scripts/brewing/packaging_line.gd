@@ -94,13 +94,22 @@ func can_build() -> bool:
 ## Show `layout` as this line ({} = the ready-made machine), finished or not.
 func show_own(layout: Dictionary) -> void:
 	own = layout
+	_send_runners_home()
 	_apply_tier_geometry()
 
 ## The layout is finished (or taken apart): run it and remember it.
 func keep_own(layout: Dictionary) -> void:
 	show_own(layout)
-	_run.use_sim((_art as OwnLineArt).sim if is_own() else null)
+	if is_own():
+		_hire(own_art().sim)
+	else:
+		_run.use_sim(null)
 	_store_tier_state()
+
+func _hire(sim: LineSim) -> void:
+	sim.wants_trip = _wants_trip
+	sim.start_trip = _start_trip
+	_run.use_sim(sim)
 
 ## Back to the ready-made machine, and all the money back. It's a good bit longer than the
 ## filler was: if it doesn't fit where it stands, the player puts it somewhere else.
@@ -111,6 +120,69 @@ func take_apart() -> void:
 	var vmm := get_node("/root/VesselMoveManager")
 	if not vmm.brewery_bounds().encloses(here) or ReleaseLine.obstacles(get_tree(), self).any(func(r: Rect2) -> bool: return r.intersects(here)):
 		vmm.start_move(self)
+
+# People taking pallets to and from it (LineSim.JOBS "empties" and "cases").
+var _runners: Array = []
+var trip_problem := {}           # why the last one couldn't go, by job
+
+## The pallet place at one end of the line, or null.
+func slot_at(is_output: bool) -> Variant:
+	for s: Dictionary in _slots:
+		if s.is_output == is_output:
+			return s
+	return null
+
+func _wants_trip(what: String) -> bool:
+	var s: Variant = slot_at(what == "cases")
+	if s == null or _run == null or not _run.is_running or _runners.any(func(r: PalletRunner) -> bool: return r.trip == what):
+		return false
+	if what == "empties":
+		return not own["live"]["dry"] and (s.pallet == null or s.pallet.is_empty())
+	return s.pallet == null or s.pallet.is_full()
+
+func _start_trip(what: String, who: int) -> bool:
+	if Time.get_ticks_msec() < int(trip_problem.get(what + "_again", 0)):
+		return false
+	var s: Dictionary = slot_at(what == "cases")
+	if what == "empties" and s.pallet != null:         # the bare one goes on the pile for cases
+		var bare: Pallet = s.pallet
+		_release_slot(s)
+		bare.queue_free()
+		_magazine += 1
+	if what == "cases" and s.pallet == null:           # nothing to take away: just put one down
+		_set_out_pallet()
+		return false
+	var r := PalletRunner.send(self, what, who, global_position + _run.sim.stand("unload" if what == "empties" else "packer"))
+	if r == null:
+		trip_problem[what] = "There are no more pallets of empty %s in the brewery. Order some." % _run.sim.thing() if what == "empties" else "The cold room is full, or there's no way through to it, so the full pallet stays here."
+		trip_problem[what + "_again"] = Time.get_ticks_msec() + 3000
+		return false
+	trip_problem.erase(what)
+	_runners.append(r)
+	return true
+
+func runner_back(r: PalletRunner) -> void:
+	_runners.erase(r)
+	if r.trip == "cases" and slot_at(true) != null and slot_at(true).pallet == null:
+		_set_out_pallet()
+	if _run.sim != null and r.person < _run.sim.people():
+		_run.sim.back(r.person, r.trip)
+	r.queue_free()
+
+func _set_out_pallet() -> void:
+	var s: Dictionary = slot_at(true)
+	var p: Variant = _dispense_pallet(global_position + s.offset)
+	if p != null:
+		_seat(s, p)
+		_sync_pallets_to_run()
+
+func _send_runners_home() -> void:
+	for r: PalletRunner in _runners:
+		r.queue_free()
+	_runners.clear()
+	if own.has("live"):
+		for p: Dictionary in own["live"].get("people", []):
+			p["away"] = ""
 
 func own_art() -> OwnLineArt:
 	return _art as OwnLineArt
@@ -182,7 +254,8 @@ func _init_run() -> void:
 	if is_tiered():
 		_run.cases_per_minute = PackagingLineSpec.cases_per_minute(line_type_export, tier)
 	if is_own():
-		_run.use_sim(own_art().sim)
+		_send_runners_home()
+		_hire(own_art().sim)
 	_run.pallet_full.connect(_on_pallet_full)
 	_run.empties_empty.connect(_on_empties_empty)
 	_run.bbt_empty.connect(_on_bbt_empty)
@@ -240,7 +313,7 @@ func _half_size() -> Vector2:
 	if not is_tiered():
 		return Vector2(85, 50)
 	if is_own():
-		return Vector2(OwnLineArt.half_filler(line_type_export), 50)
+		return OwnLineArt.filler_box(own, OwnLineArt.half_filler(line_type_export)).size * 0.5
 	return PackagingLineSpec.size_px(line_type_export, tier) * 0.5
 
 

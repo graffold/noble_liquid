@@ -56,6 +56,73 @@ func _click(b, at: Vector2, on_belt := true) -> bool:
 	b.point_to(b.line.global_position + at - Vector2(0, OwnLineArt.BELT * 0.5 if on_belt else 0.0))
 	return b.click()
 
+## A filler running down the screen, a labeler running up it, and the end back by the start.
+## Then people fetch the pallets.
+func _upright(host: Node, can, beer: Beer) -> void:
+	var b = OLB.start(can)
+	await _wait(2)
+	b.point_to(can.global_position)
+	b.turn_it()
+	_check(_click(b, Vector2.ZERO, false) and int(b.draft["face"]) == 1, "the filler turned to run down the screen")
+	_check(_click(b, Vector2(-360, -150), false), "unload table: %s" % b.why)
+	_check(_click(b, Vector2(-216, -150)) and _click(b, Vector2.ZERO), "the belt comes in at the top: %s" % [b.draft["belts"][0]["pts"]])
+	_check(not _click(b, Vector2(168, 50)), "and goes out at the bottom: %s" % b.why)
+	_check(_click(b, Vector2(0, 122)) and _click(b, Vector2(168, 122)) and _click(b, Vector2(168, 26)) and b.put_machine(), "a labeler running up: %s" % b.why)
+	_check(int(b.draft["labeler"][2]) == 3, "...it knows which way")
+	_check(_click(b, Vector2(168, -246)) and _click(b, Vector2(-100, -246)) and b.put_machine(), "packing next to unloading: %s" % b.why)
+	await _wait(3)
+	_check(can.is_own() and can._half_size() == Vector2(50, 50), "laid out")
+	var menu = host.get_node("OwnLineMenu")
+	var sim: LineSim = can._run.sim
+	_check(sim.stand("unload").distance_to(sim.stand("packer")) < 300.0, "the two ends are %d apart" % sim.stand("unload").distance_to(sim.stand("packer")))
+	menu.pick("labeler")
+	var side := sim.stand("labeler")
+	menu._swap_side("labeler")
+	_check(can._run.sim.stand("labeler") != side, "worked from the other side")
+	menu.pick("crew")
+	_check(can.own["crew"].size() == 3, "three people to start with")
+	menu._crew_size(-1)
+	menu._give_job("packer", 0)
+	menu._give_job("cases", 0)
+	menu._give_job("empties", 1)
+	menu._give_job("unload", 1)
+	_check(can._run.sim.jobs_of(0) == ["unload", "packer", "cases"] and can._run.sim.who_does("unload") == [0, 1], "jobs shared out by the player")
+	var staff := Employee.new()
+	staff.id = "emp_test"
+	staff.employee_name = "Robin"
+	root.get_node("StaffRoster").employees["emp_test"] = staff
+	menu._next_hand(0)
+	_check(can.own["crew"][0] == "emp_test" and menu._hand_name(0) == "Robin" and can._run.hired_hands() == 1, "one of your own staff works on it")
+	menu._close()
+	var room: Rect2 = root.get_node("SiteGrid").cold_box_rect()
+	var spare = _pallet(host, can.global_position + Vector2(-500, 260), "empty_cans_bulk")
+	can._run.bbt = beer
+	var first = _pallet(host, can.global_position + can._in_pad_offsets()[0], "empty_cans_bulk")
+	var out = _pallet(host, can.global_position + can._out_pad_offsets()[0])
+	await _wait(4)
+	can._try_start()
+	_check(can._run.is_running, "running")
+	first.unload_cargo(first.cargo_qty - 48)
+	out.load_cargo("can_cases_full", 99)
+	for i in 2500:
+		can._run.tick_second(4.0)
+		await physics_frame
+		if can._seated_slot(spare) != null and room.has_point(out.global_position) and not out.is_being_moved:
+			break
+	_check(can._seated_slot(spare) != null and can._magazine > 0, "someone fetched the next pallet of empties")
+	_check(room.has_point(out.global_position) and out.is_full(), "...and the full one's in the cold room")
+	for i in 2000:
+		await physics_frame
+		if can._runners.is_empty():
+			break
+	var fresh: Variant = can.slot_at(true)["pallet"]
+	_check(fresh != null and fresh != out, "a bare pallet in its place")
+	_check(can._runners.is_empty() and can.own["live"]["people"].all(func(p: Dictionary) -> bool: return p["away"] == ""), "both back at work")
+	can._run.stop("test")
+	root.get_node("StaffRoster").employees.erase("emp_test")
+	can._run.meet_crew()
+	_check(can.own["crew"][0] == "", "someone who's left is replaced by a hired hand")
+
 func _run() -> void:
 	await process_frame
 	PL = load("res://scripts/brewing/packaging_line.gd")
@@ -98,7 +165,7 @@ func _run() -> void:
 	_check(_click(b, Vector2(134, 0)), "out of the filler")
 	_check(b.put_table(), "a round table at the corner: %s" % b.table_problem())
 	_check(_click(b, Vector2(134, 144)), "round the corner")
-	_check(b.machine_problem() != "", "no labeler on a stretch going up or down: %s" % b.machine_problem())
+	_check(b.machine_problem() == "", "a labeler can stand on a stretch going down too")
 	_check(_click(b, Vector2(230, 144)) and b.put_machine() and b.stage() == "packer", "the labeler at its end")
 	b.stop()
 	await _wait(3)
@@ -245,12 +312,15 @@ func _run() -> void:
 	# ── Apart ──
 	bot.own["live"] = LineSim.blank_live()
 	bot.show_own(bot.own)
+	before = em.money
+	var paid: int = bot.own["paid"]
 	bot.take_apart()
 	await _wait(3)
-	_check(not bot.is_own() and em.money == money, "taken apart, all the money back ($%d)" % (em.money - money))
+	_check(not bot.is_own() and em.money - before == paid and paid > 0, "taken apart, all the money back ($%d)" % paid)
 	_check(bot._run.sim == null and bot._pieces.is_empty() and not fm.packaging_lines.values()[0].has("own"), "the ready-made line again")
 	if vmm.is_moving:
 		vmm.cancel_move()
+	await _upright(host, other, beer)
 	vmm.brewery_bounds_override = Rect2()
 	print("[OWN] %s" % ("ALL OK" if fail == 0 else "%d FAILED" % fail))
 	quit(1 if fail > 0 else 0)

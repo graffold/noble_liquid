@@ -5,8 +5,9 @@
 # the belt is at that point: BELT everywhere, but the first belt starts at the height of the
 # pallet's top layer and comes down (LineSim.DROPS). Pictures: tools/blender/build_own_line.py.
 #
-# own["unload" | "labeler" | "packer"] = [x, y, flip]: its middle, and whether the line runs left
-# through it. own["belts"]: see LineSim.
+# own["unload" | "labeler" | "packer"] = [x, y, turn]: its middle, and which way the line runs
+# through it (LineSim.turn_of: 0 right, 1 down, 2 left, 3 up). own["face"] = the filler's turn.
+# own["belts"]: see LineSim.
 class_name OwnLineArt
 extends PackagingLineArt
 
@@ -26,7 +27,7 @@ const CASE_PADS := 1               # pallets for cases at the end
 const STEPS := 4
 const TOWERS := ["twist", "drum", "grip", "grip_rinse", "switchback", "spiral"]    # ways down with a picture of their own
 const OWN_DIR := "res://assets/brewery/own_line/"
-const LAMP := [Color(0.35, 0.90, 0.45), Color(0.98, 0.80, 0.25), Color(0.95, 0.32, 0.26)]    # busy, waiting, stuck
+const LAMP := [Color(0.35, 0.90, 0.45), Color(0.98, 0.80, 0.25), Color(0.95, 0.32, 0.26), Color(0.35, 0.62, 1.0)]    # busy, waiting, stuck, needs a hand
 
 var sim: LineSim = null
 var half := 37.5                   # half the filler
@@ -35,6 +36,7 @@ var ghost: Array = []              # floor rects being offered (OwnLineBuilder)
 var ghost_ok := true
 var bench := false                 # show just the filler, close up
 var mark := Rect2()                # a machine to show off
+var show_people := true
 var show_pads := 0                 # while laying it out: how many case pallets it has room for
 
 var _prof: Array = []              # belt → [(s, height)]
@@ -71,8 +73,29 @@ func _stages(d: Dictionary) -> Dictionary:
 
 # ── Where things are ──────────────────────────────────────────────
 
-static func way(piece: Array) -> float:
-	return -1.0 if bool(piece[2]) else 1.0
+const WAYS := [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]
+
+## Which way the line runs through a machine.
+static func way(piece: Array) -> Vector2:
+	return WAYS[LineSim.turn_of(piece)]
+
+static func face(layout: Dictionary) -> Vector2:
+	return WAYS[posmod(int(layout.get("face", 0)), 4)]
+
+static func turn_to(dir: Vector2) -> int:
+	return posmod(roundi(dir.angle() / (PI * 0.5)), 4)
+
+## `along` the line and `across` it → floor px, for a line going `dir`.
+static func turned(dir: Vector2, along_: float, across_: float) -> Vector2:
+	return Vector2(along_, across_) if dir.y == 0.0 else Vector2(across_, along_)
+
+## The floor a machine takes.
+static func body(at: Vector2, dir: Vector2, half_along: float, half_deep: float) -> Rect2:
+	var s := turned(dir, half_along, half_deep)
+	return box(at, s.x, s.y)
+
+static func filler_box(layout: Dictionary, half_f: float, at := Vector2.ZERO) -> Rect2:
+	return body(at, face(layout), half_f, DEEP)
 
 static func spot(piece: Array) -> Vector2:
 	return Vector2(float(piece[0]), float(piece[1]))
@@ -91,9 +114,10 @@ static func straight(own: Dictionary, s: LineSim, half_f: float) -> Dictionary:
 		b["pts"] = stops.map(func(at: float) -> Array: return [starts[i] + at, 0.0])
 		b["table"] = 1 if stops.size() > 2 else -1
 		out["belts"].append(b)
-	out["unload"] = [starts[0], 0.0, false]
-	out["labeler"] = [starts[2] - HALF, 0.0, false]
-	out["packer"] = [starts[2] + s.length(2) + HALF, 0.0, false]
+	out["unload"] = [starts[0], 0.0, 0]
+	out["labeler"] = [starts[2] - HALF, 0.0, 0]
+	out["packer"] = [starts[2] + s.length(2) + HALF, 0.0, 0]
+	out["face"] = 0
 	return out
 
 static func pad_box(at: Vector2) -> Rect2:
@@ -101,13 +125,18 @@ static func pad_box(at: Vector2) -> Rect2:
 
 ## Where the pallets stand: empties beside the unload table, cases past the packing table.
 static func in_pads_of(own: Dictionary) -> Array:
-	return [spot(own["unload"]) - Vector2(PAD * way(own["unload"]), 0)] if own.has("unload") else []
+	return [pad_at(own["unload"], -1.0)] if own.has("unload") else []
+
+## The middle of the pallet beside a machine, before it (`side` -1) or after it (1).
+static func pad_at(piece: Array, side: float) -> Vector2:
+	var dir := way(piece)
+	return spot(piece) + dir * side * (PAD if dir.y == 0.0 else PAD - PackagingLineSpec.PAD_W * 0.5 + PackagingLineSpec.PAD_D * 0.5)
 
 static func out_pads_of(own: Dictionary, count: int) -> Array:
 	var out: Array = []
 	if own.has("packer"):
 		for i in count:
-			out.append(spot(own["packer"]) + Vector2((PAD + PackagingLineSpec.PAD_PITCH * i) * way(own["packer"]), 0))
+			out.append(pad_at(own["packer"], 1.0) + way(own["packer"]) * PackagingLineSpec.PAD_PITCH * i)
 	return out
 
 ## The floor under one stretch of belt.
@@ -119,10 +148,10 @@ static func lane_box(a: Vector2, b: Vector2) -> Rect2:
 static func floor_of(own: Dictionary, out_count: int) -> Array:
 	var out: Array = []
 	if own.has("unload"):
-		out.append(["unload", box(spot(own["unload"]), HALF, UNLOAD_DEEP), -1])
+		out.append(["unload", body(spot(own["unload"]), way(own["unload"]), HALF, UNLOAD_DEEP), -1])
 	for m: String in ["labeler", "packer"]:
 		if own.has(m):
-			out.append([m, box(spot(own[m]), HALF, DEEP), -1])
+			out.append([m, body(spot(own[m]), way(own[m]), HALF, DEEP), -1])
 	for p: Vector2 in in_pads_of(own) + out_pads_of(own, out_count):
 		out.append(["pad", pad_box(p), -1])
 	for i in own.get("belts", []).size():
@@ -133,7 +162,7 @@ static func floor_of(own: Dictionary, out_count: int) -> Array:
 			var dir := (b - a).normalized()
 			out.append(["belt", lane_box(a - dir * (LANE_HALF if k > 1 else 0.0), b + dir * (LANE_HALF if k < pts.size() - 1 else 0.0)), i])
 			if int(own["belts"][i]["table"]) == k:
-				out.append(["table", box(b, LineSim.TABLE_R, LineSim.TABLE_R), i])
+				out.append(["table", box(b, LineSim.table_r(own["belts"][i]), LineSim.table_r(own["belts"][i])), i])
 	return out
 
 func width(i: int) -> float:
@@ -248,15 +277,11 @@ func _draw() -> void:
 		_unload_table(spot(own["unload"]), way(own["unload"]))
 	_filler()
 	if own.has("labeler"):
-		if sim.level("labeler") == 0:
-			_machine("labeler", "bot_t0_labeler", own["labeler"], 92.0)
-		else:
-			_add(spot(own["labeler"]).y - 0.4, _centred.bind("labeler_%d" % sim.level("labeler"), spot(own["labeler"]), bool(own["labeler"][2])))
-			_add(spot(own["labeler"]).y + 0.5, _lamp.bind("labeler", spot(own["labeler"]) - Vector2(0, 104)))
-		if sim._labeler_holds():
-			_add(spot(own["labeler"]).y, _container.bind(spot(own["labeler"]), BELT, 2 if sim.live["labelled"] else 1))
+		_labeler()
 	if own.has("packer"):
 		_packing(own["packer"])
+		if show_people:
+			_people()
 	for i in own["belts"].size():
 		for c: Array in sim.on_belt(i):
 			var a := along(i, float(c[0]))
@@ -276,10 +301,11 @@ func _lay_belt(i: int) -> void:
 	var at: PackedFloat32Array = sim._paths[i]["at"]
 	var hw := width(i) * 0.5
 	var table: int = sim.belt(i)["table"]
+	var r := LineSim.table_r(sim.belt(i))
 	var last := pts.size() - 1
 	for k in range(1, pts.size()):
-		var a := at[k - 1] + ((LineSim.TABLE_R - 3.0 if k - 1 == table else hw) if k > 1 else 0.0)
-		var b := at[k] - ((LineSim.TABLE_R - 3.0 if k == table else hw) if k < last else 0.0)
+		var a := at[k - 1] + ((r - 3.0 if k - 1 == table else hw) if k > 1 else 0.0)
+		var b := at[k] - ((r - 3.0 if k == table else hw) if k < last else 0.0)
 		var cuts := [a]
 		for q: Vector2 in _prof[i]:
 			if q.x > a + 0.5 and q.x < b - 0.5:
@@ -291,7 +317,7 @@ func _lay_belt(i: int) -> void:
 				pts[k - 1] + (pts[k] - pts[k - 1]).normalized() * (cuts[n] - at[k - 1])))
 		if k < last:
 			if k == table:
-				_add(pts[k].y - LineSim.TABLE_R, _centred.bind("table", pts[k]))
+				_add(pts[k].y - r, _centred.bind("table_big" if sim.belt(i).get("big", false) else "table", pts[k]))
 			else:
 				var name_: String = ("e" if maxf(pts[k - 1].x, pts[k + 1].x) > pts[k].x + 1.0 else "w") + ("n" if minf(pts[k - 1].y, pts[k + 1].y) < pts[k].y - 1.0 else "s")
 				_add(pts[k].y - hw - 5.0, _corner.bind(i, name_, pts[k], height_at(i, at[k])))
@@ -385,7 +411,7 @@ func _lay_rails(i: int) -> void:
 	var total := sim.length(i)
 	var stops := [HALF if i == 0 else 2.0]
 	for k in range(1, pts.size() - 1):
-		var gap := LineSim.TABLE_R if at[k] == cut else hw
+		var gap := LineSim.table_r(sim.belt(i)) if at[k] == cut else hw
 		stops.append_array([at[k] - gap, at[k] + gap])
 	stops.append(total)
 	for n in range(1, stops.size()):
@@ -416,8 +442,8 @@ func _on_table(i: int) -> void:
 	var mid := sim.points(i)[at]
 	var start: float = (sim.points(i)[at - 1] - mid).angle()
 	for c: Array in sim.live["tables"][i]:
-		var r := 34.0 - 8.5 * float(int(c[1]))
-		var a: float = start + float(c[0]) * float(sim.belt(i)["speed"]) / 34.0 + int(c[1]) * 0.6
+		var r := LineSim.table_r(sim.belt(i)) - 8.0 - 8.5 * float(int(c[1]))
+		var a: float = start + float(c[0]) * float(sim.belt(i)["speed"]) / (LineSim.table_r(sim.belt(i)) - 8.0) + int(c[1]) * 0.6
 		var p := mid + Vector2(cos(a), sin(a)) * r
 		_add(p.y, _container.bind(p, BELT, i))
 
@@ -484,9 +510,37 @@ func _container(floor_pt: Vector2, h: float, stage: int, lying := false) -> void
 
 func _machine(m: String, key: String, piece: Array, lamp: float) -> void:
 	var at := spot(piece)
-	_add(at.y - 0.4, _station.bind(key, at, HALF, bool(piece[2])))
-	_add(at.y + 0.4, _station.bind(key + "_front", at, HALF, bool(piece[2])))
+	var flip := way(piece).x < 0.0
+	_add(at.y - 0.4, _station.bind(key, at, HALF, flip))
+	_add(at.y + 0.4, _station.bind(key + "_front", at, HALF, flip))
 	_add(at.y + 0.5, _lamp.bind(m, at - Vector2(0, lamp)))
+
+## One of ours (build_own_line.py). Those standing up and down the screen have their own
+## picture, with the tall side to the right: flipped, it's to the left.
+func _ours(m: String, key: String, at: Vector2, dir: Vector2, lamp: float) -> void:
+	if dir.y != 0.0:
+		var flip := not LineSim.back_east(sim.own, m)
+		_add(at.y - HALF, _centred.bind(key + "_v", at, flip))
+		_add(at.y + HALF, _lamp.bind(m, at - Vector2(-30.0 if flip else 30.0, lamp + 8.0)))
+	else:
+		_add(at.y - 0.4, _centred.bind(key, at, dir.x < 0.0))
+		_add(at.y + 0.5, _lamp.bind(m, at - Vector2(0, lamp)))
+
+func _labeler() -> void:
+	var piece: Array = sim.own["labeler"]
+	var at := spot(piece)
+	var dir := way(piece)
+	if sim.level("labeler") == 0 and dir.y == 0.0:
+		_machine("labeler", "bot_t0_labeler", piece, 92.0)
+	else:
+		_ours("labeler", "labeler_%d" % sim.level("labeler"), at, dir, 104.0)
+	var on: Array = sim.live["lab"]
+	for c: float in on:
+		var u := clampf(c / sim.takes("labeler"), 0.0, 1.0)
+		var p := at + dir * lerpf(-16.0, 16.0, u) if on.size() > 1 else at
+		if sim.bite("labeler") > 1:             # round the back of the wheel and out again
+			p = at + turned(dir, -cos(u * PI) * 16.0, 0.0) + Vector2(0, -sin(u * PI) * 9.0)
+		_add(p.y, _container.bind(p, BELT, 2 if u > 0.5 else 1))
 
 ## A machine picture; front layers share the anchor of the machine they belong to.
 func _station(key: String, at: Vector2, w: float, flip: bool) -> void:
@@ -509,18 +563,34 @@ func _lamp(m: String, at: Vector2) -> void:
 	draw_circle(at, 3.4, col)
 
 func _filler() -> void:
+	var dir := face(sim.own)
+	if dir.y != 0.0:
+		var key := "filler_v_" + ("can" if line_type == PackagingLineSpec.CAN else "bot")
+		var flip := not LineSim.back_east(sim.own, "filler")
+		_add(-half, _centred.bind(key, Vector2.ZERO, flip))
+		_add(half, _centred.bind(key + "_heads", Vector2.ZERO, flip))
+		_add(half, _lamp.bind("filler", Vector2(32.0 if flip else -32.0, -118.0) * Vector2(-1, 1)))
+		var row_: Array = _under_heads("fill")
+		var each := minf(12.0, (half * 2.0 - 26.0) / sim.heads("fill"))
+		for k in row_.size():
+			var p := dir * (half - 24.0 - each * k)
+			_add(p.y, _product.bind(p - Vector2(0, BELT), row_[k], false))
+		if sim.held("cap") > 0:
+			_add(dir.y * (half - 8.0), _product.bind(dir * (half - 8.0) - Vector2(0, BELT), true, false))
+		return
+	var back := dir.x < 0.0
 	var parts := [["can_t0_rinser", -37.5, 12.5], ["can_t0_filler", 0.0, 25.0], ["can_t0_seamer", 37.5, 12.5]] if line_type == PackagingLineSpec.CAN else [["bot_t0_filler", 0.0, 37.5]]
 	for p: Array in parts:
-		_add(-0.4, _station.bind(p[0], Vector2(p[1], 0), p[2], false))
-		_add(0.4, _station.bind(p[0] + "_front", Vector2(p[1], 0), p[2], false))
+		_add(-0.4, _station.bind(p[0], Vector2(p[1] * dir.x, 0), p[2], back))
+		_add(0.4, _station.bind(p[0] + "_front", Vector2(p[1] * dir.x, 0), p[2], back))
 	_add(0.5, _lamp.bind("filler", Vector2(0, -112)))
 	# there's only room to see the row under the fill heads, and what's being closed
 	var under: Array = _under_heads("fill")
 	var gap := minf(12.0, (half * 2.0 - 22.0) / sim.heads("fill"))
 	for k in under.size():
-		_add(0.0, _product.bind(Vector2(half - 20.0 - gap * k, -BELT), under[k], false))
+		_add(0.0, _product.bind(Vector2((half - 20.0 - gap * k) * dir.x, -BELT), under[k], false))
 	if sim.held("cap") > 0:
-		_add(0.0, _product.bind(Vector2(half - 7.0, -BELT), true, false))
+		_add(0.0, _product.bind(Vector2((half - 7.0) * dir.x, -BELT), true, false))
 
 ## What's under a row of heads, from the front of it: filled or not. Those that don't fit wait.
 func _under_heads(h: String) -> Array:
@@ -580,24 +650,89 @@ func _draw_bench() -> void:
 func _bench_piece(key: String, x: float, down := 0.0) -> void:
 	draw_texture_rect(pic(key), Rect2(x, -BENCH_TOP + down, SLOT, BENCH_H), false)
 
-func _unload_table(at: Vector2, dir: float) -> void:
-	_add(at.y - 0.4, _centred.bind("unload", at, dir < 0.0))
-	_add(at.y + 0.5, _lamp.bind("unload", at - Vector2(20.0 * dir, 98)))
+func _unload_table(at: Vector2, dir: Vector2) -> void:
+	if dir.y != 0.0:
+		_add(at.y - UNLOAD_DEEP, _centred.bind("unload_v", at))
+		_add(at.y + 0.5, _lamp.bind("unload", at - Vector2(26.0, 98)))
+	else:
+		_add(at.y - 0.4, _centred.bind("unload", at, dir.x < 0.0))
+		_add(at.y + 0.5, _lamp.bind("unload", at - Vector2(20.0 * dir.x, 98)))
 	if not running or bool(sim.live["no_empties"]):
 		return
 	var u := 1.0 - clampf(float(sim.live["unload_t"]) / sim.takes("unload"), 0.0, 1.0)
 	for k in sim.bite("unload"):
-		var p := at + Vector2((-16.0 + u * 26.0 - (k / 3) * 9.0) * dir, (k % 3 - 1) * 11.0)
-		if absf(p.x - at.x) < 22.0:
+		var far := -16.0 + u * 26.0 - (k / 3) * 9.0
+		var p := at + dir * far + turned(dir, 0.0, (k % 3 - 1) * 11.0)
+		if absf(far) < 22.0:
 			_add(p.y, _container.bind(p, HIGH, 0))
 
 func _packing(piece: Array) -> void:
-	_machine("packer", "bot_t0_pack", piece, 74.0)
 	var at := spot(piece)
 	var dir := way(piece)
+	if dir.y == 0.0:
+		_machine("packer", "bot_t0_pack", piece, 74.0)
+	else:
+		_ours("packer", "packer", at, dir, 74.0)
 	var loose: int = int(sim.live["six"]) if float(sim.live["pack_t"]) <= 0.0 else 6
 	for k in loose:
-		_add(at.y + 0.1 + (k / 3) * 0.1, _container.bind(at + Vector2((-14.0 + (k % 3) * 9.0) * dir, -5.0 + (k / 3) * 9.0), BELT, 2))
+		var p := at + dir * (-14.0 + (k % 3) * 9.0) + turned(dir, 0.0, -5.0 + (k / 3) * 9.0)
+		_add(p.y + 0.1, _container.bind(p, BELT, 2))
 	var cases := ceili((int(sim.live["packs"]) + int(sim.live["ready"])) / 6.0)
 	for k in mini(cases, 4):
-		_add(at.y + 0.2 + k * 0.01, _draw_sprite.bind("case", at + Vector2(16.0 * dir, 3.0 - BELT - 9.0 * k), _case_tint()))
+		var p := at + dir * 16.0 + (Vector2(0, 3) if dir.y == 0.0 else Vector2(0, 0))
+		_add(p.y + 0.2 + k * 0.01, _draw_sprite.bind("case", p - Vector2(0, BELT + 9.0 * k), _case_tint()))
+
+# ── People ────────────────────────────────────────────────────────
+
+const SHIRTS := [Color("#3d5a80"), Color("#b5652c"), Color("#4f7a4a"), Color("#7d4f7a")]
+static var _folk: Dictionary = {}      # person → pose → pictures, at the size they're drawn
+
+static func folk(n: int, pose: String) -> Array:
+	if not _folk.has(n):
+		var look := CharacterAppearance.new()
+		look.body = "fem" if n % 2 == 1 else "masc"
+		look.hairstyle = "ponytail" if n % 2 == 1 else "short"
+		look.skin_color = [Color("#e8b07f"), Color("#b57c4a"), Color("#f2d3b8"), Color("#8d5a34")][n % 4]
+		look.hair_color = [Color("#6b3f22"), Color("#241d1b"), Color("#b06a2c"), Color("#2a211d")][n % 4]
+		look.outfit = "apron"
+		look.shirt_color = SHIRTS[n % 4]
+		var frames := CharacterBuilder.build_frames(look)
+		_folk[n] = {}
+		for a in frames.get_animation_names():
+			_folk[n][str(a)] = range(frames.get_frame_count(a)).map(func(k: int) -> Texture2D:
+				var im := frames.get_frame_texture(a, k).get_image()
+				im.resize(im.get_width() * 2, im.get_height() * 2, Image.INTERPOLATE_NEAREST)
+				return ImageTexture.create_from_image(im))
+	return _folk[n].get(pose, _folk[n].get("idle_down", []))
+
+## Everyone working on the line: at their machine, or walking to the next one.
+func _people() -> void:
+	for n in sim.people():
+		var p := sim.person(n)
+		if str(p["at"]) == "" or str(p["away"]) != "" or (sim.jobs_of(n).is_empty() and float(p["walk"]) <= 0.0):
+			continue
+		var at := sim.stand(p["at"])
+		var pose := "idle_up"
+		var flip := false
+		if float(p["walk"]) > 0.0:
+			var to := sim.stand(p["to"])
+			var dir := to - at
+			at = to.lerp(at, float(p["walk"]) / float(p["all"]))
+			pose = "walk_side" if absf(dir.x) > absf(dir.y) else ("walk_down" if dir.y > 0.0 else "walk_up")
+			flip = dir.x < 0.0
+		else:                                   # facing the machine
+			var m := str(p["at"])
+			var up: Vector2 = face(sim.own) if m == "filler" else way(sim.own[m])
+			if up.y != 0.0:
+				pose = "idle_side"
+				flip = not LineSim.back_east(sim.own, m)
+		var pics := folk(n, pose)
+		if pics.is_empty():
+			continue
+		var moving := float(p["walk"]) > 0.0 and running
+		_add(at.y, _person.bind(pics[int(_t * CharacterBuilder.WALK_FPS) % pics.size() if moving else 0], at, flip))
+
+func _person(t: Texture2D, at: Vector2, flip: bool) -> void:
+	draw_set_transform(at, 0.0, Vector2(-1 if flip else 1, 1))
+	draw_texture(t, Vector2(-t.get_width() * 0.5, 4.0 - t.get_height()))
+	draw_set_transform(Vector2.ZERO)
