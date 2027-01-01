@@ -30,6 +30,7 @@ const JOB_POLL := 0.5
 
 enum State { IDLE, TO_PICK, LIFTING, TO_DROP, LOWERING }
 
+var speed := SPEED
 var dock: Vector2 = Vector2.ZERO
 var state: int = State.IDLE
 var job: Dictionary = {}
@@ -522,7 +523,7 @@ func _cell_of(p: Vector2, region: Rect2, cols: int, rows: int) -> Vector2i:
 func _follow_path(delta: float) -> bool:
 	if _path.is_empty():
 		return true
-	var step := SPEED * delta
+	var step := speed * delta
 	while step > 0.0 and not _path.is_empty():
 		var tgt: Vector2 = _path[0]
 		var to := tgt - global_position

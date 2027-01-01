@@ -267,6 +267,11 @@ func _pass() -> void:
 		return d._layer, func(l):
 		l.get_parent()._open_elsewhere(l.get_parent()._destinations())
 		return "somewhere else")
+	await _run("car door: one borough", "res://scripts/logistics/car_door.gd", func():
+		var d = load("res://scripts/logistics/car_door.gd").new()
+		current_scene.add_child(d)
+		d._open_borough(d.BOROUGHS[0])
+		return d._layer)
 	await _run("deliveries done", "res://scripts/ui/deliveries_done_card.gd", func():
 		var info := { "money": 1234.0, "stops": [], "not_loaded": 3, "signed": ["Bluffside Stadium Concessions", "Hill Park Farmers' Market"], "shops": [] }
 		for i in 9:              # the longest card: more stops than it lists, new shops, three that need everything
@@ -334,6 +339,36 @@ func _pass() -> void:
 	await _run("connect a cleaning pathway", "res://scripts/automation/cip_connect_menu.gd", func():
 		load("res://scripts/automation/cip_connect_menu.gd").open(["cip_pathway", 0.0, 0.0, false, {"pathway": 1}])
 		return current_scene.get_node("CipConnectMenu"))
+	for page in ["filler", "unload", "labeler", "packer", "belt0", "belt2", "ways down", "crew"]:
+		await _run("set up your own bottling line: " + page, "res://scripts/brewing/own_line_menu.gd", func():
+			var pl = current_scene.find_child("Bottler", true, false)
+			pl.keep_own({"placed": true, "paid": 0, "levels": {}, "unload": [-260.0, -120.0, false], "labeler": [250.0, 0.0, false], "packer": [372.0, 0.0, false],
+				"belts": [LineSim.new_belt([[-260.0, -120.0], [-160.0, -120.0], [-160.0, 0.0], [-37.5, 0.0]], 3), LineSim.new_belt([[37.5, 0.0], [225.0, 0.0]], 3), LineSim.new_belt([[275.0, 0.0], [347.0, 0.0]])]})
+			var p = load("res://scripts/brewing/own_line_menu.gd").open(pl)
+			p.pick("belt0" if page == "ways down" else page)
+			if page == "ways down":
+				p._show_ways(true)
+			return p)
+	for part in ["lining up", "motors", "ring"]: await _run("inside the filler, " + part, "res://scripts/brewing/filler_close_up.gd", func():
+		var pl = current_scene.find_child("Bottler", true, false)
+		pl.keep_own({"placed": true, "paid": 0, "levels": {}, "unload": [-260.0, -120.0, false], "labeler": [250.0, 0.0, false], "packer": [372.0, 0.0, false],
+			"belts": [LineSim.new_belt([[-260.0, -120.0], [-160.0, -120.0], [-160.0, 0.0], [-37.5, 0.0]], 3), LineSim.new_belt([[37.5, 0.0], [225.0, 0.0]], 3), LineSim.new_belt([[275.0, 0.0], [347.0, 0.0]])]})
+		if part == "ring":
+			pl.own["ring"] = RingFiller.fresh()
+		var m = load("res://scripts/brewing/filler_close_up.gd").open(pl)
+		if part == "motors":
+			m._show_page("Motors")
+		return m)
+	for part in ["nothing picked", "a counter picked"]:
+		await _run("build a packing table: " + part, "res://scripts/brewing/pack_cell_menu.gd", func():
+			var pl = current_scene.find_child("Bottler", true, false)
+			pl.keep_own({"placed": true, "paid": 0, "levels": {"packer": 3}, "unload": [-260.0, -120.0, false], "labeler": [250.0, 0.0, false], "packer": [372.0, 0.0, false],
+				"belts": [LineSim.new_belt([[-260.0, -120.0], [-160.0, -120.0], [-160.0, 0.0], [-37.5, 0.0]], 3), LineSim.new_belt([[37.5, 0.0], [225.0, 0.0]], 3), LineSim.new_belt([[275.0, 0.0], [347.0, 0.0]])]})
+			var p = load("res://scripts/brewing/pack_cell_menu.gd").open(pl)
+			p._example()
+			if part != "nothing picked":
+				p.put("counter", Vector2i(2, 3))
+			return p)
 	for state in ["the pot is empty", "a wash and a test are ready"]:
 		await _run("moonshine still: " + state, "res://scripts/forest/moonshine_still.gd", func():
 			var sh = _stock_still(state != "the pot is empty")
