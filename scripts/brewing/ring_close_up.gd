@@ -95,7 +95,7 @@ func _more(what: String, by: int) -> void:
 
 func _changed() -> void:
 	for s: LineSim in [sim, test]:
-		for k: String in ["waste", "air", "cap_air"]:
+		for k: String in ["waste", "air", "cap_air", "wait_air"]:
 			s.live[k] = 0.0
 	if shown() == test and int(a()["valves"]) * 100 + int(a()["caps"]) != _was:
 		_was = int(a()["valves"]) * 100 + int(a()["caps"])
