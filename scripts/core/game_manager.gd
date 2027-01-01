@@ -125,6 +125,8 @@ var new_game_setup_tier: String = "detailed"
 ## Fast / Medium already applied a starter identity, so main.tscn skips the
 ## naming → livery → character-creator overlay chain.
 var skip_setup_overlays: bool = false
+## A new game from the title screen: OG left the bottling and canning lines broken (LineRepair).
+var lines_start_broken: bool = false
 
 # ─── Brew-day mini-game accuracy tracking ────────────────────────────────────
 # These persist across the current brew so True to Brand can be computed at knockout.

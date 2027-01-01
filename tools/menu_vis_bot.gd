@@ -339,6 +339,15 @@ func _pass() -> void:
 		var state: Dictionary = load("res://scripts/automation/cip_pathway.gd").new_state(1, false)
 		load("res://scripts/automation/cip_pathway_menu.gd").open(["cip_pathway", 0.0, 0.0, false, state])
 		return current_scene.get_node("HotWaterTankMenu"))
+	for kind in ["Bottler", "CanLine"]:
+		await _run("a broken line: " + kind, "res://scripts/brewing/line_repair_menu.gd", func():
+			for k in ["Bottler", "CanLine"]:
+				var pl = current_scene.find_child(k, true, false)
+				pl.set_broken(load("res://scripts/brewing/line_repair.gd").fresh(pl.line_type_export))
+			var p = load("res://scripts/brewing/line_repair_menu.gd").open(current_scene.find_child(kind, true, false))
+			p.look_at_machine("filler")
+			return p)
+	for k in ["Bottler", "CanLine"]: current_scene.find_child(k, true, false).set_broken({})
 	for page in ["filler", "unload", "labeler", "packer", "belt0", "belt2", "ways down", "crew"]:
 		await _run("set up your own bottling line: " + page, "res://scripts/brewing/own_line_menu.gd", func():
 			var pl = current_scene.find_child("Bottler", true, false)
