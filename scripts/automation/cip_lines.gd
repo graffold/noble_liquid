@@ -51,7 +51,7 @@ static func vessels() -> Array[Node2D]:
 static func end_of(tank: Node) -> String:
 	if tank == null or not (tank.is_in_group("fermentor_tanks") or tank.is_in_group("bright_tanks")):
 		return ""
-	return "t%d" % CipSupplies.reg_id(tank)
+	return "t%d" % _root().get_node("CipSupplies").reg_id(tank)
 
 static func vessel(end: String) -> Node2D:
 	for t in vessels():
