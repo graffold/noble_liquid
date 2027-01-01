@@ -68,7 +68,7 @@ func _spot_clear(pos: Vector2) -> bool:
 	var vmm = get_node_or_null("/root/VesselMoveManager")
 	var tree := get_tree()
 	for g in ["vessels", "fermentor_tanks", "bright_tanks", "swing_panels", "packaging_lines",
-			"movable_fixtures", "filters", "brewhouse_site"]:
+			"movable_fixtures", "filters", "brewhouse_site", CellarGear.SOLID_GROUP]:
 		for o in tree.get_nodes_in_group(g):
 			if o == self or not (o is Node2D) or not (o as Node2D).is_visible_in_tree():
 				continue

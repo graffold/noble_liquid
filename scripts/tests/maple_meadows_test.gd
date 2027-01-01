@@ -17,16 +17,76 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 ## The car's first menu always lets you pick either borough.
+func _press_on(door, words: String) -> bool:
+	await process_frame
+	var b : Array = door.find_children("*", "Button", true, false).filter(func(x): return x.text.contains(words) and not x.is_queued_for_deletion())
+	if b.size() == 1:
+		b[0].pressed.emit()
+		await process_frame
+	return b.size() == 1
+
+func _child(door, file: String) -> Node:
+	for c in door.get_children():
+		if not c.is_queued_for_deletion() and c.get_script() and str(c.get_script().resource_path).ends_with(file):
+			return c
+	return null
+
+## Either borough, any day: pick a car, then drive.
 func _both_places(door, when: String) -> void:
+	var dr = root.get_node("DeliveryRoutes")
 	for place in [["Maple Meadows", "res://scenes/maple_meadows.tscn"], ["The Heights", "res://scenes/heights2.tscn"]]:
 		door._hide_menu()
 		await process_frame
 		door._open_menu()
 		door.went = ""
-		var b : Array = door.find_children("*", "Button", true, false).filter(func(x): return x.text == place[0])
-		if b.size() == 1:
-			b[0].pressed.emit()
-		_check(door.went == place[1], "%s, you can drive to %s" % [when, place[0]])
+		for b in door.find_children("*", "Button", true, false):
+			if b.text == place[0]:
+				b.pressed.emit()
+				break
+		await _press_on(door, "Just drive")
+		var cs = _child(door, "car_select_screen.gd")
+		_check(cs != null and door.went == "", "%s, %s asks which car first" % [when, place[0]])
+		if cs:
+			cs._show_car(1)
+			cs._take.pressed.emit()
+			await process_frame
+		_check(door.went == place[1] and dr.van_vehicle == 1 and not paused, "and then drives there in it")
+
+## The whole way down for a borough: orders, route, car, load, drive. Leaves the car packed with one piece.
+func _down_the_path(door) -> void:
+	var dr = root.get_node("DeliveryRoutes")
+	door._open_menu()
+	door._open_borough(door.BOROUGHS[0])
+	_check(await _press_on(door, "Ask around for orders"), "with nothing booked, you can ask around")
+	var open : Array = dr.plan_stops(true)
+	_check(open.size() >= 2 and open.all(func(s): return dr.map_of(s["name"]) == "mm"), "which gets you %d farm stops" % open.size())
+	_check(dr.ask_for_orders("mm") == 0, "once a day")
+	_check(await _press_on(door, "Start today's deliveries"), "then the deliveries start")
+	var tv = _child(door, "ticket_viewer.gd")
+	_check(tv != null, "with the orders")
+	if tv == null:
+		return
+	tv.next.emit()
+	tv.queue_free()
+	await process_frame
+	var ro = _child(door, "route_order_overlay.gd")
+	_check(ro != null, "then the route")
+	if ro == null:
+		return
+	ro.finished.emit(open)
+	ro.queue_free()
+	await process_frame
+	var cs = _child(door, "car_select_screen.gd")
+	_check(cs != null, "then the car")
+	if cs == null:
+		return
+	cs._take.pressed.emit()
+	await process_frame
+	var ov = _child(door, "pallet_pack_overlay.gd")
+	_check(ov != null, "then loading it")
+	if ov:
+		ov.queue_free()
+	await process_frame
 
 func _script(src: String) -> GDScript:
 	var s := GDScript.new()
@@ -249,6 +309,16 @@ func _run() -> void:
 	var today : Array = dr.stops
 	dr.stops = []                                      # built for today already, so nothing comes back
 	await _both_places(door, "with no orders")
+	print("- a day with nothing booked -")
+	dr.van_loose = {"Pale Never Fails": {"can_case_full": 2}}
+	await _down_the_path(door)
+	var rel : float = dr._nh_account("Feed Co-op")["relationship"]
+	dr._nh_nightly(4, [])
+	_check(is_equal_approx(dr._nh_account("Feed Co-op")["relationship"], rel), "and nobody minds if you never turn up")
+	dr.van_loose = {}
+	dr.van_vehicle = 0
+	dr.nh_last_built = tm.total_day_count()
+	door._hide_menu()
 	dr.stops = today
 	door._take_in_hand("mm")
 	_check(dr.order_tickets(true).size() == 3, "its orders, route and load screens are about the farms")

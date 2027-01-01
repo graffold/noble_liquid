@@ -317,19 +317,7 @@ func set_beer_design(design: Dictionary) -> void:
 func _bake_products(d: Dictionary, key: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var stages := {}
-	if line_type == PackagingLineSpec.CAN:
-		stages["done"] = d
-	else:
-		stages["labeled"] = d
-		var crowned := d.duplicate(true)
-		crowned["elements"] = []
-		crowned["base_color"] = "#ffffff00"      # no paper label yet
-		stages["crowned"] = crowned
-		var full := crowned.duplicate(true)
-		full["crown_color"] = "#ffffff00"        # no crown yet
-		full["waxed"] = false
-		stages["full"] = full
+	var stages := _stages(d)
 	for stage in stages:
 		var tex: ImageTexture = await LiveryLogoLibrary.rasterize_container(stages[stage], 160)
 		if _design_key != key or not is_instance_valid(self):
@@ -337,6 +325,18 @@ func _bake_products(d: Dictionary, key: String) -> void:
 		if tex != null:
 			_prod_tex[stage] = tex
 			queue_redraw()
+
+## Stage → the design as it looks then.
+func _stages(d: Dictionary) -> Dictionary:
+	if line_type == PackagingLineSpec.CAN:
+		return {"done": d}
+	var crowned := d.duplicate(true)
+	crowned["elements"] = []
+	crowned["base_color"] = "#ffffff00"      # no paper label yet
+	var full := crowned.duplicate(true)
+	full["crown_color"] = "#ffffff00"        # no crown yet
+	full["waxed"] = false
+	return {"labeled": d, "crowned": crowned, "full": full}
 
 ## Draw a baked container with its base at `base` (bottom-centre), `h` px tall.
 func _draw_container(tex: Texture2D, base: Vector2, h: float, mod := Color.WHITE) -> Rect2:
@@ -357,7 +357,7 @@ func _draw_real_product(p: Vector2, st: Dictionary) -> bool:
 			_draw_sprite("spirit_label", p, _print_color())
 		return true
 	if line_type == PackagingLineSpec.CAN:
-		var t: Texture2D = _prod_tex.get("done")
+		var t: Texture2D = _prod_tex.get("done" if st.labeled else "blank", _prod_tex.get("done"))
 		if t == null:
 			return false
 		var r := _draw_container(t, p + Vector2(0, 1), PROD_H_CAN)

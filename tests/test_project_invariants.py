@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 
 from helpers import ROOT, godot_value, read
 
@@ -36,3 +37,18 @@ def test_export_presets_keep_scratch_trees_out_of_desktop_packs() -> None:
     presets = read("export_presets.cfg")
     for needle in ("tools/*", "bot_reports/*", "_ai_temp/*", "_backup_*/*", "web/*"):
         assert presets.count(needle) >= 4
+
+
+def test_project_settings_are_in_the_order_godot_saves_them() -> None:
+    """Godot sorts the [sections] on save. Out of order, it rewrites the file on
+    every computer that opens the project, and GitHub Desktop refuses to pull."""
+    sections = re.findall(r"^\[(\w+)\]$", read("project.godot"), re.M)
+    assert sections == sorted(sections)
+
+
+def test_godots_own_cache_is_not_in_git() -> None:
+    """Godot rewrites .godot/ every time it opens, so tracking it blocks pulls."""
+    tracked = subprocess.run(
+        ["git", "ls-files", ".godot"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout
+    assert tracked == ""

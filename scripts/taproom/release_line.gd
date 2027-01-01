@@ -302,7 +302,7 @@ static func obstacles(tree: SceneTree, skip: Node = null) -> Array:
 	if vmm == null:
 		return out
 	var nodes: Array = []
-	for g in ["movable_fixtures", "packaging_lines", "fermentor_tanks", "bright_tanks", "vessels", "filters", "taproom_tables", "pallets", "swing_panels", "forklifts"]:
+	for g in ["movable_fixtures", "packaging_lines", "fermentor_tanks", "bright_tanks", "vessels", "filters", "taproom_tables", "pallets", "swing_panels", "forklifts", CellarGear.SOLID_GROUP]:
 		nodes.append_array(tree.get_nodes_in_group(g))
 	var bar = tree.current_scene.get_node_or_null("World/Taproom/BarCounter") if tree.current_scene else null
 	if bar != null:
