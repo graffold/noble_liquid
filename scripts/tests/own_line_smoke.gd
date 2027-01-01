@@ -106,7 +106,7 @@ func _upright(host: Node, can, beer: Beer) -> void:
 	_check(can._run.is_running, "running")
 	first.unload_cargo(first.cargo_qty - 48)
 	out.load_cargo("can_cases_full", 99)
-	for i in 2500:
+	for i in 5000:                           # about 2100, more when they fetch something else first
 		can._run.tick_second(4.0)
 		await physics_frame
 		if can._seated_slot(spare) != null and room.has_point(out.global_position) and not out.is_being_moved:
