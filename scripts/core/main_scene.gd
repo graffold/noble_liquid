@@ -208,6 +208,9 @@ func _ready() -> void:
 	# flag so re-entering the brewery doesn't re-ask.
 	if GameManager.is_new_game:
 		GameManager.is_new_game = false
+		if GameManager.lines_start_broken:
+			GameManager.lines_start_broken = false
+			LineRepair.break_all(get_tree())
 		var skip_overlays: bool = GameManager.skip_setup_overlays
 		GameManager.skip_setup_overlays = false
 		if skip_overlays:

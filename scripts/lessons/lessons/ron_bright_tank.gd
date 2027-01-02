@@ -79,6 +79,11 @@ static func data() -> Dictionary:
 					{"id": "both", "text": "Half and half.", "delta": 2.0,
 						"reply": ["Hedging. Can't argue."]},
 				]},
+			# 5b — cases need a line, and OG never got round to mending them
+			{"type": "say", "if": "lines_broken", "lines": [
+				"Cases, though. That bottler hasn't run in months. The canning line either. He finally ordered the parts, and then he was gone.",
+				"They're still in the crates, right where he left them. Switch a line on, see where it stops, put the right part in. You'll work it out.",
+				"Kegs don't need any of that. Just saying."]},
 			# 6 — fill a keg
 			{"type": "task",
 				"objective": "Fill a keg from the bright tank.",

@@ -423,7 +423,7 @@ func player_in_container() -> bool:
 	var ps := _ps()
 	var pm := get_node_or_null("/root/PlayerMover")
 	var pl = pm.get("player") if pm else null
-	if ps == null or not (pl is Node2D) or not is_instance_valid(pl):
+	if ps == null or not is_instance_valid(pl) or not (pl is Node2D):
 		return false
 	var lp := to_local((pl as Node2D).global_position)
 	var r: Rect2 = ps.container_rect()

@@ -203,6 +203,7 @@ func _start_game(slot: int, is_new: bool) -> void:
 	# whether to run the new-game setup or just resume.
 	GameManager.is_new_game = false
 	GameManager.skip_setup_overlays = false
+	GameManager.lines_start_broken = false
 
 	# Switch to the main gameplay scene behind the pour loading screen
 	# (12-08 Noble Liquid look: a pint fills as main.tscn loads, with a Brewer's Tip).
