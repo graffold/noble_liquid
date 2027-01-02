@@ -37,7 +37,8 @@ static func request(kind: String, ports_px: Array, state: String, extra: Diction
 	var pk: Array = []
 	for p in ports_px:
 		pk.append("%d,%d" % [roundi(p.x), roundi(p.y)])
-	var key: String = "%s|%s|%s|%s" % [kind, state, ";".join(pk), str(extra.get("tank", ""))]
+	var key: String = "%s|%s|%s|%s|%s%s" % [kind, state, ";".join(pk), str(extra.get("tank", "")),
+			"w" if extra.get("welded", false) else "", "a" if extra.get("auto", false) else ""]
 	if _cache.has(key):
 		return _cache[key]
 	if not _waiting.has(key):
@@ -148,7 +149,13 @@ static func _cyl(root: Node3D, a: Vector3, b: Vector3, r: float, mat: Material) 
 	mi.transform = Transform3D(Basis(x, y, z), (a + b) * 0.5)
 	root.add_child(mi)
 
+## Welded (HardPipe): no clamp, just a low bead where the two ends were joined.
+static var _welding := false
+
 static func _ferrule(root: Node3D, at: Vector3, dir: Vector3) -> void:
+	if _welding:
+		_cyl(root, at - dir * 0.5, at + dir * 0.5, PIPE_R + 0.35, _toon("weld_bead", Color(0.50, 0.48, 0.52), 0.3, 0.5))
+		return
 	_cyl(root, at - dir * 0.9, at + dir * 0.9, FERRULE_R, _steel())
 
 static func _ball(root: Node3D, at: Vector3, r: float, mat: Material) -> void:
@@ -177,6 +184,7 @@ static func _box(root: Node3D, center: Vector3, size: Vector3, basis: Basis, mat
 
 func _build(job: Dictionary) -> Node3D:
 	var root := Node3D.new()
+	_welding = job["extra"].get("welded", false)
 	var kind: String = job["kind"]
 	var state: String = job["state"]
 	var ports: Array = []
@@ -203,6 +211,8 @@ func _build(job: Dictionary) -> Node3D:
 			var stem_top := Vector3(0, 0, 5.0)
 			_cyl(root, o, stem_top, 0.9, _toon("steel_dark", Color(0.42, 0.44, 0.48)))
 			# disc direction: ALONG the pipe = open, ACROSS = shut (how brewers read it)
+			if job["extra"].get("auto", false):
+				_actuator(root, axis)
 			var hd: Vector3 = axis if is_open else Vector3(-axis.y, axis.x, 0).normalized()
 			# never point down: lower parts draw in front and would hide it
 			if (not is_open and hd.y < 0.0) or hd.y < -0.5:
@@ -283,6 +293,17 @@ func _build(job: Dictionary) -> Node3D:
 		_cyl(root, near, tp, PIPE_R, _steel())
 		_ferrule(root, tp, ((tp - near) as Vector3).normalized())
 	return root
+
+
+## An automatic valve's works: a can on the side of the valve that the handle doesn't use.
+func _actuator(root: Node3D, axis: Vector3) -> void:
+	var down := Vector3(-axis.y, axis.x, 0).normalized()
+	if down.y > 0.01 or (absf(down.y) <= 0.01 and down.x < 0.0):
+		down = -down
+	_cyl(root, Vector3.ZERO, down * 6.0, 1.2, _toon("steel_dark", Color(0.42, 0.44, 0.48)))
+	_cyl(root, down * 6.0, down * 14.0, 4.2, _toon("actuator", Color(0.16, 0.36, 0.52)))
+	_cyl(root, down * 14.0, down * 15.6, 3.2, _steel())
+	_ball(root, down * 10.0 + Vector3(0, 0, 4.2), 1.1, _toon("grip_open", OPEN_GRIP))
 
 
 func _bake(job: Dictionary) -> void:

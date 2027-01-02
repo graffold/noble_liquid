@@ -106,6 +106,11 @@ func return_from_floor(key: String, amount: int = 1) -> bool:
 	changed.emit()
 	return true
 
+## A welded part is cut out: off the floor, and gone.
+func scrap_from_floor(key: String) -> void:
+	on_floor[key] = maxi(get_floor_count(key) - 1, 0)
+	changed.emit()
+
 ## Move a part from "on the floor" back to "ready to use" directly (undo in builder).
 func return_from_floor_clean(key: String, amount: int = 1) -> bool:
 	if get_floor_count(key) < amount:

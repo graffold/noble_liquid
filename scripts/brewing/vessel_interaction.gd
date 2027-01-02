@@ -1473,6 +1473,7 @@ func _launch_knockout_minigame(bm: BrewhouseManager, vessel: Vessel) -> void:
 			var _dead_leg_gal: float = PipeNetworkSolver.transfer_dead_leg_gal(
 				pathway_info["all_parts"], pathway_info["source_parts"], _target_fv)
 			bm_ref.active_recipe["ko_dead_leg_gal"] = _dead_leg_gal
+			bm_ref.active_recipe["dirty_pipe"] = HardPipe.beer_through(pathway_info["source_parts"])
 			if _dead_leg_gal > 0.05:
 				print("[VesselInteraction] Dead-leg loss: %.2f gal" % _dead_leg_gal)
 				var gm_dl = get_node_or_null("/root/GameManager")

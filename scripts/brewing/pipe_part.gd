@@ -137,7 +137,7 @@ func _draw_toon_body() -> bool:
 	var horiz: bool = orientation == 0
 	var r: float = SPAN_REF_PX * 0.5
 	var ref_ports: Array = [Vector2(-r, 0), Vector2(r, 0)] if horiz else [Vector2(0, -r), Vector2(0, r)]
-	var art: Dictionary = PartArtBaker.request(part_key, ref_ports, "", {}, queue_redraw)
+	var art: Dictionary = PartArtBaker.request(part_key, ref_ports, "", _art_extra(), queue_redraw)
 	if art.is_empty():
 		return false
 	var tex: Texture2D = art["tex"]

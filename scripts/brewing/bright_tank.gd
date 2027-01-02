@@ -364,6 +364,7 @@ func resolve_cip_timer() -> void:
 func _finish_cip() -> void:
 	var result: Dictionary = CipSession.from_inputs(cip_inputs).compute()
 	last_cip_result = result
+	HardPipe.washed(cip_inputs.get("pipes", []), result)
 	cip_phase = "idle"
 	cip_inputs = {}
 	cip_start_gm = 0.0

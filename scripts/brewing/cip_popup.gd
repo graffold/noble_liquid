@@ -67,6 +67,8 @@ var _caustic_oz_poured: float = 0.0                        # oz measured out in 
 var _required_minutes: int = 120                           # CALCULATED caustic time
 var _caustic_run_minutes: int = 0                          # how long it actually ran
 var _sprayball: String = "static"
+var _pipe_asked := false
+var _wash_pipe := true                                     # the tank's welded pipe along with it (HardPipe)
 var _did_caustic: bool = false
 var _did_rinse: bool = false
 var _sani_dosed: bool = false
@@ -320,10 +322,36 @@ func _show_valves(end: String) -> bool:
 
 ## What the wash gets into through valves the player left open.
 func _spill() -> void:
+	if _wash_pipe and not _tank.cip_inputs.get("pipes", []).is_empty():
+		var line := HardPipe.with_tank(_tank)
+		var got := HardPipe.spill(HardPipe.washed_by(line, _tank), _tank)
+		if got != "":
+			_toast(got.strip_edges())
 	if _path > 0:
 		var lost := CipLines.spill(CipLines.valves_wrong(_path, CipLines.end_of(_tank)), CipSession.INFECT_SKIPPED_STEP)
 		if not lost.is_empty():
 			_toast("The wash got into %s. That beer is lost." % " and ".join(lost))
+
+## Dirty welded pipe on this tank can have the same wash.
+func _add_pipe_row() -> void:
+	var line := HardPipe.with_tank(_tank)
+	if line.is_empty():
+		return
+	var reached := HardPipe.washed_by(line, _tank)
+	var beer := HardPipe.beer_in_the_way(reached, _tank)
+	if not _pipe_asked:
+		_pipe_asked = true
+		_wash_pipe = beer.is_empty()           # with beer in the way it's off until they say so
+	var b := CheckButton.new()
+	b.text = "Wash its welded pipe too"
+	b.button_pressed = _wash_pipe
+	b.toggled.connect(func(on: bool) -> void: _wash_pipe = on)
+	_content.add_child(b)
+	var legs := HardPipe.dead_legs(line, _tank).filter(HardPipe.is_dirty).size()
+	if not beer.is_empty():
+		_add_label("The valve to %s is open. The wash would ruin that beer." % HardPipe.names(beer), 12, Color(1.0, 0.6, 0.4))
+	elif legs > 0:
+		_add_label("%d piece%s in a dead leg and will stay dirty." % [legs, " is" if legs == 1 else "s are"], 12, Color(1.0, 0.8, 0.5))
 
 ## The choice of pathway, once the player has built one.
 func _add_path_row() -> void:
@@ -364,6 +392,7 @@ func _show_fill() -> void:
 	if _show_join():
 		return
 	_apply_water_targets()
+	_add_pipe_row()
 	_add_label("Water temperature", 13, Color(0.7, 0.8, 0.9))
 	var temp_row := HBoxContainer.new()
 	temp_row.add_theme_constant_override("separation", 8)
@@ -540,8 +569,8 @@ func _show_caustic_setup() -> void:
 		var inputs := _collect_inputs()
 		inputs["heat"] = _heat_plan()
 		inputs["temp_f"] = _wash_f()
-		_spill()
 		_tank.start_cip_caustic(_required_minutes + warm, inputs)
+		_spill()
 		_toast("%s: caustic CIP started at %.2f%% — ~%d min. Runs on the clock; come back to rinse & sanitize." % [_tank.get_display_name(), _caustic_pct, _required_minutes + warm])
 		cip_complete.emit()
 		_close()
@@ -853,6 +882,7 @@ func _finish_now() -> void:
 		_tank.apply_cip(result)
 	if _tank:
 		_tank.set("cip_phase", "idle")
+		HardPipe.washed(_tank.cip_inputs.get("pipes", []), result)
 		_tank.set("cip_inputs", {})
 		if _tank.has_method("_sync_cip_registry"):
 			_tank._sync_cip_registry()    # a clean cut short lets go of its pump or pathway
@@ -912,6 +942,7 @@ func _show_result_dict(result: Dictionary) -> void:
 ## Snapshot the popup's current config into the dict the tank stores + computes.
 func _collect_inputs() -> Dictionary:
 	return {
+		"pipes": HardPipe.ids(HardPipe.washed_by(HardPipe.with_tank(_tank), _tank)) if _wash_pipe else [],
 		"path": _path, "one_way": _one_way, "times": _times, "flow_share": _share,
 		"water_gallons": _water_gal, "min_water_gallons": _min_water, "manway_max_gallons": _manway_max,
 		"cone_full_gallons": _cone_full,

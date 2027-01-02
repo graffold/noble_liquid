@@ -26,6 +26,7 @@ func _process(_delta: float) -> void:
 	if first or passed <= 0.0:                # just started, or another save was loaded
 		return
 	_count_cleans(from, now)
+	HardPipe.finish_cleans()
 	passed = minf(passed, MAX_CATCH_UP)
 	while passed > 0.0:
 		share_out()

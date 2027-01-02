@@ -19,12 +19,15 @@ const COL_FREE := Color(1.0, 0.80, 0.30, 0.85)
 const COL_USED := Color(0.55, 0.55, 0.58, 0.7)
 const COL_PICK := Color(0.35, 0.95, 0.45, 1.0)
 const COL_GHOST := Color(0.45, 0.85, 1.0, 0.55)
+const COL_LEG := Color(0.90, 0.30, 0.55, 0.7)
+const COL_DIRT := Color(0.45, 0.28, 0.10, 0.6)
 const COL_HEADER := Color(0.40, 0.70, 1.0, 0.9)   # on a header — can join another
 
 ## Valve → "free" | "header" (on a header, can branch) | "used" (hose / other).
 ## Cached (header_branch walks parts); rebuilt on _refresh and twice a second.
 var _states: Dictionary = {}
 var _states_age: float = 0.0
+var _dead_legs: Dictionary = {}          # welded part → true (HardPipe.dead_legs), worked out with _states
 
 var _picked: Array = []          # TankValves, in click order (order doesn't matter)
 var _plan: Dictionary = {}
@@ -44,6 +47,8 @@ var _t: float = 0.0
 var _layer: CanvasLayer
 var _status: Label
 var _connect_btn: Button
+var _way_btn: Button
+var _way: Array[ConnectablePart] = []     # the pipe between two picked tanks that are joined already
 
 ## Open plumbing mode in the current scene (only one at a time). `first` =
 ## equipment to start picked (the tank whose menu opened it).
@@ -112,6 +117,10 @@ func _build_ui() -> void:
 	_connect_btn.text = "Connect  [Enter]"
 	_connect_btn.pressed.connect(_connect)
 	hb.add_child(_connect_btn)
+	_way_btn = Button.new()
+	_way_btn.text = "Open the way"
+	_way_btn.pressed.connect(_open_way)
+	hb.add_child(_way_btn)
 	var clear := Button.new()
 	clear.text = "Clear"
 	clear.pressed.connect(func(): _picked.clear(); _refresh())
@@ -141,6 +150,10 @@ func _refresh() -> void:
 	_states.clear()
 	_plan = HeaderRouter.plan(_picked) if _picked.size() >= 2 else {}
 	_short = HeaderRouter.missing(get_tree(), _plan) if is_inside_tree() else ""
+	_way = HardPipe.way(_picked[0].get_parent(), _picked[1].get_parent()) if _picked.size() == 2 and is_inside_tree() else ([] as Array[ConnectablePart])
+	if _way_btn != null:
+		_way_btn.visible = not _way.is_empty()
+		_way_btn.disabled = HardPipe.valves_wrong(_way).is_empty()
 	if _status != null:
 		var names: Array = []
 		for v in _picked:
@@ -149,15 +162,21 @@ func _refresh() -> void:
 			_status.text = "Nothing picked yet."
 		elif _picked.size() == 1:
 			_status.text = "Picked: %s — pick at least one more." % names[0]
+		elif not _way.is_empty():
+			var wrong := HardPipe.valves_wrong(_way)
+			var hand := wrong.filter(func(w: Array) -> bool: return not w[0].auto).size()
+			_status.text = "%s and %s are joined. " % names + ("The way is open." if wrong.is_empty() else
+					"%d valve%s wrong%s." % [wrong.size(), " is" if wrong.size() == 1 else "s are", ", %d to turn by hand" % hand if hand > 0 else ""])
 		elif _plan.get("ok", false):
 			_status.text = "Picked: %s\n%s" % [", ".join(names), _plan["msg"]]
 			if _short != "":
 				_status.text += "\n⚠ " + _short
 		else:
 			_status.text = "Picked: %s\n⚠ %s" % [", ".join(names), _plan.get("msg", "")]
-		var bad: bool = _picked.size() >= 2 and (not _plan.get("ok", false) or _short != "")
+		var bad: bool = _picked.size() >= 2 and _way.is_empty() and (not _plan.get("ok", false) or _short != "")
 		_status.modulate = Color(1, 0.6, 0.5) if bad else Color.WHITE
-		_connect_btn.disabled = not _plan.get("ok", false) or _short != ""
+		_connect_btn.visible = _way.is_empty()       # joined once is enough
+		_connect_btn.disabled = not _way.is_empty() or not _plan.get("ok", false) or _short != ""
 	queue_redraw()
 
 ## What a click at `wp` means: {"valve": TankValve} (pick a tank) or
@@ -235,7 +254,15 @@ func _toggle(v: TankValve) -> void:
 		_picked.append(v)
 	_refresh()
 
+## Opens the valves between the two picked tanks, and shuts those that lead off.
+func _open_way() -> void:
+	_toast(HardPipe.open_way(_way)["msg"])
+	_refresh()
+
 func _connect() -> void:
+	if not _way.is_empty():
+		_open_way()
+		return
 	if not _plan.get("ok", false):
 		return
 	_short = HeaderRouter.missing(get_tree(), _plan)
@@ -285,12 +312,42 @@ func _open_part_menu(part: ConnectablePart, wp: Vector2, screen: Vector2) -> voi
 			_menu_item("Swap to %s" % PipeEditor.label(to), {"do": "swap", "key": to}, to)
 		if key in swaps:
 			var why: String = PipeEditor.remove_blocker(part)
-			_menu_item("Remove" if why == "" else "Remove — %s" % why, {"do": "remove"}, "", why == "")
-		elif _menu_actions.is_empty():
-			_menu_item("Nothing to change here", {}, "", false)
+			_menu_item(("Cut it out (it's lost)" if part.welded else "Remove") if why == "" else "Remove — %s" % why, {"do": "remove"}, "", why == "")
+	_hard_pipe_items(part)
 	_menu.reset_size()
 	_menu.position = Vector2i(screen)
 	_menu.popup()
+
+## Welding, washing and automatic valves (HardPipe).
+func _hard_pipe_items(part: ConnectablePart) -> void:
+	var line := HardPipe.line_of(part)
+	var loose := line.filter(HardPipe.can_weld)
+	_menu.add_separator("Welded%s" % (", dirty" if HardPipe.is_dirty(part) else "") if part.welded else "Clamped")
+	if HardPipe.can_weld(part):
+		_weld_item("Weld this piece", [part])
+	if loose.size() > 1 or (part.welded and not loose.is_empty()):
+		_weld_item("Weld the whole line", loose)
+	if part.welded:
+		var why := HardPipe.clean_blocker(line)
+		var washed := HardPipe.washed_by(line)
+		var need := HardPipe.clean_needs(washed)
+		var beer := HardPipe.beer_in_the_way(washed)
+		_menu_item("Wash the line: %d min, %d oz caustic, %d oz sanitizer" % [int(HardPipe.CLEAN_MINUTES), ceili(need["caustic"]), ceili(need["sani"])]
+				if why == "" else "Wash the line (%s)" % why, {"do": "wash"}, "", why == "")
+		if why == "" and not beer.is_empty():
+			_menu_item("It would ruin the beer in %s (valve open)" % HardPipe.names(beer), {}, "", false)
+		if part.auto:
+			_menu_item("Take the automatic valve off", {"do": "hand"})
+		elif HardPipe.can_fit_auto(part):
+			var have: int = get_node("/root/CraftingInventory").get_count(HardPipe.AUTO_VALVE["item"])
+			_menu_item("Make the valve automatic (%s)" % ("you have %d" % have if have > 0 else "buy, $%d" % int(HardPipe.AUTO_VALVE["buy"])), {"do": "auto"})
+	elif HardPipe.can_fit_auto(part):
+		_menu_item("Make the valve automatic (weld it in first)", {}, "", false)
+
+func _weld_item(text: String, parts: Array) -> void:
+	var some: Array[ConnectablePart] = []
+	some.assign(parts)
+	_menu_item("%s: %s" % [text, HardPipe.bill_text(HardPipe.bill(maxi(HardPipe.joints(some), 1)))], {"do": "weld", "parts": some})
 
 ## One menu line. `needs` = a part key it uses up (shows how many you own).
 func _menu_item(text: String, action: Dictionary, needs: String = "", enabled: bool = true) -> void:
@@ -319,6 +376,14 @@ func _on_menu(id: int) -> void:
 		"toggle":
 			part._toggle_valve()
 			res = {"ok": true, "msg": "Valve %s." % ("opened" if part.is_open else "closed")}
+		"weld":
+			res = HardPipe.weld(a["parts"])
+		"wash":
+			res = HardPipe.clean(HardPipe.line_of(part))
+		"auto":
+			res = HardPipe.fit_auto(part)
+		"hand":
+			res = HardPipe.take_off_auto(part)
 	if res.has("msg"):
 		_toast(res["msg"])
 	_hover_part = null
@@ -382,9 +447,21 @@ func _process(dt: float) -> void:
 	_t += dt
 	_states_age += dt
 	if _states_age > 0.5:
+		_find_dead_legs()
 		_states.clear()
 		_states_age = 0.0
 	queue_redraw()
+
+func _find_dead_legs() -> void:
+	_dead_legs.clear()
+	var seen := {}
+	for p: ConnectablePart in get_tree().get_nodes_in_group("connectable_parts"):
+		if p.welded and not seen.has(p) and not p.is_queued_for_deletion():
+			var line := HardPipe.line_of(p)
+			for q in line:
+				seen[q] = true
+			for q in HardPipe.dead_legs(line):
+				_dead_legs[q] = true
 
 func _valve_state(v: TankValve) -> String:
 	if not _states.has(v):
@@ -411,13 +488,18 @@ func _text(at: Vector2, s: String, px: int, col: Color = Color.WHITE) -> void:
 func _draw() -> void:
 	var pulse: float = 0.5 + 0.5 * sin(_t * 4.0)
 	# Ghost of the header that Connect would lay
-	if _plan.get("ok", false):
+	if _plan.get("ok", false) and _way.is_empty():
 		for it in _plan["items"]:
 			var c: Vector2 = to_local(it["pos"])
 			for p in it["ports"]:
 				draw_line(c, to_local(p), COL_GHOST, 5.0)
 			if it["key"] != "pipe_3ft":
 				draw_circle(c, 4.0, COL_GHOST)
+	# Welded pipe that's dirty, and dead legs that no wash gets to
+	for p: ConnectablePart in get_tree().get_nodes_in_group("connectable_parts"):
+		if p.welded and not p.is_queued_for_deletion() and (HardPipe.is_dirty(p) or _dead_legs.has(p)):
+			for q: Vector2 in p._get_port_positions():
+				draw_line(to_local(p.global_position), to_local(p.to_global(q)), COL_LEG if _dead_legs.has(p) else COL_DIRT, 4.0)
 	# Every pickable valve
 	for e in _equip:
 		for v in HeaderRouter.valves_of(e):
@@ -461,6 +543,12 @@ func _draw() -> void:
 			draw_circle(to_local(hpart.global_position), 6.0, glow)
 		var tip: String = "Pipe %.0f ft — click to add a part" % maxf(hpart.length_ft_override, 0.5) \
 			if PipeEditor.is_run_pipe(hpart) else "%s — click to change" % PipeEditor.label(hpart.part_key)
+		if hpart.welded:
+			tip = "Welded. " + tip
+			if HardPipe.is_dirty(hpart):
+				tip = "Being washed. " + tip if HardPipe.being_cleaned(hpart) else "Dirty. " + tip
+			if _dead_legs.has(hpart):
+				tip = "Dead leg: no wash gets in here. Open a valve, give it a way out, or cut it off. " + tip
 		tip_text = tip
 	# What a click here does — an on-screen label by the cursor (crisp at any zoom).
 	if _tip != null:
