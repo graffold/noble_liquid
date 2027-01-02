@@ -69,6 +69,7 @@ func _go() -> void:
 	var Gear = load("res://scripts/brewing/cellar_gear.gd")
 	var DB = load("res://scripts/data/crafting_recipe_database.gd")
 	var fm := root.get_node("FixtureMover")
+	fm.supplies = {"set_out": true}                   # the gear list is this test's own: no supply rack in it
 	var em := root.get_node("EconomyManager")
 	var inv := root.get_node("CraftingInventory")
 	var tm := root.get_node("TimeManager")

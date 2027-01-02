@@ -19,6 +19,7 @@ func _frames(n: int) -> void:
 		await process_frame
 
 func _open_brewery() -> void:
+	root.get_node("FixtureMover").supplies = {"set_out": true}                   # the gear list is this test's own: no supply rack in it
 	change_scene_to_file("res://scenes/main.tscn")
 	await _frames(40)
 	for c in root.find_children("*", "CanvasLayer", true, false):

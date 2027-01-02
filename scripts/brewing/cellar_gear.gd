@@ -2,7 +2,7 @@
 # make a brewery a brewery"): hoses, kegs, a pump, a ladder, boots, chiller pipe…
 #
 # For looks only, but for the malt_* pieces: those are real storage (MaltStorage counts them,
-# MaltStorageArt draws what stands on them) and the hot water tanks, which work (their state
+# MaltStorageArt draws what stands on them), the supply rack (SupplyRack) and the hot water tanks, which work (their state
 # is a fifth thing in their FixtureMover.gear entry; see scripts/automation/). Build Mode's Place Gear tool (brewery_build.gd) buys it, puts it down,
 # and picks it up again for the full price. What's out lives in FixtureMover.gear.
 # Art: tools/blender/build_cellar_gear.py, drawn at half size; the picture's centre is
@@ -32,6 +32,7 @@ const TANKS := {"hot_water_tank": false, "hot_water_tank_auto": true, "cold_wate
 const ITEMS := {
 	"malt_pallet": {"name": "Malt pallet (40 bags)", "price": 40, "kind": "solid", "foot": Rect2(-33, -28, 66, 56)},
 	"malt_rack": {"name": "Specialty malt rack (30 slots)", "price": 150, "kind": "solid", "foot": Rect2(-63, -13, 126, 26)},
+	"supply_rack": {"name": "Supply rack (6 boxes of crowns, lids, labels)", "price": 120, "kind": "solid", "foot": Rect2(-41, -13, 82, 26)},
 	"malt_bins": {"name": "Sealed malt bins (4)", "price": 120, "kind": "solid", "foot": Rect2(-24, -23, 48, 46)},
 	"coil_wine": {"name": "Coiled red hose", "price": 60, "kind": "flat", "foot": Rect2(-58, -26, 84, 52)},
 	"coil_blue": {"name": "Coiled blue hose", "price": 50, "kind": "flat", "foot": Rect2(-20, -20, 76, 46)},
@@ -93,12 +94,13 @@ static func art_rect(id: String, pos: Vector2, flip: bool) -> Rect2:
 # ─── What's out ──────────────────────────────────────────────────────────────
 
 ## Set out everything FixtureMover remembers (once per scene load).
-static func ensure_all(tree: SceneTree) -> void:
+static func ensure_all(main: Node) -> void:
+	var tree := main.get_tree()
 	if not tree.get_nodes_in_group(GROUP).is_empty():
 		return
 	for g: Array in tree.root.get_node("FixtureMover").gear:
 		if g.size() >= 4 and ITEMS.has(str(g[0])):
-			_spawn(tree, g)
+			_spawn(tree, g, main)
 
 static func put(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> CellarGear:
 	var e := [id, pos.x, pos.y, flip]
@@ -227,10 +229,10 @@ func take_away() -> void:
 		get_node("/root/MaltStorage").changed.emit()
 	queue_free()
 
-static func _spawn(tree: SceneTree, e: Array) -> CellarGear:
+static func _spawn(tree: SceneTree, e: Array, main := tree.current_scene) -> CellarGear:
 	var id := str(e[0])
 	var pos := Vector2(float(e[1]), float(e[2]))
-	var parent := tree.current_scene.get_node_or_null("World/Brewery")
+	var parent := main.get_node_or_null("World/Brewery")
 	if parent == null:
 		return null
 	var g := CellarGear.new()
@@ -268,10 +270,12 @@ func _ready() -> void:
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	art.scale = Vector2.ONE * 0.5
 	art.flip_h = flipped
-	art.visible = not MALT.has(item)
+	art.visible = not MALT.has(item) and item != SupplyRack.PIECE
 	add_child(art)
 	if MALT.has(item):
 		MaltStorageArt.add_to(self, MALT[item])
+	elif item == SupplyRack.PIECE:
+		SupplyRack.add_to(self, foot_at(item, Vector2.ZERO, flipped))
 	var foot := foot_at(item, Vector2.ZERO, flipped)
 	if TANKS.has(item):
 		_add_tank_works(foot)

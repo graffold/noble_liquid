@@ -146,7 +146,8 @@ func _upright(host: Node, can, beer: Beer) -> void:
 	var storage := Node2D.new()
 	host.add_child(storage)
 	storage.global_position = can.global_position + Vector2(-420, 400)
-	storage.add_to_group("keg_storage_manager")
+	storage.name = "KegsStorage"
+	root.get_node("FixtureMover").supplies["labels"] = 1
 	# labels have run out: whoever labels walks to the storage for a box of rolls
 	sim.live["stock"]["rolls"] = 0
 	sim.live["roll"] = 0

@@ -224,6 +224,7 @@ func _fill_side() -> void:
 				stock.text = LineStock.words(_sim(), picked)
 				stock.visible = stock.text != ""
 				stock.add_theme_color_override("font_color", NLStyle.PEACH if LineStock.left(_sim(), picked) < LineStock.LOW else NLStyle.MINT))
+			_supply_row(SupplyRack.kind_of(_sim(), "caps" if picked == "filler" else "labels"))
 		if picked == "labeler":
 			var roller := _button(_side, "", _toggle_roller)
 			_label(_side, "The next roll is put on this while the labeler runs, and swapped in with hardly a stop.", 12, NLStyle.CHALK_SOFT)
@@ -384,6 +385,18 @@ func _toggle_help(n: int) -> void:
 func _toggle_driver(n: int) -> void:
 	_sim().toggle_driver(n)
 	_settled()
+
+## Boxes on the supply rack for this machine, and ordering more.
+func _supply_row(k: String) -> void:
+	var r := _row(_side)
+	var n := _label(r, "", 13)
+	var order := _button(r, "Order a box  $%d" % SupplyRack.KINDS[k]["price"], func() -> void: _msg.text = SupplyRack.order(k))
+	var auto := _button(r, "", SupplyRack.toggle_auto.bind(k))
+	_live.append(func() -> void:
+		SupplyRackMenu.count_on(n, k)
+		auto.text = SupplyRackMenu.auto_text(k)
+		for c: Control in [n, order, auto]:
+			c.visible = picked == "filler" or _sim().kind("labeler").has("roll"))
 
 func _toggle_roller() -> void:
 	var flip := func() -> void:

@@ -137,6 +137,8 @@ func _pass() -> void:
 	# the tips card for a first bottling line is part of the floor, not a menu: its one button can't
 	# be reached with a pad, so it would only be there by chance while another menu opens
 	root.get_node("LessonRunner").flags["line_tips"] = false
+	# an inspector comes on a surprise day, and their banner would count as part of whatever is open
+	root.get_node("InspectionState").set_process(false)
 	if _size == SIZES[0] and not _busy:
 		await _canaries()
 	for path in OFFICE:
@@ -351,6 +353,7 @@ func _pass() -> void:
 			p.look_at_machine("filler")
 			return p)
 	for k in ["Bottler", "CanLine"]: current_scene.find_child(k, true, false).set_broken({})
+	await _run("supply rack", "res://scripts/brewing/supply_rack_menu.gd", func(): return load("res://scripts/brewing/supply_rack_menu.gd").open(self))
 	await _run("connect a cleaning pathway", "res://scripts/automation/cip_connect_menu.gd", func():
 		load("res://scripts/automation/cip_connect_menu.gd").open(["cip_pathway", 0.0, 0.0, false, {"pathway": 1}])
 		return current_scene.get_node("CipConnectMenu"))
