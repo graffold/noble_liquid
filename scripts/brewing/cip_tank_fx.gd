@@ -445,10 +445,12 @@ func _draw() -> void:
 	if tank == null or not is_instance_valid(tank):
 		return
 	var cart = _cart()
-	if cart != null:
+	if _on_pathway():
+		pass                 # its own hoses or pipes are always there (CipLinesArt)
+	elif cart != null:
 		# The real wheeled pump draws itself; we only run hoses to its ports —
 		# and only when it's hooked to THIS tank.
-		if int(cart.bound_tank_id()) == CipSupplies.reg_id(tank):
+		if int(cart.bound_tank_id()) == get_node("/root/CipSupplies").reg_id(tank):
 			_draw_hoses_to(to_local(cart.outlet_global()), to_local(cart.inlet_global()), to_local(cart.global_position).y)
 	else:
 		_draw_hoses_and_pump()   # no cart in the scene (preview/tests) → built-in stand-in
@@ -645,12 +647,12 @@ func _draw_head(running: bool) -> void:
 				var sx := sin(a2) * r_px * 0.85
 				draw_line(pb + Vector2(sx, -r_px * 0.55), pb + Vector2(sx, r_px * 0.15), Color(0.36, 0.38, 0.42), maxf(r_px * 0.09, 0.5), true)
 
+func _on_pathway() -> bool:
+	return tank.get("cip_inputs") is Dictionary and int((tank.get("cip_inputs") as Dictionary).get("path", 0)) > 0
+
 func _cart():
 	if get_tree() == null:
 		return null
-	var path := int((tank.get("cip_inputs") as Dictionary).get("path", 0)) if tank.get("cip_inputs") is Dictionary else 0
-	if path > 0:
-		return CellarGear.pathway_piece(get_tree(), path)
 	var carts: Array = get_tree().get_nodes_in_group("cip_pump")
 	return carts[0] if not carts.is_empty() else null
 
@@ -664,7 +666,7 @@ func _cart():
 var _supply_rope: HoseRope = null
 var _return_rope: HoseRope = null
 
-func _draw_hoses_to(pump_out: Vector2, pump_in: Vector2, pump_floor: float) -> void:
+func _draw_hoses_to(pump_out: Vector2, pump_in: Vector2, pump_floor: float, lines: Array = ["out", "back"]) -> void:
 	var port := _arm_port()
 	var outlet := _outlet_pos()
 	var tank_floor := _floor_y()
@@ -684,7 +686,8 @@ func _draw_hoses_to(pump_out: Vector2, pump_in: Vector2, pump_floor: float) -> v
 	var hose_w: float = 2.4
 	var hose_col := Color(0.15, 0.16, 0.18)
 	var sheen := Color(0.42, 0.44, 0.48, 0.55)
-	for h in [ret, supply]:
+	var shown: Array = ([ret] if lines.has("back") else []) + ([supply] if lines.has("out") else [])
+	for h in shown:
 		draw_polyline(h, hose_col, hose_w, true)
 		var hi := PackedVector2Array()
 		for p in h:
@@ -692,12 +695,16 @@ func _draw_hoses_to(pump_out: Vector2, pump_in: Vector2, pump_floor: float) -> v
 		draw_polyline(hi, sheen, 0.6, true)          # rubber sheen along the top
 	if _running():
 		var col := _tint()
-		_draw_flow(supply, Color(col, 0.9), hose_w * 0.45, 1.0)
-		_draw_flow(ret, Color(col.darkened(0.25), 0.8), hose_w * 0.45, 0.7)
+		if lines.has("out"):
+			_draw_flow(supply, Color(col, 0.9), hose_w * 0.45, 1.0)
+		if lines.has("back"):
+			_draw_flow(ret, Color(col.darkened(0.25), 0.8), hose_w * 0.45, 0.7)
 	# tri-clamps where the hoses meet the tank
 	var clamp := Color(0.86, 0.88, 0.92)
-	draw_circle(port, 1.8, clamp)
-	draw_circle(outlet, 1.8, clamp)
+	if lines.has("out"):
+		draw_circle(port, 1.8, clamp)
+	if lines.has("back"):
+		draw_circle(outlet, 1.8, clamp)
 
 ## Floor line just in front of the tank (where a hose lies).
 func _floor_y() -> float:

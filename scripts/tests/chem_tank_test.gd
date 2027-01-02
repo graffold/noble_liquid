@@ -284,6 +284,7 @@ func _clean(caustic: Dictionary, acid: Dictionary, cs: Node) -> void:
 	root.get_node("CipSupplies").active_cips.clear()
 	for c in get_nodes_in_group("cip_pump"):
 		c.global_position = fv.global_position + Vector2(-40, 40)
+	works.pathway(1)["hose_on"] = {"out": "t%d" % fv.tank_id, "back": "t%d" % fv.tank_id}
 	var p = load("res://scripts/brewing/cip_popup.gd").new()
 	root.add_child(p)
 	p.open_for_tank(fv)

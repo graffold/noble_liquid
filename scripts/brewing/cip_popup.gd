@@ -229,8 +229,57 @@ func _pick_pathway() -> bool:
 		return _path > 0 or _cart_ok
 	var works := get_node_or_null("/root/TankAutomation")
 	var free: Array = works.free_pathways() if works else []
-	_path = free[0] if not free.is_empty() else 0
+	var end := CipLines.end_of(_tank)
+	_path = 0
+	var joined := free.filter(func(n: int) -> bool: return CipLines.reaches(n, end) and CipLines.in_use(end, n) == "")
+	if not joined.is_empty():
+		_path = joined[0]
+	elif not _cart_ok and end != "" and not free.is_empty():
+		_path = free[0]                # not joined up yet: _show_join() offers to
 	return _path > 0 or _cart_ok
+
+## Pathway `_path` doesn't reach this vessel: say what would, and offer to move its hoses. A clean
+## needs a supply to the spray ball and a return from the cone.
+## True when it had to.
+func _show_join() -> bool:
+	var end := CipLines.end_of(_tank)
+	if _path == 0:
+		return false
+	var used := CipLines.in_use(end, _path)
+	if used != "":
+		_add_label("The pipe to this tank is in use, cleaning %s." % used, 14, Color(1.0, 0.8, 0.5))
+		return true
+	if CipLines.reaches(_path, end):
+		return _show_valves(end)
+	var need := CipLines.missing(_path, end)
+	for line in need:
+		var on := CipLines.hose_on(_path, line)
+		_add_label("No %s from pathway %d. Its %s hose is %s." % [CipLines.LINES[line], _path, CipLines.LINES[line], "lying by the skid" if on == "" else "on %s" % CipLines.name_of(on)], 14, Color(1.0, 0.8, 0.5))
+	var which: String = "both hoses" if need.size() == 2 else "the %s hose" % CipLines.LINES[need[0]]
+	_add_button("Move %s here  (%d min)" % [which, int(CipLines.HOSE_MINUTES) * need.size()], func():
+		for line in need:
+			CipLines.move_hose(_path, line, end)
+		_show_stage()
+	)
+	return true
+
+## Hand valves that would keep the clean out of this tank, or let it into another one.
+func _show_valves(end: String) -> bool:
+	var wrong := CipLines.valves_wrong(_path, end)
+	if wrong.is_empty():
+		return false
+	for w: Array in wrong:
+		var valve := "supply valve" if w[1] == "out" else "cone valve"
+		if w[2]:
+			_add_label("This tank's %s is shut." % valve, 14, Color(1.0, 0.8, 0.5))
+		else:
+			_add_label("%s's %s is open%s." % [CipLines.name_of(w[0]), valve, ", and it's full of beer. Caustic would get into it" if CipLines.has_beer(w[0]) else ""], 14, Color(1.0, 0.6, 0.4))
+	_add_button("Set the valves by hand  (%d min)" % int(CipLines.VALVE_MINUTES * wrong.size()), func():
+		CipLines.set_by_hand(wrong)
+		_show_stage()
+	)
+	_add_label("Automatic valves do this by themselves. Fit them in the pathway's Pipes and valves menu.", 12, Color(0.65, 0.7, 0.6))
+	return true
 
 ## The choice of pathway, once the player has built one.
 func _add_path_row() -> void:
@@ -238,7 +287,7 @@ func _add_path_row() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	for n in range(0, CipPathway.COUNT + 1):
-		if n > 0 and (works == null or works.pathway(n).is_empty()):
+		if n > 0 and (works == null or CipLines.end_of(_tank) == "" or works.pathway(n).is_empty()):
 			continue
 		var b := Button.new()
 		var clean: String = works.clean_on(n) if n > 0 else ""
@@ -264,6 +313,8 @@ func _show_fill() -> void:
 	_pick_water_source()
 	_status_label.text = "Step 1 of 4 — Charge just enough water to keep the pump fed"
 	_add_path_row()
+	if _show_join():
+		return
 	_add_label("Water temperature", 13, Color(0.7, 0.8, 0.9))
 	var temp_row := HBoxContainer.new()
 	temp_row.add_theme_constant_override("separation", 8)

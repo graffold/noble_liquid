@@ -4,7 +4,8 @@
 # A pathway does ONE job at a time: a clean, or one caustic / acid tank going round and round
 # through the bypass, which joins the outlet to the return. Tanks say which pathway they're
 # piped to (state "path"). TankAutomation shares the pathways out. The pump cart is still
-# there as a pathway of its own, with no bypass and no return.
+# there as a pathway of its own, with no bypass and no return. CipLines is what joins a
+# pathway to the vessels: its hoses, or hard pipe.
 #
 # Meters go anywhere along either pipe, and only see what flows past them:
 #   skid side of the bypass    a tank going round, and cleans
@@ -28,7 +29,7 @@ const MOST_METERS := 6
 const BYPASS_AT := 0.76       # where the bypass joins, part of the way along the pipes
 
 static func new_state(number: int, factory: bool) -> Dictionary:
-	var s := {"pathway": number, "factory": factory, "bypass": factory, "meters": []}
+	var s := {"pathway": number, "factory": factory, "hose_on": {"out": "", "back": ""}, "bypass": factory, "meters": []}
 	if factory:
 		s["meters"] = [new_meter("conductivity", "back", 0.30, true), new_meter("temperature", "back", 0.58, true),
 				new_meter("flow", "out", 0.40, true)]

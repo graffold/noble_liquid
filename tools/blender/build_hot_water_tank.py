@@ -134,6 +134,56 @@ def pathway():
     return SIZE
 
 
+# Hard pipe to the tanks, low over the floor: green is the supply loop, orange the return
+# loop. The pipe runs on past the picture's edges, so lengths butt together (cip_lines_art.gd).
+LOOPS = {"out": (.18, .55, .40), "back": (.90, .55, .16)}
+
+
+def pipe(way, loop):
+    band = g.mat("loop_" + loop, LOOPS[loop], 0, .42)
+    if way == "x":
+        g.cyl((-3, 0, .12), (3, 0, .12), .045, g.steel())
+        g.cyl((-.08, 0, .12), (.08, 0, .12), .058, band)
+        g.box((0, 0, .04), (.07, .18, .08), g.dsteel(), .01)
+        return (1.0, .6)
+    g.cyl((0, -3, .12), (0, 3, .12), .045, g.steel())
+    g.cyl((0, -.08, .12), (0, .08, .12), .058, band)
+    g.box((0, 0, .04), (.18, .07, .08), g.dsteel(), .01)
+    return (.6, 1.0)
+
+
+def pipe_joint(loop):
+    """Where a loop turns, or a tank comes off it."""
+    g.box((0, 0, .09), (.17, .17, .16), g.dsteel(), .03)
+    g.cyl((0, 0, .16), (0, 0, .22), .07, g.mat("loop_" + loop, LOOPS[loop], 0, .42), bev=.01)
+    return (.6, .6)
+
+
+def pipe_valve(auto, is_open):
+    """On a tank's supply or cone: a hand lever (along the pipe = open), or a self-working
+    valve with a lamp (green = open)."""
+    s = g.steel()
+    g.cyl((0, 0, .22), (0, 0, .48), .062, s)
+    for z in (.22, .46):
+        g.cyl((0, 0, z), (0, 0, z + .03), .085, s)
+    if auto:
+        g.box((0, -.13, .37), (.20, .14, .22), g.mat("actuator", (.95, .72, .15), 0, .42), .02)
+        lamp = (.20, .90, .35) if is_open else (.90, .14, .10)
+        g.cyl((0, -.19, .38), (0, -.22, .38), .05, g.mat("lamp%d" % is_open, lamp, 0, .3))
+    else:
+        g.cyl((0, -.05, .36), (0, -.12, .36), .04, g.dsteel())
+        size = (.055, .03, .30) if is_open else (.30, .03, .055)
+        at = (0, -.13, .46) if is_open else (.11, -.13, .36)
+        g.box(at, size, g.blue(), .01)
+    return (.6, .9)
+
+
+def pipe_up():
+    """One pipe going up to a tank's port."""
+    g.cyl((0, 0, -3), (0, 0, 4), .045, g.steel())
+    return (.3, .5)
+
+
 def bypass():
     """Joins the outlet to the return, with a valve, so a tank can go round on its own."""
     st, x = g.steel(), .44
@@ -280,6 +330,17 @@ if __name__ == "__main__":
     for f in (valve, control_box, sensor, empty_sensor, radar, doser, heater, bypass, return_meter, temp_meter, flow_meter, turb_meter):
         if not want or f.__name__ in want:
             big("part_" + f.__name__, f, False)
+    for loop in LOOPS:
+        if not want or "pipe_" + loop in want:
+            big(f"pipe_x_{loop}", lambda: pipe("x", loop), True)
+            big(f"pipe_y_{loop}", lambda: pipe("y", loop), True)
+            big(f"pipe_joint_{loop}", lambda: pipe_joint(loop), True)
+    for auto in (False, True):
+        for is_open in (False, True):
+            if not want or "pipe_valves" in want:
+                big(f"pipe_valve_{'auto' if auto else 'hand'}_{'open' if is_open else 'shut'}", lambda: pipe_valve(auto, is_open), False)
+    if not want or "pipe_up" in want:
+        big("pipe_up", pipe_up, False)
     if not want or "ready" in want:
         ready_made("hot_water_tank")
         ready_made("cold_water_tank")

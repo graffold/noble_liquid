@@ -181,6 +181,8 @@ func inlet_global() -> Vector2:
 
 func take_away() -> void:
 	if TANKS.has(item):
+		if CipPathway.is_path(entry[4]):
+			CipLines.take_up("p%d" % entry[4]["pathway"])
 		_strip_tank()
 	var list: Array = get_tree().root.get_node("FixtureMover").gear
 	for i in list.size():
@@ -213,6 +215,8 @@ static func _spawn(tree: SceneTree, e: Array) -> CellarGear:
 	g.name = "Gear_" + id
 	parent.add_child(g, true)
 	g.global_position = pos
+	if TANKS.has(id) and CipPathway.is_path(e[4]):
+		CipLinesArt.ensure(parent)
 	return g
 
 func _ready() -> void:
