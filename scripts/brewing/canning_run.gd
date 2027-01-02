@@ -58,6 +58,7 @@ func output_limit() -> int:
 	return _output_pallet_limit()
 
 # ── Config (set before start()) ───────────────────────────────────────────────
+var out_of_order := false            # a new game starts with broken lines (LineRepair)
 ## The beer source this run pulls from. Any node implementing the pkg_* interface:
 ## a BrightTank (brewery), a Foeder, or a BarrelPallet (sour warehouse). Named
 ## `bbt` for backward compatibility with the brewery packaging line.
@@ -181,6 +182,8 @@ var reserve_output_pallets: Array = []   # Array[Pallet]
 ## Validate setup and start the run.
 ## Returns an error string if something is missing, or "" on success.
 func start() -> String:
+	if out_of_order:
+		return "It's broken. OG's parts are in the crate beside it."
 	if is_running:
 		return "Already running."
 

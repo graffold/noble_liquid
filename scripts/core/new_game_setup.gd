@@ -132,6 +132,7 @@ static func launch_new_game(tree: SceneTree, slot: int, tier: String) -> void:
 		gm.new_game_setup_tier = tier
 		gm.skip_setup_overlays = skips_setup_overlays(tier)
 		gm.unlocked_award_stamps = []
+		gm.lines_start_broken = slot >= 0                  # not on a test day
 	TankView.reset()
 	if tier == TIER_FAST:
 		apply_fast_defaults()

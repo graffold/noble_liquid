@@ -121,6 +121,44 @@ func take_apart() -> void:
 	if not vmm.brewery_bounds().encloses(here) or ReleaseLine.obstacles(get_tree(), self).any(func(r: Rect2) -> bool: return r.intersects(here)):
 		vmm.start_move(self)
 
+# ── Out of order when a new game starts (LineRepair) ──────────────────────────
+var broken: Dictionary = {}      # {} = it works
+var _crate_art: Node2D = null
+
+func is_broken() -> bool:
+	return not broken.is_empty()
+
+func set_broken(how: Dictionary) -> void:
+	broken = how
+	if _run != null:
+		_run.out_of_order = is_broken()
+	_store_tier_state()
+	_show_broken()
+
+func fixed(id: String) -> void:
+	broken["left"].erase(id)
+	_store_tier_state()
+
+## The sign and OG's crate in front of it.
+func _show_broken() -> void:
+	if _crate_art != null:
+		_crate_art.queue_free()
+		_crate_art = null
+	if _art != null:
+		_art.modulate = Color(0.72, 0.68, 0.64) if is_broken() else Color.WHITE
+	if not is_broken():
+		return
+	_crate_art = Node2D.new()
+	_crate_art.name = "OutOfOrder"
+	_crate_art.z_index = 2
+	add_child(_crate_art)
+	for it: Array in [["crate", Vector2(14, 8)], ["sign", Vector2(66, 6)]]:
+		var s := Sprite2D.new()
+		s.texture = load("res://assets/brewery/line_repair/%s.png" % it[0])
+		s.scale = Vector2.ONE * 0.5
+		s.position = Vector2(0, _half_size().y) + it[1]
+		_crate_art.add_child(s)
+
 # People taking pallets to and from it (LineSim.JOBS "empties" and "cases").
 var _runners: Array = []
 const AIR_SPOILS := 0.2          # what beer loses with air in every bottle
@@ -232,6 +270,7 @@ func _ready() -> void:
 	if is_tiered():
 		_restore_tier_state()
 		_apply_tier_geometry()
+		_show_broken()
 	_spawn_input_valve()
 	_create_proximity_area()
 	_create_pallet_slots()
@@ -263,6 +302,7 @@ func _init_run() -> void:
 	_run = CanningRun.new()
 	_run.line_type = line_type_export
 	_run.is_750ml = bottle_750ml
+	_run.out_of_order = is_broken()
 	if is_tiered():
 		_run.cases_per_minute = PackagingLineSpec.cases_per_minute(line_type_export, tier)
 	if is_own():
@@ -306,6 +346,7 @@ func _restore_tier_state() -> void:
 	_valve_side = str(d.get("valve_side", _valve_side))
 	if tier == 0:
 		own = d.get("own", {})
+	broken = d.get("broken", {})
 
 
 func _store_tier_state() -> void:
@@ -318,6 +359,8 @@ func _store_tier_state() -> void:
 	}
 	if is_own():
 		fm.packaging_lines[_tier_key()]["own"] = own     # the line itself, so a save has it as it is now
+	if is_broken():
+		fm.packaging_lines[_tier_key()]["broken"] = broken
 
 
 ## Machine half-size in px for the current tier (the sour bottler keeps 170×100).
@@ -462,6 +505,7 @@ func upgrade_block_reason(new_tier: int) -> String:
 ## Swap in the new machine. Pallets in the slots get re-seated at the new ends.
 func apply_upgrade(new_tier: int) -> void:
 	tier = clampi(new_tier, 0, PackagingLineSpec.tier_count(line_type_export) - 1)
+	set_broken({})                 # a new machine; the old one goes, whatever was wrong with it
 	_apply_tier_geometry()
 	if _run:
 		_run.cases_per_minute = PackagingLineSpec.cases_per_minute(line_type_export, tier)
@@ -565,6 +609,8 @@ func _process(delta: float) -> void:
 	_update_art_state(delta)
 	if is_own():
 		_teach(delta)
+	elif is_broken() and _guide == null:
+		_add_guide()
 	if _run == null or not _run.is_running:
 		return
 	var tm := get_node_or_null("/root/TimeManager")
@@ -576,6 +622,11 @@ func _process(delta: float) -> void:
 var _guide: LineGuide = null
 var _teach_t := 0.0
 
+func _add_guide() -> void:
+	_guide = LineGuide.new()
+	_guide.line = self
+	add_child(_guide)
+
 ## Tips for someone's first line, and a word when a goal is met (LineLesson).
 func _teach(delta: float) -> void:
 	_teach_t -= delta
@@ -583,9 +634,7 @@ func _teach(delta: float) -> void:
 		return
 	_teach_t = 1.0
 	if _guide == null and LineLesson.tips_on(get_tree()) and not LineLesson.is_done(own, "run"):
-		_guide = LineGuide.new()
-		_guide.line = self
-		add_child(_guide)
+		_add_guide()
 	if not _run.is_running or _run.sim == null:
 		return
 	for id: String in LineLesson.watch(_run.sim):
@@ -1328,6 +1377,9 @@ func _open_menu() -> void:
 		return   # canning/bottling locked while the taproom is open
 	if _any_menu_open():
 		return
+	if is_broken():
+		LineRepairMenu.open(self)
+		return
 
 	var status = _run.get_status() if _run else {}
 
@@ -1700,6 +1752,9 @@ func _open_bbt_selector() -> void:
 # ─────────────────────────────────────────────────────────────────────────────
 
 func _try_start() -> void:
+	if is_broken():
+		_show_alert("The %s is broken. OG's parts are in the crate beside it." % line_name)
+		return
 	_sync_pallets_to_run()
 	_auto_detect_bbt()   # fill in _run.bbt from the connected hose if not already set
 	# SKU lineup: only beers in the packaged lineup can be canned / bottled (kegs are never limited)
