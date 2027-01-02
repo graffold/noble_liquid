@@ -27,14 +27,24 @@ func _process(_delta: float) -> void:
 		return
 	_count_cleans(from, now)
 	HardPipe.finish_cleans()
+	run_panels()
 	passed = minf(passed, MAX_CATCH_UP)
 	while passed > 0.0:
 		share_out()
 		count_mixing(minf(passed, TURN))
 		for g: Array in get_node("/root/FixtureMover").gear:
-			if g.size() > 4:
+			if g.size() > 4 and not ControlPanel.is_panel(g[4]):
 				run(g, minf(passed, TURN))
 		passed -= TURN
+
+## The control panels work while the brewery is there. They catch up when the player is back.
+func run_panels() -> void:
+	var scene := get_tree().current_scene
+	if scene == null or scene.get_node_or_null("World/Brewery") == null:
+		return
+	for g: Array in get_node("/root/FixtureMover").gear:
+		if g.size() > 4 and ControlPanel.is_panel(g[4]):
+			ControlPanel.catch_up(g[4])
 
 ## Runs one tank (its gear entry) for `minutes`, and leaves a puddle if it overflows.
 func run(g: Array, minutes: float) -> void:
@@ -72,7 +82,7 @@ func _source_for(s: Dictionary) -> Dictionary:
 func _states() -> Array[Dictionary]:
 	var all: Array[Dictionary] = []
 	for g: Array in get_node("/root/FixtureMover").gear:
-		if g.size() > 4:
+		if g.size() > 4 and not ControlPanel.is_panel(g[4]):
 			all.append(g[4])
 	return all
 
@@ -213,7 +223,7 @@ func _fullest(fits: Callable) -> Dictionary:
 	var best := {}
 	var most := 0.0
 	for g: Array in get_node("/root/FixtureMover").gear:
-		if g.size() > 4 and not CipPathway.is_path(g[4]) and fits.call(g[4]) and LevelControl.usable(g[4]) > most:
+		if g.size() > 4 and not CipPathway.is_path(g[4]) and not ControlPanel.is_panel(g[4]) and fits.call(g[4]) and LevelControl.usable(g[4]) > most:
 			best = g[4]
 			most = LevelControl.usable(best)
 	return best

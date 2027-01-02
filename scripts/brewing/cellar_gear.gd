@@ -58,12 +58,16 @@ const ITEMS := {
 	"acid_tank_auto": {"name": "Self-dosing acid tank", "price": 2100, "kind": "solid", "foot": Rect2(-35, -23, 73, 70)},
 	"cip_pathway": {"name": "Cleaning pathway (outlet and return)", "price": 500, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
 	"cip_pathway_auto": {"name": "Cleaning pathway with bypass, heater and meters", "price": 2900, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
+	"control_panel": {"name": "Control panel (runs your programs)", "price": 900, "kind": "solid", "foot": Rect2(-20, -10, 42, 20)},
 }
+
+const PANEL := "control_panel"
 
 var item: String = ""
 var flipped: bool = false
 var entry: Array = []                       # its line in FixtureMover.gear
 static var _last_setup: Dictionary = {}     # how the last tank picked up was fitted out
+static var _last_panel: Dictionary = {}     # the last panel picked up keeps its programs
 static var _textures: Dictionary = {}
 static var _images: Dictionary = {}         # item → Image, to tell a click on it from one beside it
 
@@ -102,6 +106,9 @@ static func put(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> Cellar
 	var e := [id, pos.x, pos.y, flip]
 	if TANKS.has(id):
 		e.append(_tank_state(tree, id))
+	elif id == PANEL:
+		e.append(_last_panel if not _last_panel.is_empty() else _panels().new_state())
+		_last_panel = {}
 	tree.root.get_node("FixtureMover").gear.append(e)
 	var g := _spawn(tree, e)
 	if MALT.has(id):
@@ -206,6 +213,10 @@ func take_away() -> void:
 		if CipPathway.is_path(entry[4]):
 			CipLines.take_up("p%d" % entry[4]["pathway"])
 		_strip_tank()
+	elif item == PANEL:
+		if _panels().running(entry[4]):
+			_panels().stop(entry[4])
+		_last_panel = entry[4]
 	var list: Array = get_tree().root.get_node("FixtureMover").gear
 	for i in list.size():
 		var g: Array = list[i]
@@ -233,6 +244,8 @@ static func _spawn(tree: SceneTree, e: Array, main := tree.current_scene) -> Cel
 		if CipPathway.is_path(e[4]):
 			CipPathway.bring_up_to_date(e[4])
 		(e[4] as Dictionary).merge(_blank_tank(id))    # older saves miss the newer parts
+	elif id == PANEL and e.size() < 5:
+		e.append(_panels().new_state())
 	g.entry = e
 	g.name = "Gear_" + id
 	parent.add_child(g, true)
@@ -266,6 +279,8 @@ func _ready() -> void:
 	var foot := foot_at(item, Vector2.ZERO, flipped)
 	if TANKS.has(item):
 		_add_tank_works(foot)
+	elif item == PANEL:
+		_add_zone(foot)
 	var col := CollisionShape2D.new()
 	col.name = "Col"
 	col.shape = RectangleShape2D.new()
@@ -280,6 +295,9 @@ func _add_tank_works(foot: Rect2) -> void:
 	works.state = entry[4]
 	works.scale.x = -1.0 if flipped else 1.0
 	add_child(works)
+	_add_zone(foot)
+
+func _add_zone(foot: Rect2) -> void:
 	var zone := Area2D.new()
 	zone.name = "Interact"
 	zone.set_script(load("res://scripts/automation/hot_water_tank_interact.gd"))
@@ -350,3 +368,7 @@ static func blocked(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> St
 	if not tree.current_scene.get_world_2d().direct_space_state.intersect_shape(q, 1).is_empty():
 		return "Something is standing there"
 	return ""
+
+## Loaded when asked for: control panels reach the whole brewhouse, and this script has to compile without it.
+static func _panels() -> GDScript:
+	return load("res://scripts/automation/control_panel.gd")

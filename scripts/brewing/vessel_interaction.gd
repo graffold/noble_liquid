@@ -1299,6 +1299,10 @@ func _launch_coolship_fill(bm: BrewhouseManager, vessel: Vessel) -> void:
 func _launch_knockout_minigame(bm: BrewhouseManager, vessel: Vessel) -> void:
 	print("[VesselInteraction] _launch_knockout_minigame called")
 
+	if PanelKnockout.started(bm):
+		get_node("/root/GameManager").show_toast("A control panel has started this knockout. Finish it there.", 4.0)
+		return
+
 	# Finalize the whirlpool rest timer — stops the background clock
 	if bm.whirlpool_rest_active:
 		var wp_result = bm.finalize_whirlpool_rest()
@@ -1395,115 +1399,123 @@ func _launch_knockout_minigame(bm: BrewhouseManager, vessel: Vessel) -> void:
 	# When done, clear the boil kettle and finish the brew
 	var bm_ref = bm
 	var vessel_ref = vessel
-	minigame.knockout_complete.connect(func(result: Dictionary):
-		var actual_ko_temp: float = result.get("actual_ko_temp", 68.0)
-		var dilution_ratio: float = result.get("dilution_ratio", 1.0)
-
-		# Store KO data in the recipe for quality scoring
-		bm_ref.active_recipe["knockout_temp_f"] = actual_ko_temp
-		bm_ref.active_recipe["ko_dilution_ratio"] = dilution_ratio
-		bm_ref.active_recipe["ko_water_to_fv_gal"] = result.get("water_to_fv_gal", 0.0)
-		bm_ref.active_recipe["ko_yeast_pitched"] = result.get("yeast_pitched", true)
-		bm_ref.active_recipe["ko_pitch_temp"] = result.get("pitch_temp_actual", actual_ko_temp)
-
-		# In-world KO: the beer goes into the tank the open path actually filled,
-		# and wort sent to the drain / a second FV is lost.
-		var ko_fv = result.get("target_fv", null)
-		if ko_fv != null and is_instance_valid(ko_fv):
-			bm_ref.ko_target_override = ko_fv
-		var lost_gal: float = float(result.get("lost_gal", 0.0))
-		bm_ref.active_recipe["ko_lost_gal"] = lost_gal
-		if lost_gal > 0.05:
-			var gm_lost = get_node_or_null("/root/GameManager")
-			if gm_lost and gm_lost.has_method("show_toast"):
-				gm_lost.show_toast("Lost %.1f gal of wort — it went down the drain or into a second fermentor." % lost_gal, 4.5)
-
-		# ── Diacetyl-Gone (ALDC): carry the dose into fermentation + brew log ──
-		bm_ref.active_recipe["aldc_dosed"] = result.get("aldc_dosed", false)
-		bm_ref.active_recipe["aldc_accuracy"] = result.get("aldc_accuracy", 0.0)
-		bm_ref.active_recipe["aldc_oz"] = result.get("aldc_oz", 0.0)
-
-		# Store the target for quality scoring
-		var yeast = YeastDatabase.get_yeast_by_display(yeast_name)
-		if yeast:
-			bm_ref.active_recipe["target_ko_temp_f"] = yeast.pitch_temp_f
-		else:
-			bm_ref.active_recipe["target_ko_temp_f"] = actual_ko_temp
-
-		# ── DMS Calculation ──
-		# Total time = whirlpool (spin+rest) + waiting time + KO (~60 min)
-		var wp_minutes: float = bm_ref.active_recipe.get("whirlpool_total_minutes", 40.0)
-		var wp_start_hour: int = bm_ref.active_recipe.get("whirlpool_start_hour", 0)
-		var tm_dms = bm_ref.get_node_or_null("/root/TimeManager")
-		var wait_minutes: float = 0.0
-		if tm_dms and wp_start_hour > 0:
-			var current_hour: int = tm_dms.total_day_count() * 24 + tm_dms.hour
-			var elapsed_hours: float = float(current_hour - wp_start_hour)
-			# Total real elapsed = elapsed_hours * 60. Subtract whirlpool time already counted.
-			wait_minutes = maxf(elapsed_hours * 60.0 - wp_minutes, 0.0)
-		var ko_minutes: float = 60.0  # standard KO duration
-		var total_dms_minutes: float = wp_minutes + wait_minutes + ko_minutes
-		var wort_srm_dms: float = bm_ref.active_recipe.get("whirlpool_wort_srm", 8.0)
-		var dms_level: float = WhirlpoolMinigame.calculate_dms(total_dms_minutes, wort_srm_dms)
-		bm_ref.active_recipe["dms_level"] = dms_level
-		bm_ref.active_recipe["total_whirlpool_ko_minutes"] = total_dms_minutes
-		if dms_level > 0.0:
-			print("[VesselInteraction] DMS risk! Total time: %.0f min, SRM: %.1f → DMS level: %.3f" % [
-				total_dms_minutes, wort_srm_dms, dms_level])
-
-		# Apply water dilution to gravity and IBU
-		if dilution_ratio < 1.0:
-			var og = bm_ref.active_recipe.get("og", 1.050)
-			if og is float and og > 1.0:
-				bm_ref.active_recipe["og"] = 1.0 + (og - 1.0) * dilution_ratio
-			var ibu = bm_ref.active_recipe.get("ibu", 0.0)
-			if ibu is float:
-				bm_ref.active_recipe["ibu"] = ibu * dilution_ratio
-
-		# Finish the brew — deferred behind the wort-reserve prompt so any wort
-		# the player sets aside is subtracted from this batch's volume first.
-		var _finish_ko := func():
-			# ── Dead-leg loss: wort lost filling header pipe that doesn't lead to
-			# the destination FV. Closing the header valve past the target avoids it.
-			# The tank the open path ACTUALLY filled (in-world KO) — on a header
-			# with several tanks the first reachable one can be the wrong tank.
-			var _target_fv = bm_ref.ko_target_override
-			if _target_fv == null or not is_instance_valid(_target_fv):
-				_target_fv = bm_ref.get_hose_connected_fermentor()
-			var _dead_leg_gal: float = PipeNetworkSolver.transfer_dead_leg_gal(
-				pathway_info["all_parts"], pathway_info["source_parts"], _target_fv)
-			bm_ref.active_recipe["ko_dead_leg_gal"] = _dead_leg_gal
-			bm_ref.active_recipe["dirty_pipe"] = HardPipe.beer_through(pathway_info["source_parts"],
-				PipeMeters.fluid("wort", float(bm_ref.active_recipe.get("knockout_temp_f", 68.0))), float(bm_ref.active_recipe.get("bbl", 0.0)) * 31.0)
-			if _dead_leg_gal > 0.05:
-				print("[VesselInteraction] Dead-leg loss: %.2f gal" % _dead_leg_gal)
-				var gm_dl = get_node_or_null("/root/GameManager")
-				if gm_dl and gm_dl.has_method("show_toast"):
-					gm_dl.show_toast("Lost %.1f gal to the header dead-leg — close the header valve past your tank next time to save it." % _dead_leg_gal, 4.5)
-
-			vessel_ref.clear_contents()
-			bm_ref.clear_vessel("boil_kettle")
-			bm_ref.complete_step()  # triggers _finish_brew()
-			# Some wort/water hits the floor during the transfer — a watery, very
-			# infectable mess UNDER the fermentor that just received the wort.
-			var mm_ko = vessel_ref.get_node_or_null("/root/MessManager")
-			if mm_ko and mm_ko.has_method("spawn"):
-				var water_gal: float = float(result.get("water_to_fv_gal", 0.0))
-				var ko_sz: float = clampf(0.8 + water_gal * 0.05, 0.7, 1.8)
-				var ko_node: Node2D = vessel_ref
-				if bm_ref.get("last_knockout_fermentor") != null and is_instance_valid(bm_ref.last_knockout_fermentor):
-					ko_node = bm_ref.last_knockout_fermentor
-				mm_ko.spawn(ko_node.global_position + Vector2(randf_range(-22, 22), 44),
-					Mess.Kind.LIQUID, 0.1, ko_sz, "wort/water spill", true)
-			print("[VesselInteraction] Knockout complete! Actual KO temp: %.1f°F  Overall: %.0f%%  Dilution: %.2f" % [
-				actual_ko_temp, result.get("overall", 0.0) * 100.0, dilution_ratio])
-		var _avail_gal: float = float(bm_ref.active_recipe.get("bbl", float(bm_ref.size_bbl))) * 31.0
-		_show_wort_reserve_prompt(bm_ref, _avail_gal, _finish_ko)
-	)
+	minigame.knockout_complete.connect(func(result: Dictionary): knockout_done(bm_ref, vessel_ref, pathway_info, result))
 
 	minigame.knockout_cancelled.connect(func():
 		print("[VesselInteraction] Knockout cancelled by player")
 	)
+
+## The wort is out of the kettle, by hand (KnockoutMinigame) or by a control panel
+## (PanelKnockout, "by_panel" in the result): book how it went and finish the brew.
+func knockout_done(bm_ref: BrewhouseManager, vessel_ref: Vessel, pathway_info: Dictionary, result: Dictionary) -> void:
+	var yeast_name: String = bm_ref.active_recipe.get("yeast_name", "Pacific Hoppy")
+	var by_panel: bool = result.get("by_panel", false)
+	var actual_ko_temp: float = result.get("actual_ko_temp", 68.0)
+	var dilution_ratio: float = result.get("dilution_ratio", 1.0)
+
+	# Store KO data in the recipe for quality scoring
+	bm_ref.active_recipe["knockout_temp_f"] = actual_ko_temp
+	bm_ref.active_recipe["ko_dilution_ratio"] = dilution_ratio
+	bm_ref.active_recipe["ko_water_to_fv_gal"] = result.get("water_to_fv_gal", 0.0)
+	bm_ref.active_recipe["ko_yeast_pitched"] = result.get("yeast_pitched", true)
+	bm_ref.active_recipe["ko_pitch_temp"] = result.get("pitch_temp_actual", actual_ko_temp)
+
+	# In-world KO: the beer goes into the tank the open path actually filled,
+	# and wort sent to the drain / a second FV is lost.
+	var ko_fv = result.get("target_fv", null)
+	if ko_fv != null and is_instance_valid(ko_fv):
+		bm_ref.ko_target_override = ko_fv
+	var lost_gal: float = float(result.get("lost_gal", 0.0))
+	bm_ref.active_recipe["ko_lost_gal"] = lost_gal
+	if lost_gal > 0.05:
+		var gm_lost = get_node_or_null("/root/GameManager")
+		if gm_lost and gm_lost.has_method("show_toast"):
+			gm_lost.show_toast("Lost %.1f gal of wort — it went down the drain or into a second fermentor." % lost_gal, 4.5)
+
+	# ── Diacetyl-Gone (ALDC): carry the dose into fermentation + brew log ──
+	bm_ref.active_recipe["aldc_dosed"] = result.get("aldc_dosed", false)
+	bm_ref.active_recipe["aldc_accuracy"] = result.get("aldc_accuracy", 0.0)
+	bm_ref.active_recipe["aldc_oz"] = result.get("aldc_oz", 0.0)
+
+	# Store the target for quality scoring
+	var yeast = YeastDatabase.get_yeast_by_display(yeast_name)
+	if yeast:
+		bm_ref.active_recipe["target_ko_temp_f"] = yeast.pitch_temp_f
+	else:
+		bm_ref.active_recipe["target_ko_temp_f"] = actual_ko_temp
+
+	# ── DMS Calculation ──
+	# Total time = whirlpool (spin+rest) + waiting time + KO (~60 min)
+	var wp_minutes: float = bm_ref.active_recipe.get("whirlpool_total_minutes", 40.0)
+	var wp_start_hour: int = bm_ref.active_recipe.get("whirlpool_start_hour", 0)
+	var tm_dms = bm_ref.get_node_or_null("/root/TimeManager")
+	var wait_minutes: float = 0.0
+	if tm_dms and wp_start_hour > 0:
+		var current_hour: int = tm_dms.total_day_count() * 24 + tm_dms.hour
+		var elapsed_hours: float = float(current_hour - wp_start_hour)
+		# Total real elapsed = elapsed_hours * 60. Subtract whirlpool time already counted.
+		wait_minutes = maxf(elapsed_hours * 60.0 - wp_minutes, 0.0)
+	var ko_minutes: float = 60.0  # standard KO duration
+	var total_dms_minutes: float = wp_minutes + wait_minutes + ko_minutes
+	var wort_srm_dms: float = bm_ref.active_recipe.get("whirlpool_wort_srm", 8.0)
+	var dms_level: float = WhirlpoolMinigame.calculate_dms(total_dms_minutes, wort_srm_dms)
+	bm_ref.active_recipe["dms_level"] = dms_level
+	bm_ref.active_recipe["total_whirlpool_ko_minutes"] = total_dms_minutes
+	if dms_level > 0.0:
+		print("[VesselInteraction] DMS risk! Total time: %.0f min, SRM: %.1f → DMS level: %.3f" % [
+			total_dms_minutes, wort_srm_dms, dms_level])
+
+	# Apply water dilution to gravity and IBU
+	if dilution_ratio < 1.0:
+		var og = bm_ref.active_recipe.get("og", 1.050)
+		if og is float and og > 1.0:
+			bm_ref.active_recipe["og"] = 1.0 + (og - 1.0) * dilution_ratio
+		var ibu = bm_ref.active_recipe.get("ibu", 0.0)
+		if ibu is float:
+			bm_ref.active_recipe["ibu"] = ibu * dilution_ratio
+
+	# Finish the brew — deferred behind the wort-reserve prompt so any wort
+	# the player sets aside is subtracted from this batch's volume first.
+	var _finish_ko := func():
+		# ── Dead-leg loss: wort lost filling header pipe that doesn't lead to
+		# the destination FV. Closing the header valve past the target avoids it.
+		# The tank the open path ACTUALLY filled (in-world KO) — on a header
+		# with several tanks the first reachable one can be the wrong tank.
+		var _target_fv = bm_ref.ko_target_override
+		if _target_fv == null or not is_instance_valid(_target_fv):
+			_target_fv = bm_ref.get_hose_connected_fermentor()
+		var _dead_leg_gal: float = PipeNetworkSolver.transfer_dead_leg_gal(
+			pathway_info["all_parts"], pathway_info["source_parts"], _target_fv)
+		bm_ref.active_recipe["ko_dead_leg_gal"] = _dead_leg_gal
+		bm_ref.active_recipe["dirty_pipe"] = HardPipe.beer_through(pathway_info["source_parts"],
+			PipeMeters.fluid("wort", float(bm_ref.active_recipe.get("knockout_temp_f", 68.0))), 0.0 if by_panel else float(bm_ref.active_recipe.get("bbl", 0.0)) * 31.0)   # a panel's went past the meters already
+		if _dead_leg_gal > 0.05:
+			print("[VesselInteraction] Dead-leg loss: %.2f gal" % _dead_leg_gal)
+			var gm_dl = get_node_or_null("/root/GameManager")
+			if gm_dl and gm_dl.has_method("show_toast"):
+				gm_dl.show_toast("Lost %.1f gal to the header dead-leg — close the header valve past your tank next time to save it." % _dead_leg_gal, 4.5)
+
+		vessel_ref.clear_contents()
+		bm_ref.clear_vessel("boil_kettle")
+		bm_ref.complete_step()  # triggers _finish_brew()
+		# Some wort/water hits the floor during the transfer — a watery, very
+		# infectable mess UNDER the fermentor that just received the wort.
+		var mm_ko = vessel_ref.get_node_or_null("/root/MessManager")
+		if mm_ko and mm_ko.has_method("spawn"):
+			var water_gal: float = float(result.get("water_to_fv_gal", 0.0))
+			var ko_sz: float = clampf(0.8 + water_gal * 0.05, 0.7, 1.8)
+			var ko_node: Node2D = vessel_ref
+			if bm_ref.get("last_knockout_fermentor") != null and is_instance_valid(bm_ref.last_knockout_fermentor):
+				ko_node = bm_ref.last_knockout_fermentor
+			mm_ko.spawn(ko_node.global_position + Vector2(randf_range(-22, 22), 44),
+				Mess.Kind.LIQUID, 0.1, ko_sz, "wort/water spill", true)
+		print("[VesselInteraction] Knockout complete! Actual KO temp: %.1f°F  Overall: %.0f%%  Dilution: %.2f" % [
+			actual_ko_temp, result.get("overall", 0.0) * 100.0, dilution_ratio])
+	var _avail_gal: float = float(bm_ref.active_recipe.get("bbl", float(bm_ref.size_bbl))) * 31.0
+	if by_panel:
+		_finish_ko.call()                  # nobody is standing there to ask
+	else:
+		_show_wort_reserve_prompt(bm_ref, _avail_gal, _finish_ko)
 
 ## After knockout, offer to divert some wort into the yeast lab's reserve. Calls
 ## `on_done` once the player answers (Reserve or Skip), storing their choice in
