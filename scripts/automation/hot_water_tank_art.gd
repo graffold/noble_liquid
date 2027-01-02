@@ -77,7 +77,7 @@ func _draw() -> void:
 	draw_rect(Rect2(foot.x - 1.2, foot.y - tall, 2.4, tall), WATER)
 	for part: String in ChemTank.PARTS:
 		if state.get(part, false):
-			_put("part_" + part)
+			_put("part_" + part + ("_" + state["doser_pump"] if part == "doser" and state["doser_pump"] != "diaphragm" else ""))
 	if state["valve"]:
 		_put("part_valve")
 	if state["box"]:
@@ -98,6 +98,8 @@ func _draw() -> void:
 func _draw_pathway() -> void:
 	if with_tank:
 		_put("pathway_big")
+	if state["pump"] != CipPump.OWN:         # its own one is in the picture; these cover it
+		_put("part_pump_" + state["pump"])
 	if state["bypass"]:
 		_put("part_bypass")
 	for part: String in ["heater", "box"]:

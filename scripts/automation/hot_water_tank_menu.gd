@@ -23,6 +23,7 @@ var _msg: Label
 var _supply: Button
 var _drain: Button
 var _rows: Dictionary = {}     # part → its button
+var _pumps: Dictionary = {}    # kind of pump → its button
 var _paths: Dictionary = {}    # pathway number → its button
 var _sliders: Dictionary = {}  # "low" / "high" → {label, slider}
 
@@ -178,21 +179,42 @@ func _set_level(k: String, x: float) -> void:
 
 func _on_part(part: String) -> void:
 	var inv := get_node("/root/CraftingInventory")
-	var em := get_node("/root/EconomyManager")
 	var p: Dictionary = ChemTank.parts_for(_s)[part]
 	_msg.text = ""
 	if _s[part]:
 		_unpack()
 		_s[part] = false
 		inv.add(p["item"])
-	elif inv.remove(p["item"]):
+	elif _obtain(p):
 		_s[part] = true
-	elif em.can_afford(float(p["buy"])):
-		em.spend_money(float(p["buy"]))
-		_s[part] = true
-	else:
-		_msg.text = "You can't afford that yet. You can make one at the metal shop."
 	LevelControl.forget_mistakes(_s)
+
+## One of `p` off the shelf, or bought. False = can't afford it.
+func _obtain(p: Dictionary) -> bool:
+	var em := get_node("/root/EconomyManager")
+	if get_node("/root/CraftingInventory").remove(p["item"]):
+		return true
+	if em.can_afford(float(p["buy"])):
+		em.spend_money(float(p["buy"]))
+		return true
+	_msg.text = "You can't afford that yet. You can make one at the metal shop."
+	return false
+
+## One button per kind of pump. `own` = the kind that's there for nothing.
+func _pump_row(v: Control, text: String, pick: Callable) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	v.add_child(h)
+	_label(h, text, 15).custom_minimum_size.x = 100
+	for kind: String in CipPump.KINDS:
+		_pumps[kind] = _button(h, "", pick.bind(kind))
+
+func _refresh_pumps(fitted: String, own := "") -> void:
+	for kind: String in _pumps:
+		var p: Dictionary = CipPump.KINDS[kind]
+		var have: int = get_node("/root/CraftingInventory").get_count(p["item"])
+		_pumps[kind].text = p["name"] if kind == fitted or kind == own else "%s  %s" % [p["name"], "(%d)" % have if have > 0 else "$%d" % p["buy"]]
+		_pumps[kind].modulate.a = 1.0 if kind == fitted else 0.55
 
 ## The first part to come off a ready-made one.
 func _unpack() -> void:

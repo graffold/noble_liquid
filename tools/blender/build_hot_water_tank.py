@@ -262,14 +262,61 @@ def turb_meter():
     return SIZE
 
 
-def doser():
-    """A jug of chemical with a little pump on it, feeding the tank's outlet."""
+def pump_lobe():
+    """A lobe pump, in front of the pathway's own pump and covering it: a square steel head, a gearbox and a motor."""
+    st, d, green = g.steel(), g.dsteel(), g.mat("lobegreen", (.16, .46, .34), 0, .4)
+    g.box((-.50, -.14, .28), (.24, .32, .32), st, .03)
+    for z in (.21, .35):
+        g.cyl((-.50, -.30, z), (-.50, -.33, z), .068, d, bev=.01)
+        g.cyl((-.50, -.33, z), (-.50, -.345, z), .026, st)
+    g.box((-.30, -.14, .27), (.16, .30, .28), d, .03)
+    g.cyl((-.23, -.14, .28), (.02, -.14, .28), .125, green, bev=.03)
+    g.cyl((.02, -.14, .28), (.05, -.14, .28), .09, d, bev=.01)
+    return SIZE
+
+
+def pump_diaphragm():
+    """An air-driven diaphragm pump: two domes either side of a square middle."""
+    d, orange = g.dsteel(), g.mat("domes", (.93, .50, .12), 0, .4)
+    for x in (-.50, -.10):
+        s = -1 if x < -.3 else 1
+        g.cyl((x - .055, -.14, .30), (x + .055, -.14, .30), .175, orange, bev=.03)
+        g.cyl((x + s * .055, -.14, .30), (x + s * .10, -.14, .30), .10, orange, bev=.03)
+        g.box((x, -.14, .13), (.10, .22, .05), d, .01)
+    g.box((-.30, -.14, .30), (.30, .28, .28), g.steel(), .03)
+    g.box((-.30, -.285, .32), (.14, .02, .10), g.black(), .01)
+    g.tube([(-.50, -.16, .47), (-.30, -.16, .52), (-.10, -.16, .47)], .032, g.steel())
+    return SIZE
+
+
+def doser_lobe():
+    x, y = jug()
+    g.box((x - .05, y, .38), (.14, .16, .16), g.steel(), .02)
+    g.cyl((x - .05, y - .08, .38), (x - .05, y - .095, .38), .045, g.dsteel())
+    g.cyl((x + .02, y, .38), (x + .16, y, .38), .062, g.mat("lobegreen", (.16, .46, .34), 0, .4), bev=.015)
+    return SIZE
+
+
+def doser_centrifugal():
+    x, y = jug()
+    g.cyl((x - .12, y, .40), (x - .05, y, .40), .105, g.steel(), bev=.012)
+    g.cyl((x - .05, y, .40), (x + .16, y, .40), .075, g.blue(), bev=.018)
+    return SIZE
+
+
+def jug():
     x, y = .34, -.74
     g.cyl((x, y, 0), (x, y, .30), .13, g.mat("jug", (.88, .90, .86), 0, .4), bev=.03)
     g.cyl((x, y, .10), (x, y, .20), .132, g.yellow())
+    g.tube([(x + .08, y, .38), (x + .16, y + .02, .42), (x + .10, y + .16, .40), (CX + .04, -.46, .27)], .013, g.black())
+    return x, y
+
+
+def doser():
+    """A jug of chemical with a little diaphragm pump on it, feeding the tank's outlet."""
+    x, y = jug()
     g.box((x, y, .37), (.17, .14, .13), g.mat("doserbox", (.18, .30, .52), 0, .4), .02)
     g.cyl((x, y - .07, .38), (x, y - .085, .38), .035, g.white())
-    g.tube([(x + .08, y, .38), (x + .16, y + .02, .42), (x + .10, y + .16, .40), (CX + .04, -.46, .27)], .013, g.black())
     return SIZE
 
 
@@ -349,7 +396,7 @@ if __name__ == "__main__":
         big("pathway_big", pathway, True)
         soften(g.GEAR / "cip_pathway.png")
         soften(OUT / "pathway_big.png")
-    for f in (valve, control_box, sensor, empty_sensor, radar, doser, heater, bypass, path_heater, path_box, return_meter, temp_meter, flow_meter, turb_meter):
+    for f in (valve, control_box, sensor, empty_sensor, radar, doser, doser_lobe, doser_centrifugal, pump_lobe, pump_diaphragm, heater, bypass, path_heater, path_box, return_meter, temp_meter, flow_meter, turb_meter):
         if not want or f.__name__ in want:
             big("part_" + f.__name__, f, False)
     for loop in LOOPS:

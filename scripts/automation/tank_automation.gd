@@ -117,13 +117,17 @@ func job_on(n: int) -> String:
 ## Gallons a minute going past `what` ("round", "out" or "back") on pathway `n` right now.
 func flow_rate(n: int, what: String) -> float:
 	if what == "round":
-		return ChemTank.LOOP_GPM if tanks_on(n).any(func(s: Dictionary) -> bool: return ChemTank.is_chem(s) and ChemTank.loop_runs(s)) else 0.0
+		return loop_gpm(n) if tanks_on(n).any(func(s: Dictionary) -> bool: return ChemTank.is_chem(s) and ChemTank.loop_runs(s)) else 0.0
 	var gpm := 0.0
 	for c: Dictionary in _cleans_running(n):
 		if what == "back" and c.get("one_way", false):
 			continue
 		gpm += float(c.get("gpm", 0.0))
 	return gpm
+
+## How fast pathway `n`'s pump sends a tank round its bypass.
+func loop_gpm(n: int) -> float:
+	return minf(ChemTank.LOOP_GPM, CipPump.of(pathway(n))["gpm"])
 
 func _cleans_running(n: int) -> Array:
 	return get_node("/root/CipSupplies").active_cips.values().filter(func(c: Dictionary) -> bool:
@@ -163,6 +167,7 @@ func share_out(first: Dictionary = {}) -> void:
 		for s: Dictionary in tanks:
 			var mine := is_same(s, turn)
 			s["loops"] = mine
+			s["loop_gpm"] = loop_gpm(n)
 			s["feels"] = mine and s["can_feel"]
 			var reads: Dictionary = CipPathway.meter(p, "conductivity", "round") if mine else {}
 			s["meters"] = reads.get("pipe", "")
