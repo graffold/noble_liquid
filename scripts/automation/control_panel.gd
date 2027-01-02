@@ -12,7 +12,7 @@
 #
 # Only automatic valves listen to it. What the kettle's pump and the cooler do with the wort is
 # PanelKnockout, what comes out of a tank's cone is PanelYeast, filtering is
-# PanelFilter; what a card waits for is read from the meters (PipeMeters).
+# PanelFilter, a pump in the pipe is PipePump; what a card waits for is read from the meters (PipeMeters).
 class_name ControlPanel
 
 const ITEM := "control_panel"
@@ -35,6 +35,9 @@ const DO := {
 	"filter_de": {"name": "Dose DE into the filter", "with": ""},
 	"filter_push": {"name": "Push the filter out", "with": ""},
 	"filter_stop": {"name": "Stop the filter", "with": ""},
+	"pump_on": {"name": "Run the pump", "with": "pump", "start": 0},
+	"pump_off": {"name": "Stop the pump", "with": "pump", "start": 0},
+	"hops": {"name": "Add the dry hops to", "with": "tank", "start": ""},
 	"alarm": {"name": "Ring the alarm", "with": ""},
 }
 ## What it can wait for. `gal` counts from the start of the card.
@@ -102,8 +105,17 @@ static func filtering() -> Dictionary:
 		{"do": [["filter_de", 0]], "until": {"is": "above", "meter": "", "n": 60.0}, "always": true},
 	]}
 
+## A tank round on itself through its dry hops. What stands in the pipe goes to the drain first.
+## 1500 gallons is about ten times round a 5 BBL tank.
+static func dry_hop() -> Dictionary:
+	return {"name": "Dry hop", "cards": [
+		{"do": [["hops", ""], ["open", 0], ["open", 0], ["shut", 0], ["pump_on", 0]], "until": {"is": "above", "meter": "", "n": 1.0}},
+		{"do": [["open", 0], ["shut", 0]], "until": {"is": "gal", "meter": "", "n": 1500.0}},
+		{"do": [["pump_off", 0], ["shut_all", 0]], "until": {"is": "now", "meter": "", "n": 0.0}},
+	]}
+
 ## A new program of a kind: "" (blank) or one of these, to fill in.
-const STARTERS := [["", "Blank program"], ["knockout", "Knockout"], ["harvest", "Yeast harvest"], ["dump", "Yeast dump"], ["filtering", "Filtering"]]
+const STARTERS := [["", "Blank program"], ["knockout", "Knockout"], ["harvest", "Yeast harvest"], ["dump", "Yeast dump"], ["filtering", "Filtering"], ["dry_hop", "Dry hop"]]
 
 static func starter(kind: String) -> Dictionary:
 	match kind:
@@ -111,6 +123,7 @@ static func starter(kind: String) -> Dictionary:
 		"harvest": return harvest()
 		"dump": return dump()
 		"filtering": return filtering()
+		"dry_hop": return dry_hop()
 	return {"name": "Program", "cards": [new_card()]}
 
 static func program(s: Dictionary) -> Dictionary:
@@ -219,6 +232,13 @@ static func read(ref: String) -> float:
 static func unit(ref: String) -> String:
 	return {"conductivity": " mS", "temperature": "°F", "flow": " gal"}.get(ref.get_slice(":", 1), "%")
 
+## How far one press moves the number a card waits for: bigger steps for big numbers.
+static func step_of(u: Dictionary) -> float:
+	var k: Dictionary = UNTIL[u["is"]]
+	if not k.has("step"):
+		return METER_N.get(str(u["meter"]).get_slice(":", 1), [0, 1.0])[1]
+	return float(k["step"]) * (20.0 if float(u["n"]) >= 1000.0 else 10.0 if float(u["n"]) >= 200.0 else 1.0)
+
 # ─── In words ────────────────────────────────────────────────────────────────
 
 static func do_words(act: Array) -> String:
@@ -226,6 +246,9 @@ static func do_words(act: Array) -> String:
 	match d["with"]:
 		"valve": return "%s %s" % [d["name"], valve_name(valve(int(act[1])))]
 		"tank", "filter": return "%s %s" % [d["name"], thing_name(str(act[1]))]
+		"pump":
+			var p := PipePump.find(int(act[1]))
+			return "%s %s" % [d["name"], FILL_IN] if p == null else String(d["name"]).replace("pump", "%s pump P%d" % [p.pump, p.part_id])
 		"pct": return "%s %d%%" % [d["name"], int(act[1])]
 		"temp": return "%s %d°F" % [d["name"], int(act[1])]
 	return d["name"]
@@ -248,6 +271,8 @@ static func hint(s: Dictionary) -> String:
 					return "Card %d: pick the valve to %s." % [i + 1, DO[act[0]]["name"].to_lower()]
 				if not v.auto:
 					return "Card %d: %s has no motor, so it won't listen." % [i + 1, valve_name(v)]
+			elif DO[act[0]]["with"] == "pump" and PipePump.find(int(act[1])) == null:
+				return "Card %d: pick the pump." % (i + 1)
 			elif DO[act[0]]["with"] in ["tank", "filter"] and meter_on(str(act[1])) == null:
 				return "Card %d: pick the %s." % [i + 1, DO[act[0]]["with"]]
 		var u: Dictionary = cards[i]["until"]
@@ -271,6 +296,7 @@ static func stop(s: Dictionary, why := "Stopped by hand.") -> void:
 	var ref: String = s["run"].get("cone", "")
 	if running(s):
 		PanelFilter.settle(s)
+		PipePump.stop(s)
 	s["run"] = {}
 	PanelYeast.settle(s, ref)
 	note(s, why)
@@ -291,16 +317,20 @@ static func catch_up(s: Dictionary) -> void:
 	if not running(s):
 		return
 	var left := minf(_now() - float(s["run"]["at"]), 2880.0)
-	while running(s) and left >= SLICE:
-		left -= SLICE
+	while running(s):
+		var slice := PipePump.slice(s, SLICE)
+		if left < slice:
+			return
+		left -= slice
 		s["run"]["at"] = _now() - left
-		step(s, SLICE)
+		step(s, slice)
 
 static func step(s: Dictionary, minutes: float) -> void:
 	var run: Dictionary = s["run"]
 	PanelKnockout.flow(s, run["pump"], run["cool"], minutes)
 	PanelYeast.flow(s, run.get("cone", ""), minutes)
 	PanelFilter.flow(s, minutes)
+	PipePump.flow(s, minutes)
 	_watch(s)
 	for i: int in program(s)["cards"].size():          # cards that wait for nothing follow at once
 		if not running(s) or int(run["card"]) < 0 or not _reached(s, program(s)["cards"][int(run["card"])]["until"], run):
@@ -389,6 +419,9 @@ static func _do(s: Dictionary, act: Array, n: int) -> void:
 		"filter_de": PanelFilter.dose(s)
 		"filter_push": PanelFilter.push_out(s)
 		"filter_stop": PanelFilter.settle(s)
+		"pump_on": PipePump.start(s, int(act[1]))
+		"pump_off": PipePump.stop(s, int(act[1]))
+		"hops": PipePump.add_hops(s, act[1])
 		"alarm":
 			note(s, "Card %d: the alarm rang." % n)
 			_root().get_node("GameManager").show_toast("%s: the alarm is ringing on card %d." % [program(s)["name"], n], 5.0)

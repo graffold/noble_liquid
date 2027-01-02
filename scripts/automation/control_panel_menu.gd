@@ -274,6 +274,9 @@ func _act_row(v: Control, card: Dictionary, act: Array) -> void:
 		"valve":
 			var all := ControlPanel.valves().map(func(p: ConnectablePart) -> Array: return [p.part_id, ControlPanel.valve_name(p)])
 			_choice(h, [[0, ControlPanel.FILL_IN]] + all, int(act[1]), func(id: int) -> void: act[1] = id, true)
+		"pump":
+			var all := PipePump.all().map(func(p: ConnectablePart) -> Array: return [p.part_id, PipePump.title(p)])
+			_choice(h, [[0, ControlPanel.FILL_IN]] + all, int(act[1]), func(id: int) -> void: act[1] = id, true)
 		"tank", "filter":
 			var all := ControlPanel.cones() if d["with"] == "tank" else PanelFilter.refs()
 			_choice(h, [["", ControlPanel.FILL_IN]] + all.map(func(r: String) -> Array: return [r, ControlPanel.thing_name(r)]), act[1],
@@ -305,10 +308,8 @@ func _until_row(v: Control, u: Dictionary, always: bool) -> void:
 				u["n"] = float(ControlPanel.UNTIL[w].get("start", u["n"]))
 				_fill())
 	if k.get("meter", false) or k.has("start"):
-		var type: String = str(u["meter"]).get_slice(":", 1)
-		var by: float = k["step"] if k.has("step") else ControlPanel.METER_N.get(type, [0, 1.0])[1]
 		_stepper(h, func() -> String: return "%s%s" % [String.num(u["n"], 1), ControlPanel.unit(u["meter"]) if k.get("meter", false) and u["meter"] != "" else ""],
-				func(way: int) -> void: u["n"] = maxf(snappedf(float(u["n"]) + way * by, 0.1), 0.0))
+				func(way: int) -> void: u["n"] = maxf(snappedf(float(u["n"]) + way * ControlPanel.step_of(u), 0.1), 0.0))
 
 # ─── Small controls ──────────────────────────────────────────────────────────
 
@@ -428,6 +429,11 @@ func _draw_map() -> void:
 			_map.draw_circle(c, 5.0, Color("5FD07A") if p.is_open else Color("E0604C"))
 			if p.auto:
 				_words(_map, c + Vector2(9, -7), "V%d" % p.part_id, NLStyle.CHALK)
+		elif p.pump != "":
+			var on: bool = _s["run"].get("pumps", {}).has(str(p.part_id))
+			_map.draw_circle(c, 9.0, NLStyle.GOLD if on or p.part_id == _hot else PIPE)
+			_map.draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -5), c + Vector2(6, 0), c + Vector2(-4, 5)]), NLStyle.INK)
+			_words(_map, c + Vector2(-8, 24), "P%d" % p.part_id, NLStyle.GOLD)
 		elif not p.meters.is_empty():
 			_words(_map, c + Vector2(-14, 20), "P%d" % p.part_id, NLStyle.GOLD)
 			for i: int in p.meters.size():

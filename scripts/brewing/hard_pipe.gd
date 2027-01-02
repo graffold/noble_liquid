@@ -121,6 +121,8 @@ static func weld(parts: Array[ConnectablePart]) -> Dictionary:
 ## the stock one by one, so it only goes back if `laid_too`.
 static func put_away(part: ConnectablePart, laid_too := false) -> void:
 	PipeMeters.take_all_off(part)
+	if part.pump != "":
+		PipePump.take_off(part)
 	if part.auto:
 		_root().get_node("CraftingInventory").add(AUTO_VALVE["item"])
 	if part.free_part and (part.welded or not laid_too):

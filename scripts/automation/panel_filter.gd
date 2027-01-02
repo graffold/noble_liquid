@@ -131,6 +131,16 @@ static func _trace(filter: Node, valve_name: String) -> Dictionary:
 	for p in ControlPanel.parts():
 		if HardPipe.tank_on(p) == filter and p.global_position.distance_to(valve.global_position) < p.global_position.distance_to(other.global_position):
 			add.call(p, null)
+	follow(out, filter)
+	return out
+
+## Goes on from the parts in out["order"] as far as the open valves let it. `skip` is where it
+## came from.
+static func follow(out: Dictionary, skip: Node) -> void:
+	var add := func(p: ConnectablePart, before: ConnectablePart) -> void:
+		if not out["from"].has(p) and p.allows_flow() and not HardPipe.being_cleaned(p):
+			out["from"][p] = before
+			out["order"].append(p)
 	var i := 0
 	while i < out["order"].size():
 		var p: ConnectablePart = out["order"][i]
@@ -143,17 +153,19 @@ static func _trace(filter: Node, valve_name: String) -> Dictionary:
 		for e in ends:
 			if e is ConnectablePart:
 				add.call(e, p)
-			elif e != filter:
+			elif e != skip:
 				out["ends"].append([e, p])
 		if ends.is_empty() and not p is KegCoupler and HardPipe._ways_out(p) > 0:
 			out["open"].append(p)
-	return out
 
 ## The fermentors with beer that the inlet is open to: [[tank, by which part]].
-static func _sources(way: Dictionary) -> Array:
+static func sources(way: Dictionary) -> Array:
 	return way["ends"].filter(func(e: Array) -> bool:
-		var v := HeaderRouter.default_valve(e[0]) if e[0] is FermentorTank else null
-		return e[0] is FermentorTank and e[0].beer_fill_fraction() > 0.0 and (v == null or v.is_open))
+		return e[0] is FermentorTank and e[0].beer_fill_fraction() > 0.0 and own_valve_open(e[0]))
+
+static func own_valve_open(tank: Node) -> bool:
+	var v := HeaderRouter.default_valve(tank)
+	return v == null or v.is_open
 
 ## The ways out of the filter: [[bright tank, or null for the drain or the floor, by which part]].
 static func _exits(s: Dictionary, f: Dictionary, way: Dictionary, data: Dictionary) -> Array:
@@ -194,7 +206,7 @@ static func _minute(s: Dictionary, f: Dictionary) -> void:
 		return
 	var into := _trace(filter, "InletValve")
 	var away := _trace(filter, "OutletValve")
-	var sources := _sources(into)
+	var sources := sources(into)
 	if f["tank"] == "" and not _begin(s, f, filter, sources):
 		return
 	filter.run.set_process(false)              # it goes by the panel's clock
@@ -397,7 +409,7 @@ static func push_out(s: Dictionary) -> void:
 	var into := _trace(filter, "InletValve")
 	var away := _trace(filter, "OutletValve")
 	var exits := _exits(s, f, away, filter.source_batch_data).filter(func(e: Array) -> bool: return e[0] == null or f["into"].has(str(e[0].tank_id)))
-	var sources := _sources(into).filter(func(e: Array) -> bool: return e[0] == tank)
+	var sources := sources(into).filter(func(e: Array) -> bool: return e[0] == tank)
 	if exits.is_empty():
 		ControlPanel.note(s, "%s couldn't be pushed out: every way out was shut." % title(filter))
 		return

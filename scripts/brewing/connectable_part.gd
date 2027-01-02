@@ -53,6 +53,8 @@ var clean_at: float = 0.0
 ## What stands in it, and the meters fitted on it (PipeMeters)
 var holds: Dictionary = {}
 var meters: Array = []
+## The pump fitted in it, a kind of CipPump ("" = none; PipePump)
+var pump: String = ""
 
 ## This part's internal liquid volume in gallons, honoring length_ft_override.
 func flow_volume_gal() -> float:
@@ -942,6 +944,7 @@ func get_save_data() -> Dictionary:
 		"clean_at": clean_at,
 		"holds": holds.duplicate(),
 		"meters": meters.duplicate(true),
+		"pump": pump,
 	}
 
 ## Which of this part's ports are plugged into a tank / vessel (via HoseSystem),
@@ -990,6 +993,8 @@ func load_save_data(data: Dictionary) -> void:
 	holds = data.get("holds", {})
 	meters = PipeMeters.from_save(data.get("meters", []))
 	PipeMeters.show_on(self)
+	pump = data.get("pump", "")
+	PipePump.show_on(self)
 	if data.has("orientation") and get("orientation") != null:
 		set("orientation", int(data["orientation"]))
 	if data.has("span_px") and get("span_px") != null:

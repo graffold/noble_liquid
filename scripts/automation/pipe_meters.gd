@@ -82,6 +82,8 @@ static func in_tank(tank: Node) -> Dictionary:
 static func can_fit(on: Node, type: String) -> bool:
 	if on.meters.any(func(m: Dictionary) -> bool: return m["type"] == type):
 		return false
+	if on is ConnectablePart and on.pump != "":
+		return false                           # there's no room beside a pump
 	return ON_PIPE.has(type) and not on._is_valve_part() if on is ConnectablePart else ON_TANK.has(type)
 
 ## Out of the inventory, or bought.

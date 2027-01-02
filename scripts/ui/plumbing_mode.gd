@@ -324,6 +324,8 @@ func _open_part_menu(part: ConnectablePart, wp: Vector2, screen: Vector2) -> voi
 	_hard_pipe_items(part)
 	if not part._is_valve_part():
 		_meter_items(part)
+	if PipePump.can_fit(part):
+		_pump_items(part)
 	_menu.reset_size()
 	_menu.position = Vector2i(screen)
 	_menu.popup()
@@ -364,6 +366,18 @@ func _meter_items(on: Node) -> void:
 			var k := PipeMeters.kind(type)
 			var have: int = get_node("/root/CraftingInventory").get_count(k["item"])
 			_menu_item("Add a %s (%s)" % [String(k["name"]).to_lower(), "you have %d" % have if have > 0 else "buy, $%d" % int(k["buy"])], {"do": "meter", "type": type})
+
+## A pump in this pipe, for a control panel to run (PipePump).
+func _pump_items(part: ConnectablePart) -> void:
+	_menu.add_separator("Pump")
+	if part.pump != "":
+		_menu_item("%s. Take it off" % PipePump.title(part), {"do": "pump_off"})
+		return
+	for kind: String in CipPump.KINDS:
+		var k: Dictionary = CipPump.KINDS[kind]
+		var have: int = get_node("/root/CraftingInventory").get_count(k["item"])
+		_menu_item("Add a %s pump: %s (%s)" % [String(k["name"]).to_lower(), PipePump.words(kind), "you have %d" % have if have > 0 else "buy, $%d" % int(k["buy"])],
+				{"do": "pump", "kind": kind}, "", part.meters.is_empty())
 
 func _open_tank_menu() -> void:
 	_menu_part = null
@@ -412,6 +426,10 @@ func _on_menu(id: int) -> void:
 			res = PipeMeters.fit(on, a["type"])
 		"meter_off":
 			res = PipeMeters.take_off(on, a["type"])
+		"pump":
+			res = PipePump.fit(part, a["kind"])
+		"pump_off":
+			res = PipePump.take_off(part)
 		"weld":
 			res = HardPipe.weld(a["parts"])
 		"wash":
@@ -557,6 +575,8 @@ func _draw() -> void:
 	# The numbers a control panel knows its valves by
 	for p in ControlPanel.valves():
 		_text(to_local(p.global_position) + Vector2(5.0, -7.0), "V%d" % p.part_id, 13)
+	for p in PipePump.all():
+		_text(to_local(p.global_position) + Vector2(-8.0, 24.0), "P%d" % p.part_id, 13)
 	# What the meters read
 	for group: String in ["connectable_parts", "fermentor_tanks", "bright_tanks"]:
 		for on: Node in get_tree().get_nodes_in_group(group):
