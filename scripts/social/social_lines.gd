@@ -208,6 +208,17 @@ const YOU_COMMENT := {
 const BREW_REPLY_FRIENDLY := ["Thanks friend! Come by soon 🍻", "Appreciate you!", "Cheers! 🙌"]
 const BREW_REPLY_CATTY := ["We'll let the beer do the talking.", "Ok 🙂", "Noted."]
 
+## The one brewery you don't follow, once it has noticed.
+const BREW_SNUBBED := ["Funny how {you} follows every brewery in town. Well. Almost every brewery.",
+	"We're not upset that {you} follows everyone but us. We're just mentioning it.",
+	"Shout out to every brewery {you} follows. All of them. Except the one typing this.",
+	"Is the follow button broken, {you}? It seems to work on everybody else."]
+## …what the town says under that…
+const SNUB_COMMENT := ["Oh no. They noticed.", "Just here for the comments 🍿", "This is so petty. Keep going.",
+	"Somebody had to be last.", "Say it to their face!", "You two need to share a pint."]
+## …and what its brewer says when you finally follow.
+const BREW_MADE_UP := ["Oh, NOW you follow us.", "Took you long enough.", "Look who found the button."]
+
 # ── Messages (only named accounts) ────────────────────────────────────────────
 const DM_THANKS_BACK := ["Haha thanks! Love your place.", "Of course! Big fan.", "Aw thanks, see you soon!"]
 const DM_INVITE_YES := ["Ooh, I'm in. Maybe this week?", "Say less. I'll swing by.", "Free beer is my love language. See you soon!"]

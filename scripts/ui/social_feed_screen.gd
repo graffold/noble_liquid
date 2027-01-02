@@ -117,7 +117,7 @@ func _build() -> void:
 		left.add_child(b)
 		_mode_btns[mid] = b
 	var hint := Label.new()
-	hint.text = "\nLike and comment on other breweries to make friends — catty comments make rivals. The more catty posts you publish, the cattier the wording gets.\n\nAnswer nitpickers catty, mid or polite (~2 min each). Fans love catty, snobs respect polite — but only if the nitpicker was wrong does catty come out clean.\n\nWarm people (60+) come visit; 3 good visits makes a Regular.\n\nMessage real accounts — and poach other breweries' workers."
+	hint.text = "\nLike and comment on other breweries to make friends — catty comments make rivals. The more catty posts you publish, the cattier the wording gets.\n\nBreweries see who you follow. Leave just one out and they'll take it personally.\n\nAnswer nitpickers catty, mid or polite (~2 min each). Fans love catty, snobs respect polite — but only if the nitpicker was wrong does catty come out clean.\n\nWarm people (60+) come visit; 3 good visits makes a Regular.\n\nMessage real accounts — and poach other breweries' workers."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", COL_DIM)
@@ -282,11 +282,27 @@ func _list_breweries() -> void:
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.clip_text = true
 		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		btn.text = "%s%s   —   %s   ·   brewing next: %s" % ["⭐ " if bool(info.get("followed", false)) else "", info["name"],
-			info["type_label"], str(nb.get("style", "?"))]
+		btn.text = "%s   —   %s   ·   brewing next: %s" % [info["name"], info["type_label"], str(nb.get("style", "?"))]
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var id := str(info["id"])
 		btn.pressed.connect(func(): _open({"kind": "brewery", "id": id}))
-		_list.add_child(btn)
+		var fol := Button.new()
+		fol.custom_minimum_size = Vector2(112, 0)
+		fol.text = _follow_text(bool(info.get("followed", false)))
+		# Changed in place, so the list doesn't jump while you go down it following everyone.
+		fol.pressed.connect(func():
+			fol.text = _follow_text(_sf.toggle_follow_brewery(id))
+			_toast(_sf.follow_news(id))
+			if str(_view.get("kind", "")) == "brewery":
+				_rebuild_detail())
+		var row := HBoxContainer.new()
+		row.add_child(btn)
+		row.add_child(fol)
+		_list.add_child(row)
+
+
+func _follow_text(on: bool) -> String:
+	return "✓ Following" if on else "+ Follow"
 
 
 func _list_people(messages_only: bool) -> void:
@@ -559,11 +575,16 @@ func _detail_brewery(bid: String) -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail.add_child(l)
 	var fb := Button.new()
-	fb.text = "✓ Following" if bool(info.get("followed", false)) else "+ Follow"
+	fb.text = _follow_text(bool(info.get("followed", false)))
 	fb.pressed.connect(func():
-		var on: bool = _sf.toggle_follow_brewery(bid)
-		_act({"ok": true, "text": ("Following %s." % info["name"]) if on else "Unfollowed."}))
+		_sf.toggle_follow_brewery(bid)
+		_act({"ok": true, "text": _sf.follow_news(bid)}))
 	_detail.add_child(fb)
+	if _sf.left_out() == bid:
+		var snub := _plain("You follow every brewery but this one. They know." if bool(info["snubbed"])
+			else "You follow every brewery but this one. They're going to notice.")
+		snub.add_theme_color_override("font_color", COL_BAD)
+		_detail.add_child(snub)
 	var nb: Dictionary = info.get("next", {})
 	if not nb.is_empty():
 		_detail.add_child(_head("🧪 Brewing next"))

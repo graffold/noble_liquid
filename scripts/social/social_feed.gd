@@ -16,6 +16,8 @@ extends Node
 ##  • Likes + comments on rivals build BrewerRelations rapport (daily cap); catty ones
 ##    build rivalries. Warmth ≥ 60 → named visits → 3 good visits → a REGULAR. Happy
 ##    visitors TAG a snob/whale, who comes by and posts a verdict with big reach.
+##  • Breweries see who you follow: unfollow one and it stings, and follow every brewery
+##    but ONE and that one notices, posts about it and cools on you (_follow_gossip).
 ##  • Messages only with named accounts; a worker at another brewery can be POACHED
 ##    (lands on your Hiring "on file" list), a job seeker can be offered an interview.
 ## Runs nightly from end_day_hud.gd (capture_taproom() before the review rollup resets,
@@ -30,6 +32,9 @@ const FEED_CAP := 180
 const REPLY_MINUTES := 2.0
 const RAPPORT_DAILY_CAP := 4.0     # "reply guy" cap per brewer per day
 const WARMTH_DAILY_CAP := 10.0     # per person per day from likes/comments
+const UNFOLLOW_STING := 2.0        # rapport lost when a brewery sees you unfollowed it
+const SNUB_STING := 6.0            # …when it's the only brewery in town you don't follow
+const SNUB_WEEKLY := 2.0           # …and again each week it stays that way
 const VISIT_WARMTH := 60.0
 const REGULAR_VISITS := 3
 const FAMILIES := ["hoppy", "crisp", "dark", "strong", "farmhouse", "sour"]
@@ -75,7 +80,8 @@ var seed: int = 0
 var people: Array = []        # [{id, name, handle, kind, bio, borough, fav, fav_brewery, activity, warmth,
                               #   followed, follows_you, visits, good_visits, regular, last_visit,
                               #   works_at, role, poached, dm_cool}]
-var breweries: Dictionary = {}   # id → {next: beer, taps: [beer], next_posted: bool, followed: bool}
+var breweries: Dictionary = {}   # id → {next: beer, taps: [beer], next_posted: bool, followed: bool,
+                              #   knew: they've seen you follow them, snub: nights as the only one left out}
 var feed: Array = []          # newest LAST
 var bird_voices: Dictionary = {}   # person id → how many times they've posted "gone birding" (the feed itself gets trimmed)
 var bird_talk: Dictionary = {}   # brewer → {day, told, blab_day?, spot?}: who asked you about "gone birding" (BirdingTalk)
@@ -314,7 +320,7 @@ func brewery_info(id: String) -> Dictionary:
 	return {"id": id, "name": str(b.get("name", id)), "type": btype(b), "type_label": TYPE_LABEL.get(btype(b), ""),
 		"brewer": str(b.get("brewer", "")), "borough": str(b.get("borough", "")), "blurb": str(b.get("blurb", "")),
 		"next": nb, "next_days": maxi(0, int(nb.get("ready_day", 0)) - _today()) if not nb.is_empty() else 0,
-		"taps": st.get("taps", []), "followed": bool(st.get("followed", false)), "workers": workers,
+		"taps": st.get("taps", []), "followed": bool(st.get("followed", false)), "snubbed": is_snubbed(id), "workers": workers,
 		"open": NpcBreweryCatalog.is_open(b), "per_week": float(PER_WEEK.get(btype(b), 3.0))}
 
 
@@ -737,12 +743,25 @@ func _fan_comment(post: Dictionary) -> void:
 	_add_comment(post, {"who_kind": "person", "who": str(p.get("id", "")), "name": str(p.get("name", "")), "text": text, "tone": "fan"})
 
 
+## The town enjoying the drama under a left-out brewery's post.
+func _snub_comments(post: Dictionary) -> void:
+	var lines: Array = L.SNUB_COMMENT.duplicate()
+	var fans := _people_of(["fan", "local", "tourist", "collector"])
+	for i in mini(3, fans.size()):
+		var p: Dictionary = fans.pop_at(_rng.randi() % fans.size())
+		_add_comment(post, {"who_kind": "person", "who": str(p.get("id", "")), "name": str(p.get("name", "")),
+			"text": lines.pop_at(_rng.randi() % lines.size()), "tone": "fan"})
+
+
 ## One round of comments on a fresh post. `backfill` = quieter (start-up history).
 func _comment_round(post: Dictionary, backfill: bool = false) -> void:
 	var ak := str(post.get("author_kind", ""))
 	if ak == "crowd" or bool(post.get("commented", false)):
 		return
 	post["commented"] = true
+	if str(post.get("kind", "")) == "snub":
+		_snub_comments(post)
+		return
 	var mine := ak == "you"
 	var n := _rng.randi_range(0, 2) + (2 if mine else 0) + (1 if ak == "brewery" else 0)
 	if backfill:
@@ -995,6 +1014,74 @@ func toggle_follow_brewery(id: String) -> bool:
 		_rapport(id, 1.5)
 	feed_changed.emit()
 	return bool(st["followed"])
+
+
+## The one open brewery you don't follow when you follow all the rest ("" = nobody's singled out).
+func left_out() -> String:
+	var out := ""
+	for b: Dictionary in _open_breweries():
+		var id := str(b.get("id", ""))
+		if bool((breweries.get(id, {}) as Dictionary).get("followed", false)):
+			continue
+		if out != "":
+			return ""
+		out = id
+	return out
+
+
+## Has this brewery worked out it's the only one you don't follow?
+func is_snubbed(id: String) -> bool:
+	return int((breweries.get(id, {}) as Dictionary).get("snub", 0)) >= 2
+
+
+## What to tell the player right after they press Follow / Unfollow on a brewery.
+func follow_news(id: String) -> String:
+	var nm := str(NpcBreweryCatalog.by_id(id).get("name", ""))
+	var on := bool((breweries.get(id, {}) as Dictionary).get("followed", false))
+	var out := left_out()
+	if out != "":
+		return "You follow every brewery but %s. They're going to notice." % str(NpcBreweryCatalog.by_id(out).get("name", ""))
+	if on and is_snubbed(id):
+		return "%s: \"%s\"" % [_brewer_name(id), L.pick(_rng, L.BREW_MADE_UP)]
+	return ("Following %s." if on else "Unfollowed %s. They'll see that.") % nm
+
+
+## Every night the breweries look at who follows them. Changing your mind the same day costs
+## nothing. The one left out gets a night to wonder about it, then takes it personally.
+func _follow_gossip(day: int) -> Array:
+	var fb: Array = []
+	var out := left_out()
+	for b: Dictionary in _open_breweries():
+		var id := str(b.get("id", ""))
+		if not breweries.has(id):
+			continue
+		var st: Dictionary = breweries[id]
+		var nm := str(b.get("name", ""))
+		if bool(st.get("followed", false)):
+			if is_snubbed(id):
+				_rapport(id, 2.0, false)
+				fb.append({"tone": "good", "text": "📱 %s saw you finally followed them. It helps a little." % nm})
+			st["knew"] = true
+			st["snub"] = 0
+			continue
+		if bool(st.get("knew", false)):
+			st["knew"] = false
+			_rapport(id, -UNFOLLOW_STING, false)
+			fb.append({"tone": "bad", "text": "📱 %s saw that you unfollowed them." % nm})
+		if id != out:
+			st["snub"] = 0
+			continue
+		var nights := int(st.get("snub", 0)) + 1
+		st["snub"] = nights
+		if nights == 1:
+			fb.append({"tone": "neutral", "text": "📱 %s is counting who you follow on Lauter. It's every brewery but them." % nm})
+		elif (nights - 2) % 7 == 0:
+			_rapport(id, -(SNUB_STING if nights == 2 else SNUB_WEEKLY), false)
+			_add_post({"day": day, "author_kind": "brewery", "author_id": id, "name": nm, "handle": "@" + id,
+				"text": L.fill(L.pick(_rng, L.BREW_SNUBBED), {"you": _you_name()}), "kind": "snub", "beer": {},
+				"likes": _rng.randi_range(25, 70), "brewery_id": id, "photo": false, "about_you": true})
+			fb.append({"tone": "bad", "text": "📱 %s posted about being the only brewery you don't follow. %s likes you less." % [nm, _brewer_name(id)]})
+	return fb
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -1285,6 +1372,7 @@ func process_day(sres: Dictionary = {}) -> Dictionary:
 	_crowd_posts(today)
 	_resolve_visits(today, fb)
 	_plan_visits(today)
+	fb.append_array(_follow_gossip(today))
 	fb.append_array(_birding_blabs(today))
 	fb.append_array(_birding_posts(today))
 	# Broken promises draw a nitpicker onto the post that made them.
