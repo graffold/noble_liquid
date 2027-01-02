@@ -219,6 +219,7 @@ func _pass() -> void:
 		v._warn.text = "⚠ UNEVENLY PACKED — 320 lb LEFT\nThe truck will pull the steering left."
 		v._warn.visible = true
 		return "UNEVENLY PACKED warning shown")
+	root.get_node("/root/DeliveryRoutes").owned_cars = load("res://scripts/data/delivery_vehicle_database.gd").all_types().slice(0, 7).map(func(v): return v.display_name)
 	await _run("car_select_screen", "res://scripts/ui/car_select_screen.gd", func():
 		var c = load("res://scripts/ui/car_select_screen.gd").new()
 		current_scene.add_child(c)
@@ -241,15 +242,29 @@ func _pass() -> void:
 	await _run("car_select_screen (windows)", "res://scripts/ui/car_select_screen.gd", func():
 		var c = load("res://scripts/ui/car_select_screen.gd").new()
 		current_scene.add_child(c)
+		c.garage = true
 		c.open(7)            # the longest car name
 		c._open_windows()
 		return c)
 	await _run("car_select_screen (upgrades)", "res://scripts/ui/car_select_screen.gd", func():
 		var c = load("res://scripts/ui/car_select_screen.gd").new()
 		current_scene.add_child(c)
+		c.garage = true
 		c.open(7)            # the longest car name
 		c._open_upgrades()
 		return c)
+	await _run("car_select_screen (garage)", "res://scripts/ui/car_select_screen.gd", func():
+		var c = load("res://scripts/ui/car_select_screen.gd").new()
+		current_scene.add_child(c)
+		c.open_garage()
+		c._show_car(7)       # the longest car name, still for sale
+		return c)
+	await _run("delivery_mail", "res://scripts/ui/delivery_mail.gd", func():
+		var dr = root.get_node("/root/DeliveryRoutes")
+		dr.stops = []
+		for nm in dr.NH_ACCOUNTS.keys().slice(0, 12):       # a very busy day
+			dr._add_nh_stop(nm, dr._today())
+		return load("res://scripts/ui/delivery_mail.gd").open(current_scene))
 	await _run("color_dialog (beside)", "res://scripts/ui/color_dialog.gd", func():
 		return ColorDialog.open(current_scene, Color(0.8, 0.3, 0.2), "Wheels colour", false, true))
 	await _run("car door: orders", "res://scripts/ui/ticket_viewer.gd", func():

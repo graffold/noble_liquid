@@ -466,6 +466,9 @@ func _rebuild() -> void:
 		var v: Vector3 = b._vent
 		_ensure_smoke(base.position + Vector2(v.x, v.z - v.y * ZSQ * cos(EL)) * PXM)
 
+	if not outbuilding:
+		_stand_roof_tanks(b, base)
+
 	for c in _bodies.get_children():
 		c.queue_free()
 	for r in b.collisions:
@@ -477,6 +480,38 @@ func _rebuild() -> void:
 		body.add_child(cs)
 		_bodies.add_child(body)
 		body.global_position = r.get_center()
+
+## The steel decks on the reinforced roof squares, and the big tanks standing on them (RoofTank).
+func _stand_roof_tanks(b: ExteriorBuilder, base: Rect2) -> void:
+	var old := get_node_or_null("RoofTanks")
+	if old:
+		remove_child(old)
+		old.queue_free()
+	var grid = get_node_or_null("/root/SiteGrid")
+	if grid == null or grid.tank_roofs.get(BUILDING, {}).is_empty():
+		return
+	var all := Node2D.new()
+	all.name = "RoofTanks"
+	add_child(all)
+	var spots := {}
+	for c in grid.building_squares(BUILDING):
+		if grid.is_tank_roof(BUILDING, c):
+			var r: Rect2 = grid.out_cell_rect(c)
+			spots[c] = r.get_center() - Vector2(0, b.roof_over(c) * ZSQ * cos(EL) * PXM)
+	var order: Array = spots.keys()
+	order.sort_custom(func(p, q): return p.y < q.y)
+	for c in order:
+		var deck := Sprite2D.new()
+		deck.texture = load("res://assets/tanks/outdoor/deck.png")
+		deck.scale = Vector2(0.5, 0.5)
+		all.add_child(deck)
+		deck.global_position = spots[c]
+	var tanks: Array = RoofTank.on_roof(self).filter(func(t): return spots.has(t["square"]))
+	tanks.sort_custom(func(p, q): return p["square"].y < q["square"].y)
+	for t in tanks:
+		var s := RoofTank.top(t["kind"], RoofTank.height_of(t["bbl"]), t["k"])
+		all.add_child(s)
+		s.global_position = spots[t["square"]]
 
 ## A snow day: white on everything that faces up (roofs, sills, porch tops, shrubs).
 func _snow_on_roofs(geo: Node3D) -> void:

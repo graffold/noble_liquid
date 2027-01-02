@@ -10,12 +10,14 @@ extends Node2D
 
 const ART := "res://assets/brewhouse/mash_cover_"
 const LID_CENTER := Vector2(220, 165)   # in each picture (build_mash_cover.py ANCHOR, R_PX)
+const LID_CENTER_TOP := Vector2(220, 190)   # ... seen as the tanks are (mash_cover_top_*)
 const LID_RADIUS := 145.0
 const PUFFS := 5
 const PAPER := [[5.2, Color(0.45, 0.68, 0.32)], [4.6, Color(0.93, 0.83, 0.30)], [4.0, Color(0.96, 0.58, 0.22)], [3.5, Color(0.93, 0.32, 0.50)]]
 const VINEGAR := Color(0.48, 0.25, 0.55)
 
 var _frames: Array = []
+var _lid := LID_CENTER
 var _cloth: Sprite2D
 var _ink: Sprite2D
 var _bubbles: CPUParticles2D
@@ -35,16 +37,19 @@ static func paper_color(ph: float, vinegar: float) -> Color:
 
 ## center + radius: the tun's lid, in the parent's space. mat: the parent's walk-behind
 ## window (or null), so the cloth opens up with the tun when the player is behind it.
-func setup(center: Vector2, radius: float, mat: Material) -> void:
+## round_lid: the tun is drawn as the tanks are, so its lid is a circle (TankArtRig vessels).
+func setup(center: Vector2, radius: float, mat: Material, round_lid := false) -> void:
 	name = "MashCover"
+	var art := ART + ("top_" if round_lid else "")
+	_lid = LID_CENTER_TOP if round_lid else LID_CENTER
 	position = center
 	scale = Vector2.ONE * radius / LID_RADIUS
 	for i in PUFFS:
-		_frames.append(load(ART + "%d.png" % i))
+		_frames.append(load(art + "%d.png" % i))
 	_cloth = _sprite(_frames[0])
 	_bubbles = _make_bubbles()
-	_sprite(load(ART + "tag.png"))
-	_ink = _sprite(load(ART + "ink.png"))
+	_sprite(load(art + "tag.png"))
+	_ink = _sprite(load(art + "ink.png"))
 	for c in get_children():
 		(c as CanvasItem).material = mat
 	# dropped on from above
@@ -58,7 +63,7 @@ func _sprite(tex: Texture2D) -> Sprite2D:
 	var s := Sprite2D.new()
 	s.texture = tex
 	s.centered = false
-	s.offset = -LID_CENTER
+	s.offset = -_lid
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(s)
 	return s
@@ -69,7 +74,7 @@ func _make_bubbles() -> CPUParticles2D:
 	p.texture = load("res://assets/brewhouse/sour_bubble.png")
 	p.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	p.local_coords = true
-	p.position = Vector2(0, LID_RADIUS * 0.42)       # the front of the rim
+	p.position = Vector2(0, LID_RADIUS * (0.42 if _lid == LID_CENTER else 0.95))       # the front of the rim
 	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
 	p.emission_rect_extents = Vector2(LID_RADIUS * 0.85, 14.0)
 	p.amount = 8

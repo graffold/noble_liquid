@@ -68,7 +68,7 @@ func _ready() -> void:
 		if open.is_empty() and today_stops().is_empty():
 			_say("No deliveries here on a %s." % DeliveryRoutes.DAY_NAMES[dr._today()], 6.0)
 		elif unloaded > 0:
-			_say("%d stop(s) aren't loaded yet — go back to the car in the brewery parking lot: Load the pallet + plan the route." % unloaded, 8.0)
+			_say("%d stop(s) aren't loaded yet — go back to the loading dock: Load the pallet + plan the route." % unloaded, 8.0)
 		else:
 			_say("Today's route: %d stop(s). Follow the arrow, pull up at the gold beacon and stop." % open.size(), 6.0)
 

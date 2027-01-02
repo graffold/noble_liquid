@@ -469,7 +469,7 @@ func _ground_taken(rect: Rect2) -> bool:
 		return true
 	var scene := get_tree().current_scene
 	# the farm outbuildings (malt house + hop house, moved east of the creek 11-30)
-	for path in ["World/MaltHouse", "World/Pelletizer", "World/Distillery"]:
+	for path in ["World/MaltHouse", "World/Pelletizer", "World/Distillery", "World/Garage", "World/LoadingDock"]:
 		var ob = scene.get_node_or_null(path) if scene else null
 		var ov = ob.get_node_or_null("V") if ob else null
 		if ov and Rect2(ob.global_position + Vector2(ov.offset_left, ov.offset_top),

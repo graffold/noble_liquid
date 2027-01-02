@@ -677,13 +677,13 @@ func _is_placement_valid(world_pos: Vector2) -> bool:
 	# over the FEET footprint (not the tall body), so a tank isn't rejected because
 	# its body-visual overhangs a concrete cell it doesn't actually stand on.
 	if sg != null and _requires_epoxy(_moving_vessel):
-		if not _footprint_on_epoxy(sg, _moving_feet_rect(world_pos)):
+		if not RoofTank.is_hung(_moving_vessel) and not _footprint_on_epoxy(sg, _moving_feet_rect(world_pos)):
 			_reject_reason = "must sit on epoxy floor"
 			return false
 
 	# Outdoor / roof tanks (400 BBL+) may only sit on a retrofitted tank roof.
 	if sg != null and _is_outdoor_or_roof_vessel(_moving_vessel):
-		if not sg.has_method("is_tank_roof_at") or not sg.is_tank_roof_at("brewery", world_pos):
+		if not sg.has_method("is_tank_roof_at") or not sg.is_tank_roof_at("brewery", vessel_rect.get_center()):
 			_reject_reason = "needs a reinforced tank roof — use Build Mode > Reinforce Roof here first"
 			return false
 
@@ -725,7 +725,11 @@ func _is_placement_valid(world_pos: Vector2) -> bool:
 		if _moving_vessel is FermentorTank and other is FermentorTank \
 				and other in (_moving_vessel as FermentorTank).stack_members():
 			continue
-		var other_rect := _object_floor_rect(other)
+		# Roof tanks only get in each other's way: the floor under them is free.
+		var hung := RoofTank.is_hung(_moving_vessel)
+		if hung and not RoofTank.is_hung(other):
+			continue
+		var other_rect := _object_floor_rect(other) if not hung else TankFloor.floor_rect(other)
 		if other_rect.size == Vector2.ZERO:
 			continue
 		var mine := vessel_rect
@@ -789,7 +793,7 @@ func _footprint_on_epoxy(sg, feet_rect: Rect2) -> bool:
 ## even though their feet are clear. Prefer the "Col" collision; fall back to the
 ## Visual's true rect (position + size), then a point.
 func _object_floor_rect(other: Node2D) -> Rect2:
-	if other == null:
+	if other == null or RoofTank.is_hung(other):      # (a roof tank takes no floor)
 		return Rect2()
 	# Packaging lines: machine + pallet pads — nothing may be dropped on a pad.
 	if other.has_method("reserved_rect"):

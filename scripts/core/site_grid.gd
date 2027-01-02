@@ -791,6 +791,7 @@ func interior_cell_rect(building: String, cell: Vector2i) -> Rect2:
 # inside DoorToOutside) and the spawn points must follow, or the door ends up
 # buried under the new squares' solid collision and you can't get back in.
 const OUTSIDE_DOOR_INSET := 12.0    # outside door trigger centre, past the south face
+const LOADING_DOOR_X := 284.0       # the loading door, from the west corner (5.2 m, ExteriorBuilder)
 const OUTSIDE_SPAWN_DROP := 88.0    # leaving the brewery: spawn this far below the door
 const INTERIOR_DOOR_INSET := 4.0    # inside exit trigger centre, past the south edge
 const INTERIOR_SPAWN_RISE := 54.0   # entering: spawn this far above (inside) the exit
@@ -814,6 +815,13 @@ func outside_entrance_pos(building: String) -> Vector2:
 	var depth := south_stack_depth(building, floori(x / BCELL))
 	var south: float = outside_building_footprint(building).end.y
 	return Vector2(x, south + float(depth) * BCELL + OUTSIDE_DOOR_INSET)
+
+## Outside: the brewery's loading door (centre of the wall it's in, at ground level). It's
+## pushed south by the squares in front of it, like the entrance, so the dock goes with it
+## (exterior_builder.gd draws the door at the same spot).
+func outside_dock_pos(building: String) -> Vector2:
+	var x: float = ExpansionDefs.outside_base(building).position.x + LOADING_DOOR_X
+	return Vector2(x, outside_building_footprint(building).end.y + float(south_stack_depth(building, floori(x / BCELL))) * BCELL)
 
 ## Outside spawn point when the player walks out of the building.
 func outside_exit_spawn(building: String) -> Vector2:

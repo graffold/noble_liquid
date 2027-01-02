@@ -616,6 +616,17 @@ func get_pending_max_brewhouse_bbl() -> int:
 		best = maxi(best, int(bh.get("size_bbl", 0)))
 	return best
 
+## The roof tanks (RoofTank) in the last brewery snapshot: their saved data + "kind" ("fv" / "bbt").
+func get_pending_roof_tanks() -> Array:
+	var out: Array = []
+	for list in [["fermentor_tanks", "fv"], ["bright_tanks", "bbt"]]:
+		for d in _pending_scene_data.get(list[0], []):
+			if TankFarm.is_outdoor_or_roof_tank(int(d.get("capacity_bbl", 0))) and d.has("position_x") and d.has("footprint_tiles"):
+				var t: Dictionary = d.duplicate()
+				t["kind"] = list[1]
+				out.append(t)
+	return out
+
 ## Returns the saved coolship state (for self-restore in coolship._ready), or {}.
 func get_pending_coolship_data() -> Dictionary:
 	var d = _pending_scene_data.get("coolship", {})

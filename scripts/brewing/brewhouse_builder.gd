@@ -11,10 +11,10 @@
 class_name BrewhouseBuilder
 
 const GROUP := "brewhouse_built"
-## The new per-vessel Blender brewhouse art (+ 5 BBL skid, Paint Brewhouse) is OFF
-## for now (user 12-14: "go back to all the older brewhouse"). The renders stay in
-## assets/tanks/bh_* — flip this to bring them back.
-const USE_VESSEL_ART := false
+## Each vessel is its own Blender render (tools/blender/build_brewhouse.py → assets/tanks/bh_*):
+## cone tops, vents, rake motors and doors, so a brewhouse never looks like a fermentor or a
+## bright tank. false = the older look (one picture for 5 BBL, drawn shapes for the rest).
+const USE_VESSEL_ART := true
 
 ## Build a `size_bbl` brewhouse as children of `site`, laid out around local `origin`.
 static func build(site: Node, size_bbl: int, origin: Vector2 = Vector2.ZERO) -> void:

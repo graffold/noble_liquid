@@ -68,6 +68,10 @@ static func footprint_rect_global(host: Node2D, _footprint_tiles: float, _feet_l
 ## Build the oblique silhouette, size the base collider, draw the leg-box footprint,
 ## and wire the window material. cfg: { footprint_tiles, height_ft, cone_drop_ft,
 ## orientation?, body_color? }. Returns { "feet_local_y", "hole_mat" }.
+## Take the drawn pieces off again (RoofTank has its own pictures).
+static func clear(host: Node2D) -> void:
+	_free_pieces(host)
+
 static func build(host: Node2D, cfg: Dictionary) -> Dictionary:
 	_free_pieces(host)
 	var result: Dictionary

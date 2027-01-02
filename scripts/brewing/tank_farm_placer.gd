@@ -123,11 +123,14 @@ func _spawn_wing(top_left: Vector2) -> void:
 	wing.add_to_group("tank_farm_wing")
 	add_child(wing)
 	# deck (above the ground layers)
-	var deck := ColorRect.new()
-	deck.size = Vector2(MOD_W, MOD_H)
-	deck.color = Color(0.55, 0.57, 0.60, 1.0)
+	var deck := Sprite2D.new()
+	deck.texture = load(RoofTank.ART + "deck.png")
+	deck.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	deck.region_enabled = true
+	deck.region_rect = Rect2(Vector2.ZERO, Vector2(MOD_W, MOD_H) * 2.0)
+	deck.centered = false
+	deck.scale = Vector2(0.5, 0.5)
 	deck.z_index = 2
-	deck.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wing.add_child(deck)
 	var lbl := Label.new()
 	lbl.text = "OUTSIDE TANK FARM"
@@ -156,61 +159,38 @@ func _spawn_wing(top_left: Vector2) -> void:
 			if typ == "":
 				_spawn_cap(wing, pos)
 			else:
-				_spawn_roof_tank(wing, pos, CellarSlots.slot_size(Vector2i(0, 0), idx))
+				_spawn_roof_tank(wing, pos, CellarSlots.slot_size(Vector2i(0, 0), idx), typ)
 	# door into the cellar on the south edge
 	_add_wing_door(wing)
 
 # Bigger tanks read as TALLER (not wider) — constant footprint, taller cylinder.
-func _roof_height(size: int) -> float:
+func _roof_height(size: int) -> String:
 	if size >= 1000:
-		return 17.0
+		return "tall"
 	if size >= 500:
-		return 11.5
-	return 8.0
+		return "mid"
+	return "low"
 
-func _spawn_roof_tank(wing: Node2D, pos: Vector2, size: int) -> void:
+const TANK_SCALE: float = 0.72            # six tanks to a wing, close together
+
+func _spawn_roof_tank(wing: Node2D, pos: Vector2, size: int, kind: String) -> void:
 	var t := StaticBody2D.new()
-	var vis := ColorRect.new()
-	vis.name = "Visual"
-	t.add_child(vis)
 	var col := CollisionShape2D.new()
 	col.name = "Col"
 	var rs := RectangleShape2D.new()
-	rs.size = Vector2(40, 40)
+	rs.size = Vector2(130, 70)
 	col.shape = rs
 	t.add_child(col)
+	t.add_child(RoofTank.top(kind, _roof_height(size), TANK_SCALE))
 	wing.add_child(t)
-	VesselSilhouette.build(t, {
-		"footprint_tiles": 3.0, "height_ft": _roof_height(size), "cone_drop_ft": 3.0,
-		"roof_cut": true, "body_color": Color(0.62, 0.65, 0.70),
-	})
 	t.position = pos
-	t.z_index = 100 + int(pos.y)
+	t.z_index = 20 + int(pos.y)
 
 func _spawn_cap(wing: Node2D, pos: Vector2) -> void:
-	# a covered port — a low flat cap: rim + lid + handle knob
-	var rim := Polygon2D.new()
-	rim.polygon = _ellipse_pts(pos, 44.0, 22.0)
-	rim.color = Color(0.40, 0.42, 0.46, 1.0)
-	rim.z_index = 20 + int(pos.y)
-	wing.add_child(rim)
-	var lid := Polygon2D.new()
-	lid.polygon = _ellipse_pts(pos - Vector2(0.0, 4.0), 38.0, 19.0)
-	lid.color = Color(0.52, 0.54, 0.58, 1.0)
-	lid.z_index = 21 + int(pos.y)
-	wing.add_child(lid)
-	var knob := Polygon2D.new()
-	knob.polygon = _ellipse_pts(pos - Vector2(0.0, 4.0), 8.0, 4.0)
-	knob.color = Color(0.36, 0.38, 0.42, 1.0)
-	knob.z_index = 22 + int(pos.y)
-	wing.add_child(knob)
-
-func _ellipse_pts(c: Vector2, rx: float, ry: float) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	for k in range(24):
-		var a := TAU * k / 24.0
-		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
-	return pts
+	var cap := RoofTank.top("", "", TANK_SCALE)
+	cap.position = pos
+	cap.z_index = 20 + int(pos.y)
+	wing.add_child(cap)
 
 func _wing_wall(wing: Node2D, x: float, y: float, w: float, h: float) -> void:
 	if w <= 0.0 or h <= 0.0:

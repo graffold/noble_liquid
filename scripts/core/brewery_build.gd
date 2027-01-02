@@ -274,7 +274,7 @@ func _do_roof(pos: Vector2) -> void:
 	if not _spend(_grid.ROOF_RETROFIT_COST, ROOF_MIN):
 		return
 	_grid.retrofit_tank_roof(_building, sq)
-	_flash("Roof reinforced. Big tanks can stand here now.")
+	_flash("Roof reinforced. A big tank can go on top of it, and the floor underneath stays free.")
 
 ## Reinforced squares in blue, the one under the cursor outlined.
 func _draw_roof_squares() -> void:
@@ -677,7 +677,7 @@ func _equipment_nodes() -> Array:
 				if n == "BarCounter" or n == "GlassStorage" or n.begins_with("TapHandle") \
 						or n.begins_with("Table") or n.begins_with("Stool"):
 					out.append(ch)
-	return out
+	return out.filter(func(n): return not RoofTank.is_hung(n))      # roof tanks take no floor
 
 ## World rect of an equipment node (from its Visual/first ColorRect child), or a
 ## small box at its origin as a fallback.

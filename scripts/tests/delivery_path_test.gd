@@ -41,6 +41,7 @@ func _run() -> void:
 	dr.van_pallets = []
 	dr.van_loose = {}
 	dr.van_vehicle = 0
+	dr.owned_cars = load("res://scripts/data/delivery_vehicle_database.gd").all_types().map(func(v): return v.display_name)
 	dr.post_test_manifest()
 	dr.nh_enabled = false                        # only the older Heights run, so there's one path to walk
 	dr.stops = dr.stops.filter(func(s): return not dr.is_nh(s))

@@ -1,8 +1,9 @@
 """The kettle-sour mash cover: a cloth tied over the mash tun while it sours.
 
-Oat linen with navy stripes, roped on like the cloth on a jam jar. The brewhouses are all
-drawn from 30 degrees up (a round lid is half as tall as it is wide), so one cloth fits
-every size: the game scales it to the tun's lid (scripts/brewing/mash_cover_art.gd).
+Oat linen with navy stripes, roped on like the cloth on a jam jar. One cloth fits every
+size: the game scales it to the tun's lid (scripts/brewing/mash_cover_art.gd). It comes in
+two views: mash_cover_* from 30 degrees up (the old one-picture rig), and mash_cover_top_*
+as the tanks are seen, where a round lid is round (run with MASH_COVER_VIEW=top).
 
   mash_cover_<0-4>.png   the cloth, slack → puffed up by the working mash
   mash_cover_tag.png     the paper tag hanging off the rope
@@ -37,6 +38,15 @@ UP = Vector((0.0, math.sin(ELEV), math.cos(ELEV)))
 W, H_PX = 440, 400              # picture size; keep in step with MashCoverArt
 ANCHOR = (220.0, 165.0)
 R_PX = 145.0
+VIEW_TOP = os.environ.get("MASH_COVER_VIEW") == "top"
+STRETCH = 1.0
+if VIEW_TOP:                    # the tanks' view (build_cellar_gear.py): 109.4 px a metre across, 70 up
+    ELEV = math.atan2(109.4, 70.0)
+    FWD = Vector((0.0, math.cos(ELEV), -math.sin(ELEV)))
+    UP = Vector((0.0, math.sin(ELEV), math.cos(ELEV)))
+    STRETCH = 1.0 / math.sin(ELEV)
+    H_PX = 371                  # 440 once stretched
+    ANCHOR = (220.0, 190.0 / STRETCH)
 R = 2.0                         # the lid in the model (ft); it only sets the proportions
 H = 4.0                         # its height off the floor
 SKIRT = 1.15
@@ -172,7 +182,7 @@ def build() -> None:
     # the tun itself only catches the cloth's shadow: the game draws the real one
     body = sv.tagged(sv.cyl(0, 0, 0.6, R * 0.98, H - 0.6 - 0.13 * R, sv.mat("Body", (0.7, 0.7, 0.7)), verts=96), "cloth")
     body.is_shadow_catcher = True
-    name = os.path.join(sv.OUT, "mash_cover_")
+    name = os.path.join(sv.OUT, "mash_cover_top_" if VIEW_TOP else "mash_cover_")
     rope()
     tag()
     for i in range(PUFFS):
@@ -211,6 +221,17 @@ def build_bubble() -> None:
     sv.render(os.path.join(sv.OUT, "sour_bubble.png"), {"w": 32, "h": 32})
 
 
+def stretch() -> None:
+    from PIL import Image
+    for n in [str(i) for i in range(PUFFS)] + ["tag", "ink"]:
+        f = os.path.join(sv.OUT, "mash_cover_top_%s.png" % n)
+        im = Image.open(f).convert("RGBa")
+        im.resize((W, round(H_PX * STRETCH)), Image.LANCZOS).convert("RGBA").save(f)
+
+
 if __name__ == "__main__":
     build()
-    build_bubble()
+    if VIEW_TOP:
+        stretch()
+    else:
+        build_bubble()

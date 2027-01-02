@@ -14,6 +14,10 @@
 #                                 can't carry them all can say so
 #                                 take_text = what the big button says
 #   picked(index) / cancelled
+# It only shows the cars you own (DeliveryRoutes.owned_cars).
+#
+# At the garage it's the same screen with every car on it, open_garage(): the big button buys
+# the one on show, or makes it your delivery car. Paint and upgrades need a car that's yours.
 class_name CarSelectScreen
 extends CanvasLayer
 
@@ -41,7 +45,11 @@ class SamplePallet:
 	func center_of_mass() -> Dictionary:
 		return { "weight": 1000.0, "x_bias": 0.0, "y_bias": 0.0, "height": 0.35 }
 
+var garage := false                  # the garage: every car, and the big button buys
 var index: int = 0
+var _shown: Array = []               # the cars you can flip through (places in the database)
+var _title: Label = null
+var _back: Button = null
 var _packed: int = 0
 var _pushed: bool = false
 var _table: Node3D = null
@@ -75,11 +83,18 @@ func open(start_index: int, packed_pallets: int = 0, take_text: String = "Take t
 		_fleet.append(stats_for(v, DeliveryRoutes.car_upgrades.get(v.display_name, {})))
 		_range.append(stats_for(v))
 		_range.append(stats_for(v, FULL_UPGRADES))
+	_shown = range(_fleet.size()).filter(func(i): return garage or DeliveryRoutes.owns_car(VDB.at(i).display_name))
 	_build_stage()
 	_build_ui()
 	_take.text = take_text
-	_show_car(clampi(start_index, 0, _fleet.size() - 1))
+	_show_car(start_index if _shown.has(start_index) else int(_shown[0]))
 	_take.grab_focus()
+
+func open_garage() -> void:
+	garage = true
+	open(DeliveryRoutes.van_vehicle, (DeliveryRoutes.van_pallets as Array).size())
+	_title.text = "Your garage"
+	_back.text = "Close"
 
 ## The numbers on the card. They come from the same handling code the drive uses.
 ## upgrades = { "motor": level, "handling": level }.
@@ -180,6 +195,7 @@ func _process(delta: float) -> void:
 
 func _build_ui() -> void:
 	var title := Label.new()
+	_title = title
 	title.text = "Which car are you taking?"
 	title.position = Vector2(40, 24)
 	NLS.chalk_label(title, NLS.hand_font(), 38, NLS.GOLD)
@@ -226,7 +242,7 @@ func _build_ui() -> void:
 	_take.text = "Take this car"
 	_take.custom_minimum_size = Vector2(0, 48)
 	_take.add_theme_font_size_override("font_size", 20)
-	_take.pressed.connect(func(): _close(); picked.emit(index))
+	_take.pressed.connect(_big_button)
 	col.add_child(_take)
 	var custom := HBoxContainer.new()
 	custom.add_theme_constant_override("separation", 8)
@@ -236,6 +252,7 @@ func _build_ui() -> void:
 	_windows_btn = _custom_button(custom, "Windows", _open_windows)
 	_upgrades_btn = _custom_button(custom, "Upgrades", _open_upgrades)
 	var back := Button.new()
+	_back = back
 	back.text = "Back"
 	back.custom_minimum_size = Vector2(0, 38)
 	back.pressed.connect(_cancel)
@@ -248,7 +265,7 @@ func _build_ui() -> void:
 	_pager = pager
 	_pager_button(pager, "◀", -1)
 	_count = Label.new()
-	_count.custom_minimum_size = Vector2(150, 0)
+	_count.custom_minimum_size = Vector2(190, 0)
 	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_count.add_theme_font_size_override("font_size", 20)
 	pager.add_child(_count)
@@ -290,7 +307,12 @@ func _show_car(i: int) -> void:
 		_cars[k].visible = k == i
 	_name.text = v.display_name
 	_blurb.text = v.blurb
-	_count.text = "Car %d of %d" % [i + 1, _fleet.size()]
+	var mine: bool = DeliveryRoutes.owns_car(v.display_name)
+	_count.text = "Car %d of %d" % [_shown.find(i) + 1, _shown.size()] + (("  ·  yours" if mine else "  ·  for sale") if garage else "")
+	for b in [_paint_btn, _lights_btn, _windows_btn, _upgrades_btn]:
+		b.disabled = not mine
+	if garage:
+		_show_price(v.display_name, mine)
 	var st: Dictionary = _fleet[i]
 	var words := { "speed": "%d mph" % roundi(st["speed"]), "quick": "0-60 in %.1f s" % st["quick"],
 		"haul": "%d lb" % roundi(st["haul"]), "steady": "" }
@@ -309,7 +331,32 @@ func _show_car(i: int) -> void:
 		_packed, v.pallet_slots]
 
 func _step(dir: int) -> void:
-	_show_car(posmod(index + dir, _fleet.size()))
+	_show_car(_shown[posmod(_shown.find(index) + dir, _shown.size())])
+
+func _show_price(car: String, mine: bool) -> void:
+	_take.disabled = false
+	if mine:
+		_take.text = "This is your delivery car ✔" if index == int(DeliveryRoutes.van_vehicle) else "Make this your delivery car"
+		return
+	var price: float = VDB.price_of(car)
+	var short: float = price - EconomyManager.money
+	_take.disabled = short > 0.0
+	_take.text = "Buy it for $%s" % _dollars(price) if short <= 0.0 else "$%s ($%s short)" % [_dollars(price), _dollars(ceilf(short))]
+
+## Take the car on show. At the garage: buy it, or make it your delivery car.
+func _big_button() -> void:
+	if not garage:
+		_close()
+		picked.emit(index)
+		return
+	if Time.get_ticks_msec() - _bought_at < BUY_AGAIN_MSEC:
+		return
+	var car: String = VDB.at(index).display_name
+	if DeliveryRoutes.owns_car(car):
+		DeliveryRoutes.set_van_vehicle(index)
+	elif DeliveryRoutes.buy_car(car):
+		_bought_at = Time.get_ticks_msec()
+	_show_car(index)
 
 # ── paint ────────────────────────────────────────────────────────────────────
 
@@ -691,3 +738,4 @@ func _pop() -> void:
 
 func _exit_tree() -> void:
 	_pop()
+	DeliveryRoutes.cars_changed.emit()

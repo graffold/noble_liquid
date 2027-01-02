@@ -62,6 +62,7 @@ var _bh_art_hidden: bool = false   # a rendered rig sprite (BrewhouseArt) draws 
 var _art_key: String = ""
 var _art_paint: Dictionary = {}
 var _rig: TankArtRig = null
+var _moving: BrewhouseMoving = null # its rake motor and the steam from its vent
 var _art_player: Node2D = null
 
 var _cover: MashCoverArt = null    # the cloth over a souring mash
@@ -259,7 +260,9 @@ func _build_look(body_color: Color) -> void:
 		_hide_silhouette()
 		if _rig == null:
 			_rig = TankArtRig.new()
+			_moving = BrewhouseMoving.new()
 		_rig.setup(self, _art_key, brewhouse_footprint_tiles * VesselSilhouette.PX_PER_TILE, _feet_local_y, _art_paint)
+		_moving.setup(_rig)
 		for ln in ["Label", "StatusLabel", "WarningLabel", "FillLabel"]:   # text over the skid
 			var lb := get_node_or_null(ln) as CanvasItem
 			if lb:
@@ -308,9 +311,14 @@ func show_souring(ph: float, vinegar: float = 0.0) -> void:
 	_refresh_status()
 
 func _put_cover_on() -> void:
-	if _rig != null or _visual == null:
-		return   # the switched-off per-vessel renders (BrewhouseBuilder.USE_VESSEL_ART) sit at another angle
+	if _visual == null:
+		return
 	_cover = MashCoverArt.new()
+	if _rig != null and _rig.meta.has("lid"):
+		var l: Array = _rig.meta.lid
+		_rig.art.add_child(_cover)     # on the picture, so it goes behind / in front of the player with it
+		_cover.setup(Vector2(l[0], l[1]) + _rig.art.offset, l[2], null, true)
+		return
 	var rig_art: BrewhouseArt = null
 	if _bh_art_hidden:
 		for c in get_parent().get_children():
@@ -353,6 +361,9 @@ func _process(delta: float) -> void:
 	_rig.art.z_index = 1 if behind else 0      # over the player when she's behind it
 	var foam := 0.025 if contents_type == ContentsType.BOILING_WORT else 0.0
 	_rig.tick(delta, _art_player, behind, contents_fill(), COLORS.get(contents_type, COLORS[ContentsType.EMPTY]), foam)
+	_moving.covered = _cover != null
+	_moving.raking = contents_type == ContentsType.MASH
+	_moving.steam = {ContentsType.BOILING_WORT: 1.0, ContentsType.WHIRLPOOL_WORT: 0.4, ContentsType.MASH: 0.25}.get(contents_type, 0.0)
 
 ## Hide the drawn silhouette (a rendered BrewhouseArt sprite shows this vessel) but keep
 ## the collision, click Visual (made transparent) and labels working.

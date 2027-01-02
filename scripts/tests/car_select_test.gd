@@ -36,6 +36,7 @@ func _run() -> void:
 	var dr = root.get_node("DeliveryRoutes")
 	var ms = root.get_node("MenuStack")
 	dr.van_vehicle = 0
+	dr.owned_cars = vdb.all_types().map(func(v): return v.display_name)
 	dr.van_pallets = []
 	dr.van_loose = { "Haze Craze": { "keg_half_full": 14 } }
 	var door = load("res://scripts/logistics/car_door.gd").new()

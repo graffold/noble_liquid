@@ -68,7 +68,7 @@ func set_facing(f: String) -> void:
 
 ## The tank as E finds it: its footprint, not its tall body.
 func interaction_rect() -> Rect2:
-	return TankFloor.reach_rect(self) if not ceiling_mount else Rect2()
+	return TankFloor.reach_rect(self)
 
 # ─── Footprint / body / walk-behind (shared VesselSilhouette) ────────────────
 
@@ -78,15 +78,12 @@ func footprint_rect_global() -> Rect2:
 
 ## Build the shorter bright-tank silhouette, base collider, floor pad, window material.
 func _apply_footprint() -> void:
+	if TankFarm.is_outdoor_or_roof_tank(int(capacity_bbl)):
+		ceiling_mount = true                    # stands on the roof: only the bottom is in here
 	if ceiling_mount:
-		var rc := VesselSilhouette.build(self, {
-			"style": "ceiling_cone",
-			"footprint_tiles": footprint_tiles,
-			"cone_len_ft": maxf(cone_drop_ft + 1.8, 2.2),   # SHALLOW dish bottom (not a cone)
-			"body_color": Color(0.62, 0.65, 0.70),
-		})
-		_feet_local_y = rc["feet_local_y"]
-		_hole_mat = rc["hole_mat"]
+		VesselSilhouette.clear(self)
+		_feet_local_y = RoofTank.hang(self)
+		_hole_mat = null
 		collision_layer = 0                     # hangs from the ceiling — walk under it
 		return
 	var r := VesselSilhouette.build(self, {

@@ -322,6 +322,8 @@ func _front_offset(bbt: Node2D, dir: String) -> Vector2:
 			"east":  return Vector2(fw + pk, fy)
 			"west":  return Vector2(-(fw + pk), fy)
 			_:       return Vector2(0.0, fy + fd + pk)
+	if RoofTank.is_hung(bbt):                # under a roof tank: beside its valve
+		return Vector2(0.0, float(bbt.get("_feet_local_y")) + _ZONE_SHORT * 0.5 + 14.0)
 	var visual := bbt.get_node_or_null("Visual") as ColorRect
 	var bbt_hw: float = (visual.size.x / 2.0 if visual else 30.0)
 	var bbt_hh: float = (visual.size.y / 2.0 if visual else 40.0)

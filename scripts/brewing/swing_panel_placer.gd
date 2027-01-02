@@ -33,7 +33,7 @@ var _ghost_rect: ColorRect = null
 var _ghost_lbl: Label      = null
 
 # ── Live overhead pipe preview (shown while carrying End B) ───────────────────
-var _pipe_preview: Node2D = null   # holds dash-segment Line2Ds as children
+var _pipe_preview: Node2D = null   # the same pipes, see-through
 
 # ── HUD overlay ───────────────────────────────────────────────────────────────
 var _hud: CanvasLayer = null
@@ -214,57 +214,22 @@ func _place_end(world_pos: Vector2, label: String) -> void:
 # Live overhead pipe preview (CARRY_B only)
 # ─────────────────────────────────────────────────────────────────────────────
 
-## Redraws the dashed pipe preview from End A's top to the ghost's current position.
+## Redraws the pipe preview from End A's top to the ghost's current position.
 func _update_pipe_preview(ghost_world_pos: Vector2) -> void:
 	# Create the container node once
 	if _pipe_preview == null or not is_instance_valid(_pipe_preview):
 		_pipe_preview      = Node2D.new()
 		_pipe_preview.name = "PipePreview"
 		_pipe_preview.z_index = 45
+		_pipe_preview.modulate.a = 0.6
 		get_tree().current_scene.add_child(_pipe_preview)
 
-	# Clear previous dash segments
 	for child in _pipe_preview.get_children():
 		child.queue_free()
 
-	# Approximate top-centre of each panel (frame height ≈ 37px, so half = 18.5)
-	var HALF_H  := 18.5
-	var a_top   := _end_a.global_position  + Vector2(0, -HALF_H)
-	var b_top   := ghost_world_pos         + Vector2(0, -HALF_H)
-
-	var total   := a_top.distance_to(b_top)
-	if total < 1.0:
-		return
-	var dir     := (b_top - a_top).normalized()
-
-	# ── Dashed pipe line ──────────────────────────────────────────────────────
-	var dash_len := 12.0
-	var gap_len  := 5.0
-	var dist     := 0.0
-
-	while dist < total:
-		var seg_end := minf(dist + dash_len, total)
-		var seg     := Line2D.new()
-		seg.default_color = Color(0.42, 0.56, 0.50, 0.7)
-		seg.width         = 3.5
-		seg.add_point(a_top + dir * dist)
-		seg.add_point(a_top + dir * seg_end)
-		_pipe_preview.add_child(seg)
-		dist += dash_len + gap_len
-
-	# ── Hash marks to show elevation ──────────────────────────────────────────
-	var hash_step := 38.0
-	dist = hash_step
-	while dist < total - hash_step:
-		var mid  := a_top + dir * dist
-		var perp := Vector2(-dir.y, dir.x)
-		var tick := Line2D.new()
-		tick.default_color = Color(0.30, 0.44, 0.38, 0.65)
-		tick.width         = 1.2
-		tick.add_point(mid + perp * 5.0 + dir * 4.0)
-		tick.add_point(mid - perp * 5.0 - dir * 4.0)
-		_pipe_preview.add_child(tick)
-		dist += hash_step
+	var runs := SwingPanel.pipe_runs(_end_a.global_position, ghost_world_pos, _pathway_count)
+	for i in runs.size():
+		_pipe_preview.add_child(SwingPanel.make_pipe(runs[i], SwingPanel._pathway_color(i)))
 
 
 func _destroy_pipe_preview() -> void:

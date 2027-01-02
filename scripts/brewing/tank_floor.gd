@@ -27,6 +27,7 @@ const CORE_MIN_H: float = 6.0
 ## How far past the footprint you can stand and still press E.
 const REACH_PX: float = 24.0
 
+const HANGS: float = 100000.0
 const CORE_NAME := "WalkCore"
 const STANDING_GROUPS := ["fermentor_tanks", "bright_tanks", "filters", "co2_tanks",
 	"packaging_lines", "swing_panels", "movable_fixtures", "brewhouse_site", "beer_kegs", "yeast_kegs"]
@@ -38,6 +39,8 @@ static var _order: Dictionary = {}     # parent instance id → {t, dirty}
 
 static func tick(tank: Node2D, player: Node2D, delta: float) -> void:
 	TankView.tick(tank.get_tree(), delta)
+	if RoofTank.is_hung(tank):
+		RoofTank.tick(tank, player, delta)
 	_tick_core(tank, player)
 	_tick_shadow(tank)
 	_tick_tag(tank, player, delta)
@@ -105,6 +108,8 @@ static func apply_draw_order(parent: Node) -> void:
 
 ## (front edge in world y, level in a stack), or (INF, 0) for things that don't stand.
 static func _front_edge(n: Node2D, sites: Array) -> Vector2:
+	if RoofTank.is_hung(n):                 # from the ceiling: over everything on the floor
+		return Vector2(HANGS + n.global_position.y, 0)
 	if n is FermentorTank:
 		var ft := n as FermentorTank
 		return Vector2(ft.stack_base().footprint_rect_global().end.y, ft.stack_level())
@@ -276,7 +281,7 @@ static func _dress_tag(lbl: Label) -> void:
 ## Size a tank's "press E here" area to the floor round its feet. It used to be a fixed
 ## box round the middle of the body, which on a tall tank is way up off the floor.
 static func fit_reach(tank: Node2D, area: Area2D) -> void:
-	if area == null or tank.get("ceiling_mount") == true:
+	if area == null:
 		return
 	var col := tank.get_node_or_null("Col") as CollisionShape2D
 	if col == null or not (col.shape is RectangleShape2D):

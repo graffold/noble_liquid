@@ -69,16 +69,14 @@ func footprint_rect_global() -> Rect2:
 ## Build the cylindroconical silhouette, base collider, floor pad, and window material.
 ## Re-callable (idempotent) after load/resize.
 func _apply_footprint() -> void:
+	if TankFarm.is_outdoor_or_roof_tank(int(capacity_bbl)):
+		ceiling_mount = true                    # stands on the roof: only the bottom is in here
 	if ceiling_mount:
-		var rc := VesselSilhouette.build(self, {
-			"style": "ceiling_cone",
-			"footprint_tiles": footprint_tiles,
-			"cone_len_ft": maxf(cone_drop_ft + 3.0, 6.0),
-			"body_color": Color(0.62, 0.65, 0.70),
-		})
-		_feet_local_y = rc["feet_local_y"]
-		_hole_mat = rc["hole_mat"]
+		VesselSilhouette.clear(self)
+		_feet_local_y = RoofTank.hang(self)
+		_hole_mat = null
 		collision_layer = 0                     # hangs from the ceiling — walk under it
+		TankFloor.fit_reach(self, get_node_or_null("FermentorInteractArea") as Area2D)
 		return
 	var r := VesselSilhouette.build(self, {
 		"footprint_tiles": footprint_tiles,
@@ -113,7 +111,7 @@ func rotate_front_cw() -> void:
 
 ## The tank as E finds it: its footprint, not its tall body.
 func interaction_rect() -> Rect2:
-	return TankFloor.reach_rect(stack_base()) if not ceiling_mount else Rect2()
+	return TankFloor.reach_rect(stack_base())
 
 ## The rendered unitank HAS its own CIP arm (left side, blue valve, spout pointing
 ## down) and a cone dump valve. Those are the hook-up points — no drawn arm.

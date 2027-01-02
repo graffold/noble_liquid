@@ -36,6 +36,9 @@ var _valve_open: Array[bool]  = []       # open/close flow-control state
 var _partner: SwingPanel = null          # the other end of this pair
 var _area: Area2D = null
 var _player_inside: bool = false
+var _art: Texture2D = null               # kept: a drawn picture goes blank once nothing holds it
+var _pipes: Node2D = null                # the overhead line, if this end owns it
+var _hung_at: Array = []                 # where both ends stood when it was hung
 
 # Visual sizing — scaled to real-world brewery proportions.
 # Player is 56px = 6ft  →  1ft ≈ 9.33px
@@ -43,6 +46,13 @@ var _player_inside: bool = false
 const FRAME_THICK : float = 4.0
 const VALVE_SIZE  : float = 8.0
 const VALVE_GAP   : float = 2.0
+
+## The pictures (tools/blender/build_swing_panel.py) at half size, in step with the script.
+const ART_DIR := "res://assets/brewery/swing_panel/"
+const ART_FOOT_Y  : float = 5.0        # the middle of the stand on the floor
+const ART_VALVE_Y : float = -8.0       # the hose ends
+const ART_RISER_Y : float = -61.0      # the tops of the risers
+const PIPE_Z      : int   = 40         # over the tanks
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Lifecycle
@@ -94,61 +104,90 @@ func _get_frame_size() -> Vector2:
 
 
 func _draw() -> void:
-	var sz := _get_frame_size()
-	var hw := sz.x * 0.5
-	var hh := sz.y * 0.5
-
-	draw_rect(Rect2(-hw + 3, -hh + 3, sz.x, sz.y), Color(0, 0, 0, 0.45), true, 0, true)
-
-	var top_bar := Rect2(-hw, -hh, sz.x, FRAME_THICK)
-	draw_rect(top_bar, Color(0.22, 0.30, 0.38), true)
-	draw_rect(top_bar, Color(0.38, 0.56, 0.70), false, 1.5)
-	var hash_count := int(sz.x / 18.0)
-	for i in hash_count:
-		var hx := -hw + 10 + i * 18.0
-		draw_line(Vector2(hx, -hh), Vector2(hx - 6, -hh + FRAME_THICK), Color(0.29, 0.44, 0.56), 1.2)
-
-	draw_rect(Rect2(-hw, -hh, FRAME_THICK, sz.y), Color(0.22, 0.30, 0.38), true)
-	draw_rect(Rect2(-hw, -hh, FRAME_THICK, sz.y), Color(0.38, 0.56, 0.70), false, 1.5)
-	draw_rect(Rect2(hw - FRAME_THICK, -hh, FRAME_THICK, sz.y), Color(0.22, 0.30, 0.38), true)
-	draw_rect(Rect2(hw - FRAME_THICK, -hh, FRAME_THICK, sz.y), Color(0.38, 0.56, 0.70), false, 1.5)
-
-	var bot_bar := Rect2(-hw, hh - FRAME_THICK, sz.x, FRAME_THICK)
-	draw_rect(bot_bar, Color(0.22, 0.30, 0.38), true)
-	draw_rect(bot_bar, Color(0.38, 0.56, 0.70), false, 1.5)
-
-	draw_rect(Rect2(-hw - 4, hh - 4, FRAME_THICK + 8, 8), Color(0.16, 0.20, 0.26), true)
-	draw_rect(Rect2(hw - FRAME_THICK - 4, hh - 4, FRAME_THICK + 8, 8), Color(0.16, 0.20, 0.26), true)
-
-	if _partner != null and is_instance_valid(_partner):
-		_draw_overhead_pipe()
-
+	_art = load(ART_DIR + "panel_%d.png" % clampi(pathway_count, 1, 8))
+	draw_texture_rect(_art, Rect2(Vector2(0, ART_FOOT_Y) - _art.get_size() * 0.25, _art.get_size() * 0.5), false)
 	if not PhotoCamera.hide_tags:     # the camera keeps name tags out of photos
-		draw_string(ThemeDB.fallback_font, Vector2(-hw + 4, -hh - 5), panel_name,
+		var sz := _get_frame_size()
+		draw_string(ThemeDB.fallback_font, Vector2(-sz.x * 0.5 + 4, sz.y * 0.5 + 9), panel_name,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.79, 0.56, 0.16))
 
 
-func _draw_overhead_pipe() -> void:
-	var my_top    := to_local(global_position + Vector2(0, -_get_frame_size().y * 0.5))
-	var their_top := to_local(_partner.global_position + Vector2(0, -_partner._get_frame_size().y * 0.5))
+## Where pathway `idx` of an `n`-way panel sits across the panel.
+static func pathway_x(idx: int, n: int) -> float:
+	return (idx - (n - 1) * 0.5) * (VALVE_SIZE + VALVE_GAP)
 
-	var total_len := my_top.distance_to(their_top)
-	var dir       := (their_top - my_top).normalized()
-	var dash_len  := 14.0
-	var gap_len   := 6.0
-	var dist      := 0.0
-	while dist < total_len:
-		var seg_end := minf(dist + dash_len, total_len)
-		draw_line(my_top + dir * dist, my_top + dir * seg_end, Color(0.42, 0.56, 0.50), 3.5)
-		dist += dash_len + gap_len
 
-	var hash_step := 40.0
-	dist = hash_step
-	while dist < total_len - hash_step:
-		var mid  := my_top + dir * dist
-		var perp := Vector2(-dir.y, dir.x)
-		draw_line(mid + perp * 5 + dir * 5, mid - perp * 5 - dir * 5, Color(0.30, 0.44, 0.38), 1.2)
-		dist += hash_step
+## The overhead line: one pipe per pathway, up from panel A's risers, straight across
+## above the tanks and down to panel B's. World positions.
+static func pipe_runs(a: Vector2, b: Vector2, n: int) -> Array:
+	var runs := []
+	for i in n:
+		var from := a + Vector2(pathway_x(i, n), ART_RISER_Y)
+		var to := b + Vector2(pathway_x(i, n), ART_RISER_Y)
+		var top := minf(a.y, b.y) + ART_RISER_Y - 14.0 - (n - 1 - i) * 8.0
+		runs.append(PackedVector2Array([from, Vector2(from.x, top), Vector2(to.x, top), to]))
+	return runs
+
+
+## One pipe as a drawing, with a coloured band where it leaves and arrives.
+static func make_pipe(points: PackedVector2Array, color: Color) -> Node2D:
+	var pipe := Node2D.new()
+	var tex: Texture2D = load(ART_DIR + "pipe.png")
+	for k in points.size() - 1:
+		var seg := Line2D.new()
+		seg.points = PackedVector2Array([points[k], points[k + 1]])
+		seg.width = tex.get_height() * 0.5
+		seg.texture = tex
+		seg.texture_mode = Line2D.LINE_TEXTURE_TILE
+		seg.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		pipe.add_child(seg)
+	for k in [1, 2]:                  # a polished ball at each corner hides the joint
+		var elbow := Line2D.new()
+		elbow.points = PackedVector2Array([points[k] - Vector2(0.1, 0), points[k] + Vector2(0.1, 0)])
+		elbow.width = tex.get_height() * 0.5
+		elbow.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		elbow.end_cap_mode = Line2D.LINE_CAP_ROUND
+		elbow.default_color = Color(0.80, 0.84, 0.87)
+		pipe.add_child(elbow)
+	for ends in [[1, 2], [2, 1]]:
+		var along := points[ends[0]].direction_to(points[ends[1]])
+		if points[1].distance_to(points[2]) < 40.0:
+			continue
+		var band := Line2D.new()
+		band.points = PackedVector2Array([points[ends[0]] + along * 14.0, points[ends[0]] + along * 18.0])
+		band.width = tex.get_height() * 0.5 + 0.5
+		band.default_color = color
+		pipe.add_child(band)
+	return pipe
+
+
+## Hangs the overhead line over the floor, above the tanks. One of the two panels owns it.
+func _hang_pipes() -> void:
+	if _pipes != null and is_instance_valid(_pipes):
+		_pipes.free()
+	_pipes = null
+	if _partner == null or not is_instance_valid(_partner) or _partner.get_instance_id() < get_instance_id():
+		return
+	_pipes = Node2D.new()
+	_pipes.name = "OverheadPipes"
+	_pipes.top_level = true
+	_pipes.z_index = PIPE_Z
+	add_child(_pipes)
+	_hung_at = [global_position, _partner.global_position]
+	var runs := pipe_runs(global_position, _partner.global_position, mini(pathway_count, _partner.pathway_count))
+	for i in runs.size():
+		_pipes.add_child(make_pipe(runs[i], _pathway_color(i)))
+
+
+func _process(_delta: float) -> void:
+	# a panel that was moved (or sold) takes its pipes along
+	if _pipes == null or not is_instance_valid(_pipes):
+		return
+	if _partner == null or not is_instance_valid(_partner):
+		_pipes.queue_free()
+		_pipes = null
+	elif _hung_at != [global_position, _partner.global_position]:
+		_hang_pipes()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -161,20 +200,12 @@ func _spawn_valves() -> void:
 			v.queue_free()
 	_valves.clear()
 
-	var sz         := _get_frame_size()
-	var hw         := sz.x * 0.5
-	var hh         := sz.y * 0.5
-	var face_y     := hh + 3.0
-	var face_start := -hw + FRAME_THICK + VALVE_GAP
-	var step       := VALVE_SIZE + VALVE_GAP
-
 	for i in pathway_count:
 		var v := TankValve.new()
-		v.plain_box      = true
 		v.name          = "Valve_%d" % (i + 1)
 		v.valve_id      = "pathway_%d" % (i + 1)
 		v.valve_size    = VALVE_SIZE
-		v.valve_offset  = Vector2(face_start + i * step + VALVE_SIZE * 0.5, face_y)
+		v.valve_offset  = Vector2(pathway_x(i, pathway_count), ART_VALVE_Y)
 		v.color_normal  = _pathway_color(i)
 		v.color_connected = _pathway_color(i).lightened(0.3)
 		add_child.call_deferred(v)
@@ -184,7 +215,7 @@ func _spawn_valves() -> void:
 	queue_redraw()
 
 
-func _pathway_color(idx: int) -> Color:
+static func _pathway_color(idx: int) -> Color:
 	const COLORS := [
 		Color(0.78, 0.56, 0.16),
 		Color(0.30, 0.61, 0.25),
@@ -274,8 +305,8 @@ func _find_partner() -> void:
 		if sp.pair_id == pair_id:
 			_partner = sp
 			sp._partner = self
-			queue_redraw()
-			sp.queue_redraw()
+			_hang_pipes()
+			sp._hang_pipes()
 			print("[SwingPanel] Paired '%s' ↔ '%s'" % [panel_name, sp.panel_name])
 			return
 

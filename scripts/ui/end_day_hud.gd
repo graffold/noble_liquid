@@ -1021,6 +1021,11 @@ func _show_morning_toast() -> void:
 	if fest_am and fest_am.has_method("prompt_if_needed"):
 		fest_am.prompt_if_needed()
 
+	# Today's orders are in the inbox: deliver, hire a driver or wait? (after any menu above)
+	while MenuStack.is_open():
+		await get_tree().process_frame
+	DeliveryMail.morning(get_tree().root)
+
 
 func _open_weekly_planner() -> void:
 	var scene = get_tree().current_scene

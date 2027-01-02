@@ -262,6 +262,7 @@ func _hills() -> void:
 
 func _run() -> void:
 	await process_frame
+	root.get_node("DeliveryRoutes").owned_cars = load("res://scripts/data/delivery_vehicle_database.gd").all_types().map(func(v): return v.display_name)
 	var dr = root.get_node("DeliveryRoutes")
 	var tm = root.get_node("TimeManager")
 	while tm.day_of_week() != 4:                      # Friday, a farm day

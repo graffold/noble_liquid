@@ -2107,7 +2107,7 @@ func _build_deliveries_panel(page: VBoxContainer, dr) -> void:
 	var test_btn := Button.new()
 	test_btn.text = "🧪 Test: delivery run today"
 	test_btn.tooltip_text = "Debug: posts a manifest for TODAY (any weekday), opens a few Heights test accounts if you have none,
-loads the truck and tops it up with test beer — then drive it from the van (Deliveries · The Heights)."
+loads the truck and tops it up with test beer — then drive it from the loading dock (Deliveries · The Heights)."
 	test_btn.add_theme_color_override("font_color", Color(1.0, 0.75, 0.4))
 	test_btn.pressed.connect(func():
 		_delivery_note = dr.post_test_manifest()
@@ -2119,7 +2119,7 @@ loads the truck and tops it up with test beer — then drive it from the van (De
 		msg.text = _delivery_note
 		_delivery_note = ""
 	var hint := Label.new()
-	hint.text = "Or drive it: load the truck, then get in the car outside → \"🚚 The Heights 2.0 · daily deliveries\" — follow the arrow, pull up and stop in each gold beacon. (Account runs: van → \"🚚 Deliveries · The Heights\".)"
+	hint.text = "Or drive it: load the truck, then get in the car at the loading dock → \"🚚 The Heights 2.0 · daily deliveries\" — follow the arrow, pull up and stop in each gold beacon. (Account runs: van → \"🚚 Deliveries · The Heights\".)"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", Color(0.7, 0.65, 0.55))
@@ -5816,6 +5816,11 @@ func _build_email_tab() -> void:
 	var left := VBoxContainer.new()
 	left.custom_minimum_size = Vector2(340, 0)
 	page.add_child(left)
+	var mail := Button.new()
+	mail.text = "📧  Today's delivery orders"
+	mail.custom_minimum_size = Vector2(0, 40)
+	mail.pressed.connect(DeliveryMail.open.bind(self))
+	left.add_child(mail)
 	var left_title := Label.new()
 	left_title.text = "Contacts"
 	left_title.add_theme_font_size_override("font_size", 18)

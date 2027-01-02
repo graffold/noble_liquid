@@ -447,7 +447,7 @@ func _process(delta: float) -> void:
 		if s_idx >= 0 and not dr.in_window(str(dr.stops[s_idx]["type"]), hour):
 			lines.append("⏰ %s is outside its drop-off window" % page["name"])
 	if left == 0:
-		lines.append("Route complete! Pause (Esc) → Exit to Parking Lot.")
+		lines.append("Route complete! Pause (Esc) → Back to the Brewery.")
 		_book.set_status("all delivered")
 	if _flash_t > 0.0:
 		_flash_t -= delta

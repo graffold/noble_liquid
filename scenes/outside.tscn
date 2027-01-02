@@ -17,12 +17,14 @@
 [ext_resource type="Script" path="res://scripts/exterior/cave_hill.gd" id="cave_hill"]
 [ext_resource type="Script" path="res://scripts/exterior/creek.gd" id="creek"]
 [ext_resource type="Script" path="res://scripts/distillery/distillery_lot.gd" id="distillery_lot"]
+[ext_resource type="Script" path="res://scripts/exterior/loading_dock.gd" id="loading_dock"]
+[ext_resource type="Script" path="res://scripts/exterior/garage_lot.gd" id="garage_lot"]
 
 [sub_resource type="RectangleShape2D" id="RS_sourdoor"]
 size = Vector2(140, 30)
 
 [sub_resource type="RectangleShape2D" id="RS_car"]
-size = Vector2(110, 74)
+size = Vector2(110, 230)
 
 [sub_resource type="RectangleShape2D" id="RS_maltdoor"]
 size = Vector2(30, 140)
@@ -1078,28 +1080,13 @@ offset_right = 1500.0
 offset_bottom = 970.0
 color = Color(0.30, 0.30, 0.33, 1)
 
-[node name="LoadingDock" type="StaticBody2D" parent="World"]
-position = Vector2(2600.0, 520.0)
+[node name="LoadingDock" type="Node2D" parent="World"]
+position = Vector2(584.0, 400.0)
+script = ExtResource("loading_dock")
 
-[node name="V" type="ColorRect" parent="World/LoadingDock"]
-offset_left = -25.0
-offset_top = -30.0
-offset_right = 25.0
-offset_bottom = 30.0
-color = Color(0.35, 0.32, 0.28, 1)
-
-[node name="C" type="CollisionShape2D" parent="World/LoadingDock"]
-shape = SubResource("RS_12")
-
-[node name="L" type="Label" parent="World/LoadingDock"]
-offset_left = -50.0
-offset_top = 32.0
-offset_right = 50.0
-offset_bottom = 50.0
-theme_override_colors/font_color = Color(0.7, 0.7, 0.7, 1)
-theme_override_font_sizes/font_size = 9
-text = "Loading Dock"
-horizontal_alignment = 1
+[node name="Garage" type="Node2D" parent="World"]
+position = Vector2(932.0, 1120.0)
+script = ExtResource("garage_lot")
 
 [node name="Expansions" type="Node2D" parent="World"]
 
@@ -1644,28 +1631,14 @@ text = "You"
 horizontal_alignment = 1
 
 [node name="DeliveryVan" type="Node2D" parent="World"]
-position = Vector2(1450, 1050)
+position = Vector2(584, 610)
 z_index = 4
-
-[node name="Body" type="ColorRect" parent="World/DeliveryVan"]
-offset_left = -52.0
-offset_top = -34.0
-offset_right = 52.0
-offset_bottom = 34.0
-color = Color(0.75, 0.32, 0.22, 1)
-
-[node name="Cab" type="ColorRect" parent="World/DeliveryVan"]
-offset_left = -46.0
-offset_top = -30.0
-offset_right = 46.0
-offset_bottom = -8.0
-color = Color(0.3, 0.55, 0.78, 1)
 
 [node name="Lbl" type="Label" parent="World/DeliveryVan"]
 offset_left = -90.0
-offset_top = 38.0
+offset_top = 128.0
 offset_right = 90.0
-offset_bottom = 78.0
+offset_bottom = 168.0
 theme_override_colors/font_color = Color(0.95, 0.85, 0.4, 1)
 theme_override_font_sizes/font_size = 13
 text = "DELIVERY VAN

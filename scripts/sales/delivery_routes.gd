@@ -70,6 +70,8 @@ func process_day() -> Dictionary:
 		return {}
 	var dow: int = int(tm.day_of_week())
 	var notes: Array = []
+	_finish_driver_run(notes)
+	_roll_waiting(dow, notes)
 	_nh_nightly(dow, notes)
 	match dow:
 		0:
@@ -89,7 +91,7 @@ func process_day() -> Dictionary:
 		4:
 			var va = get_node_or_null("/root/VenueAccounts")
 			for s in stops:
-				if s["status"] in ["pending", "loaded"] and not is_nh(s):
+				if s["status"] in ["pending", "loaded"] and not is_nh(s) and not s.get("waited", false):
 					s["status"] = "missed"
 					if va and va.venues.has(s["venue_id"]):
 						var v: Dictionary = va.venues[s["venue_id"]]
@@ -112,7 +114,7 @@ func _build_manifest(day: int) -> void:
 	else:
 		# Thursday tops every venue up to the whole week, so a Tuesday stop that never
 		# went out is folded into it (no duplicate stop, no missed-delivery hit).
-		stops = stops.filter(func(s): return is_nh(s) or not (s["status"] in ["pending", "loaded"] and int(s["day"]) < day))
+		stops = stops.filter(func(s): return is_nh(s) or not (s["status"] in ["pending", "loaded"] and (int(s["day"]) < day or s.get("waited", false))))
 	for id in va.venues:
 		var v: Dictionary = va.venues[id]
 		if not va.is_active(v):
@@ -442,6 +444,8 @@ func _build_nh_manifest(dow: int, day_count: int) -> void:
 		for s in stops:
 			if is_nh(s) and s["name"] == nm and int(s["day"]) == dow and s["status"] in ["pending", "loaded"]:
 				dup = true
+				if s.get("waited", false):       # they're still waiting for the last one: one bigger drop
+					_add_to_stop(s, NH_ACCOUNTS[nm])
 		if dup:
 			continue
 		_add_nh_stop(nm, dow)
@@ -533,13 +537,13 @@ func todays_stops() -> Array:
 	return stops.filter(func(s): return int(s["day"]) == d)
 
 func open_stops_today() -> Array:
-	return todays_stops().filter(func(s): return s["status"] in ["pending", "loaded"])
+	return todays_stops().filter(func(s): return s["status"] in ["pending", "loaded"] and not s.has("driver_at"))
 
 func loaded_stops(borough: String = "") -> Array:
 	var d := _today()
 	var out: Array = []
 	for s in stops:
-		if s["status"] == "loaded" and int(s["day"]) == d and not is_nh(s) and (borough == "" or s["borough"] == borough):
+		if s["status"] == "loaded" and int(s["day"]) == d and not is_nh(s) and not s.has("driver_at") and (borough == "" or s["borough"] == borough):
 			out.append(s)
 	return out
 
@@ -661,8 +665,8 @@ func _truck_entry(brand: String) -> Dictionary:
 
 ## Drop off one loaded stop from the truck. Returns { ok, text }. When the beer rides
 ## on a real pallet (the drive mode), `max_cases` / `max_bbl` cap it to what actually
-## came off the car (-1 = no cap).
-func deliver_stop(index: int, max_cases: int = -1, max_bbl: float = -1.0) -> Dictionary:
+## came off the car (-1 = no cap). `at_hour` = when it got there, if that isn't now.
+func deliver_stop(index: int, max_cases: int = -1, max_bbl: float = -1.0, at_hour: float = -1.0) -> Dictionary:
 	if index < 0 or index >= stops.size():
 		return { "ok": false, "text": "No such stop." }
 	var s: Dictionary = stops[index]
@@ -690,7 +694,7 @@ func deliver_stop(index: int, max_cases: int = -1, max_bbl: float = -1.0) -> Dic
 	var money: float = cases * unit_price(s, "case") + int(kegs["half"]) * unit_price(s, "half") \
 		+ int(kegs["sixtel"]) * unit_price(s, "sixtel")
 	var tm = get_node_or_null("/root/TimeManager")
-	var hour: float = float(tm.hour) if tm else 10.0
+	var hour: float = at_hour if at_hour >= 0.0 else (float(tm.hour) if tm else 10.0)
 	s["late"] = not in_window(str(s["type"]), hour)
 	s["status"] = "delivered"
 	s["delivered_cases"] = cases
@@ -741,7 +745,7 @@ func run_route_without_driving() -> Dictionary:
 	var done := 0
 	var money := 0.0
 	for i in stops.size():
-		if stops[i]["status"] == "loaded" and int(stops[i]["day"]) == _today():
+		if stops[i]["status"] == "loaded" and int(stops[i]["day"]) == _today() and not stops[i].has("driver_at"):
 			var r: Dictionary = deliver_stop(i)
 			if bool(r.get("ok", false)):
 				done += 1
@@ -763,6 +767,226 @@ func loaded_stop_index_for(name: String) -> int:
 func take_week_totals() -> Dictionary:
 	var out := { "paid": week_paid, "cases": week_cases, "bbl": week_bbl }
 	return out
+
+# ── The morning email: do them, hire a driver, or wait ───────────────────────
+# Each morning with orders starts with an email (DeliveryMail): what's wanted, how long
+# the round takes, and three answers:
+#   deliver them yourself   nothing changes: the car is at the loading dock
+#   hire a driver           hire_driver(): costs money, not your time. The beer leaves now and
+#                           each stop is dropped off as the clock gets to it (_tick_driver)
+#   wait                    wait_with_orders(): the stops roll on, night by night, and new
+#                           orders join them. Saturday is the last day
+const DRIVE_MPS: float = 15.0             # how fast a round goes, corners and all
+const ROAD_FACTOR: float = 1.35           # roads aren't straight lines
+const DROP_MINUTES: float = 15.0          # dolly + paperwork + chat (NhRouteDriver.UNLOAD_MINUTES)
+const DRIVER_PAY_PER_HOUR: float = 26.0
+const DRIVER_MIN_PAY: float = 60.0
+const LAST_DAY := 5                       # Saturday
+
+## TimeManager.total_day_count() of the last email you answered.
+var mail_answered: int = -999
+## What you said: "me" | "driver" | "wait".
+var mail_answer: String = ""
+
+func _day_count() -> int:
+	var tm = get_node_or_null("/root/TimeManager")
+	return int(tm.total_day_count()) if tm else 0
+
+func mail_waiting() -> bool:
+	return mail_answered != _day_count() and not open_stops_today().is_empty()
+
+func answer_mail(answer: String) -> void:
+	mail_answered = _day_count()
+	mail_answer = answer
+	manifest_changed.emit()
+
+## Where a stop is on its own map (metres), or null when it has no map to drive on.
+func stop_spot(s: Dictionary):
+	if is_nh(s):
+		var info := nh_stop_info(str(s["name"]))
+		return info["pos"] if info.has("pos") else null
+	return HEIGHTS_MAP_POS.get(str(s["name"]))
+
+## How long a round takes: { game: minutes on the brewery's clock, real: minutes you sit
+## and play, at: [game minutes after leaving, one per stop in `order`], order: [stops] }.
+## Each borough is its own trip, nearest stop first.
+func estimate(list: Array) -> Dictionary:
+	var tm = get_node_or_null("/root/TimeManager")
+	# the work-day clock: this many game minutes go by for each real second of driving
+	var per_sec: float = (TimeManager.TAPROOM_OPEN_MIN - TimeManager.WORK_START_MIN) / TimeManager.WORK_DAY_REAL_SEC * (float(tm.time_scale) if tm else 1.0)
+	var trips := {}
+	for s in list:
+		var key: String = str(s["map"]) if is_nh(s) else str(s["borough"])
+		if not trips.has(key):
+			trips[key] = []
+		trips[key].append(s)
+	var clock := 0.0
+	var order: Array = []
+	var at: Array = []
+	for key in trips:
+		var left: Array = trips[key].duplicate()
+		var here := Vector2.ZERO
+		while not left.is_empty():
+			var best = left[0]
+			var best_d := INF
+			for s in left:
+				var spot = stop_spot(s)
+				var d: float = here.distance_to(spot) if spot != null else INF
+				if d < best_d:
+					best_d = d
+					best = s
+			left.erase(best)
+			if best_d < INF:
+				clock += best_d * ROAD_FACTOR / DRIVE_MPS * per_sec + DROP_MINUTES
+				here = stop_spot(best)
+			else:
+				clock += STOP_MINUTES        # no map for it: the flat rate
+			order.append(best)
+			at.append(clock)
+		clock += here.length() * ROAD_FACTOR / DRIVE_MPS * per_sec        # and home again
+	return { "game": clock, "real": (clock - DROP_MINUTES * list.size()) / per_sec / 60.0, "at": at, "order": order }
+
+## "3 h 50 min"
+static func time_text(minutes: float) -> String:
+	var m: int = int(round(minutes / 5.0)) * 5
+	if m < 60:
+		return "%d min" % maxi(m, 5)
+	return "%d h" % (m / 60) if m % 60 == 0 else "%d h %d min" % [m / 60, m % 60]
+
+func driver_fee(list: Array) -> float:
+	return maxf(DRIVER_MIN_PAY, round(float(estimate(list)["game"]) / 60.0 * DRIVER_PAY_PER_HOUR))
+
+## Which of these orders the beer on the truck and in the cold room covers.
+func covered(list: Array) -> Array:
+	var va = get_node_or_null("/root/VenueAccounts")
+	var stock: Dictionary = va.stock_by_beer() if va else {}
+	var left := {}
+	var out: Array = []
+	for s in list:
+		var beer: String = str(s["beer"])
+		if not left.has(beer):
+			var t: Dictionary = truck.get(beer, {})
+			var have: Dictionary = stock.get(beer, {})
+			left[beer] = [int(t.get("cases", 0)) + int(have.get("cases", 0)), float(t.get("bbl", 0.0)) + float(have.get("kegs_bbl", 0.0))]
+		if left[beer][0] >= int(s["cases"]) and left[beer][1] >= float(s["bbl"]) - 0.01:
+			left[beer][0] -= int(s["cases"])
+			left[beer][1] -= float(s["bbl"])
+			out.append(s)
+	return out
+
+func _now_minute() -> float:
+	var tm = get_node_or_null("/root/TimeManager")
+	return float(tm.total_day_count()) * 1440.0 + maxf(float(tm.minute_of_day), float(tm.hour) * 60.0) if tm else 0.0
+
+## Someone else does today's round: every order there's beer for. Returns what happened, in
+## words; "" = there's no beer, or not enough money.
+func hire_driver() -> String:
+	var em = get_node_or_null("/root/EconomyManager")
+	var list: Array = covered(open_stops_today())
+	if em == null or list.is_empty() or not em.spend_money(driver_fee(list)):
+		return ""
+	load_truck()
+	for s in open_stops_today():
+		if not list.has(s):
+			s["status"] = "pending"      # no beer for these yet: they stay with you
+	van_pallets = []                     # anything you had packed goes along with them
+	van_loose = {}
+	var est: Dictionary = estimate(list)
+	var now := _now_minute()
+	for i in est["order"].size():
+		est["order"][i]["driver_at"] = now + float(est["at"][i])
+	answer_mail("driver")
+	set_process(true)
+	return "The driver has left with %d order%s. Back in about %s." % [list.size(), "" if list.size() == 1 else "s", time_text(est["game"])]
+
+func driver_is_out() -> bool:
+	return stops.any(func(s): return s.has("driver_at") and s["status"] == "loaded")
+
+func _ready() -> void:
+	set_process(driver_is_out())
+
+func _process(_delta: float) -> void:
+	_tick_driver(_now_minute())
+	if not driver_is_out():
+		set_process(false)
+
+## Drop off every stop the driver has reached by `now`. Returns how many orders got their beer.
+func _tick_driver(now: float, could_not: Array = []) -> int:
+	var done := 0
+	for i in stops.size():
+		var s: Dictionary = stops[i]
+		if s["status"] != "loaded" or not s.has("driver_at") or float(s["driver_at"]) > now:
+			continue
+		var at: float = fposmod(float(s["driver_at"]), 1440.0) / 60.0
+		var r: Dictionary = deliver_stop(i, -1, -1.0, at)
+		if bool(r["ok"]):
+			s["delivered_at"] = _clock(at)
+			done += 1
+		else:
+			s.erase("driver_at")           # no beer for them: it's yours to sort out
+			could_not.append(str(s["name"]))
+			log_lines.append("The driver had nothing for %s." % s["name"])
+	var gm = get_node_or_null("/root/GameManager")
+	if (done > 0 or not could_not.is_empty()) and not driver_is_out():
+		manifest_changed.emit()
+		if gm and gm.has_method("show_toast"):
+			gm.show_toast("🚚 The driver is back: the round is done." if could_not.is_empty() else "🚚 The driver is back. There was no beer for %s." % ", ".join(could_not), 5.0)
+	return done
+
+## You went to bed: the driver finishes the round.
+func _finish_driver_run(notes: Array) -> void:
+	if not driver_is_out():
+		return
+	var could_not: Array = []
+	var n := _tick_driver(INF, could_not)
+	if n > 0:
+		notes.append("The hired driver dropped off the last %d order%s." % [n, "" if n == 1 else "s"])
+	if not could_not.is_empty():
+		notes.append("The driver had no beer for %s." % ", ".join(could_not))
+
+func can_wait() -> bool:
+	return _today() < LAST_DAY
+
+## How many more orders the daily routes bring by Saturday.
+func orders_still_to_come() -> int:
+	var n := 0
+	for d in range(_today() + 1, LAST_DAY + 1):
+		n += nh_names_on(d).size()
+	return n
+
+## Keep today's orders for later in the week. Nobody minds, as long as it's there by Saturday.
+func wait_with_orders() -> void:
+	for s in open_stops_today():
+		s["waited"] = true
+	answer_mail("wait")
+
+## Night: whoever said they'd wait moves on a day. After Saturday it's a missed delivery
+## (the daily routes' own stops are marked by _nh_nightly).
+func _roll_waiting(dow: int, notes: Array) -> void:
+	var n := 0
+	for s in stops:
+		if not s.get("waited", false) or int(s["day"]) != dow or not (s["status"] in ["pending", "loaded"]):
+			continue
+		if dow < LAST_DAY:
+			s["day"] = dow + 1
+			n += 1
+		elif not is_nh(s):
+			s["status"] = "missed"
+			var va = get_node_or_null("/root/VenueAccounts")
+			if va and va.venues.has(s["venue_id"]):
+				var v: Dictionary = va.venues[s["venue_id"]]
+				v["relationship"] = clampf(float(v["relationship"]) + MISSED_RELATIONSHIP, 0.0, 100.0)
+			notes.append("Missed delivery: %s waited all week for its %s." % [s["name"], s["beer"]])
+	if n > 0:
+		notes.append("%d order%s still waiting. They need their beer by Saturday." % [n, " is" if n == 1 else "s are"])
+
+## A new order from someone who is still waiting for the last one.
+func _add_to_stop(s: Dictionary, a: Dictionary) -> void:
+	s["cases"] = int(s["cases"]) + int(a["cases"])
+	s["bbl"] = float(s["bbl"]) + float(a["bbl"])
+	s["status"] = "pending"
+	for k in ["invoice_no", "invoice_lines", "invoice_date"]:       # a new ticket
+		s.erase(k)
 
 # ── TEST: a delivery run on any day (computer → Accounts → debug button) ─────
 
@@ -1032,6 +1256,38 @@ func buy_upgrade(car: String, kind: String) -> bool:
 	car_upgrades[car][kind] = upgrade_level(car, kind) + 1
 	return true
 
+## The cars you own, by name. You start with the first one in the database; the rest are
+## bought at the garage. Paint and upgrades are kept per car, so they stay with it.
+signal cars_changed                       # bought, painted or swapped: the yard parks them again
+var owned_cars: Array = [DeliveryVehicleDatabase.STARTER]
+
+func owns_car(car: String) -> bool:
+	return owned_cars.has(car)
+
+## Buy a car. False = it's yours already, or there isn't enough money.
+func buy_car(car: String) -> bool:
+	var em = get_node_or_null("/root/EconomyManager")
+	if owns_car(car) or DeliveryVehicleDatabase.find(car) == null or em == null \
+			or not em.spend_money(DeliveryVehicleDatabase.price_of(car)):
+		return false
+	owned_cars.append(car)
+	return true
+
+## The car at `i` in the database if it's yours, else `instead`.
+func owned_index(i: int, instead: int) -> int:
+	var v = DeliveryVehicleDatabase.at(i)
+	return i if v != null and owns_car(v.display_name) else instead
+
+## Saves from before the garage: you keep the car you drive and any you painted or upgraded.
+func _cars_from_old_save() -> Array:
+	var out: Array = [DeliveryVehicleDatabase.STARTER]
+	var v = DeliveryVehicleDatabase.at(van_vehicle)
+	for car in ([v.display_name] if v != null else []) + car_paint.keys() + car_upgrades.keys():
+		var known = DeliveryVehicleDatabase.find(str(car))
+		if known != null and not out.has(known.display_name):
+			out.append(known.display_name)
+	return out
+
 ## Switch delivery cars. If the new one carries fewer pallets than are packed, the beer on
 ## the extra pallets rides loose, ready to be packed again (nothing is lost).
 func set_van_vehicle(i: int) -> void:
@@ -1052,6 +1308,8 @@ func todays_book_stops(nh: bool = false) -> Array:
 	for s in todays_stops():
 		var mine: bool = on_daily_map(s) if nh else (s["borough"] == "the_heights" and not is_nh(s) and names.has(s["name"]))
 		# Heights 2.0 tickets show from the morning (pending too), so you can read the day before loading
+		if mine and s["status"] != "delivered" and s.has("driver_at"):
+			continue                     # out with the hired driver
 		if mine and s["status"] in (["pending", "loaded", "delivered"] if nh else ["loaded", "delivered"]):
 			ensure_invoice(s)
 			out.append(s)
@@ -1229,7 +1487,8 @@ func get_save_data() -> Dictionary:
 	return { "stops": stops.duplicate(true), "truck": truck.duplicate(true), "week_paid": week_paid,
 		"week_cases": week_cases, "week_bbl": week_bbl, "log_lines": log_lines.duplicate(),
 		"next_invoice": next_invoice, "van_pallets": van_pallets.duplicate(true), "van_loose": van_loose.duplicate(true), "van_vehicle": van_vehicle, "car_paint": car_paint.duplicate(true),
-		"car_upgrades": car_upgrades.duplicate(true),
+		"car_upgrades": car_upgrades.duplicate(true), "owned_cars": owned_cars.duplicate(),
+		"mail_answered": mail_answered, "mail_answer": mail_answer,
 		"nh_accounts": nh_accounts.duplicate(true), "nh_last_built": nh_last_built,
 		"nh_unlocked": nh_unlocked.duplicate(true), "nh_messages": nh_messages.duplicate(true),
 		"pack_tutorial_seen": pack_tutorial_seen }
@@ -1247,6 +1506,10 @@ func load_save_data(data: Dictionary) -> void:
 	van_vehicle = int(data.get("van_vehicle", 0))
 	car_paint = (data.get("car_paint", {}) as Dictionary).duplicate(true)
 	car_upgrades = (data.get("car_upgrades", {}) as Dictionary).duplicate(true)
+	owned_cars = (data["owned_cars"] as Array).duplicate() if data.has("owned_cars") else _cars_from_old_save()
+	mail_answered = int(data.get("mail_answered", -999))
+	mail_answer = str(data.get("mail_answer", ""))
+	set_process(driver_is_out())
 	nh_accounts = (data.get("nh_accounts", {}) as Dictionary).duplicate(true)
 	nh_last_built = int(data.get("nh_last_built", -999))
 	nh_unlocked = (data.get("nh_unlocked", {}) as Dictionary).duplicate(true)

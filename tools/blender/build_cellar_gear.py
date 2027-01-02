@@ -188,9 +188,19 @@ def trolley():        # stainless parts cart: clamps, gaskets, elbows, sample gl
     tube([(.0,.10,.86),(.10,.10,.86),(.13,.02,.86),(.13,-.12,.86)],.028,s); box((.29,.0,.88),(.14,.26,.10),blue(),.012)
     cyl((-.02,-.10,.83),(-.02,-.10,.95),.030,mat("beer",(.93,.62,.14),0,.15),.036); cyl((-.02,-.10,.95),(-.02,-.10,.975),.036,white())
     box((-.15,0,.38),(.34,.30,.18),mat("crate",(.80,.32,.14),0,.5),.012); return 2.7,2.4
-def render(n, out, make):
+def soften_right(png, px):
+    """Fade the last `px` columns out, so a long shadow doesn't stop at a hard edge."""
+    from PIL import Image, ImageChops
+    im = Image.open(png).convert("RGBA")
+    row = Image.new("L", (im.width, 1))
+    row.putdata([255 * min(im.width - 1 - x, px) // px for x in range(im.width)])
+    im.putalpha(ImageChops.multiply(im.getchannel("A"), row.resize(im.size)))
+    im.save(png)
+
+
+def render(n, out, make, shadow=True):
     reset(); w,h=make(); sc=bpy.context.scene
-    if n not in ("glycol", "bottle") and not n.startswith(("drain", "spirit_")):
+    if shadow and n not in ("glycol", "bottle") and not n.startswith(("drain", "spirit_")):
         bpy.ops.mesh.primitive_plane_add(size=30); bpy.context.object.is_shadow_catcher=True
     wd=bpy.data.worlds.new("w"); sc.world=wd; wd.use_nodes=True; bg=wd.node_tree.nodes.get("Background"); bg.inputs[0].default_value=(.62,.68,.76,1); bg.inputs[1].default_value=.75
     for e,c,rot,ang in((3.1,(1,.94,.84),(math.radians(38),0,math.radians(-38)),.12),(.9,(.75,.85,1),(math.radians(50),0,math.radians(60)),.6)):
@@ -200,7 +210,7 @@ def render(n, out, make):
     d=Vector((0,-math.cos(ELEV),math.sin(ELEV))); o.location=d*20; o.rotation_euler=(math.pi/2-ELEV,0,0)
     px=round(w*PXM*SS); py=round(h*PXM*SS); ry=round(py/STR)
     cam.ortho_scale=max(w,h/STR); cam.sensor_fit="HORIZONTAL" if w>=h/STR else "VERTICAL"
-    r=sc.render; r.engine="CYCLES"; sc.cycles.device="CPU"; sc.cycles.samples=72; sc.cycles.use_denoising=False; r.threads_mode="FIXED"; r.threads=1
+    r=sc.render; r.engine="CYCLES"; sc.cycles.device="CPU"; sc.cycles.samples=int(__import__("os").environ.get("SAMPLES","72")); sc.cycles.use_denoising=False; r.threads_mode="FIXED"; r.threads=1
     r.film_transparent=True; r.resolution_x=px; r.resolution_y=ry; r.resolution_percentage=100; sc.view_settings.view_transform="Standard"; r.image_settings.file_format="PNG"; r.image_settings.color_mode="RGBA"
     r.filepath=str(out / f"{n}.png"); bpy.ops.render.render(write_still=True)
     im=Image.open(r.filepath).convert("RGBa").resize((round(w*PXM),round(h*PXM)),Image.LANCZOS).convert("RGBA"); im.save(r.filepath); print("DONE",n,im.size,flush=True)

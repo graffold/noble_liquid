@@ -40,7 +40,11 @@ static func geometry(t: Node2D) -> Dictionary:
 	var cx: float = b.get_center().x
 	var ry: float = rx * VesselSilhouette.VIEW_DEPTH
 	if bool(t.get("ceiling_mount")):
-		out["outlet"] = Vector2(0, feet - 16.0)
+		out["port"] = RoofTank.cip_port_of(t)
+		out["outlet"] = RoofTank.outlet_of(t)
+		out["port_dir"] = -1.0
+		out["port_exit"] = Vector2(0.0, 1.0)
+		out["valid"] = true
 		return out
 	# Rendered tank (any size/style): its OWN CIP arm (left, blue valve) + dump valve in
 	# the art are the hook-up points. No drawn pipe (pipe stays empty).

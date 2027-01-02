@@ -427,6 +427,20 @@ func _build_core() -> void:
 	_roof_name(top)
 	_core_details(top)
 
+## Height (m) of the roof over one building square: its highest edge, so a deck clears the slope.
+func roof_over(c: Vector2i) -> float:
+	if squares.has(c):
+		var hd := square_heights(c, squares[c])
+		return float(hd.hf) if hd.masonry else float(hd.hi)
+	var top := profile(st.roof, BD, st.e, st.r)
+	var best: float = st.e
+	for k in 5:
+		var u := clampf(cell_z0(c) + C * k / 4.0 - BD / 2, top[0].x, top[top.size() - 1].x)
+		for i in top.size() - 1:
+			if u >= top[i].x and u <= top[i + 1].x and top[i + 1].x > top[i].x:
+				best = maxf(best, lerpf(top[i].y, top[i + 1].y, (u - top[i].x) / (top[i + 1].x - top[i].x)))
+	return best
+
 func _roof_name(top: PackedVector2Array) -> void:
 	var best := -1; var best_dx := 0.0
 	for i in top.size() - 1:

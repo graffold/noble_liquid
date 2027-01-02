@@ -94,6 +94,15 @@ class VehicleType:
 	var max_boost_psi : float  = 0.0
 
 
+## What a car costs at the garage (DeliveryRoutes.buy_car). You start with STARTER.
+const STARTER := "Velvet Bubble"
+const PRICES := { "Velvet Bubble": 5000.0, "SLIV": 4200.0, "Co-op": 4800.0, "All Purpose": 5600.0, "Zeta-GRM": 6200.0,
+	"Tsunami Turbo": 7800.0, "Gale Force-AWD": 9500.0, "Mid-Knight Hauler": 10500.0, "Grand Outlaw": 11500.0,
+	"Scoobaru STu": 12500.0, "Sky-Wagon": 16000.0, "GRC-GETTR": 18500.0, "Vector Aero": 24000.0 }
+
+static func price_of(car: String) -> float:
+	return PRICES.get(car, 8000.0)
+
 static var _types : Array = []
 
 static func _v(name: String, inspo: String) -> VehicleType:
