@@ -90,12 +90,13 @@ static func art_rect(id: String, pos: Vector2, flip: bool) -> Rect2:
 # ─── What's out ──────────────────────────────────────────────────────────────
 
 ## Set out everything FixtureMover remembers (once per scene load).
-static func ensure_all(tree: SceneTree) -> void:
+static func ensure_all(main: Node) -> void:
+	var tree := main.get_tree()
 	if not tree.get_nodes_in_group(GROUP).is_empty():
 		return
 	for g: Array in tree.root.get_node("FixtureMover").gear:
 		if g.size() >= 4 and ITEMS.has(str(g[0])):
-			_spawn(tree, g)
+			_spawn(tree, g, main)
 
 static func put(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> CellarGear:
 	var e := [id, pos.x, pos.y, flip]
@@ -217,10 +218,10 @@ func take_away() -> void:
 		get_node("/root/MaltStorage").changed.emit()
 	queue_free()
 
-static func _spawn(tree: SceneTree, e: Array) -> CellarGear:
+static func _spawn(tree: SceneTree, e: Array, main := tree.current_scene) -> CellarGear:
 	var id := str(e[0])
 	var pos := Vector2(float(e[1]), float(e[2]))
-	var parent := tree.current_scene.get_node_or_null("World/Brewery")
+	var parent := main.get_node_or_null("World/Brewery")
 	if parent == null:
 		return null
 	var g := CellarGear.new()
