@@ -67,15 +67,13 @@ static func tank_name(s: Dictionary) -> String:
 		return "cleaning pathway %d" % s["pathway"]
 	return "%s tank" % s["chem"] if is_chem(s) else "%s water tank" % ("cold" if s.get("cold", false) else "hot")
 
-## The parts that fit this tank or pathway (acid isn't heated).
+## The parts that fit this tank or pathway.
 static func parts_for(s: Dictionary) -> Dictionary:
 	if CipPathway.is_path(s):
 		return CipPathway.PARTS
 	var p := LevelControl.PARTS.duplicate()
 	if is_chem(s):
 		p.merge(PARTS)
-		if s["chem"] != "caustic":
-			p.erase("heater")
 	return p
 
 static func pct_of(oz: float, gal: float) -> float:
@@ -103,6 +101,10 @@ static func heat_text(s: Dictionary) -> String:
 	if s["feels"] and loop_runs(s):
 		return "%.0f°F" % s["temp"]
 	return "Feels hot" if float(s["temp"]) > 120.0 else ("Feels warm" if float(s["temp"]) > 90.0 else "Feels cold")
+
+## No meter to go by, so the dosing pump goes by the water coming in: so much for each gallon.
+static func doses_blind(s: Dictionary) -> bool:
+	return s["box"] and s["doser"] and not s["can_read"]
 
 static func holds_heat(s: Dictionary) -> bool:
 	return s["heater"] and s["box"] and s["can_feel"]
@@ -171,7 +173,7 @@ static func step(s: Dictionary, minutes: float, source: Dictionary, stock: float
 		_lose(s, out + maxf(had + came - out - LevelControl.CAPACITY, 0.0), had + came)
 		if came > 0.0:
 			s["temp"] = lerpf(s["temp"], SOURCES[s["source"]], came / (had + came))
-		used += _dose(s, dt, stock - used)
+		used += _dose_blind(s, came, stock - used) if doses_blind(s) else _dose(s, dt, stock - used)
 		s["mixed"] = lerpf(s["mixed"], s["oz"], 1.0 - exp(-dt / (MIX_TIME if loop_runs(s) else STILL_TIME)))
 		_warm(s, dt)
 		if not s["dosing"]:
@@ -186,6 +188,14 @@ static func _dose(s: Dictionary, dt: float, stock: float) -> float:
 		return 0.0
 	var ease := clampf((float(s["target"]) - reading(s)) / EASE, 0.1, 1.0)
 	var oz := minf(float(s["rate"]) * ease * dt, stock)
+	pour(s, oz)
+	return oz
+
+## Always right for the water that came in, and never for what rinse water or a spill did since.
+static func _dose_blind(s: Dictionary, came: float, stock: float) -> float:
+	var oz := minf(came * float(s["target"]) * OZ_PER_GAL_PCT, stock)
+	s["out_of"] = came > 0.0 and stock <= 0.0
+	s["dosing"] = oz > 0.0
 	pour(s, oz)
 	return oz
 
@@ -209,13 +219,17 @@ static func hint(s: Dictionary) -> String:
 	if s["out_of"]:
 		return "The %s on the shelf has run out. Order more on the brewery computer." % what
 	if s["heater"] and float(s["temp"]) > TOO_HOT and float(s["heat_to"]) <= TOO_HOT:
-		return "It's far too hot, and that bakes dirt on. %s" % ("Let it cool." if holds_heat(s) or not s["heat_on"] else "Switch the heater off. A temperature meter and a control box would hold it for you.")
+		return "It's far too hot. %s" % ("Let it cool." if holds_heat(s) or not s["heat_on"] else "Switch the heater off. A temperature meter and a control box would hold it for you.")
 	if s["past"]:
 		return "It went past the target: the dose went in faster than it could mix. Dose slower next time. More water brings it back down."
 	if s["busy_with"] != "":
 		return "Pathway %d is busy %s, so this tank waits its turn. A second pathway would let both run." % [s["path"], s["busy_with"]]
+	if doses_blind(s):
+		return "The dosing pump goes by the water coming in, so what's in there already isn't counted and nothing checks it. A bypass and a conductivity meter on its pathway would."
 	if s["heater"] and not holds_heat(s) and float(s["temp"]) < float(s["heat_to"]) - HOLD:
 		return "%s With a control box and a temperature meter on its pathway, the tank would hold %.0f°F by itself." % ["The heater is on, and stays on until you switch it off." if s["heat_on"] else "The heater is off.", s["heat_to"]]
+	if s["chem"] == "acid" and s["heater"] and s["heat_on"]:
+		return "Acid does its job cold, so heating it does nothing for the clean."
 	if doses_itself(s):
 		if not s["loop_on"]:
 			return "The tank isn't going round, so the meter can't see it and nothing is dosed."

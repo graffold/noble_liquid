@@ -14,7 +14,6 @@
 # So the skid side of the return sees the most.
 class_name CipPathway
 
-const COUNT := 3
 const PARTS := {
 	"bypass": {"name": "Bypass and valve", "item": "bypass_valve", "buy": 200},
 	"heater": {"name": "Pipe heater", "item": "pipe_heater", "buy": 320},
@@ -27,7 +26,6 @@ const METERS := {
 	"turbidity": {"name": "Turbidity meter", "item": "turbidity_meter", "buy": 170, "pic": "part_turb_meter"},
 }
 const PIPES := {"out": "outlet", "back": "return"}
-const MOST_METERS := 6
 const BYPASS_AT := 0.76       # where the bypass joins, part of the way along the pipes
 
 static func new_state(number: int, factory: bool) -> Dictionary:
@@ -101,7 +99,7 @@ static func hint(s: Dictionary) -> String:
 	if not has_meter(s, "conductivity", "round"):
 		return "The bypass mixes, but nothing reads the strength of a tank going round. That takes a conductivity meter on the skid side of the bypass."
 	if s["heater"] and not CipHeat.is_watched(s):
-		return "The pipe heater is only a switch, and left on it can get too hot. With a control box and a temperature meter on the return it holds the heat you set."
+		return "The pipe heater is only a switch, and left on it can get too hot. With a control box and a temperature meter it holds the heat you set."
 	if s["box"] and not s["heater"]:
 		return "The control box can wait for a hot return, but a cold tank takes heat out of the water. A pipe heater puts it back."
 	return ""
