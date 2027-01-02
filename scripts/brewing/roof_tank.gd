@@ -19,7 +19,8 @@ const HEADROOM := 62.0               # from the outlet down to the floor spot
 const SEE := 0.30                    # how solid it stays when it's in your way
 
 static func kind_of(tank: Node) -> String:
-	return "bbt" if tank is BrightTank else "fv"
+	# (not `is BrightTank`: naming that class here would load it before the autoloads it needs)
+	return "bbt" if str(tank.get_script().resource_path).ends_with("bright_tank.gd") else "fv"
 
 static func scale_of(footprint_tiles: float) -> float:
 	return VesselSilhouette.footprint_size_px(footprint_tiles) / DIA_PX

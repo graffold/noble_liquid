@@ -123,6 +123,11 @@ func _spawn_wing(top_left: Vector2) -> void:
 	wing.add_to_group("tank_farm_wing")
 	add_child(wing)
 	# deck (above the ground layers)
+	var under := ColorRect.new()              # no grass between the deck's panels
+	under.size = Vector2(MOD_W, MOD_H)
+	under.color = Color(0.16, 0.18, 0.21)
+	under.z_index = 1
+	wing.add_child(under)
 	var deck := Sprite2D.new()
 	deck.texture = load(RoofTank.ART + "deck.png")
 	deck.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED

@@ -1,6 +1,6 @@
 # Screenshots of the yard at midday (needs a window; never saves): the loading dock and the garage
 # with a few cars, roof tanks on the brewery, and the dock again after the brewery has grown.
-#   Godot --fixed-fps 60 --path . -s res://tools/_yard_shot.gd -- <out_dir> [grown]
+#   Godot --fixed-fps 60 --path . -s res://tools/_yard_shot.gd -- <out_dir> [grown | farm]
 extends SceneTree
 
 var _dir := ""
@@ -42,6 +42,15 @@ func _go() -> void:
 	pl.global_position = Vector2(760, 800)
 	_cam = Camera2D.new()
 	sc.add_child(_cam)
+	if OS.get_cmdline_user_args().has("farm"):
+		for i in 5:                  # one port stays empty: its lid
+			load("res://scripts/brewing/cellar_slots.gd").buy(Vector2i.ZERO, i, "bbt" if i % 2 else "fv", [250, 500, 1000][i % 3])
+		sc.get_node("World/TankFarmPlacer")._spawn_wing(Vector2(2300, -700))
+		for c in root.find_children("*", "CanvasLayer", true, false):
+			c.hide()
+		await _shot("farm", Rect2(2150, -1000, 1200, 675))
+		quit()
+		return
 	var only := OS.get_cmdline_user_args().slice(1)
 	if only.has("grown"):
 		await _grow(grid)
