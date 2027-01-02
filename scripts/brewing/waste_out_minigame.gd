@@ -113,7 +113,7 @@ func open() -> void:
 	_drain_speed = 1.0 / (15.0 * clampf(tank_volume_bbl / 5.0, 0.8, 3.0))
 
 	# Total cone material: ~4% of batch
-	_total_cone_pints = tank_volume_bbl * 31.0 * 0.04 * 8.0  # bbl→gal→pints * 4%
+	_total_cone_pints = cone_pints(tank_volume_bbl)
 
 	var ms = get_node_or_null("/root/MenuStack")
 	if ms:
@@ -123,6 +123,9 @@ func open() -> void:
 		_build_pathway_ui()
 	else:
 		_build_simple_ui()
+
+static func cone_pints(bbl: float) -> float:
+	return bbl * 31.0 * 0.04 * 8.0  # bbl→gal→pints * 4%
 
 func _calculate_zones() -> void:
 	if generation <= 3:

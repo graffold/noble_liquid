@@ -7,7 +7,8 @@ class_name ControlPanelMenu
 extends CanvasLayer
 
 const WATCH := 4.0             # game minutes a second while a program runs and this is open
-const LIQUID := {"water": Color("7FC4E8"), "wort": Color("D98A2B"), "beer": Color("F2C14E"), "caustic": Color("C58BE0")}
+const LIQUID := {"water": Color("7FC4E8"), "wort": Color("D98A2B"), "beer": Color("F2C14E"), "caustic": Color("C58BE0"),
+		"trub": Color("7A5230"), "yeast": Color("F0E3BE")}
 const PIPE := Color("B9C6CC")
 
 var _s: Dictionary
@@ -22,6 +23,7 @@ var _start: Button
 var _go: Button
 var _end: Button
 var _view_btn: Button
+var _new: OptionButton
 var _ladder := false
 var _shown := -2               # the running card the list was last drawn for
 var _hot := 0                  # the valve or pipe the pointer is choosing, lit on the map
@@ -85,8 +87,10 @@ func _ready() -> void:
 	_name = _label(top, "", 17, NLStyle.GOLD)
 	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_button(top, ">", _pick.bind(1)).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_button(top, "New", _new_program.bind(false))
-	_button(top, "New knockout", _new_program.bind(true))
+	_choice(top, [[null, "New program"]] + ControlPanel.STARTERS, null, func(kind: Variant) -> void:
+		if kind != null:
+			_new_program(kind))
+	_new = top.get_child(-1)
 	_button(top, "Delete", _delete_program)
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -153,10 +157,11 @@ func _pick(by: int) -> void:
 		_s["picked"] = posmod(int(_s["picked"]) + by, _s["programs"].size())
 		_fill()
 
-func _new_program(ko: bool) -> void:
+func _new_program(kind: String) -> void:
+	_new.select(0)
 	if ControlPanel.running(_s):
 		return
-	var p := ControlPanel.knockout() if ko else {"name": "Program", "cards": [ControlPanel.new_card()]}
+	var p := ControlPanel.starter(kind)
 	var base: String = p["name"]
 	var n := 1
 	while (_s["programs"] as Array).any(func(q: Dictionary) -> bool: return q["name"] == p["name"]):
@@ -253,6 +258,9 @@ func _act_row(v: Control, card: Dictionary, act: Array) -> void:
 		"valve":
 			var all := ControlPanel.valves().map(func(p: ConnectablePart) -> Array: return [p.part_id, ControlPanel.valve_name(p)])
 			_choice(h, [[0, ControlPanel.FILL_IN]] + all, int(act[1]), func(id: int) -> void: act[1] = id, true)
+		"tank":
+			_choice(h, [["", ControlPanel.FILL_IN]] + ControlPanel.cones().map(func(r: String) -> Array: return [r, ControlPanel.cone_name(r)]), act[1],
+					func(r: String) -> void: act[1] = r)
 		"pct", "temp":
 			_stepper(h, func() -> String: return "%d%s" % [int(act[1]), "%" if d["with"] == "pct" else "°F"],
 					func(by: int) -> void: act[1] = clampi(int(act[1]) + by * int(d["step"]), d["low"], d["high"]))
@@ -353,7 +361,10 @@ func _choice(to: Control, all: Array, now: Variant, picked: Callable, lit := fal
 	to.add_child(o)
 
 static func _part_of(what: Variant) -> int:
-	return int(what) if what is int else int(str(what).get_slice(":", 0).trim_prefix("p"))
+	if what is int:
+		return what
+	var at := str(what).get_slice(":", 0)
+	return int(at.trim_prefix("p")) if at.begins_with("p") else 0
 
 # ─── The map ─────────────────────────────────────────────────────────────────
 
