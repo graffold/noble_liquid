@@ -56,7 +56,7 @@ const ITEMS := {
 	"acid_tank": {"name": "Acid tank (empty, add parts)", "price": 450, "kind": "solid", "foot": Rect2(-35, -23, 73, 70)},
 	"acid_tank_auto": {"name": "Self-dosing acid tank", "price": 2100, "kind": "solid", "foot": Rect2(-35, -23, 73, 70)},
 	"cip_pathway": {"name": "Cleaning pathway (outlet and return)", "price": 500, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
-	"cip_pathway_auto": {"name": "Cleaning pathway with bypass and meter", "price": 1700, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
+	"cip_pathway_auto": {"name": "Cleaning pathway with bypass, heater and meters", "price": 2900, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
 }
 
 var item: String = ""
@@ -106,12 +106,12 @@ static func put(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> Cellar
 		tree.root.get_node("MaltStorage").changed.emit()
 	return g
 
-## The lowest pathway number nobody has yet (0 = they're all built).
+## The lowest pathway number nobody has yet.
 static func _free_number(tree: SceneTree) -> int:
-	for n in range(1, CipPathway.COUNT + 1):
-		if tree.root.get_node("TankAutomation").pathway(n).is_empty():
-			return n
-	return 0
+	var n := 1
+	while not tree.root.get_node("TankAutomation").pathway(n).is_empty():
+		n += 1
+	return n
 
 static func _blank_tank(id: String) -> Dictionary:
 	var kind := id.get_slice("_", 0)
@@ -128,7 +128,7 @@ static func _tank_state(tree: SceneTree, id: String) -> Dictionary:
 		return s
 	if _last_setup.is_empty() or _last_setup["factory"] != s["factory"] or _last_setup["cold"] != s["cold"] or _last_setup.get("chem", "") != s.get("chem", ""):
 		return s
-	for k: String in ["low_at", "high_at", "start_at", "stop_at", "source", "target", "rate", "heat_to", "path"]:
+	for k: String in ["low_at", "high_at", "start_at", "stop_at", "source", "target", "rate", "heat_to", "heat_on", "path"]:
 		if s.has(k):
 			s[k] = _last_setup[k]
 	var parts := ChemTank.parts_for(s)
@@ -138,6 +138,24 @@ static func _tank_state(tree: SceneTree, id: String) -> Dictionary:
 	_last_setup = {}
 	return s
 
+## Takes a ready-made tank or pathway apart: from here on it's the plain one with its parts
+## fitted by hand, so any of them can come off. (Its price goes down to the plain one's too, or
+## picking it up would give the parts twice.)
+static func unpack(tree: SceneTree, e: Array) -> void:
+	if not e[4]["factory"]:
+		return
+	var piece: CellarGear = null
+	for g: CellarGear in tree.get_nodes_in_group(GROUP):
+		if is_same(g.entry, e):
+			piece = g
+	e[0] = str(e[0]).trim_suffix("_auto")
+	e[4]["factory"] = false
+	for m: Dictionary in e[4].get("meters", []) if CipPathway.is_path(e[4]) else []:
+		m["factory"] = false
+	if piece != null:
+		piece.item = e[0]
+		(piece.get_node("Art") as Sprite2D).texture = texture_of(piece.item)
+
 ## Parts the player fitted go back in their inventory.
 func _strip_tank() -> void:
 	if not CipPathway.is_path(entry[4]):
@@ -146,6 +164,11 @@ func _strip_tank() -> void:
 	for part: String in parts:
 		if entry[4][part] and not (entry[4]["factory"] and part != "radar"):
 			get_node("/root/CraftingInventory").add(parts[part]["item"])
+	if CipPathway.is_path(entry[4]) and entry[4]["pump"] != CipPump.OWN:
+		get_node("/root/CraftingInventory").add(CipPump.KINDS[entry[4]["pump"]]["item"])
+	for m: Dictionary in entry[4].get("meters", []) if CipPathway.is_path(entry[4]) else []:
+		if not m["factory"]:
+			get_node("/root/CraftingInventory").add(CipPathway.METERS[m["type"]]["item"])
 
 ## Why it can't be picked up ("" = it can).
 func busy_reason() -> String:
@@ -178,6 +201,8 @@ func inlet_global() -> Vector2:
 
 func take_away() -> void:
 	if TANKS.has(item):
+		if CipPathway.is_path(entry[4]):
+			CipLines.take_up("p%d" % entry[4]["pathway"])
 		_strip_tank()
 	var list: Array = get_tree().root.get_node("FixtureMover").gear
 	for i in list.size():
@@ -203,11 +228,15 @@ static func _spawn(tree: SceneTree, e: Array) -> CellarGear:
 	if TANKS.has(id):
 		if e.size() < 5:
 			e.append({})
+		if CipPathway.is_path(e[4]):
+			CipPathway.bring_up_to_date(e[4])
 		(e[4] as Dictionary).merge(_blank_tank(id))    # older saves miss the newer parts
 	g.entry = e
 	g.name = "Gear_" + id
 	parent.add_child(g, true)
 	g.global_position = pos
+	if TANKS.has(id) and CipPathway.is_path(e[4]):
+		CipLinesArt.ensure(parent)
 	return g
 
 func _ready() -> void:
@@ -302,8 +331,6 @@ static func settle(tree: SceneTree, id: String, pos: Vector2) -> Vector2:
 ## Why something is in the way at `pos` ("" = nothing). Whether that's brewery floor at
 ## all is Build Mode's to say.
 static func blocked(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> String:
-	if id.begins_with("cip_pathway") and _free_number(tree) == 0:
-		return "There's only room for %d cleaning pathways" % CipPathway.COUNT
 	if ITEMS[id]["kind"] == "flat":
 		return ""
 	var foot := foot_at(id, pos, flip)

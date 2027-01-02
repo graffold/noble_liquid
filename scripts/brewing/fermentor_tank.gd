@@ -1608,7 +1608,7 @@ func _sync_cip_registry() -> void:
 		if cs.has_method("clear_cip_status"):
 			cs.clear_cip_status(tank_id)
 	elif cs.has_method("set_cip_status"):
-		cs.set_cip_status(tank_id, get_display_name(), cip_phase, cip_start_gm, cip_end_gm, int(cip_inputs.get("path", 0)))
+		cs.set_cip_status(tank_id, get_display_name(), cip_phase, cip_start_gm, cip_end_gm, int(cip_inputs.get("path", 0)), CipSession.spray_flow_gpm(self, String(cip_inputs.get("sprayball", "static"))) * float(cip_inputs.get("flow_share", 1.0)), cip_warm_minutes() if cip_phase == "caustic_running" else 0.0, cip_inputs.get("one_way", false))
 
 ## Start the caustic cycle running in the background for `minutes` game-minutes.
 func start_cip_caustic(minutes: int, inputs: Dictionary) -> void:
@@ -1623,7 +1623,7 @@ func stop_cip_caustic_early() -> void:
 	if cip_phase != "caustic_running":
 		return
 	var req: float = float(cip_inputs.get("required_minutes", 1))
-	var ran: float = clampf(_now_gm() - cip_start_gm, 0.0, req)
+	var ran: float = clampf(_now_gm() - cip_start_gm - cip_warm_minutes(), 0.0, req)
 	cip_inputs["caustic_run_minutes"] = int(round(ran))
 	cip_inputs["did_caustic"] = true
 	cip_phase = "caustic_done"
@@ -1636,6 +1636,10 @@ func start_cip_sani(minutes: int, did_rinse: bool) -> void:
 	cip_start_gm = _now_gm()
 	cip_end_gm = cip_start_gm + float(minutes)
 	_sync_cip_registry()
+
+## Minutes the wash spends warming up before its own clock starts (CipHeat).
+func cip_warm_minutes() -> float:
+	return float((cip_inputs.get("heat", {}) as Dictionary).get("warm", 0.0))
 
 func cip_is_running() -> bool:
 	return cip_phase == "caustic_running" or cip_phase == "sani_running"

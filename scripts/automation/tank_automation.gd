@@ -21,12 +21,15 @@ func _process(_delta: float) -> void:
 	var now: float = tm.total_day_count() * 1440.0 + tm.minute_of_day
 	var passed := now - _last_min
 	var first := _last_min < 0.0
+	var from := _last_min
 	_last_min = now
 	if first or passed <= 0.0:                # just started, or another save was loaded
 		return
+	_count_cleans(from, now)
 	passed = minf(passed, MAX_CATCH_UP)
 	while passed > 0.0:
 		share_out()
+		count_mixing(minf(passed, TURN))
 		for g: Array in get_node("/root/FixtureMover").gear:
 			if g.size() > 4:
 				run(g, minf(passed, TURN))
@@ -79,6 +82,16 @@ func pathway(n: int) -> Dictionary:
 			return s
 	return {}
 
+## Every pathway number in use, by a pathway or by a tank waiting for one, lowest first.
+func numbers() -> Array[int]:
+	var all: Array[int] = []
+	for s in _states():
+		var n := int(s.get("pathway", s.get("path", 0)))
+		if n > 0 and not all.has(n):
+			all.append(n)
+	all.sort()
+	return all
+
 ## Every tank piped to pathway `n`.
 func tanks_on(n: int) -> Array[Dictionary]:
 	return _states().filter(func(s: Dictionary) -> bool: return s.get("path", 0) == n)
@@ -101,14 +114,50 @@ func job_on(n: int) -> String:
 			return "mixing the %s" % ChemTank.tank_name(s)
 	return ""
 
+## Gallons a minute going past `what` ("round", "out" or "back") on pathway `n` right now.
+func flow_rate(n: int, what: String) -> float:
+	if what == "round":
+		return loop_gpm(n) if tanks_on(n).any(func(s: Dictionary) -> bool: return ChemTank.is_chem(s) and ChemTank.loop_runs(s)) else 0.0
+	var gpm := 0.0
+	for c: Dictionary in _cleans_running(n):
+		if what == "back" and c.get("one_way", false):
+			continue
+		gpm += float(c.get("gpm", 0.0))
+	return gpm
+
+## How fast pathway `n`'s pump sends a tank round its bypass.
+func loop_gpm(n: int) -> float:
+	return minf(ChemTank.LOOP_GPM, CipPump.of(pathway(n))["gpm"])
+
+func _cleans_running(n: int) -> Array:
+	return get_node("/root/CipSupplies").active_cips.values().filter(func(c: Dictionary) -> bool:
+		return int(c.get("path", 0)) == n and str(c.get("phase", "")).ends_with("_running"))
+
+## The flow meters count what went round / what the cleans pumped, however far the clock jumped.
+func count_mixing(minutes: float) -> void:
+	for n in numbers():
+		CipPathway.flowed(pathway(n), "round", flow_rate(n, "round") * minutes)
+
+func _count_cleans(from: float, to: float) -> void:
+	for n in numbers():
+		for c: Dictionary in _cleans_running(n):
+			var minutes := maxf(minf(to, float(c["end_gm"])) - maxf(from, float(c["start_gm"])), 0.0)
+			for pipe: String in CipPathway.PIPES:
+				if pipe == "back" and c.get("one_way", false):
+					continue
+				CipPathway.flowed(pathway(n), pipe, float(c.get("gpm", 0.0)) * minutes)
+
 ## Gives each pathway's bypass to one tank: whoever has it until it's done, then the next
 ## one with something to mix. A clean comes before them all. `first` = the tank whose menu
 ## is open, which goes ahead of the others.
 func share_out(first: Dictionary = {}) -> void:
-	for n in range(1, CipPathway.COUNT + 1):
+	for n in numbers():
 		var p := pathway(n)
 		var tanks := tanks_on(n).filter(func(s: Dictionary) -> bool: return ChemTank.is_chem(s))
 		var clean := clean_on(n)
+		for s: Dictionary in tanks:
+			s["can_read"] = p.get("bypass", false) and CipPathway.has_meter(p, "conductivity", "round")
+			s["can_feel"] = p.get("bypass", false) and CipPathway.has_meter(p, "temperature", "round")
 		var turn := {}
 		if not p.is_empty() and p["bypass"] and clean == "":
 			turn = _whose_turn(tanks, first)
@@ -118,7 +167,10 @@ func share_out(first: Dictionary = {}) -> void:
 		for s: Dictionary in tanks:
 			var mine := is_same(s, turn)
 			s["loops"] = mine
-			s["meters"] = mine and p["meter"]
+			s["loop_gpm"] = loop_gpm(n)
+			s["feels"] = mine and s["can_feel"]
+			var reads: Dictionary = CipPathway.meter(p, "conductivity", "round") if mine else {}
+			s["meters"] = reads.get("pipe", "")
 			s["busy_with"] = "" if mine else job
 
 func _whose_turn(tanks: Array, first: Dictionary) -> Dictionary:
@@ -138,7 +190,7 @@ func _whose_turn(tanks: Array, first: Dictionary) -> Dictionary:
 ## The pathways a new clean could use right now.
 func free_pathways() -> Array[int]:
 	var free: Array[int] = []
-	for n in range(1, CipPathway.COUNT + 1):
+	for n in numbers():
 		if not pathway(n).is_empty() and clean_on(n) == "":
 			free.append(n)
 	return free

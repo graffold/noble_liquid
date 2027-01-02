@@ -21,6 +21,8 @@ signal cip_complete()
 
 # Visible-fill time compression (bigger tanks still take visibly longer).
 const FILL_TIME_SCALE: float = 6.0
+const CLEAR_RINSE: float = 0.6       # share of a rinse it takes, if something sees it run clear
+const ONE_WAY_WATER: float = 3.0     # times the water a wash takes when nothing brings it back round
 const COLD_F: float = 70.0
 const HOT_F: float = 150.0
 const VESSEL_SIZE_PCT: float = 3.0   # caustic measuring vessel holds a 3% dose of the charge
@@ -43,7 +45,13 @@ var _feed_ran_out: bool = false     # it emptied during this fill
 var _pulling_air: bool = false     # ...with no empty sensor to stop the pump
 var _path: int = 0                  # the cleaning pathway in use (0 = the pump cart)
 var _cart_ok: bool = true
+var _one_way: bool = false         # nothing brings the wash back: it runs through and down the drain
+var _drain_it: bool = false        # the player said that's fine
+var _anyway: bool = false          # the player starts with other tanks' valves open
+var _times: float = 1.0            # so it takes this many times the usual water
+var _share: float = 1.0            # how much of the flow the spray ball wants the pump gives
 var _went_back: float = 0.0         # gallons of caustic back in their tank
+var _flow_stopped: bool = false     # the flow meter has stopped this fill at the right amount
 var _from_caustic: bool = false     # filling with ready-mixed caustic from the caustic tank
 var _premix_oz: float = 0.0         # the caustic that has come with that water
 var _acid_washed: bool = false
@@ -134,6 +142,7 @@ func _build_frame() -> void:
 	panel.anchor_top = 0.5; panel.anchor_bottom = 0.5
 	panel.offset_left = -340; panel.offset_right = 340
 	panel.offset_top = -300; panel.offset_bottom = 300
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(panel)
 
 	var root := VBoxContainer.new()
@@ -167,7 +176,7 @@ func _build_frame() -> void:
 
 	# Right: per-stage controls
 	_content = VBoxContainer.new()
-	_content.add_theme_constant_override("separation", 10)
+	_content.add_theme_constant_override("separation", 7)
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(_content)
 
@@ -226,16 +235,105 @@ func _pick_pathway() -> bool:
 		return _path > 0 or _cart_ok
 	var works := get_node_or_null("/root/TankAutomation")
 	var free: Array = works.free_pathways() if works else []
-	_path = free[0] if not free.is_empty() else 0
+	var end := CipLines.end_of(_tank)
+	_path = 0
+	var usable := func(n: int) -> bool: return CipLines.reaches(n, end) and CipLines.in_use(end, n) == ""
+	var joined := free.filter(usable)
+	if not joined.is_empty():
+		_path = joined[0]
+	elif not _cart_ok and end != "" and not free.is_empty():
+		_path = free[0]                # not joined up yet: _show_join() offers to
+		for n: int in free:            # one with a supply is halfway there
+			if CipLines.missing(n, end) == ["back"]:
+				_path = n
+				break
 	return _path > 0 or _cart_ok
+
+## Pathway `_path` doesn't reach this vessel: say what would, and offer to move its hoses. A clean
+## needs a supply to the spray ball. Without a return from the cone it can still run one way.
+## True when it had to.
+func _show_join() -> bool:
+	var end := CipLines.end_of(_tank)
+	_one_way = false
+	_times = 1.0
+	if _path == 0:
+		return false
+	var used := CipLines.in_use(end, _path)
+	if used != "":
+		_add_label("The pipe to this tank is in use, cleaning %s." % used, 14, Color(1.0, 0.8, 0.5))
+		return true
+	if CipLines.reaches(_path, end):
+		return _show_valves(end)
+	var need := CipLines.missing(_path, end)
+	if need == ["back"] and _drain_it:
+		_one_way = true
+		_times = ONE_WAY_WATER
+		return _show_valves(end)
+	for line in need:
+		var on := CipLines.hose_on(_path, line)
+		_add_label("No %s from pathway %d. Its %s hose is %s." % [CipLines.LINES[line], _path, CipLines.LINES[line], "lying by the skid" if on == "" else "on %s" % CipLines.name_of(on)], 14, Color(1.0, 0.8, 0.5))
+	var which: String = "both hoses" if need.size() == 2 else "the %s hose" % CipLines.LINES[need[0]]
+	_add_button("Move %s here  (%d min)" % [which, int(CipLines.HOSE_MINUTES) * need.size()], func():
+		for line in need:
+			CipLines.move_hose(_path, line, end)
+		_show_stage()
+	)
+	if need == ["back"]:
+		_add_button("Clean without a return ⚠", func():
+			_drain_it = true
+			_show_stage()
+		)
+		_add_label("The wash goes through once and down the floor drain. That takes about %.0f times the water and chemical, none of it comes back, and nothing on the skid can see how it's going." % ONE_WAY_WATER, 12, Color(0.65, 0.7, 0.6))
+	return true
+
+## Hand valves that would keep the clean out of this tank, or let it into another one.
+func _show_valves(end: String) -> bool:
+	var wrong := CipLines.valves_wrong(_path, end)
+	if wrong.is_empty():
+		return false
+	var others := {}
+	for w: Array in wrong:
+		if not w[2]:
+			others[w[0]] = CipLines.has_beer(w[0])
+	var shut := wrong.any(func(w: Array) -> bool: return w[2])
+	if _anyway and not shut:
+		_times *= 1.0 + others.size()      # they all take their share of the wash
+		return false
+	for w: Array in wrong:
+		var valve := "supply valve" if w[1] == "out" else "cone valve"
+		if w[2]:
+			_add_label("This tank's %s is shut." % valve, 14, Color(1.0, 0.8, 0.5))
+		else:
+			_add_label("%s's %s is open%s." % [CipLines.name_of(w[0]), valve, ", and it's full of beer. Caustic would get into it" if CipLines.has_beer(w[0]) else ""], 14, Color(1.0, 0.6, 0.4))
+	_add_button("Set the valves by hand  (%d min)" % int(CipLines.VALVE_MINUTES * wrong.size()), func():
+		CipLines.set_by_hand(wrong)
+		_show_stage()
+	)
+	if not shut:
+		_add_button("Start anyway and lose the beer ⚠" if others.values().has(true) else "Start anyway ⚠", func():
+			_anyway = true
+			_show_stage()
+		)
+		_add_label("The wash spreads out over %d tanks, so it takes %d times as much." % [others.size() + 1, others.size() + 1], 12, Color(0.65, 0.7, 0.6))
+	_add_label("Automatic valves do this by themselves. Fit them in the pathway's Pipes and valves menu.", 12, Color(0.65, 0.7, 0.6))
+	return true
+
+## What the wash gets into through valves the player left open.
+func _spill() -> void:
+	if _path > 0:
+		var lost := CipLines.spill(CipLines.valves_wrong(_path, CipLines.end_of(_tank)), CipSession.INFECT_SKIPPED_STEP)
+		if not lost.is_empty():
+			_toast("The wash got into %s. That beer is lost." % " and ".join(lost))
 
 ## The choice of pathway, once the player has built one.
 func _add_path_row() -> void:
 	var works := get_node_or_null("/root/TankAutomation")
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	for n in range(0, CipPathway.COUNT + 1):
-		if n > 0 and (works == null or works.pathway(n).is_empty()):
+	var row := HFlowContainer.new()
+	var built: Array[int] = [0]
+	if works:
+		built.append_array(works.numbers())
+	for n in built:
+		if n > 0 and (CipLines.end_of(_tank) == "" or works.pathway(n).is_empty()):
 			continue
 		var b := Button.new()
 		var clean: String = works.clean_on(n) if n > 0 else ""
@@ -248,6 +346,8 @@ func _add_path_row() -> void:
 		b.pressed.connect(func():
 			_path = n
 			_from_caustic = false
+			_drain_it = false
+			_anyway = false
 			_show_stage()
 		)
 		row.add_child(b)
@@ -261,6 +361,9 @@ func _show_fill() -> void:
 	_pick_water_source()
 	_status_label.text = "Step 1 of 4 — Charge just enough water to keep the pump fed"
 	_add_path_row()
+	if _show_join():
+		return
+	_apply_water_targets()
 	_add_label("Water temperature", 13, Color(0.7, 0.8, 0.9))
 	var temp_row := HBoxContainer.new()
 	temp_row.add_theme_constant_override("separation", 8)
@@ -300,9 +403,14 @@ func _show_fill() -> void:
 	match String(CipSession.tank_geometry(_tank)["kind"]):
 		"dish": sump_name = "the dished bottom"
 		"horizontal": sump_name = "the bottom of the tank"
-	_add_label("Spray ball throws %.0f gal/min — keep enough in %s that the pump never runs dry.  Prime %.1f gal · aim ~%.1f gal · %s holds %.0f gal." % [_spray_gpm, sump_name, _min_water, _fill_target, sump_name, _cone_full], 12, Color(0.65, 0.7, 0.6))
+	if _times > 1.0:
+		_add_label("%s, so it takes %.0f times the usual water.  At least %.0f gal · aim ~%.0f gal." % ["Nothing comes back" if _one_way else "Other tanks take some of it", _times, _min_water, _fill_target], 12, Color(1.0, 0.75, 0.4))
+	else:
+		_add_label("Spray ball throws %.0f gal/min — keep enough in %s that the pump never runs dry.  Prime %.1f gal · aim ~%.1f gal · %s holds %.0f gal." % [_spray_gpm, sump_name, _min_water, _fill_target, sump_name, _cone_full], 12, Color(0.65, 0.7, 0.6))
 	_source_label = _add_label(_source_text(), 12, Color(0.95, 0.68, 0.52) if not _feed_tank.is_empty() else Color(0.65, 0.7, 0.6))
 
+	if _pathway_has("flow", "out"):
+		_add_label("Flow meter: %.0f gal/min.  %s" % [_flow_gpm if _water_on and not _pulling_air else 0.0, "It stopped the fill at the right amount." if _flow_stopped else "It will stop the fill at %.1f gal." % _fill_target], 12, Color(0.6, 0.85, 0.95))
 	var fill_btn := Button.new()
 	fill_btn.text = "Turn Water OFF" if _water_on else "Turn Water ON"
 	fill_btn.custom_minimum_size = Vector2(0, 44)
@@ -342,7 +450,7 @@ func _show_fill() -> void:
 			_caustic_oz_poured = 0.0        # paid for when it went into the tank
 			_caustic_dosed = true
 		elif not _caustic_dosed:
-			_caustic_pct = CipSession.standard_pct_for_temp(_temp_f)
+			_caustic_pct = CipSession.standard_pct_for_temp(_wash_f())
 		_stage = Stage.CAUSTIC
 		_show_stage()
 	, _water_gal <= 0.0)
@@ -359,7 +467,7 @@ func _show_caustic_setup() -> void:
 
 	# Mechanical — spray ball (set by the tank) + pump on/off (no flow control)
 	var water_word: String = "more water" if CipSession.sprayball_water_mult(_sprayball) > 1.01 else ("less water" if CipSession.sprayball_water_mult(_sprayball) < 0.99 else "std water")
-	_add_label("Mechanical — %s spray ball  (×%.1f speed · %s)" % [CipSession.sprayball_display(_sprayball), CipSession.mech_rate(_sprayball, true), water_word], 13, Color(0.72, 0.66, 0.95))
+	_add_label("Mechanical — %s spray ball  (×%.1f speed · %s)" % [CipSession.sprayball_display(_sprayball), CipSession.mech_rate(_sprayball, true) * _share, water_word if _share >= 1.0 else "pump gives %.0f of the %.0f gal/min it wants" % [_spray_gpm * _share, _spray_gpm]], 13, Color(0.72, 0.66, 0.95))
 	var pump_btn := Button.new()
 	pump_btn.text = "Pump: ON" if _pump_on else "Pump: OFF"
 	pump_btn.custom_minimum_size = Vector2(0, 30)
@@ -367,24 +475,33 @@ func _show_caustic_setup() -> void:
 		_pump_on = not _pump_on
 		_show_stage()
 	)
-	_content.add_child(pump_btn)
+	var gear := HBoxContainer.new()          # the pump and the next spray ball, side by side
+	gear.add_theme_constant_override("separation", 8)
+	_content.add_child(gear)
+	pump_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gear.add_child(pump_btn)
 	# Upgrade path: install a faster spray ball on this tank (persists).
 	var nxt: String = CipSession.next_sprayball(_sprayball)
 	if nxt != "":
 		var cost: float = float(CipSession.SPRAYBALL_UPGRADE_COST.get(nxt, 0.0))
-		_add_button("Upgrade → %s  ($%d · ×%.1f speed · %.0f%% water)" % [
+		var up := _add_button("Upgrade → %s  ($%d · ×%.1f speed · %.0f%% water)" % [
 			CipSession.sprayball_display(nxt), int(cost), CipSession.mech_rate(nxt, true),
 			CipSession.sprayball_water_mult(nxt) * 100.0], func():
 			_try_upgrade_sprayball(nxt, cost)
 		)
+		up.add_theme_font_size_override("font_size", 13)
+		up.reparent(gear)
 	if _upgrade_note != "":
 		_add_label(_upgrade_note, 12, Color(1.0, 0.6, 0.4))
 
 	# Temperature — from the water you charged
-	_add_label("Temperature — %.0f°F water  (×%.2f speed)" % [_temp_f, CipSession.temp_rate(_temp_f)], 13, Color(0.95, 0.68, 0.52))
+	var washes := ", washes at about %.0f°F" % _wash_f() if _pathway_has("temperature", "back") else ""
+	_add_label("Temperature — %.0f°F water%s  (×%.2f speed)" % [_temp_f, washes, CipSession.temp_rate(_wash_f())], 13, Color(0.95, 0.68, 0.52))
+	if _path > 0:
+		_add_label(_heat_text(), 12, Color(0.95, 0.78, 0.62))
 
 	# Concentration — the chemical dial (more = faster but costs more)
-	var std: float = CipSession.standard_pct_for_temp(_temp_f)
+	var std: float = CipSession.standard_pct_for_temp(_wash_f())
 	var oz: float = CipSession.target_caustic_oz(_water_gal, _caustic_pct)
 	if _premix_oz > 0.0:
 		_add_label("Chemical — %.2f%% caustic, ready mixed from the caustic tank  (std %.1f%%)" % [_caustic_pct, std], 13, Color(0.95, 0.9, 0.55))
@@ -409,7 +526,8 @@ func _show_caustic_setup() -> void:
 		, not (_pump_on and stock > 0.5))
 
 	# Step B: start the background cycle (only once charged).
-	_add_button("Start Caustic Cycle  (%d min)" % _required_minutes, func():
+	var warm: int = _heat_plan().get("warm", 0)
+	_add_button("Start Caustic Cycle  (%s%d min)" % ["%d min to warm up, then " % warm if warm > 0 else "", _required_minutes], func():
 		if not _caustic_dosed:
 			_show_stage()   # aim changed after measuring — prompt a re-measure
 			return
@@ -419,8 +537,12 @@ func _show_caustic_setup() -> void:
 			# amount, but less of it actually gets billed against stock.
 			var _cip_eff_pct: float = SkillTreeDatabase.max_effect("CellarCIP", "EFFICIENCY", "percent", SkillTreeProgress.unlocked)
 			supplies.consume_caustic(_caustic_oz_poured * (1.0 - _cip_eff_pct / 100.0))
-		_tank.start_cip_caustic(_required_minutes, _collect_inputs())
-		_toast("%s: caustic CIP started at %.2f%% — ~%d min. Runs on the clock; come back to rinse & sanitize." % [_tank.get_display_name(), _caustic_pct, _required_minutes])
+		var inputs := _collect_inputs()
+		inputs["heat"] = _heat_plan()
+		inputs["temp_f"] = _wash_f()
+		_spill()
+		_tank.start_cip_caustic(_required_minutes + warm, inputs)
+		_toast("%s: caustic CIP started at %.2f%% — ~%d min. Runs on the clock; come back to rinse & sanitize." % [_tank.get_display_name(), _caustic_pct, _required_minutes + warm])
 		cip_complete.emit()
 		_close()
 	, not (_pump_on and _caustic_dosed))
@@ -462,6 +584,9 @@ func _show_rinse() -> void:
 	_add_label("Rinse the caustic before sanitizing. Skip it and leftover caustic neutralises the acid sanitizer.", 13)
 	var cold := _tank_with(true)
 	var need: float = _fill_target if _rinse_left < 0.0 else _rinse_left
+	if _rinse_left < 0.0 and _pathway_has("turbidity", "back"):
+		need *= CLEAR_RINSE
+		_add_label("The turbidity meter on the return sees the water run clear, so the rinse stops sooner.", 12, Color(0.6, 0.85, 0.95))
 	if _rinse_left > 0.0:
 		_add_label("The cold water tank emptied part way and the pump pulled air. An empty sensor would have changed over in time.", 12, Color(1.0, 0.6, 0.4))
 	if cold.is_empty():
@@ -470,7 +595,7 @@ func _show_rinse() -> void:
 		_add_label("%.0f gal of cold water, from your cold water tank (%.0f gal in it)." % [need, float(cold["gal"])], 12, Color(0.6, 0.85, 0.95))
 	if _rinse_left < 0.0 and not _home_tank().is_empty():
 		_add_label("The caustic goes back to its tank. The meter on the return sees where it ends and the rinse water starts." if _metered()
-				else "The caustic goes back to its tank, but with no meter on the return you're guessing where it ends: some is lost and some rinse water gets in.", 12, Color(0.8, 0.72, 0.95))
+				else "The caustic goes back to its tank, but with no conductivity meter on the return you're guessing where it ends: some is lost and some rinse water gets in.", 12, Color(0.8, 0.72, 0.95))
 	_add_button("Rinse Out Caustic" if _rinse_left < 0.0 else "Finish the Rinse", func():
 		_rinse(cold, need)
 		_show_stage()
@@ -484,16 +609,35 @@ func _show_rinse() -> void:
 ## The caustic tank this clean's caustic can go back to ({} = there's none on the pathway).
 func _home_tank() -> Dictionary:
 	var works := get_node_or_null("/root/TankAutomation")
-	if _path > 0 and _did_caustic and works:
+	if _path > 0 and not _one_way and _did_caustic and works:
 		for s: Dictionary in works.tanks_on(_path):
 			if s.get("chem", "") == "caustic":
 				return s
 	return {}
 
 func _metered() -> bool:
-	return get_node("/root/TankAutomation").pathway(_path).get("meter", false)
+	return _pathway_has("conductivity", "back")
+
+## The pathway this clean is on ({} = the pump cart).
+func _pathway() -> Dictionary:
+	var works := get_node_or_null("/root/TankAutomation")
+	return works.pathway(_path) if _path > 0 and works else {}
+
+## Does this clean's pathway have a `type` meter that sees "out" (going to it) or "back"?
+func _pathway_has(type: String, what: String) -> bool:
+	var works := get_node_or_null("/root/TankAutomation")
+	if what == "back" and _one_way:
+		return false
+	return _path > 0 and works != null and CipPathway.has_meter(works.pathway(_path), type, what)
+
+## This clean pumps `gal` gallons "out" or "back" along its pathway.
+func _flowed(what: String, gal: float) -> void:
+	var works := get_node_or_null("/root/TankAutomation")
+	if _path > 0 and works and not (what == "back" and _one_way):
+		CipPathway.flowed(works.pathway(_path), what, gal)
 
 func _send_back() -> void:
+	_flowed("back", _water_gal)
 	var home := _home_tank()
 	if not home.is_empty():
 		_went_back = ChemTank.give_back(home, _water_gal, CipSession.target_caustic_oz(_water_gal, _caustic_pct), _temp_f, _metered())
@@ -504,6 +648,8 @@ func _rinse(cold: Dictionary, need: float) -> void:
 	if _rinse_left < 0.0:
 		_send_back()
 	var got: float = need if cold.is_empty() else LevelControl.take(cold, need)
+	_flowed("out", got)
+	_flowed("back", got)
 	if got < need and not LevelControl.is_guarded(cold):
 		_rinse_left = need - got
 		return
@@ -513,6 +659,9 @@ func _rinse(cold: Dictionary, need: float) -> void:
 # ── Stage 4: Sani setup ──
 func _show_sani_setup() -> void:
 	_status_label.text = "Step 4 of 4 — Sanitize (cold, no rinse)"
+	for w: Array in CipLines.valves_wrong(_path, CipLines.end_of(_tank)) if _path > 0 else []:
+		if not w[2] and CipLines.has_beer(w[0]):
+			_add_label("%s's valve is open and it's full of beer. Sanitizer would ruin it." % CipLines.name_of(w[0]), 12, Color(1.0, 0.6, 0.4))
 	if _went_back > 0.0:
 		_add_label("%.0f gal went back to the caustic tank." % _went_back, 12, Color(0.8, 0.72, 0.95))
 	_add_acid_wash()
@@ -541,6 +690,7 @@ func _show_sani_setup() -> void:
 			# CellarCIP Speed skill tree: same 5-20% cut as the caustic cycle.
 			var _cip_speed_pct: float = SkillTreeDatabase.max_effect("CellarCIP", "SPEED", "percent", SkillTreeProgress.unlocked)
 			var _sani_min: int = maxi(15, int(roundf(15.0 * (1.0 - _cip_speed_pct / 100.0))))
+			_spill()
 			_tank.start_cip_sani(_sani_min, _did_rinse)
 			_toast("%s: sanitizer running — ~%d min. It'll finish on its own." % [_tank.get_display_name(), _sani_min])
 			cip_complete.emit()
@@ -586,19 +736,27 @@ func _acid_wash(oz: float, gal: float) -> void:
 	var inputs = _tank.get("cip_inputs")
 	if inputs is Dictionary and not (inputs as Dictionary).is_empty():
 		inputs["beer_stone"] = _tank.get("beer_stone")
+	_flowed("out", gal)
+	_flowed("back", gal)
 	_acid_washed = true
 
 # ── Running view — the cycle ticks on GAME TIME in the background ──
 func _show_running(phase: String) -> void:
 	var what: String = "Caustic" if phase == "caustic_running" else "Sanitizer"
 	_status_label.text = "%s cycle running in the background" % what
-	_add_label("%s cycle running" % what, 18, Color(0.6, 0.85, 0.95))
+	var warm_left := _warm_left() if phase == "caustic_running" else 0.0
+	_add_label("Warming up" if warm_left > 0.0 else "%s cycle running" % what, 18, Color(0.6, 0.85, 0.95))
+	if warm_left > 0.0:
+		_add_label("The wash clock starts when the meter reads %.0f°F, in about %d min." % [float(_tank.cip_inputs["heat"]["to"]), ceili(warm_left)], 14, Color(0.95, 0.78, 0.62))
 	var pb := ProgressBar.new()
 	pb.min_value = 0.0; pb.max_value = 1.0
 	pb.value = _tank.cip_progress()
 	pb.custom_minimum_size = Vector2(0, 26)
 	_content.add_child(pb)
 	_add_label("About %d min left." % _tank.cip_minutes_left(), 14, Color(0.85, 0.85, 0.7))
+	var back := _coming_back(phase)
+	if back != "":
+		_add_label(back, 13, Color(0.6, 0.85, 0.95))
 	_add_label("Leave it running — it keeps going on the clock even if you head to the cave or forest. Come back when it's done.", 12, Color(0.7, 0.75, 0.6))
 	if phase == "caustic_running":
 		_add_button("Stop Cycle Early ⚠", func():
@@ -608,6 +766,67 @@ func _show_running(phase: String) -> void:
 			_stage = Stage.RINSE
 			_show_stage()
 		)
+
+## What the meters on the return see while a cycle runs ("" = there are none).
+func _coming_back(phase: String) -> String:
+	var d = _tank.get("cip_inputs")
+	if not (d is Dictionary):
+		return ""
+	_path = int(d.get("path", 0))
+	_one_way = d.get("one_way", false)
+	var caustic := phase == "caustic_running"
+	var seen: Array[String] = []
+	if caustic and _pathway_has("conductivity", "back"):
+		seen.append("%.2f%% caustic" % float(d.get("caustic_pct_target", 0.0)))
+	if _pathway_has("temperature", "back"):
+		seen.append("%.0f°F" % (_back_f(d) if caustic else COLD_F))
+	if _pathway_has("flow", "back"):
+		seen.append("%.0f gal/min" % (CipSession.spray_flow_gpm(_tank, String(d.get("sprayball", "static"))) * float(d.get("flow_share", 1.0))))
+	if _pathway_has("turbidity", "back"):
+		seen.append("cloudy" if caustic else "clear")
+	return "" if seen.is_empty() else "Coming back on pathway %d: %s." % [_path, ", ".join(seen)]
+
+## What the return reads right now, from the clean's saved inputs.
+func _back_f(d: Dictionary) -> float:
+	if not d.has("heat"):                 # started before washes had a heat plan
+		return float(d.get("temp_f", COLD_F))
+	return CipHeat.back_at(d["heat"], _ran_for())
+
+func _ran_for() -> float:
+	return maxf(float(_supplies().now_gm()) - float(_tank.cip_start_gm), 0.0)
+
+func _warm_left() -> float:
+	return _tank.cip_warm_minutes() - _ran_for()
+
+## How this wash's heat will go on its pathway ({} = the pump cart).
+func _heat_plan() -> Dictionary:
+	var works := get_node_or_null("/root/TankAutomation")
+	if _path <= 0 or _one_way or works == null:
+		return {}
+	return CipHeat.plan(works.pathway(_path), _water_gal, _temp_f, float(_tank.capacity_bbl))
+
+## How hot the wash is on the whole.
+func _wash_f() -> float:
+	var h := _heat_plan()
+	return _temp_f if h.is_empty() else CipHeat.wash_temp(h)
+
+func _heat_text() -> String:
+	if _one_way:
+		return "It goes through once, with no time to warm the tank or to heat up on the way."
+	var h := _heat_plan()
+	var p: Dictionary = get_node("/root/TankAutomation").pathway(_path)
+	if float(h["to"]) > 0.0:
+		if CipHeat.watches(p) == "out":
+			return "The wash clock starts when the meter on the outlet reads %.0f°F. The tank itself may still be cold." % float(h["to"])
+		return "It goes round until the return reads %.0f°F, then the wash clock starts." % float(h["to"])
+	if CipHeat.watches(p) != "back":
+		return "The cold tank takes heat out of it. A temperature meter on the return would show how much."
+	var text := "The cold tank takes heat out of it."
+	if CipHeat.is_watched(p):
+		return text + " It can't reach the %.0f°F you set, so the clock starts straight away." % float(p["wash_to"])
+	if CipHeat.back_at(h, CipHeat.TYPICAL_WASH) > CipSession.CAUSTIC_TEMP_HOT_CAP_F:
+		return text + " The heater is left on, and it ends up hot enough to bake dirt on."
+	return text
 
 # ── Stage 5: Result ──
 func _show_result() -> void:
@@ -693,7 +912,7 @@ func _show_result_dict(result: Dictionary) -> void:
 ## Snapshot the popup's current config into the dict the tank stores + computes.
 func _collect_inputs() -> Dictionary:
 	return {
-		"path": _path,
+		"path": _path, "one_way": _one_way, "times": _times, "flow_share": _share,
 		"water_gallons": _water_gal, "min_water_gallons": _min_water, "manway_max_gallons": _manway_max,
 		"cone_full_gallons": _cone_full,
 		"temp_f": _temp_f, "caustic_pct_target": _caustic_pct, "sprayball": _sprayball, "pump_on": _pump_on,
@@ -708,13 +927,16 @@ func _load_inputs_from_tank() -> void:
 	if not (d is Dictionary):
 		return
 	_path = int(d.get("path", 0))
+	_one_way = d.get("one_way", false)
+	_times = d.get("times", 1.0)
+	_sprayball = String(d.get("sprayball", _sprayball))
+	_apply_water_targets()
 	_water_gal = float(d.get("water_gallons", _water_gal))
 	_min_water = float(d.get("min_water_gallons", _min_water))
 	_manway_max = float(d.get("manway_max_gallons", _manway_max))
 	_cone_full = float(d.get("cone_full_gallons", _cone_full))
 	_temp_f = float(d.get("temp_f", _temp_f))
 	_caustic_pct = float(d.get("caustic_pct_target", _caustic_pct))
-	_sprayball = String(d.get("sprayball", _sprayball))
 	_pump_on = bool(d.get("pump_on", true))
 	_required_minutes = int(d.get("required_minutes", _required_minutes))
 	_caustic_run_minutes = int(d.get("caustic_run_minutes", 0))
@@ -748,18 +970,19 @@ func _launch_caustic_pour() -> void:
 	# The measuring vessel is sized ONCE per water charge (off a strong 3% dose),
 	# not off your aim — so the line MOVES as you dial more or less instead of the
 	# vessel rescaling. Small charges get a graduated cylinder; bigger tanks a pitcher.
-	var std_pct: float = CipSession.standard_pct_for_temp(_temp_f)
+	var std_pct: float = CipSession.standard_pct_for_temp(_wash_f())
 	var std_oz: float = CipSession.target_caustic_oz(_water_gal, std_pct)
 	var vessel: Dictionary = EnzymePourMinigame.pick_vessel(maxf(target_oz, CipSession.target_caustic_oz(_water_gal, VESSEL_SIZE_PCT)))
 	var cap: float = float(vessel["capacity_oz"])
 	var water: float = _water_gal
 	var ball: String = _sprayball
 	var pump: bool = _pump_on
-	var temp: float = _temp_f
+	var share: float = _share
+	var temp: float = _wash_f()
 	# Live readout: what % you've actually made + the cycle time it buys.
 	var readout := func(oz: float) -> String:
 		var pct: float = clampf(CipSession.caustic_pct_from_oz(oz, water), CipSession.CAUSTIC_PCT_MIN, CipSession.CAUSTIC_PCT_MAX)
-		var mins: int = CipSession.required_minutes_for(CipSession.mech_rate(ball, pump), CipSession.temp_rate(temp), CipSession.conc_rate(pct, std_pct))
+		var mins: int = CipSession.required_minutes_for(CipSession.mech_rate(ball, pump) * share, CipSession.temp_rate(temp), CipSession.conc_rate(pct, std_pct))
 		return "≈ %.2f%% caustic · %d min cycle" % [CipSession.caustic_pct_from_oz(oz, water), mins]
 	var mg = EnzymePourMinigame.new()
 	mg.name = "CipCausticPour"
@@ -801,10 +1024,14 @@ func _launch_caustic_pour() -> void:
 ## throws more water → needs more; a gamma jet less).
 func _apply_water_targets() -> void:
 	_spray_gpm = CipSession.spray_flow_gpm(_tank, _sprayball)
-	_min_water = CipSession.min_water_for_tank(_tank, _sprayball)
-	_fill_target = CipSession.fill_target_for_tank(_tank, _sprayball)
-	_cone_full = CipSession.cone_full_for_tank(_tank)
-	_manway_max = CipSession.manway_max_for_tank(_tank)
+	var pump := CipPump.of(_pathway())
+	_share = CipPump.share(_pathway(), _spray_gpm)
+	var held := CipSession.hose_holdup_gal(_tank)
+	var sump: float = _share * float(pump["sump"])      # a slower pump, or one that doesn't mind air, wants less depth
+	_min_water = (held + (CipSession.min_water_for_tank(_tank, _sprayball) - held) * sump) * _times
+	_fill_target = (held + (CipSession.fill_target_for_tank(_tank, _sprayball) - held) * sump) * _times
+	_cone_full = CipSession.cone_full_for_tank(_tank) * _times
+	_manway_max = CipSession.manway_max_for_tank(_tank) * _times
 
 ## Buy + install a better spray ball on this tank (capital upgrade).
 func _try_upgrade_sprayball(tier: String, cost: float) -> void:
@@ -822,9 +1049,9 @@ func _try_upgrade_sprayball(tier: String, cost: float) -> void:
 
 ## Recompute the required caustic minutes from the three set factors.
 func _recalc_time() -> void:
-	var std: float = CipSession.standard_pct_for_temp(_temp_f)
-	var mech: float = CipSession.mech_rate(_sprayball, _pump_on)
-	var tr: float = CipSession.temp_rate(_temp_f)
+	var std: float = CipSession.standard_pct_for_temp(_wash_f())
+	var mech: float = CipSession.mech_rate(_sprayball, _pump_on) * _share
+	var tr: float = CipSession.temp_rate(_wash_f())
 	var cr: float = CipSession.conc_rate(_caustic_pct, std)
 	_required_minutes = CipSession.required_minutes_for(mech, tr, cr)
 
@@ -838,11 +1065,11 @@ func _update_time_label() -> void:
 
 # Normalised factor fills for the Sinner's-circle widget (0–1).
 func mech_norm() -> float:
-	return clampf(CipSession.mech_rate(_sprayball, _pump_on) / 2.0, 0.0, 1.0)
+	return clampf(CipSession.mech_rate(_sprayball, _pump_on) * _share / 2.0, 0.0, 1.0)
 func temp_norm() -> float:
-	return clampf(CipSession.temp_rate(_temp_f) / 3.0, 0.0, 1.0)
+	return clampf(CipSession.temp_rate(_wash_f()) / 3.0, 0.0, 1.0)
 func conc_norm() -> float:
-	return clampf(CipSession.conc_rate(_caustic_pct, CipSession.standard_pct_for_temp(_temp_f)) / 2.0, 0.0, 1.0)
+	return clampf(CipSession.conc_rate(_caustic_pct, CipSession.standard_pct_for_temp(_wash_f())) / 2.0, 0.0, 1.0)
 func time_norm() -> float:
 	var span: float = float(CipSession.MAX_CIP_MINUTES - CipSession.MIN_CIP_MINUTES)
 	return clampf(float(CipSession.MAX_CIP_MINUTES - _required_minutes) / maxf(span, 1.0), 0.0, 1.0)
@@ -860,12 +1087,17 @@ func _process(_delta: float) -> void:
 		elif not _feed_tank.is_empty():
 			got = LevelControl.take(_feed_tank, want)
 		_water_gal += got
+		_flowed("out", got)
 		if got < want and not _pulling_air:      # the tank ran out part way
 			_feed_ran_out = true
-			_pulling_air = not LevelControl.is_guarded(_feed_tank)
+			_pulling_air = not LevelControl.is_guarded(_feed_tank) and not _pathway_has("flow", "out")
 			if _from_caustic and not _pulling_air:
 				_water_on = false      # plain water would thin it, so that's the player's call
 			_show_stage()          # an empty sensor changes over to the next source by itself
+		if _pathway_has("flow", "out") and not _flow_stopped and _water_gal >= _fill_target:
+			_flow_stopped = true       # once: after that it's the player's call
+			_water_on = false
+			_show_stage()
 		# Water can't rise past the manway — it pours out the door instead.
 		if _water_gal >= _manway_max:
 			_water_gal = _manway_max
@@ -889,11 +1121,11 @@ func _pick_water_source() -> void:
 		_feed_tank = _chem_tank("caustic")
 		if not _feed_tank.is_empty():
 			_temp_f = _feed_tank["temp"]
-			_flow_gpm = CipSession.TANK_FLOW_GPM
+			_flow_gpm = minf(CipSession.TANK_FLOW_GPM, CipPump.of(_pathway())["gpm"])
 			return
 		_from_caustic = false      # used up: the rest is plain water off the line
 	_feed_tank = _tank_with(_temp_f <= COLD_F) if _temp_f <= COLD_F or _temp_f >= HOT_F else {}
-	_flow_gpm = CipSession.water_flow_gpm() if _feed_tank.is_empty() else CipSession.TANK_FLOW_GPM
+	_flow_gpm = CipSession.water_flow_gpm() if _feed_tank.is_empty() else minf(CipSession.TANK_FLOW_GPM, CipPump.of(_pathway())["gpm"])
 
 func _tank_with(cold: bool) -> Dictionary:
 	var works := get_node_or_null("/root/TankAutomation")
@@ -909,7 +1141,7 @@ func _source_text() -> String:
 		var strength := "the meter reads %.2f%%" % read if read >= 0.0 else "nothing reads its strength"
 		if _pulling_air:
 			return "Your caustic tank is empty and the pump is pulling air. Turn the water off. An empty sensor would have caught this."
-		return "From your caustic tank: %.0f gal in it at %.0f°F, and %s." % [float(_feed_tank["gal"]), float(_feed_tank["temp"]), strength]
+		return "From your caustic tank: %.0f gal in it. %s, and %s." % [float(_feed_tank["gal"]), ChemTank.heat_text(_feed_tank), strength]
 	var kind := "cold" if _temp_f <= COLD_F else "hot"
 	if _pulling_air:
 		return "Your %s water tank is empty and the pump is pulling air. Turn the water off. An empty sensor would have caught this." % kind
@@ -1003,7 +1235,7 @@ class CipTankView extends Control:
 		draw_colored_polygon(prof, shell)
 
 		# Water — the true level for the gallons charged.
-		var lvl_ft: float = CipSession.level_for_gal(g, cip._water_gal)
+		var lvl_ft: float = CipSession.level_for_gal(g, cip._water_gal / cip._times)
 		if cip._water_gal > 0.05:
 			var water_col: Color = Color(0.24, 0.52, 0.85, 0.9)
 			if cip._temp_f >= 130.0:
@@ -1026,7 +1258,7 @@ class CipTankView extends Control:
 			[cip._cone_full, "cone full %.0f" % cip._cone_full, Color(0.95, 0.8, 0.45), 1],
 		]
 		for L in lines:
-			var ly: float = cone_tip - CipSession.level_for_gal(g, float(L[0])) * px_ft
+			var ly: float = cone_tip - CipSession.level_for_gal(g, float(L[0]) / cip._times) * px_ft
 			if ly < body_top:
 				continue
 			var lhw: float = _half_w((cone_tip - ly) / px_ft, r_ft, bh_ft, is_cone) * px_ft
@@ -1038,7 +1270,7 @@ class CipTankView extends Control:
 				draw_string(font, Vector2(cx + hw + 8, ly + 4), String(L[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, L[2])
 
 		# Manway — a side door just above the cone, or (5 BBL) a hatch on top.
-		var mw_y: float = cone_tip - CipSession.level_for_gal(g, cip._manway_max) * px_ft
+		var mw_y: float = cone_tip - CipSession.level_for_gal(g, cip._manway_max / cip._times) * px_ft
 		if not bool(g["top_manway"]) and mw_y >= body_top + 12.0:
 			draw_line(Vector2(cx - hw - 4, mw_y), Vector2(cx + hw + 4, mw_y), Color(1.0, 0.55, 0.35), 1.5)
 			draw_string(font, Vector2(cx + hw + 8, mw_y + 4), "manway", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.6, 0.4))
@@ -1107,7 +1339,7 @@ class CipTankView extends Control:
 		var px_ft: float = (2.0 * R) / float(g["dia_ft"])
 		var bottom_y: float = c.y + R
 		_ellipse(c, R, R, Color(0.20, 0.22, 0.26, 1.0))
-		var lvl: float = CipSession.level_for_gal(g, cip._water_gal)
+		var lvl: float = CipSession.level_for_gal(g, cip._water_gal / cip._times)
 		if cip._water_gal > 0.05:
 			var sy: float = bottom_y - lvl * px_ft
 			var pts := PackedVector2Array()
@@ -1117,7 +1349,7 @@ class CipTankView extends Control:
 				pts.append(Vector2(p.x, maxf(p.y, sy)))
 			draw_colored_polygon(pts, Color(0.24, 0.52, 0.85, 0.9))
 		for L in [[cip._min_water, "prime", Color(0.62, 0.68, 0.55)], [cip._fill_target, "aim", Color(0.5, 0.9, 0.5)], [cip._manway_max, "manway", Color(1.0, 0.55, 0.35)]]:
-			var ly: float = bottom_y - CipSession.level_for_gal(g, float(L[0])) * px_ft
+			var ly: float = bottom_y - CipSession.level_for_gal(g, float(L[0]) / cip._times) * px_ft
 			var dy: float = ly - c.y
 			var hw: float = sqrt(maxf(R * R - dy * dy, 0.0))
 			draw_line(Vector2(c.x - hw - 4, ly), Vector2(c.x + hw + 4, ly), L[2], 1.5)

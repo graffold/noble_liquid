@@ -348,6 +348,9 @@ func _pass() -> void:
 			p.look_at_machine("filler")
 			return p)
 	for k in ["Bottler", "CanLine"]: current_scene.find_child(k, true, false).set_broken({})
+	await _run("connect a cleaning pathway", "res://scripts/automation/cip_connect_menu.gd", func():
+		load("res://scripts/automation/cip_connect_menu.gd").open(["cip_pathway", 0.0, 0.0, false, {"pathway": 1}])
+		return current_scene.get_node("CipConnectMenu"))
 	for page in ["filler", "unload", "labeler", "packer", "belt0", "belt2", "ways down", "crew"]:
 		await _run("set up your own bottling line: " + page, "res://scripts/brewing/own_line_menu.gd", func():
 			var pl = current_scene.find_child("Bottler", true, false)

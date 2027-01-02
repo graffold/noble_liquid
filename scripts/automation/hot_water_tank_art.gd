@@ -17,6 +17,9 @@ const DRAIN := Vector3(0.10, -0.45, 0.22)
 # a pathway's ends and its number plate
 const PATH_OUT := Vector3(0.95, -0.08, 0.98)
 const PATH_BACK := Vector3(0.95, -0.08, 0.58)
+const PIPE_FROM := -0.26       # the stretch of either pipe a meter can slide along
+const PIPE_TO := 0.66
+const METER_AT := 0.02         # where the meters are rendered
 const PLATE := Vector3(0.0, 0.04, 1.33)
 const WATER := Color(0.36, 0.68, 0.92)
 
@@ -45,10 +48,21 @@ static func sensor_spot(at: float) -> Vector2:
 static func height_at(y: float) -> float:
 	return (sensor_spot(0.0).y - y) / (GLASS_TALL * UP_PX)
 
-func _put(n: String, up := 0.0) -> void:
+static func _along(m: Dictionary) -> float:
+	return lerpf(PIPE_FROM, PIPE_TO, float(m["at"]))
+
+## Where a pathway's meter is, and back again: which pipe a point is nearest, and how far along.
+static func meter_spot(m: Dictionary) -> Vector2:
+	return spot(Vector3(_along(m), PATH_OUT.y, PATH_OUT.z if m["pipe"] == "out" else PATH_BACK.z))
+
+static func pipe_at(p: Vector2) -> Dictionary:
+	var halfway := (spot(PATH_OUT).y + spot(PATH_BACK).y) * 0.5
+	return {"pipe": "out" if p.y < halfway else "back", "at": clampf(inverse_lerp(PIPE_FROM, PIPE_TO, p.x / FLOOR_PX), 0.0, 1.0)}
+
+func _put(n: String, up := 0.0, along := 0.0) -> void:
 	var t := _pic(n)
 	var size := t.get_size() * PIC_SCALE
-	draw_texture_rect(t, Rect2(-size * 0.5 - Vector2(0, up * UP_PX), size), false)
+	draw_texture_rect(t, Rect2(-size * 0.5 + Vector2(along * FLOOR_PX, -up * UP_PX), size), false)
 
 func _draw() -> void:
 	if state.is_empty():
@@ -63,7 +77,7 @@ func _draw() -> void:
 	draw_rect(Rect2(foot.x - 1.2, foot.y - tall, 2.4, tall), WATER)
 	for part: String in ChemTank.PARTS:
 		if state.get(part, false):
-			_put("part_" + part)
+			_put("part_" + part + ("_" + state["doser_pump"] if part == "doser" and state["doser_pump"] != "diaphragm" else ""))
 	if state["valve"]:
 		_put("part_valve")
 	if state["box"]:
@@ -84,10 +98,15 @@ func _draw() -> void:
 func _draw_pathway() -> void:
 	if with_tank:
 		_put("pathway_big")
+	if state["pump"] != CipPump.OWN:         # its own one is in the picture; these cover it
+		_put("part_pump_" + state["pump"])
 	if state["bypass"]:
 		_put("part_bypass")
-	if state["meter"]:
-		_put("part_return_meter")
+	for part: String in ["heater", "box"]:
+		if state.get(part, false):
+			_put("part_path_" + part)
+	for m: Dictionary in state["meters"]:
+		_put(CipPathway.METERS[m["type"]]["pic"], (PATH_OUT.z if m["pipe"] == "out" else PATH_BACK.z) - PATH_BACK.z, _along(m) - METER_AT)
 	# its number, the right way round on a flipped one too
 	draw_set_transform(spot(PLATE), 0.0, Vector2(0.125 * signf(scale.x), 0.125))
 	draw_string(NLStyle.title_font(), Vector2(-40, 22), str(state["pathway"]), HORIZONTAL_ALIGNMENT_CENTER, 80, 60, Color(0.12, 0.2, 0.32))
