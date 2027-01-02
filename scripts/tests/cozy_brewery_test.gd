@@ -25,7 +25,7 @@ func _go() -> void:
 	for i in 4:
 		await physics_frame
 	var gear := get_nodes_in_group("cellar_gear").size()
-	_check(gear == load("res://scripts/core/cozy_brewery.gd").GEAR.size(), "all the gear is set out (%d)" % gear)
+	_check(gear == load("res://scripts/core/cozy_brewery.gd").GEAR.size() + 1, "all the gear is set out, and the supply rack (%d)" % gear)
 	var spots := _walk_everywhere(player, Vector2(520, 600))
 	var bad: Array = []
 	for t in fvs:

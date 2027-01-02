@@ -63,6 +63,7 @@ func _go() -> void:
 	_sums()
 	var Gear = load("res://scripts/brewing/cellar_gear.gd")
 	var fm := root.get_node("FixtureMover")
+	fm.supplies = {"set_out": true}                   # the gear list is this test's own: no supply rack in it
 	var cs := root.get_node("CipSupplies")
 	root.get_node("SaveSystem").active_slot = -1
 	_check(load("res://scripts/data/crafting_recipe_database.gd").find_recipe("metal", "pipe_heater") != null, "the metal shop makes the pipe heater")
