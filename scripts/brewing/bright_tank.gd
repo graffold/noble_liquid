@@ -269,6 +269,7 @@ const CIP_SEE := 0.42                         # shell fade while a stage runs
 var cip_phase: String = "idle"                # idle | caustic_running | caustic_done | sani_running
 var cip_start_gm: float = 0.0
 var cip_end_gm: float = 0.0
+var meters: Array = []           # fitted on the tank (PipeMeters)
 var cip_inputs: Dictionary = {}
 var last_cip_result: Dictionary = {}
 var last_cip_band: String = ""
@@ -800,6 +801,7 @@ func get_save_data() -> Dictionary:
 		"cip_start_gm": cip_start_gm,
 		"cip_end_gm": cip_end_gm,
 		"cip_inputs": cip_inputs.duplicate(true),
+		"meters": meters.duplicate(true),
 		"last_cip_result": last_cip_result.duplicate(true),
 		"last_cip_band": last_cip_band,
 		"pending_infection_chance": pending_infection_chance,
@@ -848,6 +850,8 @@ func load_save_data(data: Dictionary) -> void:
 	cip_start_gm        = float(data.get("cip_start_gm", 0.0))
 	cip_end_gm          = float(data.get("cip_end_gm", 0.0))
 	cip_inputs          = data.get("cip_inputs", {})
+	meters = PipeMeters.from_save(data.get("meters", []))
+	PipeMeters.show_on.call_deferred(self)
 	last_cip_result     = data.get("last_cip_result", {})
 	last_cip_band       = str(data.get("last_cip_band", ""))
 	pending_infection_chance = float(data.get("pending_infection_chance", 0.0))
