@@ -289,6 +289,20 @@ def pump_diaphragm():
     return SIZE
 
 
+def pump_centrifugal():
+    """A centrifugal pump for a pipe (PipePump): a round steel housing with a fan in it, and a blue motor."""
+    st, d = g.steel(), g.dsteel()
+    g.cyl((-.52, -.14, .28), (-.40, -.14, .28), .17, st, bev=.03)
+    g.cyl((-.60, -.14, .28), (-.52, -.14, .28), .06, st, bev=.01)
+    g.cyl((-.46, -.14, .42), (-.46, -.14, .52), .05, st, bev=.01)
+    g.cyl((-.40, -.14, .28), (-.32, -.14, .28), .11, d, bev=.01)
+    g.cyl((-.32, -.14, .28), (.00, -.14, .28), .135, g.blue(), bev=.03)
+    for x in (-.24, -.17, -.10):
+        g.cyl((x - .012, -.14, .28), (x + .012, -.14, .28), .145, g.blue(), bev=.005)
+    g.cyl((.00, -.14, .28), (.03, -.14, .28), .10, d, bev=.01)
+    return SIZE
+
+
 def doser_lobe():
     x, y = jug()
     g.box((x - .05, y, .38), (.14, .16, .16), g.steel(), .02)
@@ -396,7 +410,7 @@ if __name__ == "__main__":
         big("pathway_big", pathway, True)
         soften(g.GEAR / "cip_pathway.png")
         soften(OUT / "pathway_big.png")
-    for f in (valve, control_box, sensor, empty_sensor, radar, doser, doser_lobe, doser_centrifugal, pump_lobe, pump_diaphragm, heater, bypass, path_heater, path_box, return_meter, temp_meter, flow_meter, turb_meter):
+    for f in (valve, control_box, sensor, empty_sensor, radar, doser, doser_lobe, doser_centrifugal, pump_centrifugal, pump_lobe, pump_diaphragm, heater, bypass, path_heater, path_box, return_meter, temp_meter, flow_meter, turb_meter):
         if not want or f.__name__ in want:
             big("part_" + f.__name__, f, False)
     for loop in LOOPS:

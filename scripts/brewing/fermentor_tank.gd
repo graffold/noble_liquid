@@ -1541,20 +1541,24 @@ func transfer_to_bright_tank(bbt = null) -> Dictionary:
 ## Prepare beer data for filtering. Does NOT empty the FV — beer stays in the tank
 ## and drains gradually as the filter pulls it out each hour.
 ## Returns { "batch_data": Dictionary, "turbidity_factors": TurbidityFactors } or empty.
-func transfer_to_filter() -> Dictionary:
+## A control panel's run (`by_panel`) moves the beer through the pipe itself, and can stop and go
+## on later: the hops take their share only once.
+func transfer_to_filter(by_panel := false) -> Dictionary:
 	if state != FermentorState.READY:
 		return {}
 
 	# ── Hop Yield Loss ──
 	var hop_load_lb_bbl := HopYield.calculate_hop_load_lb_per_bbl(total_hop_oz, current_bbl)
-	var hop_yield_pct := HopYield.calculate_yield(hop_load_lb_bbl, true)
+	var hop_yield_pct := 1.0 if batch_data.get("filter_begun", false) else HopYield.calculate_yield(hop_load_lb_bbl, true)
+	if by_panel:
+		batch_data["filter_begun"] = true
 	var volume_after_hop_loss_bbl := current_bbl * hop_yield_pct
 	# Apply hop loss to the FV immediately (trub stays behind)
 	current_bbl = volume_after_hop_loss_bbl
 	print("[FermentorTank] Starting filter — Hop yield: %.1f lb/bbl → %.1f%% yield (%.1f BBL available)" % [
 		hop_load_lb_bbl, hop_yield_pct * 100.0, current_bbl])
 
-	if HardPipe.beer_from(self, null, volume_after_hop_loss_bbl * 31.0):
+	if not by_panel and HardPipe.beer_from(self, null, volume_after_hop_loss_bbl * 31.0):
 		_catch_from_pipe()
 	var batch := _beer_facts(volume_after_hop_loss_bbl, hop_yield_pct, hop_load_lb_bbl)
 
