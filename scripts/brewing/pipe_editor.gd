@@ -219,6 +219,21 @@ static func _as_was(was: ConnectablePart, pieces: Array) -> void:
 		p.welded = was.welded
 		p.soil = was.soil
 		p.clean_at = was.clean_at
+		p.holds = was.holds.duplicate()
+
+## The meters on `parts` move to the piece that takes their place (one of each kind fits there).
+static func _lift_meters(parts: Array) -> Array:
+	var up := []
+	for p: ConnectablePart in parts:
+		for m: Dictionary in p.meters.duplicate():
+			if not up.any(func(u: Dictionary) -> bool: return u["type"] == m["type"]):
+				up.append(m)
+				p.meters.erase(m)
+	return up
+
+static func _set_meters(part: ConnectablePart, up: Array) -> void:
+	part.meters = up
+	PipeMeters.show_on(part)
 
 # ─── Insert ───────────────────────────────────────────────────────────────
 
@@ -258,11 +273,13 @@ static func insert_on_pipe(pipe, point: Vector2, key: String, branch: Vector2 = 
 	var scene: Node = pipe.get_parent()
 	if pipe.welded and not HardPipe.pay(2):
 		return {"ok": false, "msg": "You can't afford the welding rods."}
+	var up := _lift_meters([pipe])
 	_take_out(pipe)
 	var part := _spawn(scene, key, o, c, 0.0, false)
 	var left := _spawn_run(scene, e0, c + pp[ia])
 	var right := _spawn_run(scene, c + pp[ib], e1)
 	_as_was(pipe, [part, left, right])
+	_set_meters(left, up)
 	_wire_later(tree, [
 		[left, 0, nb[0]],
 		[left, 1, {"part": part, "port": ia}],
@@ -333,9 +350,11 @@ static func swap_part(part: ConnectablePart, key: String, free: bool = false) ->
 	var was_open: bool = part.is_open
 	if part.welded and not HardPipe.pay(joins.size()):
 		return {"ok": false, "msg": "You can't afford the welding rods."}
+	var up := [] if key == "butterfly_valve" else _lift_meters([part])
 	_take_out(part)
 	var np := _spawn(scene, key, o, c, 0.0, free)
 	_as_was(part, [np])
+	_set_meters(np, up)
 	if not caps_new.is_empty():
 		np.set_meta("capped_ports", caps_new)
 	if PartsDatabase.get_part_by_key(key).can_open_close and PartsDatabase.get_part_by_key(part.part_key).can_open_close:
@@ -411,6 +430,7 @@ static func remove_part(part: ConnectablePart) -> Dictionary:
 		var eb: Vector2 = gport(pb, fb)
 		if part.welded and not HardPipe.pay(1):
 			return {"ok": false, "msg": "You can't afford the welding rods."}
+		var up := _lift_meters([pa, pb, part])
 		_take_out(part)
 		_take_out(pa)
 		_take_out(pb)
@@ -418,6 +438,7 @@ static func remove_part(part: ConnectablePart) -> Dictionary:
 		var last: Vector2 = eb if first == ea else ea
 		var run := _spawn_run(scene, first, last)
 		_as_was(part, [run])
+		_set_meters(run, up)
 		_wire_later(tree, [
 			[run, 0, na if first == ea else nb2],
 			[run, 1, nb2 if first == ea else na],

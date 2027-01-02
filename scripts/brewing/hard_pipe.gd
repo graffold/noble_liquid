@@ -120,6 +120,7 @@ static func weld(parts: Array[ConnectablePart]) -> Dictionary:
 ## An automatic valve's works come off in one piece. Laid pipe (free_part) never came out of
 ## the stock one by one, so it only goes back if `laid_too`.
 static func put_away(part: ConnectablePart, laid_too := false) -> void:
+	PipeMeters.take_all_off(part)
 	if part.auto:
 		_root().get_node("CraftingInventory").add(AUTO_VALVE["item"])
 	if part.free_part and (part.welded or not laid_too):
@@ -138,8 +139,8 @@ static func being_cleaned(part: ConnectablePart) -> bool:
 	return part.soil and part.clean_at > _now()
 
 ## Beer runs from the parts in `from` as far as the open valves let it. Returns whether any of
-## the welded pipe was dirty (or had a clean going on in it).
-static func beer_through(from: Array) -> bool:
+## the welded pipe was dirty (or had a clean going on in it). `gal` go past the flow meters.
+static func beer_through(from: Array, what: Dictionary, gal: float) -> bool:
 	var was_dirty := false
 	var wet: Array[ConnectablePart] = []
 	wet.assign(from.filter(func(p: Variant) -> bool: return is_instance_valid(p) and p is ConnectablePart))
@@ -155,14 +156,18 @@ static func beer_through(from: Array) -> bool:
 			for n in neighbours(p):
 				if not wet.has(n):
 					wet.append(n)
+	PipeMeters.fill(wet, what)
+	PipeMeters.flowed(washed_by(wet, null, false).filter(func(p: ConnectablePart) -> bool: return p.allows_flow()), gal)
 	return was_dirty
 
 ## Beer leaves `tank` for `to` (null = wherever its pipe goes). Returns whether it picked up dirt.
-static func beer_from(tank: Node, to: Node = null) -> bool:
+static func beer_from(tank: Node, to: Node = null, gal := 0.0) -> bool:
 	var parts := PipeAutoRouter.parts_on_tank(tank)
 	if to != null and not parts.any(func(p: ConnectablePart) -> bool: return tank_on(p) == to):
 		return false                           # it goes by hose
-	return beer_through(PipeAutoRouter._attached_parts(parts, tank))
+	var beer := PipeMeters.in_tank(tank)
+	return beer_through(PipeAutoRouter._attached_parts(parts, tank),
+			PipeMeters.fluid("beer", beer.get("temp", PipeMeters.BBT_F), beer.get("cloudy", -1.0)), gal)
 
 # ─── Pipe CIP ────────────────────────────────────────────────────────────────
 #
@@ -186,11 +191,11 @@ static func _ways_out(part: ConnectablePart) -> int:
 	return n
 
 ## The parts of `line` a wash goes through: by itself, or out of `tank` with that tank's CIP.
-## It opens the line ends, and the tank's own valve.
-static func washed_by(line: Array[ConnectablePart], tank: Node = null) -> Array[ConnectablePart]:
+## It opens the line ends (unless not `ends`), and the tank's own valve.
+static func washed_by(line: Array[ConnectablePart], tank: Node = null, ends := true) -> Array[ConnectablePart]:
 	var flows := {}                            # part → its ways out
 	for p in line:
-		if p.allows_flow() or is_line_end(p) or (tank != null and tank_on(p) == tank):
+		if p.allows_flow() or (ends and is_line_end(p)) or (tank != null and tank_on(p) == tank):
 			flows[p] = _ways_out(p)
 	var in_flow := func(p: ConnectablePart) -> bool: return flows.has(p)
 	var again := true
@@ -264,6 +269,8 @@ static func clean(line: Array[ConnectablePart]) -> Dictionary:
 	for p in washed:
 		if p.soil:
 			p.clean_at = done
+	PipeMeters.fill(washed, PipeMeters.fluid("caustic", 140.0))
+	PipeMeters.flowed(washed, need["gal"])
 	cs.set_cip_status(LINE_ID + line[0].part_id, "Welded pipe", "caustic_running", _now(), done, by, need["gal"] / CLEAN_MINUTES)
 	return {"ok": true, "msg": "%s is washing the line. It takes %d minutes.%s%s" % ["Pathway %d" % by if by > 0 else "The pump cart",
 			int(CLEAN_MINUTES), _stays_dirty(line, washed), spill(washed)]}
@@ -301,6 +308,7 @@ static func washed(part_ids: Array, result: Dictionary) -> void:
 		if part_ids.has(p.part_id) or part_ids.has(float(p.part_id)):      # a save turns them into floats
 			p.soil = false
 			p.clean_at = 0.0
+			p.holds = PipeMeters.fluid("water", PipeMeters.ROOM_F)
 
 ## Lines whose wash is over let go of their pathway (TankAutomation, on the game clock).
 static func finish_cleans() -> void:

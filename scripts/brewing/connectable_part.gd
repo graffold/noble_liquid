@@ -50,6 +50,9 @@ var welded: bool = false
 var auto: bool = false
 var soil: bool = false
 var clean_at: float = 0.0
+## What stands in it, and the meters fitted on it (PipeMeters)
+var holds: Dictionary = {}
+var meters: Array = []
 
 ## This part's internal liquid volume in gallons, honoring length_ft_override.
 func flow_volume_gal() -> float:
@@ -937,6 +940,8 @@ func get_save_data() -> Dictionary:
 		"auto": auto,
 		"soil": soil,
 		"clean_at": clean_at,
+		"holds": holds.duplicate(),
+		"meters": meters.duplicate(true),
 	}
 
 ## Which of this part's ports are plugged into a tank / vessel (via HoseSystem),
@@ -982,6 +987,9 @@ func load_save_data(data: Dictionary) -> void:
 	auto = bool(data.get("auto", false))
 	soil = bool(data.get("soil", false))
 	clean_at = float(data.get("clean_at", 0.0))
+	holds = data.get("holds", {})
+	meters = PipeMeters.from_save(data.get("meters", []))
+	PipeMeters.show_on(self)
 	if data.has("orientation") and get("orientation") != null:
 		set("orientation", int(data["orientation"]))
 	if data.has("span_px") and get("span_px") != null:

@@ -659,6 +659,7 @@ var last_cip_band: String = ""              # "proper"/"marginal"/"poor"/"skippe
 var cip_phase: String = "idle"      # idle | caustic_running | caustic_done | sani_running
 var cip_start_gm: float = 0.0       # absolute game-minute the current cycle started
 var cip_end_gm: float = 0.0         # absolute game-minute it finishes
+var meters: Array = []           # fitted on the tank (PipeMeters)
 var cip_inputs: Dictionary = {}     # accumulated CipSession config, computed into a result at the end
 var last_cip_result: Dictionary = {} # set when a CIP finishes so the popup can show the outcome once
 
@@ -1506,7 +1507,7 @@ func transfer_to_bright_tank(bbt = null) -> Dictionary:
 		if _gm and _gm.has_method("show_toast"):
 			_gm.show_toast("Lost %.1f gal to the header dead-leg on transfer — isolate the run past the tank." % _dead_leg_gal, 4.0)
 
-	if HardPipe.beer_from(self, bbt):
+	if HardPipe.beer_from(self, bbt, volume_after_hop_loss_bbl * 31.0):
 		_catch_from_pipe()
 	var batch := _beer_facts(volume_after_hop_loss_bbl, hop_yield_pct, hop_load_lb_bbl)
 
@@ -1553,7 +1554,7 @@ func transfer_to_filter() -> Dictionary:
 	print("[FermentorTank] Starting filter — Hop yield: %.1f lb/bbl → %.1f%% yield (%.1f BBL available)" % [
 		hop_load_lb_bbl, hop_yield_pct * 100.0, current_bbl])
 
-	if HardPipe.beer_from(self):
+	if HardPipe.beer_from(self, null, volume_after_hop_loss_bbl * 31.0):
 		_catch_from_pipe()
 	var batch := _beer_facts(volume_after_hop_loss_bbl, hop_yield_pct, hop_load_lb_bbl)
 
@@ -1572,6 +1573,14 @@ func transfer_to_filter() -> Dictionary:
 	# FV stays in FILTERING state — beer drains gradually
 	state = FermentorState.FILTERING
 	return { "batch_data": batch, "turbidity_factors": turbidity }
+
+## How cloudy the beer is, 0 … 1 (a turbidity meter's reading). While it ferments the yeast
+## is all through it.
+func cloudiness() -> float:
+	if state == FermentorState.FERMENTING:
+		return 0.95
+	return FilteringSystem.calculate_incoming_turbidity(grain_bill, total_hop_oz, dry_hop_oz,
+			batch_data.get("yeast_family", 0), conditioning_days, is_lager).incoming_turbidity
 
 ## Called by the filter each hour to drain beer from this FV.
 ## Returns the actual BBL drained (may be less than requested if tank is nearly empty).
@@ -2233,6 +2242,7 @@ func get_save_data() -> Dictionary:
 		"cip_start_gm": cip_start_gm,
 		"cip_end_gm": cip_end_gm,
 		"cip_inputs": cip_inputs.duplicate(true),
+		"meters": meters.duplicate(true),
 		"_fermentation_start_hour": _fermentation_start_hour,
 		"_total_hours_fermenting": _total_hours_fermenting,
 		"_yeast_off_flavor_burden": _yeast_off_flavor_burden,
@@ -2312,6 +2322,8 @@ func load_save_data(data: Dictionary) -> void:
 	cip_start_gm        = float(data.get("cip_start_gm", 0.0))
 	cip_end_gm          = float(data.get("cip_end_gm", 0.0))
 	cip_inputs          = data.get("cip_inputs", {})
+	meters = PipeMeters.from_save(data.get("meters", []))
+	PipeMeters.show_on.call_deferred(self)
 	# Catch up a background CIP that finished while this tank's scene was unloaded
 	# (player was in the cave/forest, or slept). Deferred so autoloads are ready.
 	if cip_phase == "caustic_running" or cip_phase == "sani_running":

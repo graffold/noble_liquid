@@ -48,6 +48,8 @@ var _layer: CanvasLayer
 var _status: Label
 var _connect_btn: Button
 var _way_btn: Button
+var _meter_btn: Button
+var _menu_tank: Node = null              # the menu is for this tank, not for a part
 var _way: Array[ConnectablePart] = []     # the pipe between two picked tanks that are joined already
 
 ## Open plumbing mode in the current scene (only one at a time). `first` =
@@ -121,6 +123,10 @@ func _build_ui() -> void:
 	_way_btn.text = "Open the way"
 	_way_btn.pressed.connect(_open_way)
 	hb.add_child(_way_btn)
+	_meter_btn = Button.new()
+	_meter_btn.text = "Meters"
+	_meter_btn.pressed.connect(_open_tank_menu)
+	hb.add_child(_meter_btn)
 	var clear := Button.new()
 	clear.text = "Clear"
 	clear.pressed.connect(func(): _picked.clear(); _refresh())
@@ -154,6 +160,7 @@ func _refresh() -> void:
 	if _way_btn != null:
 		_way_btn.visible = not _way.is_empty()
 		_way_btn.disabled = HardPipe.valves_wrong(_way).is_empty()
+		_meter_btn.visible = _picked.size() == 1 and "meters" in _picked[0].get_parent()
 	if _status != null:
 		var names: Array = []
 		for v in _picked:
@@ -282,6 +289,7 @@ func _connect() -> void:
 
 func _open_part_menu(part: ConnectablePart, wp: Vector2, screen: Vector2) -> void:
 	_menu_part = part
+	_menu_tank = null
 	_menu_point = wp
 	_menu.clear()
 	_menu_actions.clear()
@@ -314,6 +322,8 @@ func _open_part_menu(part: ConnectablePart, wp: Vector2, screen: Vector2) -> voi
 			var why: String = PipeEditor.remove_blocker(part)
 			_menu_item(("Cut it out (it's lost)" if part.welded else "Remove") if why == "" else "Remove — %s" % why, {"do": "remove"}, "", why == "")
 	_hard_pipe_items(part)
+	if not part._is_valve_part():
+		_meter_items(part)
 	_menu.reset_size()
 	_menu.position = Vector2i(screen)
 	_menu.popup()
@@ -344,6 +354,27 @@ func _hard_pipe_items(part: ConnectablePart) -> void:
 	elif HardPipe.can_fit_auto(part):
 		_menu_item("Make the valve automatic (weld it in first)", {}, "", false)
 
+## Meters on the part or tank the menu is for: what they read, and what else fits (PipeMeters).
+func _meter_items(on: Node) -> void:
+	_menu.add_separator("Meters")
+	for m: Dictionary in on.meters:
+		_menu_item("%s: %s. Take it off" % [PipeMeters.kind(m["type"])["name"], PipeMeters.text(on, m["type"])], {"do": "meter_off", "type": m["type"]})
+	for type: String in PipeMeters.ON_PIPE if on is ConnectablePart else PipeMeters.ON_TANK:
+		if PipeMeters.can_fit(on, type):
+			var k := PipeMeters.kind(type)
+			var have: int = get_node("/root/CraftingInventory").get_count(k["item"])
+			_menu_item("Add a %s (%s)" % [String(k["name"]).to_lower(), "you have %d" % have if have > 0 else "buy, $%d" % int(k["buy"])], {"do": "meter", "type": type})
+
+func _open_tank_menu() -> void:
+	_menu_part = null
+	_menu_tank = _picked[0].get_parent()
+	_menu.clear()
+	_menu_actions.clear()
+	_meter_items(_menu_tank)
+	_menu.reset_size()
+	_menu.position = Vector2i(_meter_btn.global_position - Vector2(0, _menu.size.y + 6))
+	_menu.popup()
+
 func _weld_item(text: String, parts: Array) -> void:
 	var some: Array[ConnectablePart] = []
 	some.assign(parts)
@@ -363,7 +394,8 @@ func _menu_item(text: String, action: Dictionary, needs: String = "", enabled: b
 func _on_menu(id: int) -> void:
 	var a: Dictionary = _menu_actions.get(id, {})
 	var part: ConnectablePart = _menu_part
-	if a.is_empty() or part == null or not is_instance_valid(part):
+	var on: Node = _menu_tank if _menu_tank != null else part
+	if a.is_empty() or on == null or not is_instance_valid(on):
 		return
 	var res: Dictionary = {}
 	match str(a.get("do", "")):
@@ -376,6 +408,10 @@ func _on_menu(id: int) -> void:
 		"toggle":
 			part._toggle_valve()
 			res = {"ok": true, "msg": "Valve %s." % ("opened" if part.is_open else "closed")}
+		"meter":
+			res = PipeMeters.fit(on, a["type"])
+		"meter_off":
+			res = PipeMeters.take_off(on, a["type"])
 		"weld":
 			res = HardPipe.weld(a["parts"])
 		"wash":
@@ -479,11 +515,10 @@ func _zoom() -> float:
 
 ## Outlined text `px` tall on screen, whatever the zoom.
 func _text(at: Vector2, s: String, px: int, col: Color = Color.WHITE) -> void:
-	var z: float = _zoom()
-	var fs: int = maxi(int(round(px / z)), 4)
-	draw_string_outline(ThemeDB.fallback_font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
-		maxi(int(round(4.0 / z)), 1), Color(0, 0, 0, 0.85))
-	draw_string(ThemeDB.fallback_font, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+	draw_set_transform(at, 0.0, Vector2.ONE / _zoom())      # drawn at its size on screen, so it stays sharp
+	draw_string_outline(ThemeDB.fallback_font, Vector2.ZERO, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 4, Color(0, 0, 0, 0.85))
+	draw_string(ThemeDB.fallback_font, Vector2.ZERO, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
+	draw_set_transform(Vector2.ZERO)
 
 func _draw() -> void:
 	var pulse: float = 0.5 + 0.5 * sin(_t * 4.0)
@@ -519,6 +554,15 @@ func _draw() -> void:
 				var col: Color = COL_HEADER if st == "header" else COL_FREE
 				var r: float = 9.0 + (2.0 * pulse if v == _hover_valve else 0.0)
 				draw_arc(p, r, 0, TAU, 20, Color(col, 0.5 + 0.5 * pulse) if v == _hover_valve else col, 2.0)
+	# What the meters read
+	for group: String in ["connectable_parts", "fermentor_tanks", "bright_tanks"]:
+		for on: Node in get_tree().get_nodes_in_group(group):
+			if not on.is_queued_for_deletion() and not on.meters.is_empty():
+				var words: Array = on.meters.map(func(m: Dictionary) -> String: return PipeMeters.text(on, m["type"]))
+				var at := to_local(PipeMeters.spot(on))
+				for i: int in words.size():            # under a pipe, over a tank's row
+					var down := 8.0 + (i + 1) * 16.0 / _zoom() if on is ConnectablePart else -8.0 - (words.size() - 1 - i) * 16.0 / _zoom()
+					_text(at + Vector2(-14.0, down), words[i], 14)
 	var tip_text := ""
 	if _hover_valve != null and is_instance_valid(_hover_valve):
 		var hp: Vector2 = to_local(_hover_valve.global_position)
