@@ -119,10 +119,12 @@ func _run() -> void:
 	# -- farmland
 	var tiles: int = fs.cell_count()
 	ed._select_tool("farmland")
-	await _click(fs.ORIGIN + Vector2(14.5, 2.5) * fs.CELL_PX)
+	await _click(fs.ORIGIN + Vector2(10.5, 5.5) * fs.CELL_PX)
 	_check(fs.cell_count() == tiles + 1, "Farmland makes a farm tile")
+	await _click(current_scene.get_node("World/Garage").global_position - Vector2(0, 100))
+	_check(fs.cell_count() == tiles + 1, "...but not under the garage")
 	await _click(sg.out_cell_rect(Vector2i(10, 0)).get_center())
-	_check(fs.cell_count() == tiles + 1, "...but not on the brewery")
+	_check(fs.cell_count() == tiles + 1, "...or on the brewery")
 
 	# -- add to the building
 	ed._select_tool("build")
