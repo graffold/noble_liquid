@@ -67,6 +67,8 @@ static func inside(part: ConnectablePart) -> Dictionary:
 
 ## The same for a tank, with "level" 0 … 1.
 static func in_tank(tank: Node) -> Dictionary:
+	if tank.has_method("contents"):            # a yeast prop tank
+		return tank.contents()
 	var level: float = tank.beer_fill_fraction()
 	if level <= 0.0:
 		return {"level": 0.0}
@@ -126,7 +128,7 @@ static func reading(on: Node, type: String) -> float:
 			if not h.has("what"):
 				return NAN
 			match type:
-				"conductivity": return float(FLUIDS[h["what"]]["ms"])
+				"conductivity": return float(h.get("ms", FLUIDS[h["what"]]["ms"]))
 				"temperature": return float(h["temp"])
 				"turbidity": return float(h["cloudy"])
 	return NAN

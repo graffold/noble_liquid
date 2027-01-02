@@ -218,7 +218,7 @@ static func dead_legs(line: Array[ConnectablePart], tank: Node = null) -> Array[
 static func beer_in_the_way(washed: Array[ConnectablePart], tank: Node = null) -> Array[Node]:
 	var through := washed.filter(func(p: ConnectablePart) -> bool: return p.allows_flow())
 	return tanks_on(through).filter(func(t: Node) -> bool:
-		return t != tank and CipLines.has_beer(CipLines.end_of(t)))
+		return t != tank and (t.entry[4]["gal"] > 0.0 if t is PropTank else CipLines.has_beer(CipLines.end_of(t))))
 
 static func names(tanks: Array[Node]) -> String:
 	return " and ".join(tanks.map(func(t: Node) -> String: return HeaderRouter.display_name(t)))
@@ -286,8 +286,11 @@ static func spill(washed: Array[ConnectablePart], tank: Node = null) -> String:
 	var lost := beer_in_the_way(washed, tank)
 	if lost.is_empty():
 		return ""
-	CipLines.spill(lost.map(func(t: Node) -> Array: return [CipLines.end_of(t), "back", false]), 0.5)
-	return " It got into %s. That beer is lost." % names(lost)
+	for t in lost:
+		if t is PropTank:
+			PropTank.empty(t.entry[4])
+	CipLines.spill(lost.filter(func(t: Node) -> bool: return not t is PropTank).map(func(t: Node) -> Array: return [CipLines.end_of(t), "back", false]), 0.5)
+	return " It got into %s. That %s is lost." % [names(lost), "yeast" if lost.all(func(t: Node) -> bool: return t is PropTank) else "beer"]
 
 ## The welded line on `tank`, when there's something dirty on it a wash with the tank's CIP
 ## would reach ([] = no).

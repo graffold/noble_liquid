@@ -404,6 +404,8 @@ func _on_action_pressed() -> void:
 		"vessel":
 			# Connect to the vessel - use OutputValve if it exists, otherwise make one
 			_connect_to_vessel(target_node)
+		"prop_tank":
+			complete_drag(target_node.get_node("FrontValve"), target_node)
 		"packaging_line":
 			# Connect to the packaging line's InputValve
 			_connect_to_packaging_line(target_node)
@@ -573,6 +575,13 @@ func _update_nearby_target() -> void:
 				"node": node,
 				"label": filter_label,
 			}
+
+	# -- Yeast prop tanks --
+	for node in get_tree().get_nodes_in_group("yeast_prop_tanks"):
+		var dist: float = player_pos.distance_to(node.global_position)
+		if node != source_owner and not node.get_node("FrontValve").port_connected and dist < VESSEL_ATTACH_DIST and dist < best_dist:
+			best_dist = dist
+			_nearby_target = {"type": "prop_tank", "node": node, "label": node.get_display_name()}
 
 	# -- Packaging Lines (Bottler, Can Line) --
 	for node in get_tree().get_nodes_in_group("packaging_lines"):

@@ -43,7 +43,7 @@ const OUTLET_DOWN_PX := 40.0
 static func all_network_tanks(tree: SceneTree) -> Array:
 	var out: Array = []
 	# Cellar tanks — always join.
-	for g in ["fermentor_tanks", "bright_tanks"]:
+	for g in ["fermentor_tanks", "bright_tanks", "yeast_prop_tanks"]:
 		for t in tree.get_nodes_in_group(g):
 			if is_instance_valid(t) and t is Node2D and not out.has(t):
 				out.append(t)

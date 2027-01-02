@@ -28,7 +28,7 @@ const DO := {
 	"pump": {"name": "Kettle pump at", "with": "pct", "start": 60, "step": 10, "low": 0, "high": 100},
 	"cool": {"name": "Cool the wort to", "with": "temp", "start": 66, "step": 1, "low": 34, "high": 200},
 	"pitch": {"name": "Pitch the yeast", "with": ""},
-	"cone": {"name": "Run the cone of", "with": "tank", "start": ""},
+	"cone": {"name": "Run the cone of", "with": "cone", "start": ""},
 	"cone_stop": {"name": "Shut the cone", "with": ""},
 	"filter": {"name": "Start the filter", "with": "filter", "start": ""},
 	"filter_speed": {"name": "Filter speed", "with": "pct", "start": 60, "step": 10, "low": 0, "high": 100},
@@ -38,6 +38,8 @@ const DO := {
 	"pump_on": {"name": "Run the pump", "with": "pump", "start": 0},
 	"pump_off": {"name": "Stop the pump", "with": "pump", "start": 0},
 	"hops": {"name": "Add the dry hops to", "with": "tank", "start": ""},
+	"air_on": {"name": "Blow air into", "with": "prop", "start": ""},
+	"air_off": {"name": "Stop the air in", "with": "prop", "start": ""},
 	"alarm": {"name": "Ring the alarm", "with": ""},
 }
 ## What it can wait for. `gal` counts from the start of the card.
@@ -114,8 +116,19 @@ static func dry_hop() -> Dictionary:
 		{"do": [["pump_off", 0], ["shut_all", 0]], "until": {"is": "now", "meter": "", "n": 0.0}},
 	]}
 
+## A yeast prop tank that has wort and yeast in it: air until the yeast has eaten the wort (the tank's
+## conductivity drops), no air until it has sunk and the tank looks clear, then the yeast into a keg and not the thin stuff after it.
+static func grow() -> Dictionary:
+	return {"name": "Grow yeast", "cards": [
+		{"do": [["air_on", ""]], "until": {"is": "below", "meter": "", "n": 1.6}},
+		{"do": [["air_off", ""]], "until": {"is": "below", "meter": "", "n": 30.0}},
+		{"do": [["open", 0], ["cone", ""]], "until": {"is": "above", "meter": "", "n": 65.0}},
+		{"do": [], "until": {"is": "below", "meter": "", "n": 60.0}},
+		{"do": [["cone_stop", 0], ["shut_all", 0]], "until": {"is": "now", "meter": "", "n": 0.0}},
+	]}
+
 ## A new program of a kind: "" (blank) or one of these, to fill in.
-const STARTERS := [["", "Blank program"], ["knockout", "Knockout"], ["harvest", "Yeast harvest"], ["dump", "Yeast dump"], ["filtering", "Filtering"], ["dry_hop", "Dry hop"]]
+const STARTERS := [["", "Blank program"], ["knockout", "Knockout"], ["harvest", "Yeast harvest"], ["dump", "Yeast dump"], ["filtering", "Filtering"], ["dry_hop", "Dry hop"], ["grow", "Grow yeast"]]
 
 static func starter(kind: String) -> Dictionary:
 	match kind:
@@ -124,6 +137,7 @@ static func starter(kind: String) -> Dictionary:
 		"dump": return dump()
 		"filtering": return filtering()
 		"dry_hop": return dry_hop()
+		"grow": return grow()
 	return {"name": "Program", "cards": [new_card()]}
 
 static func program(s: Dictionary) -> Dictionary:
@@ -162,11 +176,15 @@ static func valve_name(p: ConnectablePart) -> String:
 			return "Drain valve (V%d)" % p.part_id
 	return "Valve V%d" % p.part_id
 
-## The fermentors, as cards name them.
-static func cones() -> Array[String]:
+## What a card of this sort can name: "tank" a fermentor, "prop" a yeast prop tank, "cone" either,
+## "filter" a filter.
+static func refs(sort: String) -> Array[String]:
+	if sort == "filter":
+		return PanelFilter.refs()
 	var all: Array[String] = []
-	for t in _root().get_tree().get_nodes_in_group("fermentor_tanks"):
-		all.append(_tank_key(t))
+	for t in _tanks():
+		if (t is FermentorTank and sort != "prop") or (t is PropTank and sort != "tank"):
+			all.append(_tank_key(t))
 	all.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
 	return all
 
@@ -182,7 +200,7 @@ static func name_of(t: Node) -> String:
 
 static func _tanks() -> Array[Node]:
 	var all: Array[Node] = []
-	for group: String in ["fermentor_tanks", "bright_tanks"]:
+	for group: String in ["fermentor_tanks", "bright_tanks", PropTank.TANKS_GROUP]:
 		all.append_array(_root().get_tree().get_nodes_in_group(group))
 	return all
 
@@ -201,7 +219,7 @@ static func meters() -> Array[String]:
 	return all
 
 static func _tank_key(t: Node) -> String:
-	return "%s%d" % ["fermentor_tanks" if t is FermentorTank else "bright_tanks", t.tank_id]
+	return "%s%d" % ["fermentor_tanks" if t is FermentorTank else PropTank.TANKS_GROUP if t is PropTank else "bright_tanks", t.tank_id]
 
 static func meter_on(ref: String) -> Node:
 	var at := ref.get_slice(":", 0)
@@ -245,7 +263,7 @@ static func do_words(act: Array) -> String:
 	var d: Dictionary = DO[act[0]]
 	match d["with"]:
 		"valve": return "%s %s" % [d["name"], valve_name(valve(int(act[1])))]
-		"tank", "filter": return "%s %s" % [d["name"], thing_name(str(act[1]))]
+		"tank", "cone", "prop", "filter": return "%s %s" % [d["name"], thing_name(str(act[1]))]
 		"pump":
 			var p := PipePump.find(int(act[1]))
 			return "%s %s" % [d["name"], FILL_IN] if p == null else String(d["name"]).replace("pump", "%s pump P%d" % [p.pump, p.part_id])
@@ -273,8 +291,8 @@ static func hint(s: Dictionary) -> String:
 					return "Card %d: %s has no motor, so it won't listen." % [i + 1, valve_name(v)]
 			elif DO[act[0]]["with"] == "pump" and PipePump.find(int(act[1])) == null:
 				return "Card %d: pick the pump." % (i + 1)
-			elif DO[act[0]]["with"] in ["tank", "filter"] and meter_on(str(act[1])) == null:
-				return "Card %d: pick the %s." % [i + 1, DO[act[0]]["with"]]
+			elif DO[act[0]]["with"] in ["tank", "cone", "prop", "filter"] and meter_on(str(act[1])) == null:
+				return "Card %d: pick the %s." % [i + 1, {"filter": "filter", "prop": "prop tank"}.get(DO[act[0]]["with"], "tank")]
 		var u: Dictionary = cards[i]["until"]
 		if UNTIL[u["is"]].get("meter", false) and meter_on(u["meter"]) == null:
 			return "Card %d: pick the meter to watch." % (i + 1)
@@ -422,6 +440,10 @@ static func _do(s: Dictionary, act: Array, n: int) -> void:
 		"pump_on": PipePump.start(s, int(act[1]))
 		"pump_off": PipePump.stop(s, int(act[1]))
 		"hops": PipePump.add_hops(s, act[1])
+		"air_on", "air_off":
+			var t := meter_on(act[1]) as PropTank
+			if t != null:
+				t.entry[4]["air"] = act[0] == "air_on"
 		"alarm":
 			note(s, "Card %d: the alarm rang." % n)
 			_root().get_node("GameManager").show_toast("%s: the alarm is ringing on card %d." % [program(s)["name"], n], 5.0)

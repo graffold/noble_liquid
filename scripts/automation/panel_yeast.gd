@@ -6,11 +6,14 @@
 # keg on a coupler, an empty fermentor, or out of an open end. Meters see a layer when it gets to
 # them (ConnectablePart.holds), so the program has to switch at the right moment.
 #
+# A yeast prop tank (PropTank) runs out the same way, and can be what a cone runs into.
+#
 # What has come out of a cone is kept with its batch ("cone" in the tank's batch_data), so a
 # tank can be dumped a little today and harvested later, by a program or by hand.
 class_name PanelYeast
 
 const EMPTY_MIN := 20.0        # minutes for a whole cone
+const PROP_GPM := 1.0          # gallons a minute out of a prop tank
 const SLUG_GAL := 0.1
 const LEAST_GOOD := 1.0        # pints of good yeast that make a harvest
 ## How cloudy each layer looks to a meter. Beer after settled yeast reads BEER_MOST at the most.
@@ -26,7 +29,11 @@ static func settled(tank: FermentorTank) -> bool:
 	return not NOT_SETTLED.has(tank.state)
 
 ## The cone of this batch: how much has come out of it, and what this run sent where.
-static func cone(tank: FermentorTank) -> Dictionary:
+static func cone(tank: Node) -> Dictionary:
+	if tank is PropTank:
+		var p: Dictionary = tank.entry[4].get_or_add("cone", {})
+		p.merge({"into": {}, "acc": {}, "through": [], "dirty": false, "lost": 0.0})
+		return p
 	if not tank.batch_data.has("cone"):
 		var c := {"bbl": tank.current_bbl, "out": 0.0}
 		if tank.yeast_already_harvested:
@@ -112,23 +119,31 @@ static func _starts(tank: Node) -> Array[ConnectablePart]:
 	return out
 
 static func _key(to: Node) -> String:
-	return "k%d" % to.keg_id if to is YeastKeg else "f%d" % to.tank_id
+	if to is YeastKeg:
+		return "k%d" % to.keg_id
+	return ("t%d" if to is PropTank else "f%d") % to.tank_id
 
 static func _cap(to: Node) -> float:
+	if to is PropTank:
+		return PropTank.room(to.entry[4])
 	return to.capacity_gallons if to is YeastKeg else INF
 
-## Whether `to` (a yeast keg or a tank) lets anything in: [it does, why not].
+## Whether `to` (a yeast keg, a prop tank or a tank) lets anything in: [it does, why not].
 static func _takes(to: Node, c: Dictionary) -> Array:
 	if to is YeastKeg:
 		var got: Dictionary = c["into"].get(_key(to), {})
 		if not got.is_empty():
 			return [float(got["gal"]) < _cap(to), "Yeast keg %d is full." % to.keg_id]
 		return [to.can_receive(), "Yeast keg %d isn't empty and clean, so nothing went in." % to.keg_id]
+	if to is PropTank:
+		if not PanelFilter.own_valve_open(to):
+			return [false, "%s's own valve is shut. Open it by hand." % to.get_display_name()]
+		return [float(c["into"].get(_key(to), {}).get("gal", 0.0)) < _cap(to), "%s is full." % to.get_display_name()]
 	return [to.beer_fill_fraction() <= 0.0, "%s holds beer, which pushed back." % HeaderRouter.display_name(to)]
 
 ## The ways out through the open valves: [{"part", "to" (null = the drain or the floor)}], and
 ## in `from` every part it reaches with the one before it.
-static func _exits(s: Dictionary, tank: FermentorTank, c: Dictionary, from: Dictionary) -> Array[Dictionary]:
+static func _exits(s: Dictionary, tank: Node, c: Dictionary, from: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var order: Array[ConnectablePart] = []
 	for p in _starts(tank):
@@ -156,7 +171,7 @@ static func _exits(s: Dictionary, tank: FermentorTank, c: Dictionary, from: Dict
 				if not from.has(e) and e.allows_flow() and not HardPipe.being_cleaned(e):
 					from[e] = p
 					order.append(e)
-			elif e is YeastKeg or e is FermentorTank:
+			elif e is YeastKeg or e is FermentorTank or e is PropTank:
 				var takes := _takes(e, c)
 				if takes[0]:
 					out.append({"part": p, "to": e})
@@ -176,10 +191,13 @@ static func _exits(s: Dictionary, tank: FermentorTank, c: Dictionary, from: Dict
 static func flow(s: Dictionary, ref: String, minutes: float) -> void:
 	if ref == "":
 		return
-	var tank := ControlPanel.meter_on(ref) as FermentorTank
-	if tank == null or NO_BEER.has(tank.state) or tank.batch_data.is_empty():
+	var from_tank := ControlPanel.meter_on(ref)
+	var prop := from_tank as PropTank
+	var fv := from_tank as FermentorTank
+	if (prop == null or prop.entry[4]["gal"] <= 0.0) and (fv == null or NO_BEER.has(fv.state) or fv.batch_data.is_empty()):
 		ControlPanel.note(s, "There's nothing in that tank to run out.")
 		return
+	var tank: Node = prop if prop != null else fv
 	var v := HeaderRouter.default_valve(tank)
 	if v != null and not v.is_open:
 		ControlPanel.note(s, "%s's own valve is shut. Open it by hand." % HeaderRouter.display_name(tank))
@@ -190,7 +208,10 @@ static func flow(s: Dictionary, ref: String, minutes: float) -> void:
 	if exits.is_empty():
 		ControlPanel.note(s, "%s's cone had no open way out." % HeaderRouter.display_name(tank))
 		return
-	if not settled(tank):
+	if prop != null:
+		if PropTank.settled(prop.entry[4]) < 0.5 and PropTank.cells(prop.entry[4]) > 0.0:
+			ControlPanel.note(s, "The yeast in %s was still mixed through the tank, so it came out thin. Stop the air and let it sink first." % tank.get_display_name())
+	elif not settled(fv):
 		ControlPanel.note(s, "The yeast in %s hasn't settled yet, so there's only trub in the cone. Cool it first." % HeaderRouter.display_name(tank))
 	# the parts on the way to a way out, the far ones first
 	var wet := {}
@@ -207,18 +228,23 @@ static func flow(s: Dictionary, ref: String, minutes: float) -> void:
 			c["through"].append(p.part_id)
 			p.soil = true
 			p.clean_at = 0.0
-	var m := _rules(tank)
-	var full := m._total_cone_pints / 8.0
-	var todo := full / EMPTY_MIN * minutes
+	if prop != null and not c.has("yeast"):    # what it is, for when the tank is empty
+		c["yeast"] = {"strain": prop.entry[4]["strain"], "family": prop.entry[4]["family"], "gen": prop.entry[4]["gen"], "bad": prop.entry[4]["bad"], "burden": prop.entry[4]["burden"]}
+	var m: WasteOutMinigame = null if prop != null else _rules(fv)
+	var todo := (PROP_GPM if prop != null else m._total_cone_pints / 8.0 / EMPTY_MIN) * minutes
 	var gone := 0.0
 	while todo > 0.0001 and not exits.is_empty():
 		var g := minf(SLUG_GAL, todo)
+		if prop != null:
+			g = minf(g, prop.entry[4]["gal"])
+			if g <= 0.0:
+				break
 		todo -= g
 		gone += g
 		for e in exits:
 			_arrive(c, e, g / exits.size())
 		exits = exits.filter(func(e: Dictionary) -> bool: return e["to"] == null or _takes(e["to"], c)[0])
-		var next := _layer(tank, m)
+		var next := PropTank.draw_off(prop.entry[4], g) if prop != null else _layer(fv, m)
 		for p: ConnectablePart in order:
 			var id := str(p.part_id)
 			c["acc"][id] = float(c["acc"].get(id, 0.0)) + g
@@ -226,23 +252,29 @@ static func flow(s: Dictionary, ref: String, minutes: float) -> void:
 			if c["acc"][id] >= room:
 				c["acc"][id] = fmod(c["acc"][id], room)
 				p.holds = (from[p].holds as Dictionary).duplicate() if from[p] != null else next.duplicate()
+		if prop != null:
+			continue
 		if next["what"] == "beer":
 			c["beer"] = float(c["beer"]) + g
-			tank.current_bbl = maxf(tank.current_bbl - g / 31.0, 0.0)
-			tank.batch_data["current_bbl"] = tank.current_bbl
-			if tank.current_bbl <= 0.0:
+			fv.current_bbl = maxf(fv.current_bbl - g / 31.0, 0.0)
+			fv.batch_data["current_bbl"] = fv.current_bbl
+			if fv.current_bbl <= 0.0:
 				break
 		else:
 			c["out"] = float(c["out"]) + g
-	m.free()
+	if m != null:
+		m.free()
 	var pipe: Array[ConnectablePart] = []
 	pipe.assign(order)
 	PipeMeters.flowed(pipe, gone)
-	if tank.current_bbl <= 0.0:
-		ControlPanel.note(s, "%s ran empty. All its beer is gone." % HeaderRouter.display_name(tank))
+	if prop != null:
+		if prop.entry[4]["gal"] <= 0.0:
+			ControlPanel.note(s, "%s is empty. Wash it before the next yeast." % prop.get_display_name())
+	elif fv.current_bbl <= 0.0:
+		ControlPanel.note(s, "%s ran empty. All its beer is gone." % HeaderRouter.display_name(fv))
 		settle(s, ref)
-		tank.state = FermentorTank.FermentorState.CLEANING
-		tank.batch_data["fermentation_phase"] = "Transferred"
+		fv.state = FermentorTank.FermentorState.CLEANING
+		fv.batch_data["fermentation_phase"] = "Transferred"
 
 ## `gal` of what stands in the last part come out of it.
 static func _arrive(c: Dictionary, e: Dictionary, gal: float) -> void:
@@ -260,11 +292,17 @@ static func _arrive(c: Dictionary, e: Dictionary, gal: float) -> void:
 	got["gal"] = float(got["gal"]) + gal
 	got["good"] = float(got["good"]) + good
 	got["trub"] = float(got["trub"]) + gal * float(holds.get("trub", 0.0))
+	for k: String in ["live", "dead"]:         # billion cells, out of a prop tank
+		got[k] = float(got.get(k, 0.0)) + gal * float(holds.get(k, 0.0))
+
+## Whether this tank's cone has been run since the last settle().
+static func _has_run(tank: Node) -> bool:
+	return (tank is FermentorTank and tank.batch_data.has("cone")) or (tank is PropTank and tank.entry[4].has("cone"))
 
 ## Whether a keg this cone runs into is full.
 static func keg_full(ref: String) -> bool:
-	var tank := ControlPanel.meter_on(ref) as FermentorTank
-	if tank == null or not tank.batch_data.has("cone"):
+	var tank := ControlPanel.meter_on(ref)
+	if not _has_run(tank):
 		return false
 	var into: Dictionary = cone(tank)["into"]
 	return into.keys().any(func(k: String) -> bool:
@@ -272,16 +310,20 @@ static func keg_full(ref: String) -> bool:
 		return to is YeastKeg and float(into[k]["gal"]) >= _cap(to))
 
 static func _receiver(key: String) -> Node:
-	for to: Node in _root().get_tree().get_nodes_in_group("yeast_kegs" if key[0] == "k" else "fermentor_tanks"):
+	for to: Node in _root().get_tree().get_nodes_in_group({"k": "yeast_kegs", "t": PropTank.TANKS_GROUP}.get(key[0], "fermentor_tanks")):
 		if _key(to) == key:
 			return to
 	return null
 
 ## The cone is shut again: what went into kegs is a harvest, and the log says how it went.
 static func settle(s: Dictionary, ref: String) -> void:
-	var tank := ControlPanel.meter_on(ref) as FermentorTank if ref != "" else null
-	if tank == null or not tank.batch_data.has("cone"):
+	var from := ControlPanel.meter_on(ref) if ref != "" else null
+	if not _has_run(from):
 		return
+	if from is PropTank:
+		_settle_prop(s, from)
+		return
+	var tank: FermentorTank = from
 	var c := cone(tank)
 	var name := HeaderRouter.display_name(tank)
 	var m := _rules(tank)
@@ -298,6 +340,41 @@ static func settle(s: Dictionary, ref: String) -> void:
 	m.free()
 	tank.batch_data["cone"] = {"bbl": c["bbl"], "out": c["out"]}
 
+## Yeast out of a prop tank: counted cells, so no grade for it.
+static func _settle_prop(s: Dictionary, tank: PropTank) -> void:
+	var c := cone(tank)
+	tank.entry[4].erase("cone")
+	for key: String in c["into"]:
+		var to := _receiver(key)
+		if to == null:
+			continue
+		var got: Dictionary = c["into"][key]
+		var live := float(got.get("live", 0.0))
+		var batch := PropTank.batch_of(c["yeast"], live, got.get("dead", 0.0), got["gal"])
+		if live < 1.0:
+			ControlPanel.note(s, "No yeast to speak of went into %s." % HeaderRouter.display_name(to) if not to is YeastKeg else "No yeast to speak of went into the keg. It was poured out.")
+			if to is YeastKeg:
+				_pour_out(to)
+			continue
+		batch.contaminated = batch.contaminated or (c["dirty"] and randf() < HardPipe.DIRTY_RISK)
+		if to is YeastKeg or to is PropTank:
+			to.store_yeast(batch)
+		else:
+			batch.harvest_method = YeastBatch.HarvestMethod.CONE_TO_CONE
+		if not to is PropTank:
+			_root().get_node("YeastInventory").add_batch(batch)
+		ControlPanel.note(s, "%d billion cells of %s went into %s, enough for %.0f BBL of ale." % [int(live), batch.yeast_name,
+				"yeast keg %d" % to.keg_id if to is YeastKeg else HeaderRouter.display_name(to), batch.pitchable_bbl_at(YeastPropModel.REF_OG, false)])
+	if float(c["lost"]) * 8.0 >= LEAST_GOOD:
+		ControlPanel.note(s, "%.0f pints of yeast from %s went down the drain." % [float(c["lost"]) * 8.0, tank.get_display_name()])
+	if c["dirty"]:
+		ControlPanel.note(s, "The yeast went through dirty pipe and may have picked something up.")
+
+static func _pour_out(keg: YeastKeg) -> void:
+	keg.clean()
+	keg.is_clean = false
+	keg._update_visual()
+
 static func _harvest(s: Dictionary, tank: FermentorTank, to: Node, got: Dictionary, m: WasteOutMinigame, dirty: bool) -> void:
 	var where := "yeast keg %d" % to.keg_id if to is YeastKeg else HeaderRouter.display_name(to)
 	var pints := float(got["gal"]) * 8.0
@@ -305,17 +382,18 @@ static func _harvest(s: Dictionary, tank: FermentorTank, to: Node, got: Dictiona
 	if good < LEAST_GOOD:
 		ControlPanel.note(s, "Nothing worth keeping went into %s. It was poured out." % where)
 		if to is YeastKeg:
-			to.clean()
-			to.is_clean = false
-			to._update_visual()
+			_pour_out(to)
 		return
 	var trub := float(got["trub"]) * 8.0 / pints
 	var capture := clampf(good / maxf(m._available_good_pints(), 0.001), 0.0, 1.0)
 	var hands: FermentorInteraction = tank.find_children("*", "FermentorInteraction", false, false)[0]
-	var batch: YeastBatch = hands.store_harvest(YeastBatch.HarvestMethod.VESSEL if to is YeastKeg else YeastBatch.HarvestMethod.CONE_TO_CONE, to, {
+	var batch: YeastBatch = hands.store_harvest(YeastBatch.HarvestMethod.CONE_TO_CONE if to is FermentorTank else YeastBatch.HarvestMethod.VESSEL, to if to is YeastKeg else null, {
 			"harvested_pints": pints, "contamination": trub, "capture_efficiency": good / pints, "good_capture": capture,
 			"good_zone_scale": m._good_zone_scale(), "grade": m._grade_for(capture, trub), "mode": "panel"})
 	batch.contaminated = dirty and randf() < HardPipe.DIRTY_RISK
+	if to is PropTank:                         # not put by: it goes to work straight away
+		_root().get_node("YeastInventory").discard_batch(batch)
+		to.store_yeast(batch)
 	ControlPanel.note(s, "%.0f pints of %s went into %s (%s)." % [pints, batch.yeast_name, where, m._grade_for(capture, trub).to_lower()])
 	if trub > 0.05:
 		ControlPanel.note(s, "%d%% of that was trub. Send it to the drain until the good yeast comes." % roundi(trub * 100.0))

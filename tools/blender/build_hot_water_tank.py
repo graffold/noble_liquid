@@ -1,4 +1,4 @@
-# build_hot_water_tank.py - the cleaning tanks: hot and cold water, caustic and acid (scripts/automation/).
+# build_hot_water_tank.py - the cleaning tanks: hot and cold water, caustic and acid (scripts/automation/), and the yeast prop tank.
 #
 #   python tools/blender/build_hot_water_tank.py        (needs: pip install bpy pillow)
 #
@@ -67,6 +67,44 @@ def tank(kind="hot"):
     g.cyl((CX, -.10, .24), (CX, -.44, .24), .035, s)
     g.cyl((CX, -.42, .24), (CX, -.45, .24), .055, d)
     g.cyl((.62, -.20, .15), (.62, -.20, 1.02), .022, d)
+    return SIZE
+
+
+def prop_tank():
+    """The yeast propagation tank (scripts/brewing/prop_tank.gd): a round jacketed tank with a cone,
+    its valve in front of the cone, an air filter on the lid and a window in the same place as the
+    water tanks' sight glass."""
+    s, d = g.steel(), g.dsteel()
+    gold = g.mat("yeastgold", (.96, .72, .16), 0, .4)
+    r, z0, z1 = .38, .78, 1.62
+    for a in (45, 135, 225, 315):
+        x, y = .34 * math.cos(math.radians(a)), .34 * math.sin(math.radians(a))
+        g.cyl((x, y, .03), (x, y, z0 + .12), .030, s)
+        g.cyl((x, y, 0), (x, y, .04), .050, g.black())
+    g.cyl((0, 0, .34), (0, 0, z0), .05, s, r2=r)
+    g.cyl((0, 0, z0), (0, 0, z1), r, s)
+    g.sph((0, 0, z1), r, s, (1, 1, .36))
+    for z in (z0 + .01, z1 - .01):
+        g.tor((0, 0, z), r, .013, s)
+    # the jacket, and the yeast's gold band
+    g.cyl((0, 0, z0 + .10), (0, 0, z1 - .22), r + .012, s, bev=.01)
+    g.cyl((0, 0, z1 - .16), (0, 0, z1 - .07), r + .006, gold)
+    # cone valve, where a pipe or a hose goes on
+    g.tube([(0, 0, .40), (0, 0, .30), (0, -.06, .24), (0, -.20, .22), (0, -.34, .22)], .035, s)
+    g.cyl((0, -.30, .22), (0, -.37, .22), .062, d)
+    # lid: hatch, air filter and its hose
+    g.cyl((.06, .02, z1 + .11), (.06, .02, z1 + .17), .11, d, bev=.01)
+    g.cyl((-.20, -.02, z1 + .10), (-.20, -.02, z1 + .20), .022, s)
+    g.cyl((-.20, -.02, z1 + .20), (-.20, -.02, z1 + .36), .060, g.white(), bev=.015)
+    g.cyl((-.20, -.02, z1 + .25), (-.20, -.02, z1 + .30), .062, g.blue())
+    g.tube([(-.20, -.02, z1 + .35), (-.28, -.02, z1 + .46), (-.46, -.04, z1 + .30), (-.50, -.06, 1.2), (-.48, -.06, .50), (-.46, -.06, .10)], .020, g.blue())
+    # the window
+    y = -math.sqrt((r + .012) ** 2 - .11 ** 2)
+    g.box((-.11, y - .005, 1.13), (.12, .03, .56), d, .02)
+    g.box((-.11, y - .022, 1.13), (.072, .012, .50), g.mat("tube", (.16, .21, .25), 0, .2), .004)
+    # thermometer
+    g.cyl((.16, -.33, 1.18), (.16, -.40, 1.18), .065, d, bev=.008)
+    g.cyl((.16, -.40, 1.18), (.16, -.406, 1.18), .052, g.white())
     return SIZE
 
 
@@ -410,6 +448,11 @@ if __name__ == "__main__":
         big("pathway_big", pathway, True)
         soften(g.GEAR / "cip_pathway.png")
         soften(OUT / "pathway_big.png")
+    if not want or "prop_tank" in want:
+        g.render("yeast_prop_tank", g.GEAR, prop_tank)
+        big("prop_tank_big", prop_tank, True)
+        soften(g.GEAR / "yeast_prop_tank.png")
+        soften(OUT / "prop_tank_big.png")
     for f in (valve, control_box, sensor, empty_sensor, radar, doser, doser_lobe, doser_centrifugal, pump_centrifugal, pump_lobe, pump_diaphragm, heater, bypass, path_heater, path_box, return_meter, temp_meter, flow_meter, turb_meter):
         if not want or f.__name__ in want:
             big("part_" + f.__name__, f, False)

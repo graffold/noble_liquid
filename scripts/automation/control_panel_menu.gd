@@ -277,8 +277,8 @@ func _act_row(v: Control, card: Dictionary, act: Array) -> void:
 		"pump":
 			var all := PipePump.all().map(func(p: ConnectablePart) -> Array: return [p.part_id, PipePump.title(p)])
 			_choice(h, [[0, ControlPanel.FILL_IN]] + all, int(act[1]), func(id: int) -> void: act[1] = id, true)
-		"tank", "filter":
-			var all := ControlPanel.cones() if d["with"] == "tank" else PanelFilter.refs()
+		"tank", "cone", "prop", "filter":
+			var all := ControlPanel.refs(d["with"])
 			_choice(h, [["", ControlPanel.FILL_IN]] + all.map(func(r: String) -> Array: return [r, ControlPanel.thing_name(r)]), act[1],
 					func(r: String) -> void: act[1] = r)
 		"pct", "temp":

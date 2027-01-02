@@ -578,7 +578,7 @@ func _draw() -> void:
 	for p in PipePump.all():
 		_text(to_local(p.global_position) + Vector2(-8.0, 24.0), "P%d" % p.part_id, 13)
 	# What the meters read
-	for group: String in ["connectable_parts", "fermentor_tanks", "bright_tanks"]:
+	for group: String in ["connectable_parts", "fermentor_tanks", "bright_tanks", "yeast_prop_tanks"]:
 		for on: Node in get_tree().get_nodes_in_group(group):
 			if not on.is_queued_for_deletion() and not on.meters.is_empty():
 				var words: Array = on.meters.map(func(m: Dictionary) -> String: return PipeMeters.text(on, m["type"]))

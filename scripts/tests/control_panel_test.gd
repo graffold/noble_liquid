@@ -219,6 +219,42 @@ func _go() -> void:
 	K.finish(s)
 	_check(not bm.is_brewing and fv.state != 0 and "wort was lost" in " ".join(s["log"]), "ended by hand: the rest is lost")
 
+	# -- some of the wort to a yeast prop tank, where the drain was
+	var prop = Gear.put(self, "yeast_prop_tank", Vector2(700, 640), false)
+	await process_frame
+	parts["VC"].ports[1]["connected_to_part"] = null
+	parts["DR"].ports[0]["connected_to_part"] = null
+	parts["VC"].set_meta("attached_to", prop)
+	K.forget()
+	fv.state = 0
+	fv.batch_data = {}
+	fv.is_clean = true
+	prop.meters.append({"type": "level"})
+	var level: String = C._tank_key(prop) + ":level"
+	_check(C.meters().has(level), "a meter on it can be picked: %s" % C.meter_name(level))
+	C.program(s)["cards"] = [
+		{"do": [["open", parts["VC"].part_id], ["shut", parts["VA"].part_id], ["cool", 70], ["pump", 60]], "until": {"is": "above", "meter": level, "n": 50.0}},
+		{"do": [["open", parts["VA"].part_id], ["shut", parts["VC"].part_id], ["pitch", 0]], "until": {"is": "empty", "meter": "", "n": 0.0}}]
+	_wort()
+	C.start(s)
+	_run(s, 90.0)
+	log = " ".join(s["log"])
+	print("   log: " + "\n        ".join(s["log"]))
+	var in_prop: Dictionary = prop.entry[4]
+	_check(in_prop["gal"] > 15.0 and in_prop["gal"] < 19.0 and in_prop["food"] > 5000.0, "%.1f gal went to the prop tank, with food for %d billion cells" % [in_prop["gal"], int(in_prop["food"])])
+	_check("went to grow yeast" in log and absf(fv.current_bbl * 31.0 + in_prop["gal"] - 155.0) < 12.0, "and the rest to FV 1 (%.0f gal)" % (fv.current_bbl * 31.0))
+	# full, it takes no more
+	in_prop["gal"] = 30.0
+	fv.state = 0
+	fv.batch_data = {}
+	fv.is_clean = true
+	C.program(s)["cards"] = [{"do": [["open", parts["VC"].part_id], ["shut", parts["VA"].part_id], ["pump", 60]], "until": {"is": "minutes", "meter": "", "n": 10.0}}]
+	_wort()
+	C.start(s)
+	_run(s, 20.0)
+	_check("every way out shut" in " ".join(s["log"]) and in_prop["gal"] <= 31.0 and K.kettle_gal() > 150.0, "a full one lets nothing more in (%.1f gal)" % in_prop["gal"])
+	K.finish(s)
+
 	# -- catching up, and the other kinds of waiting
 	C.program(s)["cards"] = [{"do": [["alarm", 0]], "until": {"is": "button", "meter": "", "n": 0.0}}, {"do": [], "until": {"is": "minutes", "meter": "", "n": 30.0}}]
 	C.start(s)
