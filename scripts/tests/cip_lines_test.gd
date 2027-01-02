@@ -24,6 +24,7 @@ func _go() -> void:
 	L = load("res://scripts/automation/cip_lines.gd")
 	var Gear = load("res://scripts/brewing/cellar_gear.gd")
 	var fm := root.get_node("FixtureMover")
+	fm.supplies = {"set_out": true}                   # the gear list is this test's own: no supply rack in it
 	var em := root.get_node("EconomyManager")
 	var cs := root.get_node("CipSupplies")
 	var tm := root.get_node("TimeManager")

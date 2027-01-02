@@ -157,6 +157,9 @@ var take_beer: Callable = func() -> bool: return true       # false = the tank's
 ## Trips with a pallet (JOBS): is one needed, and set off (false = they can't).
 var wants_trip := Callable()
 var start_trip := Callable()
+## A box of "caps" or "labels" off the supply rack (SupplyRack): is there one, and take it.
+var has_supply: Callable = func(_what: String) -> bool: return true
+var take_supply: Callable = func(_what: String) -> bool: return true
 var give_case: Callable = func() -> bool: return true       # false = no room on the pallet
 
 var _left := 0.0
@@ -1054,11 +1057,11 @@ func set_level(m: String, n: int) -> void:
 		own["levels"] = {}
 	if m == "packer":
 		clear_cell()
+	var share := LineStock.left(self, m)
 	own["levels"][m] = clampi(n, 0, LEVELS[m].size() - 1)
 	if m == "labeler":
-		live["roll"] = kind(m).get("roll", 1)
+		live["roll"] = roundi(share * int(kind(m).get("roll", 1)))      # other labels, as much of them
 		live["roll_t"] = 0.0
-		LineStock.state(self).merge({"rolls": LineStock.ROLLS, "spare": false}, true)      # other labels
 	if m != "filler":
 		live["since"][m] = 0
 

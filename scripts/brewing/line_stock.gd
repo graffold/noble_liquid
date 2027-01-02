@@ -9,7 +9,8 @@
 # Crowns and lids can be topped up at any time. A roll has to run out before the next one goes on,
 # and the labeler stands still meanwhile, unless the player buys a spare roller (own["roller"]):
 # the next roll is loaded on that while it runs, and swapped in with hardly a stop.
-# When the box or the last roll is gone, whoever has that job goes to the storage for more.
+# When the box or the last roll is gone, whoever has that job goes to the supply rack for another
+# (SupplyRack: the player buys them by the box).
 # Someone who knows packaging sees it coming: they work quicker, top up early and go in good time.
 # A hired hand notices when it's nearly too late.
 class_name LineStock
@@ -169,7 +170,7 @@ static func _another(s: LineSim, n: int, doing: String) -> bool:
 			return true
 	return false
 
-## What person `n` should go to the storage for now ("" = nothing).
+## What person `n` should go to the rack for now ("" = nothing).
 static func to_fetch(s: LineSim, n: int) -> String:
 	var st := state(s)
 	for what: String in TRIPS:
@@ -180,11 +181,13 @@ static func to_fetch(s: LineSim, n: int) -> String:
 			continue
 		# someone feeding labels in by hand can't leave while there are any to do
 		var early := notices(s, n) if what == "caps" or not s.by_hand(m) or s._fullness(1) < 0.15 else 0.0
-		if left(s, m) < early or (roll_ended(s) if what == "labels" else not has_caps(s, s.heads("cap"))):
+		if (left(s, m) < early or (roll_ended(s) if what == "labels" else not has_caps(s, s.heads("cap")))) and s.has_supply.call(what):
 			return what
 	return ""
 
 static func brought(s: LineSim, what: String) -> void:
+	if not s.take_supply.call(what):
+		return
 	if what == "caps":
 		state(s)["box"] = BOX[s.is_bottle]
 	else:
@@ -220,4 +223,6 @@ static func hint(s: LineSim) -> String:
 static func _who(what: String, s: LineSim) -> String:
 	if s.who_can(TRIPS[what]).is_empty():
 		return "Whoever does the %s fetches more, and nobody does." % LineSim.JOB_NAMES[TRIPS[what]]
+	if not s.has_supply.call(what) and not s.live["people"].any(func(p: Dictionary) -> bool: return p["away"] == what):
+		return "There are none on the supply rack. Order a box, or switch on auto-order."
 	return "Someone has gone for more. Your own staff see it coming and go in good time."

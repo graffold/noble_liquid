@@ -2,7 +2,7 @@
 # empties to the line, or full cases to the cold room (and a bare pallet back). They walk the
 # same routes, lift the same way and pick the same places as the auto forklift; only slower.
 # With "samples" they take a few from the filler to the lab instead, and come back. With "caps" or
-# "labels" (LineStock) they bring a box from the storage. The line's forklift driver does the
+# "labels" (LineStock) they bring a box from the supply rack. The line's forklift driver does the
 # pallets on a forklift.
 #   PalletRunner.send(line, "empties" | "cases" | "samples" | "caps" | "labels", person)      null = there's nothing to fetch,
 #                                                             or nowhere to put it
@@ -55,11 +55,14 @@ func _pick_job() -> bool:
 	if _home:
 		return false
 	if not _pallets():
-		var there: Node2D = line.get_tree().current_scene.find_child("QALabDoor", true, false) if trip == "samples" else line.get_tree().get_first_node_in_group("keg_storage_manager")
+		var there: Node2D = line.get_tree().current_scene.find_child("QALabDoor", true, false) if trip == "samples" else _rack()
 		if there == null:
 			return false
-		var to := there.global_position + (Vector2(0, 40) if trip == "samples" else Vector2(-45, -70))      # the storage is a row of pallets
-		return state == State.IDLE and not _path.is_empty() or _set_path_to(to)
+		if state == State.IDLE and not _path.is_empty():
+			return true
+		if there is SupplyRack:                        # either side of it will do
+			return _set_path_to(there.global_position + Vector2(0, 34)) or _set_path_to(there.global_position + Vector2(0, -34))
+		return _set_path_to(there.global_position + (Vector2(0, 40) if trip == "samples" else Vector2(-45, -70)))      # the storage is a row of pallets
 	var j := {"kind": "infeed" if trip == "empties" else "outfeed", "line": line}
 	if trip == "empties":
 		j["pallet"] = _find_empties(line._run.expected_empties_var())
@@ -77,6 +80,16 @@ func _pick_job() -> bool:
 		return false
 	_start(j)
 	return state == State.TO_PICK
+
+## The nearest supply rack, or the storage when there's none out.
+func _rack() -> Node2D:
+	var best := line.get_tree().current_scene.find_child("KegsStorage", true, false) as Node2D
+	var far := INF
+	for r: Node2D in line.get_tree().get_nodes_in_group("supply_racks"):
+		if r.global_position.distance_to(dock) < far:
+			far = r.global_position.distance_to(dock)
+			best = r
+	return best
 
 # The forklift stops with its forks at the pallet, not on top of it, and carries it out in front.
 

@@ -469,8 +469,11 @@ func _pay_crew(game_seconds: float) -> void:
 
 ## Run the line `s` (null = the ready-made machine again).
 func use_sim(s: LineSim) -> void:
+	if s == null and sim != null:
+		SupplyRack.put_by(sim)
 	sim = s
 	if sim != null:
+		SupplyRack.supply(sim)
 		sim.take_empty = _take_empties
 		sim.empties_left = _empties_left
 		sim.take_beer = _take_beer
