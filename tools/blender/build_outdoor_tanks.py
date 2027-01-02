@@ -206,6 +206,7 @@ if __name__ == "__main__":
             soft_shadow()
         elif part[0] == "roof":
             g.render(name, OUT, lambda: roof(part[1], HEIGHTS[part[2]]))
+            g.soften_right(OUT / f"{name}.png")
         elif part[0] == "hang":
             view = g.ELEV, g.STR
             g.ELEV, g.STR = LOOK, 1

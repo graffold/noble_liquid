@@ -500,6 +500,7 @@ def passes(key, f):
     names = {o.name: [m.name for m in o.data.materials] for o in everything()}
     back = lambda: [o.data.materials.__setitem__(i, bpy.data.materials[n]) for o in everything() for i, n in enumerate(names[o.name])]
     shoot(OUT / f"{key}_idle.png", f, 110)
+    g.soften_right(OUT / f"{key}_idle.png")
     catcher(False)
     zone = {"body": (1, 0, 0), "trim": (0, 1, 0), "fit": (0, 0, 1)}
     dress(lambda n: emit("m_" + n.split("_")[0], flat(zone.get(n.split("_")[0], (0, 0, 0)))))

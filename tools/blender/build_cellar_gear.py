@@ -188,10 +188,14 @@ def trolley():        # stainless parts cart: clamps, gaskets, elbows, sample gl
     tube([(.0,.10,.86),(.10,.10,.86),(.13,.02,.86),(.13,-.12,.86)],.028,s); box((.29,.0,.88),(.14,.26,.10),blue(),.012)
     cyl((-.02,-.10,.83),(-.02,-.10,.95),.030,mat("beer",(.93,.62,.14),0,.15),.036); cyl((-.02,-.10,.95),(-.02,-.10,.975),.036,white())
     box((-.15,0,.38),(.34,.30,.18),mat("crate",(.80,.32,.14),0,.5),.012); return 2.7,2.4
-def soften_right(png, px):
-    """Fade the last `px` columns out, so a long shadow doesn't stop at a hard edge."""
+def soften_right(png, most=60):
+    """Fade the last columns out, so a long shadow doesn't stop at a hard edge. Never the thing itself."""
     from PIL import Image, ImageChops
     im = Image.open(png).convert("RGBA")
+    solid = im.getchannel("A").point(lambda a: 255 * (a > 200)).getbbox()
+    px = min(most, im.width - 1 - solid[2])
+    if px < 4:
+        return
     row = Image.new("L", (im.width, 1))
     row.putdata([255 * min(im.width - 1 - x, px) // px for x in range(im.width)])
     im.putalpha(ImageChops.multiply(im.getchannel("A"), row.resize(im.size)))

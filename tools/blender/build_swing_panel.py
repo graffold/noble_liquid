@@ -69,5 +69,5 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for k in range(1, 9):
         g.render(f"panel_{k}", OUT, lambda: panel(k))
-        g.soften_right(OUT / f"panel_{k}.png", 42)
+        g.soften_right(OUT / f"panel_{k}.png")
     g.render("pipe", OUT, pipe)

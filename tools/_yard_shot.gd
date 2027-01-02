@@ -1,6 +1,6 @@
 # Screenshots of the yard at midday (needs a window; never saves): the loading dock and the garage
 # with a few cars, roof tanks on the brewery, and the dock again after the brewery has grown.
-#   Godot --fixed-fps 60 --path . -s res://tools/_yard_shot.gd -- <out_dir>
+#   Godot --fixed-fps 60 --path . -s res://tools/_yard_shot.gd -- <out_dir> [grown]
 extends SceneTree
 
 var _dir := ""
@@ -33,32 +33,37 @@ func _go() -> void:
 	var sc: Node = load("res://scenes/outside.tscn").instantiate()
 	root.add_child(sc)
 	current_scene = sc
-	RenderingServer.render_loop_enabled = false          # draw only for the pictures (needs --fixed-fps)
-	for i in 20:
+	for i in 20:                     # drawn: the building and the cars take their 3D pictures now
 		await process_frame
 	for c in root.find_children("*", "CanvasLayer", true, false):
 		c.hide()
 	var pl := sc.find_child("Player", true, false) as Node2D
 	pl.set_physics_process(false)
-	pl.global_position = Vector2(760, 900)
+	pl.global_position = Vector2(760, 800)
 	_cam = Camera2D.new()
 	sc.add_child(_cam)
+	var only := OS.get_cmdline_user_args().slice(1)
+	if only.has("grown"):
+		await _grow(grid)
+		quit()
+		return
 	await _shot("yard", Rect2(250, 330, 1920, 1080))
 	await _shot("dock", Rect2(300, 330, 800, 450))
 	await _shot("garage", Rect2(540, 860, 900, 506))
 	await _shot("roof", Rect2(200, -1150, 2200, 1240))
+	quit()
+
+func _grow(grid: Node) -> void:
 	for c in [Vector2i(5, 4), Vector2i(6, 4)]:
 		grid.claim_square("brewery", c, "blank", "wood")
-	for i in 10:
+	for i in 16:
 		await process_frame
 	await _shot("dock_grown", Rect2(250, 330, 1100, 619))
-	quit()
 
 func _shot(n: String, r: Rect2) -> void:
 	for c in root.find_children("*", "CanvasModulate", true, false):
 		c.hide()
-	for i in 16:
-		RenderingServer.render_loop_enabled = i >= 2       # the 3D pictures need a few drawn frames
+	for i in 4:
 		_cam.global_position = r.get_center()
 		_cam.zoom = Vector2.ONE * (root.get_visible_rect().size.x / r.size.x)
 		_cam.make_current()
