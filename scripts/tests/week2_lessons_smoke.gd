@@ -8,7 +8,7 @@ extends SceneTree
 const IDS := ["liz_hiring", "ron_bright_tank", "brad_theo_cave", "misty_forest", "warwick_release"]
 const KNOWN_CONDS := ["already_harvested", "already_brewed", "counted", "taproom_open",
 	"has_growing_hops", "quick_grow_applied", "raining_today", "has_beer_in_tank",
-	"tank_ready", "has_staff", "bbt_has_beer"]
+	"tank_ready", "has_staff", "bbt_has_beer", "lines_broken"]
 
 func _init() -> void:
 	_run.call_deferred()

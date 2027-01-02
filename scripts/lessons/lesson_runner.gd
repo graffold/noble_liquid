@@ -682,6 +682,7 @@ func _cond(c: String) -> bool:
 		"tank_ready": return _ready_tank() != null
 		"has_staff": return _counter("more:staff") > 0.0
 		"bbt_has_beer": return _poll("bbt_has_beer")
+		"lines_broken": return not LineRepair.still_broken(get_tree()).is_empty()
 		"coolship_collab_due":
 			if not flags.has("coolship_collab_when") or _today() < int(flags.get("coolship_collab_due", 0)):
 				return false
