@@ -243,7 +243,7 @@ func _go() -> void:
 	menu._add_card()
 	await _frames(3)
 	_check(cards.size() == 5 and menu._cards.get_child_count() == 5, "a card is added")
-	menu._new_program(true)
+	menu._new_program("knockout")
 	menu._pick(1)
 	_check(s["programs"].size() == 2 and int(s["picked"]) == 0, "a second program: %s" % s["programs"][1]["name"])
 	menu._ladder = true

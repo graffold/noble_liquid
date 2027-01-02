@@ -2163,6 +2163,7 @@ func _start_harvest_with_waste_out(method: int, target) -> void:
 	var _WasteOutScript = load("res://scripts/brewing/waste_out_minigame.gd")
 	var minigame = _WasteOutScript.new()
 	minigame.generation = next_gen
+	minigame._drain_progress = PanelYeast.progress(_tank)     # a program may have dumped some
 	minigame.tank_volume_bbl = _tank.current_bbl
 	minigame.yeast_name = yeast_name_str
 	minigame.is_cone_to_cone = (method == YeastBatch.HarvestMethod.CONE_TO_CONE)
@@ -2200,6 +2201,10 @@ func _start_harvest_with_waste_out(method: int, target) -> void:
 ## Finalize the harvest after the waste-out minigame.
 ## Applies the minigame results to the yeast batch quality.
 func _finalize_harvest(method: int, target, minigame_result: Dictionary) -> void:
+	_show_harvest(method, store_harvest(method, target, minigame_result), minigame_result)
+
+## The yeast is out of the tank and into `target`. Also how a control panel's harvest ends.
+func store_harvest(method: int, target, minigame_result: Dictionary) -> YeastBatch:
 	var batch: YeastBatch = YeastBatch.harvest_from_tank(_tank, method)
 
 	# Apply the waste-out minigame + harvest timing + the player's Yeast
@@ -2231,7 +2236,9 @@ func _finalize_harvest(method: int, target, minigame_result: Dictionary) -> void
 		if yi:
 			yi.add_batch(batch)
 
-	# Show results
+	return batch
+
+func _show_harvest(method: int, batch: YeastBatch, minigame_result: Dictionary) -> void:
 	var method_name: String = "Vessel (Keg)" if method == YeastBatch.HarvestMethod.VESSEL else "Cone to Cone"
 	var grade: String = minigame_result.get("grade", "Unknown")
 	var viab_text: String = "%.0f%%" % (batch.viability * 100.0)

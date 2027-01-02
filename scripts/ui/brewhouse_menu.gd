@@ -1362,6 +1362,8 @@ func _launch_yeast_selection(recipe_data: Dictionary) -> void:
 				recipe_data["yeast_viability"] = batch.viability
 				recipe_data["harvested_yeast"] = true
 				recipe_data["yeast_off_flavor_burden"] = batch.off_flavor_burden
+				if batch.contaminated and batch.source_brew_id >= 0:     # it went through dirty pipe
+					recipe_data["yeast_infected"] = true
 				if ms and ms.has_method("pop"):
 					ms.pop()
 				layer_ref.queue_free()

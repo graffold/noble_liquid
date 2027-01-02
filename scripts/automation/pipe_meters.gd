@@ -18,6 +18,8 @@ const FLUIDS := {
 	"water": {"ms": 0.3, "cloudy": 0.0},
 	"wort": {"ms": 2.6, "cloudy": 0.35},
 	"beer": {"ms": 1.9, "cloudy": 0.25},
+	"trub": {"ms": 1.9, "cloudy": 1.0},
+	"yeast": {"ms": 1.9, "cloudy": 0.72},
 	"caustic": {"ms": 85.0, "cloudy": 0.10},
 }
 const ROOM_F := 68.0
