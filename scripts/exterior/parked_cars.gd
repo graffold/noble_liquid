@@ -7,7 +7,7 @@ extends Node2D
 
 const PXM := 54.7                    # yard pixels per metre (BreweryExterior)
 const LOOK := 1.0018                 # radians down: floor 1:1, a metre up = 35 px, like the Blender art
-const SPACING := 2.3                 # metres from one car to the next (build_yard.py's bays)
+const SPACING := 2.3                 # metres from one car to the next
 const SHARP := 2.0
 const DRAW_FRAMES := 6               # one drawn frame can get lost in a scene change (BreweryExterior)
 

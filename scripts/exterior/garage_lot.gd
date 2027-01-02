@@ -4,9 +4,10 @@
 # Art: tools/blender/build_yard.py. This node is the middle of the front wall.
 extends Node2D
 
-const SIZE := Vector2(520, 230)
+const SIZE := Vector2(410, 230)
 const APRON_BELOW := 142.0
-const SHOWN := 4                     # bays out front; the other cars are inside
+const SHOWN := 3                     # bays out front; the other cars are inside
+const BAY := 2.4                     # metres from one bay to the next (build_yard.py)
 
 var _cars: ParkedCars = null
 var _more: Label = null
@@ -28,6 +29,7 @@ func _ready() -> void:
 	_bodies = Node2D.new()
 	add_child(_bodies)
 	_cars = ParkedCars.new()
+	_cars.spacing = BAY
 	_cars.position.y = APRON_BELOW + 4.0
 	_cars.z_index = 4
 	add_child(_cars)
@@ -41,7 +43,7 @@ func _ready() -> void:
 	add_child(_more)
 	var spot := Area2D.new()
 	spot.name = "Spot"
-	spot.add_child(_box(Vector2(SIZE.x + 120.0, 330), Vector2(0, 155)))
+	spot.add_child(_box(Vector2(SIZE.x + 40.0, 330), Vector2(0, 155)))
 	spot.body_entered.connect(func(b: Node2D):
 		if b is CharacterBody2D:
 			VesselInteractionManager.register(self, spot, "Garage"))
@@ -67,7 +69,7 @@ func _park() -> void:
 		c.queue_free()
 	for i in out_front.size():
 		var b := StaticBody2D.new()
-		b.add_child(_box(Vector2(96, 200), _cars.position + Vector2((i - (out_front.size() - 1) * 0.5) * ParkedCars.SPACING * ParkedCars.PXM, 0)))
+		b.add_child(_box(Vector2(96, 200), _cars.position + Vector2((i - (out_front.size() - 1) * 0.5) * BAY * ParkedCars.PXM, 0)))
 		_bodies.add_child(b)
 
 func _picture(file: String, y: float, z: int) -> void:

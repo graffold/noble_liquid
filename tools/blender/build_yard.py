@@ -78,21 +78,21 @@ def dock():
 
 
 def garage_apron():
-    pad(-4.75, 4.75, -2.3, 2.6, 4, 3)
-    for k in range(5):
-        stripe(-4.6 + k * 2.3, .12, .08, 4.5)
-    return 9.9, 5.6
+    pad(-3.75, 3.75, -2.3, 2.6, 3, 3)
+    for k in range(4):
+        stripe(-3.6 + k * 2.4, .12, .08, 4.5)
+    return 7.9, 5.6
 
 
 def garage():
     f = GARAGE_WALL                                            # the front wall
-    w, d, h, rise = 9.5, 4.2, 3.0, 1.9
+    w, d, h, rise = 7.5, 4.2, 3.0, 1.9
     b = f + d
     g.box((0, f + d / 2, .03), (w, d, .06), concrete(), .01)
     g.box((0, b - .08, h / 2), (w, .16, h), board(), .01)
     for s in (-1, 1):
         g.box((s * (w / 2 - .08), f + d / 2, h / 2), (.16, d, h), board(), .01)
-    bay, post = 2.72, (9.5 - 3 * 2.72) / 4
+    bay, post = 2.1, .3
     for k in range(4):                                         # posts between the bays
         x = -w / 2 + post / 2 + k * (bay + post)
         g.box((x, f + .08, h / 2), (post, .18, h), board(), .01)
@@ -109,17 +109,17 @@ def garage():
         g.sph((x, f - .33, 2.83), .07, g.mat("bulb", (1, .9, .65), 0, .3))
     # what's inside, as far as you can see in
     for j in range(4):
-        tyre(-4.1, f + .75, .15 + j * .18)
-    g.box((-2.4, f + 1.2, .45), (1.3, .5, .9), paint("chest", (.70, .16, .13), .4), .03)
+        tyre(-3.25, f + .75, .15 + j * .18)
+    g.box((-2.2, f + 1.2, .45), (1.1, .5, .9), paint("chest", (.70, .16, .13), .4), .03)
     for z in (.25, .45, .65, .82):
-        g.box((-2.4, f + .945, z), (1.15, .02, .03), g.steel(), .004)
-    g.box((.2, f + 1.3, .82), (1.8, .6, .08), wood(), .01)
+        g.box((-2.2, f + .945, z), (.95, .02, .03), g.steel(), .004)
+    g.box((0, f + 1.3, .82), (1.7, .6, .08), wood(), .01)
     for s in (-1, 1):
-        g.box((.2 + s * .8, f + 1.3, .4), (.1, .5, .8), wood(), .01)
+        g.box((s * .75, f + 1.3, .4), (.1, .5, .8), wood(), .01)
     g.cyl((.5, f + 1.2, .86), (.5, f + 1.2, 1.1), .10, paint("can", (.20, .42, .58), .4))
     g.cyl((-.2, f + 1.2, .86), (-.2, f + 1.2, 1.05), .08, g.yellow())
-    for x in (2.9, 3.6):                                       # a two-post lift
-        g.box((x + (.6 if x > 3 else -.6), f + 1.0, 1.1), (.22, .25, 2.2), paint("lift", (.16, .38, .55), .4), .02)
+    for x in (1.62, 3.18):                                       # a two-post lift
+        g.box((x, f + 1.0, 1.1), (.22, .25, 2.2), paint("lift", (.16, .38, .55), .4), .02)
     # roof: rows of shingles, ridge along the front
     over, half = .35, d / 2 + .35
     slope = math.atan2(rise, half)
@@ -133,7 +133,8 @@ def garage():
             if s < 0:                             # the gaps between the shingles, every other row shifted
                 for k in range(-12, 13):
                     x = (k + .5 * (i % 2)) * .42
-                    g.box((x, y, z + .037), (.018, length / n, .01), dark(), .001, (slope - .03, 0, 0))
+                    if abs(x) < w / 2 + over:
+                        g.box((x, y, z + .037), (.018, length / n, .01), dark(), .001, (slope - .03, 0, 0))
         g.box((0, f + d / 2 + s * (half + .02), h - .05), (w + 2 * over + .06, .07, .18), trim(), .01)
     for s in (-1, 1):                                          # gable ends
         for k in (-1, 1):
@@ -149,9 +150,9 @@ def garage():
     o.data.materials.append(trim())
     bpy.context.collection.objects.link(o)
     for s in (-1, 1):                                          # a tyre on the wall, a barrel, a cone
-        tyre(s * 4.53, f - .08, 1.5, False)
-    g.cyl((4.9, f - .05, 0), (4.9, f - .05, .8), .26, paint("drum", (.16, .38, .55), .4), bev=.02)
-    return 10.9, 11.2
+        tyre(s * 3.6, f - .08, 1.5, False)
+    g.cyl((4.0, f - .05, 0), (4.0, f - .05, .8), .26, paint("drum", (.16, .38, .55), .4), bev=.02)
+    return 8.9, 11.2
 
 
 if __name__ == "__main__":

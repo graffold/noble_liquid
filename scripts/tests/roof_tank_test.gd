@@ -49,6 +49,20 @@ func _run() -> void:
 	_check(vmm._is_placement_valid(stand), "a small tank fits right under it: %s" % vmm._reject_reason)
 	vmm.cancel_move()
 	await process_frame
+	var line: Node = load("res://scripts/brewing/packaging_line.gd").new()
+	line.line_type_export = 1
+	for part in [["Visual", ColorRect.new()], ["Col", CollisionShape2D.new()], ["Label", Label.new()]]:
+		part[1].name = part[0]
+		line.add_child(part[1])
+	line.get_node("Col").shape = RectangleShape2D.new()
+	line.position = Vector2(500, 1000)
+	br.add_child(line)
+	for i in 5:
+		await process_frame
+	vmm.start_move(line)
+	_check(vmm._is_placement_valid(spot.get_center()), "and so does a packaging line: %s" % vmm._reject_reason)
+	vmm.cancel_move()
+	await process_frame
 
 	print("— where it can go —")
 	vmm.start_move(big)
