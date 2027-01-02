@@ -1064,10 +1064,8 @@ func _remove_single_part(part: ConnectablePart) -> void:
 				if np.get("connected_to_part") == part:
 					np["connected_to_part"] = null
 
-	# Send part to dirty inventory (needs cleaning at Parts Sink)
-	var pi = get_node_or_null("/root/PartsInventory")
-	if pi:
-		pi.return_from_floor(part.part_key)
+	# Send part to dirty inventory (needs cleaning at Parts Sink); a welded one is scrap
+	HardPipe.put_away(part, true)
 
 	print("[BrightTankInteraction] Removed part '%s' from BT #%d → dirty inventory" % [part.part_key, _tank.tank_id])
 	part.queue_free()
@@ -1211,12 +1209,10 @@ func _remove_all_parts_from_bbt(parts: Array) -> void:
 				hs.unregister_port(pp.port_id)
 
 	# Send all parts to dirty inventory and remove from scene
-	var pi = get_node_or_null("/root/PartsInventory")
 	var count = 0
 	for part in parts:
 		if is_instance_valid(part):
-			if pi:
-				pi.return_from_floor(part.part_key)
+			HardPipe.put_away(part, true)
 			part.queue_free()
 			count += 1
 	print("[BrightTankInteraction] Removed %d parts from BT #%d → dirty inventory" % [count, _tank.tank_id])

@@ -1506,6 +1506,8 @@ func transfer_to_bright_tank(bbt = null) -> Dictionary:
 		if _gm and _gm.has_method("show_toast"):
 			_gm.show_toast("Lost %.1f gal to the header dead-leg on transfer — isolate the run past the tank." % _dead_leg_gal, 4.0)
 
+	if HardPipe.beer_from(self, bbt):
+		_catch_from_pipe()
 	var batch := _beer_facts(volume_after_hop_loss_bbl, hop_yield_pct, hop_load_lb_bbl)
 
 	# Report real cellar volume + a rough off-flavor-based quality proxy to
@@ -1551,6 +1553,8 @@ func transfer_to_filter() -> Dictionary:
 	print("[FermentorTank] Starting filter — Hop yield: %.1f lb/bbl → %.1f%% yield (%.1f BBL available)" % [
 		hop_load_lb_bbl, hop_yield_pct * 100.0, current_bbl])
 
+	if HardPipe.beer_from(self):
+		_catch_from_pipe()
 	var batch := _beer_facts(volume_after_hop_loss_bbl, hop_yield_pct, hop_load_lb_bbl)
 
 	var turbidity = FilteringSystem.calculate_incoming_turbidity(
@@ -1667,6 +1671,7 @@ func resolve_cip_timer() -> void:
 func _finish_cip() -> void:
 	var result: Dictionary = CipSession.from_inputs(cip_inputs).compute()
 	last_cip_result = result
+	HardPipe.washed(cip_inputs.get("pipes", []), result)
 	cip_phase = "idle"
 	cip_inputs = {}
 	cip_start_gm = 0.0
@@ -1733,8 +1738,20 @@ func _roll_batch_infection(recipe: Dictionary = {}) -> void:
 		batch_data["infection_type"] = ""
 		batch_data["infection_severity"] = 0.0
 
+	# 4) Wort that came through a dirty welded line.
+	if not batch_data["infected"] and recipe.get("dirty_pipe", false):
+		_catch_from_pipe()
+
 	# The pending chance is a one-shot — consumed whether or not it fired.
 	pending_infection_chance = 0.0
+
+## Beer that went through dirty welded pipe may have picked something up.
+func _catch_from_pipe() -> void:
+	if batch_data.get("infected", false) or randf() >= HardPipe.DIRTY_RISK:
+		return
+	batch_data["infected"] = true
+	batch_data["infection_type"] = "lacto"
+	batch_data["infection_severity"] = 0.0
 
 func clean() -> void:
 	# Disconnect hourly tick when tank is cleaned

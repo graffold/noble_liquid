@@ -44,6 +44,13 @@ var length_ft_override: float = -1.0
 ## inventory, so taking it apart doesn't hand one back. Persisted.
 var free_part: bool = false
 
+## Hard pipe (HardPipe): welded in place, an automatic valve, beer has been through it since
+## the last wash, and when a wash that's under way is done (CipSupplies.now_gm(), 0 = none).
+var welded: bool = false
+var auto: bool = false
+var soil: bool = false
+var clean_at: float = 0.0
+
 ## This part's internal liquid volume in gallons, honoring length_ft_override.
 func flow_volume_gal() -> float:
 	var pdef = PartsDatabase.get_part_by_key(part_key)
@@ -333,7 +340,7 @@ func _draw_toon_body() -> bool:
 		state = ("open" if is_open else "shut") + ":" + TOON_VALVE_STYLE
 	elif part_key == "sight_glass_part":
 		state = "wort" if str(get_meta("ko_state", "")) == "flowing" else ""
-	var art: Dictionary = PartArtBaker.request(part_key, pts, state, {}, queue_redraw)
+	var art: Dictionary = PartArtBaker.request(part_key, pts, state, _art_extra(), queue_redraw)
 	if art.is_empty():
 		art = _toon_last      # keep the old sprite while the new state bakes
 	else:
@@ -346,6 +353,9 @@ func _draw_toon_body() -> bool:
 	draw_set_transform_matrix(Transform2D.IDENTITY)
 	return true
 
+
+func _art_extra() -> Dictionary:
+	return {"welded": welded, "auto": auto} if welded or auto else {}
 
 func _draw_ko_overlay(toon: bool = false) -> void:
 	var state: String = String(get_meta("ko_state", "idle"))
@@ -536,9 +546,7 @@ func dismantle() -> void:
 
 	# Return from "on the floor" back to "ready to use"
 	# (Free auto-laid header parts never came out of inventory.)
-	var pi = get_node_or_null("/root/PartsInventory")
-	if pi and not free_part:
-		pi.return_from_floor(part_key)
+	HardPipe.put_away(self)
 
 	queue_free()
 
@@ -709,7 +717,7 @@ func _open_part_action_menu() -> void:
 
 	# ── Remove / Dismantle ──
 	popup.add_separator()
-	popup.add_item("Remove Part", 400)
+	popup.add_item("Cut It Out (it's welded, so it's lost)" if welded else "Remove Part", 400)
 
 	popup.id_pressed.connect(func(id: int):
 		if id >= 500 and id < 600:
@@ -925,6 +933,10 @@ func get_save_data() -> Dictionary:
 		"span_px": float(get("span_px")) if get("span_px") != null else 0.0,
 		"capped_ports": get_meta("capped_ports", []),
 		"free_part": free_part,
+		"welded": welded,
+		"auto": auto,
+		"soil": soil,
+		"clean_at": clean_at,
 	}
 
 ## Which of this part's ports are plugged into a tank / vessel (via HoseSystem),
@@ -966,6 +978,10 @@ func load_save_data(data: Dictionary) -> void:
 	elevation = int(data.get("elevation", 0))
 	length_ft_override = float(data.get("length_ft_override", -1.0))
 	free_part = bool(data.get("free_part", false))
+	welded = bool(data.get("welded", false))
+	auto = bool(data.get("auto", false))
+	soil = bool(data.get("soil", false))
+	clean_at = float(data.get("clean_at", 0.0))
 	if data.has("orientation") and get("orientation") != null:
 		set("orientation", int(data["orientation"]))
 	if data.has("span_px") and get("span_px") != null:

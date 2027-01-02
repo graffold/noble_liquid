@@ -9,6 +9,8 @@
 #
 # Rules (user): auto-laid header pipe is free; parts you put in come from the
 # parts inventory (placed "on the floor"); parts you take out go back dirty.
+# Welded pipe (HardPipe) is cut and welded up again: that takes rods and time, and what
+# comes out is scrap. The pieces that go in are welded too, and as dirty as the pipe was.
 # A T / Cross put into a run leaves its extra port(s) OPEN — beer drains there
 # until you hang something on it.
 extends RefCounted
@@ -137,10 +139,7 @@ static func _take_out(part: ConnectablePart) -> void:
 			if hs.ports.has(pid) and hs.ports[pid].is_occupied:
 				hs.disconnect_port(pid)      # a tank link (disconnect_port skips those once cleared)
 			hs.unregister_port(pid)
-	if not part.free_part:
-		var pi = part.get_tree().root.get_node_or_null("PartsInventory")
-		if pi != null:
-			pi.return_from_floor(part.part_key)
+	HardPipe.put_away(part)
 	part.remove_from_group("connectable_parts")
 	part.queue_free()
 
@@ -214,6 +213,13 @@ static func _do_wire(joins: Array) -> void:
 		elif nb.has("valve") and is_instance_valid(nb["valve"]):
 			HeaderRouter.link_part_to_valve(p, j[1], nb["valve"])
 
+## The pieces that take a welded pipe's place are welded as well.
+static func _as_was(was: ConnectablePart, pieces: Array) -> void:
+	for p: ConnectablePart in pieces:
+		p.welded = was.welded
+		p.soil = was.soil
+		p.clean_at = was.clean_at
+
 # ─── Insert ───────────────────────────────────────────────────────────────
 
 ## Cut `pipe` at `point` (world) and put a `key` part in. `branch` = which way a
@@ -250,10 +256,13 @@ static func insert_on_pipe(pipe, point: Vector2, key: String, branch: Vector2 = 
 	var c: Vector2 = e0 + axis * t
 	var nb: Array = neighbors(pipe)
 	var scene: Node = pipe.get_parent()
+	if pipe.welded and not HardPipe.pay(2):
+		return {"ok": false, "msg": "You can't afford the welding rods."}
 	_take_out(pipe)
 	var part := _spawn(scene, key, o, c, 0.0, false)
 	var left := _spawn_run(scene, e0, c + pp[ia])
 	var right := _spawn_run(scene, c + pp[ib], e1)
+	_as_was(pipe, [part, left, right])
 	_wire_later(tree, [
 		[left, 0, nb[0]],
 		[left, 1, {"part": part, "port": ia}],
@@ -322,8 +331,11 @@ static func swap_part(part: ConnectablePart, key: String, free: bool = false) ->
 		joins.append([j, n])
 	var scene: Node = part.get_parent()
 	var was_open: bool = part.is_open
+	if part.welded and not HardPipe.pay(joins.size()):
+		return {"ok": false, "msg": "You can't afford the welding rods."}
 	_take_out(part)
 	var np := _spawn(scene, key, o, c, 0.0, free)
+	_as_was(part, [np])
 	if not caps_new.is_empty():
 		np.set_meta("capped_ports", caps_new)
 	if PartsDatabase.get_part_by_key(key).can_open_close and PartsDatabase.get_part_by_key(part.part_key).can_open_close:
@@ -397,12 +409,15 @@ static func remove_part(part: ConnectablePart) -> Dictionary:
 		var nb2: Dictionary = neighbors(pb)[fb]
 		var ea: Vector2 = gport(pa, fa)
 		var eb: Vector2 = gport(pb, fb)
+		if part.welded and not HardPipe.pay(1):
+			return {"ok": false, "msg": "You can't afford the welding rods."}
 		_take_out(part)
 		_take_out(pa)
 		_take_out(pb)
 		var first: Vector2 = ea if (ea.x + ea.y) < (eb.x + eb.y) else eb
 		var last: Vector2 = eb if first == ea else ea
 		var run := _spawn_run(scene, first, last)
+		_as_was(part, [run])
 		_wire_later(tree, [
 			[run, 0, na if first == ea else nb2],
 			[run, 1, nb2 if first == ea else na],
@@ -414,6 +429,8 @@ static func remove_part(part: ConnectablePart) -> Dictionary:
 	var to: Vector2 = gport(other["part"], other["port"]) if other.has("part") else other["valve"].global_position
 	if not _can_move_end(run_nb["part"], run_nb["port"], to):
 		return {"ok": false, "msg": "There's no pipe beside it to close the gap."}
+	if part.welded and not HardPipe.pay(1):
+		return {"ok": false, "msg": "You can't afford the welding rods."}
 	_take_out(part)
 	_move_end(run_nb["part"], run_nb["port"], to)
 	_wire_later(tree, [[run_nb["part"], run_nb["port"], other]])
