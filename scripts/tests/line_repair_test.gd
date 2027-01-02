@@ -35,6 +35,7 @@ func _run() -> void:
 	await process_frame
 	LR = load("res://scripts/brewing/line_repair.gd")
 	var fm := root.get_node("FixtureMover")
+	fm.supplies = {"set_out": true}                   # the gear list is this test's own: no supply rack in it
 	await _floor(false)
 	_check(not _line("Bottler").is_broken() and not _line("CanLine").is_broken(), "an older game's lines work")
 	fm.packaging_lines = {}

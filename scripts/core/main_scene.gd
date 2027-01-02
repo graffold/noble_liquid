@@ -159,6 +159,7 @@ func _ready() -> void:
 	_spawn_heat_exchanger()
 	_ensure_release_gear()
 	CellarGear.ensure_all(get_tree())   # hoses, kegs, ladder… the player set out
+	SupplyRack.ensure(self)             # the first rack for crowns, lids and labels
 	var tes_r := get_node_or_null("/root/TaproomEventsState")
 	if tes_r and not tes_r.events_changed.is_connected(_ensure_release_gear):
 		tes_r.events_changed.connect(_ensure_release_gear)
