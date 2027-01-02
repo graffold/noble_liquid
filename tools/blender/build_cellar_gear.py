@@ -188,6 +188,17 @@ def trolley():        # stainless parts cart: clamps, gaskets, elbows, sample gl
     tube([(.0,.10,.86),(.10,.10,.86),(.13,.02,.86),(.13,-.12,.86)],.028,s); box((.29,.0,.88),(.14,.26,.10),blue(),.012)
     cyl((-.02,-.10,.83),(-.02,-.10,.95),.030,mat("beer",(.93,.62,.14),0,.15),.036); cyl((-.02,-.10,.95),(-.02,-.10,.975),.036,white())
     box((-.15,0,.38),(.34,.30,.18),mat("crate",(.80,.32,.14),0,.5),.012); return 2.7,2.4
+def control_panel():  # cabinet on a stand: a screen, two lamps, buttons, conduit to the floor
+    s=steel(); d=dsteel()
+    for x in(-.24,.24): cyl((x,0,0),(x,0,.62),.026,d); box((x,0,.012),(.13,.30,.024),d,.006)
+    box((0,0,.98),(.66,.24,.78),mat("panelgrey",(.80,.83,.85),.0,.4),.022)
+    box((0,-.126,.98),(.60,.012,.72),mat("doorgrey",(.88,.90,.91),0,.35),.012)
+    box((-.02,-.136,1.10),(.44,.014,.30),black(),.010); box((-.02,-.145,1.10),(.39,.006,.25),mat("screen",(.16,.42,.46),0,.2),.004)
+    for i,(w,c) in enumerate(((.26,(.55,.92,.72)),(.18,(.98,.80,.35)),(.22,(.55,.92,.72)))): box((-.19+w/2,-.150,1.17-i*.065),(w,.004,.022),mat(f"line{i}",c,0,.3),.002)
+    for x,c in((-.20,(.20,.75,.30)),(-.08,(.90,.20,.16)),(.04,(.95,.74,.12))): cyl((x,-.13,.78),(x,-.165,.78),.032,mat(f"btn{x}",c,0,.3),bev=.006); tor((x,-.134,.78),.036,.007,s,(math.pi/2,0,0))
+    cyl((.18,-.13,.78),(.18,-.15,.78),.040,black()); box((.18,-.158,.78),(.016,.018,.07),s,.004)
+    cyl((-.20,0,1.37),(-.20,0,1.45),.036,mat("lampg",(.25,.85,.35),0,.2),bev=.01); cyl((-.20,0,1.36),(-.20,0,1.385),.042,d)
+    tube([(.33,.02,.80),(.42,.02,.74),(.43,.02,.40),(.43,.02,.02)],.020,d); return 1.5,2.3
 def render(n, out, make):
     reset(); w,h=make(); sc=bpy.context.scene
     if n not in ("glycol", "bottle") and not n.startswith(("drain", "spirit_")):
@@ -206,7 +217,7 @@ def render(n, out, make):
     im=Image.open(r.filepath).convert("RGBa").resize((round(w*PXM),round(h*PXM)),Image.LANCZOS).convert("RGBA"); im.save(r.filepath); print("DONE",n,im.size,flush=True)
 
 GEAR_NAMES = ["coil_wine", "coil_blue", "hose_run", "pump", "kegs", "keg_pallet", "ladder", "bucket", "boots",
-              "station", "co2", "sign", "glycol", "trolley"]
+              "station", "co2", "sign", "glycol", "trolley", "control_panel"]
 if __name__ == "__main__":
     for name in sys.argv[1:] or GEAR_NAMES + ["drains"]:
         if name == "drains":

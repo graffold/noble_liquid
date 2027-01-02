@@ -554,6 +554,9 @@ func _draw() -> void:
 				var col: Color = COL_HEADER if st == "header" else COL_FREE
 				var r: float = 9.0 + (2.0 * pulse if v == _hover_valve else 0.0)
 				draw_arc(p, r, 0, TAU, 20, Color(col, 0.5 + 0.5 * pulse) if v == _hover_valve else col, 2.0)
+	# The numbers a control panel knows its valves by
+	for p in ControlPanel.valves():
+		_text(to_local(p.global_position) + Vector2(5.0, -7.0), "V%d" % p.part_id, 13)
 	# What the meters read
 	for group: String in ["connectable_parts", "fermentor_tanks", "bright_tanks"]:
 		for on: Node in get_tree().get_nodes_in_group(group):

@@ -339,6 +339,9 @@ func _pass() -> void:
 		var state: Dictionary = load("res://scripts/automation/cip_pathway.gd").new_state(1, false)
 		load("res://scripts/automation/cip_pathway_menu.gd").open(["cip_pathway", 0.0, 0.0, false, state])
 		return current_scene.get_node("HotWaterTankMenu"))
+	await _run("control panel", "res://scripts/automation/control_panel_menu.gd", func():
+		load("res://scripts/automation/control_panel_menu.gd").open(["control_panel", 0.0, 0.0, false, load("res://scripts/automation/control_panel.gd").new_state()])
+		return current_scene.get_node("ControlPanelMenu"))
 	await _run("connect a cleaning pathway", "res://scripts/automation/cip_connect_menu.gd", func():
 		load("res://scripts/automation/cip_connect_menu.gd").open(["cip_pathway", 0.0, 0.0, false, {"pathway": 1}])
 		return current_scene.get_node("CipConnectMenu"))
