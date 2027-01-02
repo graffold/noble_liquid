@@ -72,8 +72,17 @@ static func _plumbing(bm: BrewhouseManager, kettle: Vessel) -> Dictionary:
 			and (_path["look"]["all_parts"] as Array).all(func(p: Variant) -> bool: return is_instance_valid(p) and not p.is_queued_for_deletion())
 	if not fresh:
 		var look: Dictionary = _hands(kettle)._analyze_ko_pathway(kettle)
-		_path = {"bm": bm.get_instance_id(), "at": now, "look": look, "links": KoTargets.fv_links(kettle, look["all_parts"], _root().get_tree())}
+		_path = {"bm": bm.get_instance_id(), "at": now, "look": look, "links": KoTargets.fv_links(kettle, look["all_parts"], _root().get_tree()) + _prop_links(look["all_parts"])}
 	return _path
+
+## The yeast prop tanks on the pipe. They can have some of the wort too.
+static func _prop_links(pipe: Array) -> Array:
+	var links := []
+	for t: PropTank in PropTank.all():
+		for p: ConnectablePart in pipe:
+			if HardPipe.tank_on(p) == t or PanelYeast._hose_ends(p).has(t):
+				links.append({"fmt": t, "part": p, "valve": t.get_node("FrontValve")})
+	return links
 
 ## Look at the plumbing afresh next time (it was changed).
 static func forget() -> void:
@@ -121,6 +130,9 @@ static func flow(s: Dictionary, pump: float, want: float, minutes: float) -> voi
 	var ids := {}
 	for p: ConnectablePart in look["all_parts"]:
 		ids[p.get_instance_id()] = p
+	for l: Dictionary in seen["links"]:
+		if l["fmt"] is PropTank:
+			l["full"] = PropTank.room(l["fmt"].entry[4]) <= 0.01
 	var res := KoTargets.solve(look["all_parts"], root_part, PipeNetworkSolver._outside_port(root_part, ids), look["vessel_valve"], seen["links"])
 	var exits: int = res["active_exits"]
 	if exits == 0:
@@ -141,7 +153,7 @@ static func flow(s: Dictionary, pump: float, want: float, minutes: float) -> voi
 		i += 1
 	var into: Array[Dictionary] = []           # the tanks it reaches: [tank, the part it comes out of]
 	for l: Dictionary in seen["links"]:
-		if l["part"] != null and from.has(l["part"]) and (l["valve"] == null or l["valve"].is_open) \
+		if l["part"] != null and from.has(l["part"]) and not l.get("full", false) and (l["valve"] == null or l["valve"].is_open) \
 				and not into.any(func(t: Dictionary) -> bool: return t["fmt"] == l["fmt"]):
 			into.append(l)
 	var drains := order.filter(func(p: ConnectablePart) -> bool: return not into.any(func(t: Dictionary) -> bool: return t["part"] == p) and HardPipe._ways_out(p) > 0 and p != root_part)
@@ -186,6 +198,13 @@ static func _arrive(ko: Dictionary, holds: Dictionary, gal: float, tank: Node) -
 	if tank == null:
 		if wort:
 			ko["lost"] = float(ko["lost"]) + gal
+	elif tank is PropTank:
+		var s: Dictionary = tank.entry[4]
+		if wort:
+			ko["fed"] = float(ko.get("fed", 0.0)) + minf(gal, PropTank.room(s))
+			ko["lost"] = float(ko["lost"]) + maxf(gal - PropTank.room(s), 0.0)
+		if not holds.is_empty():
+			PropTank.pour_in(s, holds["what"], gal, holds["temp"])
 	elif wort:
 		var id := str(tank.tank_id)
 		ko["fv"][id] = float(ko["fv"].get(id, 0.0)) + gal
@@ -237,6 +256,9 @@ static func finish(s: Dictionary) -> void:
 		ControlPanel.note(s, "%.1f gal of water went in with it. Send it to the drain until the wort arrives." % water)
 	if lost > 0.05:
 		ControlPanel.note(s, "%.1f gal of wort was lost. A slower pump wastes less while it cools, and the drain should shut as soon as the wort is right." % lost if float(ko["left"]) <= 0.0 else "%.1f gal of wort was lost." % lost)
+	var fed := float(ko.get("fed", 0.0))
+	if fed > 0.05:
+		ControlPanel.note(s, "%.1f gal of wort went to grow yeast." % fed)
 	if pitched < 0.0:
 		ControlPanel.note(s, "No card pitched the yeast.")
 	_wear(1.0)
@@ -244,4 +266,4 @@ static func finish(s: Dictionary) -> void:
 	forget()
 	_hands(kettle).knockout_done(bm, kettle, look, {"actual_ko_temp": temp, "dilution_ratio": total / (total + water),
 			"water_to_fv_gal": water, "yeast_pitched": pitched >= 0.0, "pitch_temp_actual": pitched if pitched >= 0.0 else temp,
-			"target_fv": target, "lost_gal": minf(lost, total), "by_panel": true})
+			"target_fv": target, "lost_gal": minf(lost + fed, total), "fed_gal": fed, "by_panel": true})

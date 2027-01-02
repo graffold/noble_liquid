@@ -67,6 +67,8 @@ static func inside(part: ConnectablePart) -> Dictionary:
 
 ## The same for a tank, with "level" 0 … 1.
 static func in_tank(tank: Node) -> Dictionary:
+	if tank.has_method("contents"):            # a yeast prop tank
+		return tank.contents()
 	var level: float = tank.beer_fill_fraction()
 	if level <= 0.0:
 		return {"level": 0.0}
@@ -82,6 +84,8 @@ static func in_tank(tank: Node) -> Dictionary:
 static func can_fit(on: Node, type: String) -> bool:
 	if on.meters.any(func(m: Dictionary) -> bool: return m["type"] == type):
 		return false
+	if on is ConnectablePart and on.pump != "":
+		return false                           # there's no room beside a pump
 	return ON_PIPE.has(type) and not on._is_valve_part() if on is ConnectablePart else ON_TANK.has(type)
 
 ## Out of the inventory, or bought.
@@ -124,7 +128,7 @@ static func reading(on: Node, type: String) -> float:
 			if not h.has("what"):
 				return NAN
 			match type:
-				"conductivity": return float(FLUIDS[h["what"]]["ms"])
+				"conductivity": return float(h.get("ms", FLUIDS[h["what"]]["ms"]))
 				"temperature": return float(h["temp"])
 				"turbidity": return float(h["cloudy"])
 	return NAN

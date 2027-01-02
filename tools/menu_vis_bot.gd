@@ -344,6 +344,9 @@ func _pass() -> void:
 	await _run("control panel", "res://scripts/automation/control_panel_menu.gd", func():
 		load("res://scripts/automation/control_panel_menu.gd").open(["control_panel", 0.0, 0.0, false, load("res://scripts/automation/control_panel.gd").new_state()])
 		return current_scene.get_node("ControlPanelMenu"))
+	await _run("yeast prop tank", "res://scripts/brewing/prop_tank_menu.gd", func():
+		var tank = load("res://scripts/brewing/cellar_gear.gd").put(self, "yeast_prop_tank", Vector2(560, 300), false)
+		return load("res://scripts/brewing/prop_tank_menu.gd").open(tank))
 	for kind in ["Bottler", "CanLine"]:
 		await _run("a broken line: " + kind, "res://scripts/brewing/line_repair_menu.gd", func():
 			for k in ["Bottler", "CanLine"]:

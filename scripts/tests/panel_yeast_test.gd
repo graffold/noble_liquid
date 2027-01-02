@@ -140,7 +140,7 @@ func _go() -> void:
 		cards[i]["until"]["meter"] = seen
 	cards[2]["do"] = [["open", parts["VK"].part_id], ["shut", parts["VD"].part_id]]
 	_check(C.hint(s) == "", "filled in")
-	_check(C.cone_name(tank) in C.do_words(cards[0]["do"][3]), C.do_words(cards[0]["do"][3]))
+	_check(C.thing_name(tank) in C.do_words(cards[0]["do"][3]), C.do_words(cards[0]["do"][3]))
 
 	# -- a good harvest, seen half way and after a save
 	_batch(F.COLD_CRASH)

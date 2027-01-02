@@ -3136,6 +3136,53 @@ func _valve_display_name(valve_id: String) -> String:
 		"cip_sprayball": return "CIP Spray Ball"
 	return valve_id
 
+## What a weighed lot's line is called, and its grade and crop age, by source.
+func _hop_line(l: Dictionary) -> Dictionary:
+	var kind: String = str(l.get("kind", "purchased"))
+	var star: int = int(l.get("star", 0))
+	var hss = _tank.get_node_or_null("/root/HopSupplyState")
+	var src := "Greenbine Hop Co."
+	var q: float = MaltQuality.PURCHASED
+	var age: int = hss.crop_age_for_star(3) if hss else 5
+	if kind == "supplier":
+		src = hss.supplier_name(hss.supplier_for_star(star)) if hss else "Bought"
+		q = MaltQuality.quality_for_star(star)
+		age = hss.crop_age_for_star(star) if hss else age
+	elif kind == "home":
+		var gm = _tank.get_node_or_null("/root/GameManager")
+		src = gm.get_farm_name() if gm else "Farm"
+		q = MaltQuality.quality_for_star(star)
+		age = HopSupplyState.HOME_CROP_AGE_MONTHS
+	if kind == "supplier" or kind == "home":
+		src += " " + MaltQuality.stars(q)
+	return { "src": src, "q": q, "age": age }
+
+## A weighed lot goes into the tank, as far as it's in stock. Returns the ounces.
+func put_in_hops(lot: Dictionary, is_biotrans: bool) -> float:
+	var inv = _tank.get_node_or_null("/root/IngredientInventory")
+	var total: float = 0.0
+	var q_oz: float = 0.0
+	var age_oz: float = 0.0
+	var homegrown := false
+	var hop_names: Array = []
+	for l in lot.get("lines", []):
+		var taken: float = inv.take_hop_source(str(l["var"]), str(l["kind"]), str(l["form"]),
+			int(l["star"]), float(l["oz"])) if inv else 0.0
+		if taken <= 0.0:
+			continue
+		var li := _hop_line(l)
+		total += taken
+		q_oz += taken * float(li["q"])
+		age_oz += taken * float(li["age"])
+		if str(l["kind"]) == "home":
+			homegrown = true
+		if not hop_names.has(l["hop"]):
+			hop_names.append(l["hop"])
+	if total > 0.0:
+		_tank.note_dry_hop_grade(total, q_oz / total, int(round(age_oz / total)), homegrown)
+		_tank.add_dry_hops(total, hop_names, is_biotrans)
+	return total
+
 ## Shared dry hop popup builder. is_biotrans controls labeling and confirm behavior.
 func _build_dry_hop_popup(is_biotrans: bool) -> void:
 	var layer := CanvasLayer.new()
@@ -3249,27 +3296,6 @@ func _build_dry_hop_popup(is_biotrans: bool) -> void:
 	stock_lbl.add_theme_font_size_override("font_size", 12)
 	vbox.add_child(stock_lbl)
 
-	# What a lot line is called + its grade / crop age, by source.
-	var line_info := func(l: Dictionary) -> Dictionary:
-		var kind: String = str(l.get("kind", "purchased"))
-		var star: int = int(l.get("star", 0))
-		var hss = _tank.get_node_or_null("/root/HopSupplyState")
-		var src := "Greenbine Hop Co."
-		var q: float = MaltQuality.PURCHASED
-		var age: int = hss.crop_age_for_star(3) if hss else 5
-		if kind == "supplier":
-			src = hss.supplier_name(hss.supplier_for_star(star)) if hss else "Bought"
-			q = MaltQuality.quality_for_star(star)
-			age = hss.crop_age_for_star(star) if hss else age
-		elif kind == "home":
-			var gm = _tank.get_node_or_null("/root/GameManager")
-			src = gm.get_farm_name() if gm else "Farm"
-			q = MaltQuality.quality_for_star(star)
-			age = HopSupplyState.HOME_CROP_AGE_MONTHS
-		if kind == "supplier" or kind == "home":
-			src += " " + MaltQuality.stars(q)
-		return { "src": src, "q": q, "age": age }
-
 	# Preview for the selected lot: load, yield, viability, and any stock shortfall.
 	var _update_preview := func():
 		if lots.is_empty():
@@ -3283,7 +3309,7 @@ func _build_dry_hop_popup(is_biotrans: bool) -> void:
 			total_oz += minf(want, have)
 			if have < want - 0.01:
 				short.append("%s from %s: %.1f of %.1f lb in stock" % [l["hop"],
-					line_info.call(l)["src"], have / 16.0, want / 16.0])
+					_hop_line(l)["src"], have / 16.0, want / 16.0])
 		var new_total_hop_oz: float = _tank.total_hop_oz + total_oz
 		var new_load: float = HopYield.calculate_hop_load_lb_per_bbl(new_total_hop_oz, _tank.current_bbl)
 		var est_yield: float = HopYield.calculate_yield(new_load, false)
@@ -3317,7 +3343,7 @@ func _build_dry_hop_popup(is_biotrans: bool) -> void:
 			var lot: Dictionary = lots[i]
 			var parts: Array = []
 			for l in lot.get("lines", []):
-				parts.append("%s %.1f lb (%s)" % [l["hop"], float(l["oz"]) / 16.0, line_info.call(l)["src"]])
+				parts.append("%s %.1f lb (%s)" % [l["hop"], float(l["oz"]) / 16.0, _hop_line(l)["src"]])
 			var b := Button.new()
 			b.toggle_mode = true
 			b.button_group = group
@@ -3351,28 +3377,8 @@ func _build_dry_hop_popup(is_biotrans: bool) -> void:
 
 	confirm_btn.pressed.connect(func():
 		var lot: Dictionary = wb.take_dry_hop_lot(rname, selected["i"]) if wb else {}
-		var total_added_oz: float = 0.0
-		var q_oz: float = 0.0
-		var age_oz: float = 0.0
-		var homegrown := false
-		var hop_names: Array = []
-		for l in lot.get("lines", []):
-			var taken: float = inv.take_hop_source(str(l["var"]), str(l["kind"]), str(l["form"]),
-				int(l["star"]), float(l["oz"])) if inv else 0.0
-			if taken <= 0.0:
-				continue
-			var li: Dictionary = line_info.call(l)
-			total_added_oz += taken
-			q_oz += taken * float(li["q"])
-			age_oz += taken * float(li["age"])
-			if str(l["kind"]) == "home":
-				homegrown = true
-			if not hop_names.has(l["hop"]):
-				hop_names.append(l["hop"])
+		var total_added_oz := put_in_hops(lot, is_biotrans)
 		if total_added_oz > 0.0:
-			_tank.note_dry_hop_grade(total_added_oz, q_oz / total_added_oz,
-				int(round(age_oz / total_added_oz)), homegrown)
-			_tank.add_dry_hops(total_added_oz, hop_names, is_biotrans)
 			# Opening the FV + dumping hops makes a mess around it (sticky hop
 			# matter + foam, infectable). More hops → bigger mess.
 			var mm = _tank.get_node_or_null("/root/MessManager")

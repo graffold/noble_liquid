@@ -1427,6 +1427,7 @@ func knockout_done(bm_ref: BrewhouseManager, vessel_ref: Vessel, pathway_info: D
 		bm_ref.ko_target_override = ko_fv
 	var lost_gal: float = float(result.get("lost_gal", 0.0))
 	bm_ref.active_recipe["ko_lost_gal"] = lost_gal
+	lost_gal -= float(result.get("fed_gal", 0.0))      # out of the batch, but into a yeast prop tank
 	if lost_gal > 0.05:
 		var gm_lost = get_node_or_null("/root/GameManager")
 		if gm_lost and gm_lost.has_method("show_toast"):

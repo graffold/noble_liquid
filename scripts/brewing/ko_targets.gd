@@ -90,7 +90,7 @@ static func solve(parts: Array, root_part, root_port: int, vessel_valve, links: 
 		boundaries.append({
 			"part": part, "port_index": pi,
 			"role": PipeNetworkSolver.ROLE_DEST,
-			"valve_open": v == null or not is_instance_valid(v) or bool(v.is_open),
+			"valve_open": not l.get("full", false) and (v == null or not is_instance_valid(v) or bool(v.is_open)),
 			"vessel": l.get("fmt"),
 		})
 	return PipeNetworkSolver.solve(parts, ids, boundaries)

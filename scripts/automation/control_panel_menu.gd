@@ -128,9 +128,15 @@ func _process(delta: float) -> void:
 			get_node("/root/TankAutomation").run_panels()
 	_refresh()
 
+## The step a running program is at, -3 if it has only "whenever" cards, -1 = not running.
+func _card_now() -> int:
+	if not ControlPanel.running(_s):
+		return -1
+	return int(_s["run"]["card"]) if int(_s["run"]["card"]) >= 0 else -3
+
 func _refresh() -> void:
 	var on := ControlPanel.running(_s)
-	var card: int = _s["run"]["card"] if on else -1
+	var card := _card_now()
 	if card != _shown:
 		_fill()
 	var bm := PanelKnockout.brewhouse()
@@ -139,7 +145,7 @@ func _refresh() -> void:
 	_hint.visible = _hint.text != ""
 	_log.text = "\n".join(_s["log"])
 	_start.text = "Stop" if on else "Start"
-	_go.visible = on and ControlPanel.program(_s)["cards"][card]["until"]["is"] == "button"
+	_go.visible = card >= 0 and ControlPanel.program(_s)["cards"][card]["until"]["is"] == "button"
 	_end.visible = not on and PanelKnockout.started(bm)
 	_end.tooltip_text = "What's still in the kettle is lost."
 	_map.queue_redraw()
@@ -194,7 +200,7 @@ func _fill() -> void:
 		c.queue_free()
 	_hot = 0
 	var on := ControlPanel.running(_s)
-	_shown = _s["run"]["card"] if on else -1
+	_shown = _card_now()
 	var p := ControlPanel.program(_s)
 	_name.text = p["name"]
 	_view_btn.text = "Show the cards" if _ladder else "Show as a ladder"
@@ -223,12 +229,22 @@ func _card(cards: Array, i: int, on: bool) -> void:
 	v.add_theme_constant_override("separation", 4)
 	box.add_child(v)
 	var head := _row(v)
-	_label(head, "Card %d" % (i + 1), 16, NLStyle.GOLD)
+	var always: bool = card.get("always", false)
+	_label(head, "Card %d%s" % [i + 1, ", whenever" if always else ""], 16, NLStyle.GOLD)
+	if on and always:
+		_label(v, "Each time " + ControlPanel.until_words(card["until"]), 15, NLStyle.MINT)
 	if on:                                     # a running program can't be changed
 		for act: Array in card["do"]:
 			_label(v, ControlPanel.do_words(act), 15)
+		if always:
+			return
 		_label(v, "then go straight on" if card["until"]["is"] == "now" else "then wait until " + ControlPanel.until_words(card["until"]), 15, NLStyle.MINT)
 		return
+	_small(head, "Make it a step" if always else "Make it a whenever", func() -> void:
+		card["always"] = not always
+		if not always and card["until"]["is"] in ControlPanel.STEPS_ONLY:
+			card["until"]["is"] = "above"
+		_fill())
 	_small(head, "Up", func() -> void: _swap(cards, i, i - 1), i > 0)
 	_small(head, "Down", func() -> void: _swap(cards, i, i + 1), i < cards.size() - 1)
 	_small(head, "Remove", func() -> void:
@@ -242,7 +258,7 @@ func _card(cards: Array, i: int, on: bool) -> void:
 				if k != "":
 					card["do"].append([k, ControlPanel.DO[k].get("start", 0)])
 				_fill())
-	_until_row(v, card["until"])
+	_until_row(v, card["until"], always)
 
 func _swap(cards: Array, a: int, b: int) -> void:
 	var c: Dictionary = cards[a]
@@ -258,8 +274,12 @@ func _act_row(v: Control, card: Dictionary, act: Array) -> void:
 		"valve":
 			var all := ControlPanel.valves().map(func(p: ConnectablePart) -> Array: return [p.part_id, ControlPanel.valve_name(p)])
 			_choice(h, [[0, ControlPanel.FILL_IN]] + all, int(act[1]), func(id: int) -> void: act[1] = id, true)
-		"tank":
-			_choice(h, [["", ControlPanel.FILL_IN]] + ControlPanel.cones().map(func(r: String) -> Array: return [r, ControlPanel.cone_name(r)]), act[1],
+		"pump":
+			var all := PipePump.all().map(func(p: ConnectablePart) -> Array: return [p.part_id, PipePump.title(p)])
+			_choice(h, [[0, ControlPanel.FILL_IN]] + all, int(act[1]), func(id: int) -> void: act[1] = id, true)
+		"tank", "cone", "prop", "filter":
+			var all := ControlPanel.refs(d["with"])
+			_choice(h, [["", ControlPanel.FILL_IN]] + all.map(func(r: String) -> Array: return [r, ControlPanel.thing_name(r)]), act[1],
 					func(r: String) -> void: act[1] = r)
 		"pct", "temp":
 			_stepper(h, func() -> String: return "%d%s" % [int(act[1]), "%" if d["with"] == "pct" else "°F"],
@@ -268,9 +288,9 @@ func _act_row(v: Control, card: Dictionary, act: Array) -> void:
 		card["do"].remove_at(card["do"].find_custom(func(a: Array) -> bool: return is_same(a, act)))
 		_fill())
 
-func _until_row(v: Control, u: Dictionary) -> void:
+func _until_row(v: Control, u: Dictionary, always: bool) -> void:
 	var h := _row(v)
-	var l := _label(h, "Wait until", 15, NLStyle.MINT)
+	var l := _label(h, "Each time" if always else "Wait until", 15, NLStyle.MINT)
 	l.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	l.custom_minimum_size.x = 76
 	var k: Dictionary = ControlPanel.UNTIL[u["is"]]
@@ -282,16 +302,14 @@ func _until_row(v: Control, u: Dictionary) -> void:
 						u["n"] = ControlPanel.METER_N[r.get_slice(":", 1)][0]
 					u["meter"] = r
 					_fill(), true)
-	_choice(h, ControlPanel.UNTIL.keys().map(func(w: String) -> Array: return [w, ControlPanel.UNTIL[w]["name"]]), u["is"],
+	_choice(h, ControlPanel.UNTIL.keys().filter(func(w: String) -> bool: return not always or not w in ControlPanel.STEPS_ONLY).map(func(w: String) -> Array: return [w, ControlPanel.UNTIL[w]["name"]]), u["is"],
 			func(w: String) -> void:
 				u["is"] = w
 				u["n"] = float(ControlPanel.UNTIL[w].get("start", u["n"]))
 				_fill())
 	if k.get("meter", false) or k.has("start"):
-		var type: String = str(u["meter"]).get_slice(":", 1)
-		var by: float = k["step"] if k.has("step") else ControlPanel.METER_N.get(type, [0, 1.0])[1]
 		_stepper(h, func() -> String: return "%s%s" % [String.num(u["n"], 1), ControlPanel.unit(u["meter"]) if k.get("meter", false) and u["meter"] != "" else ""],
-				func(way: int) -> void: u["n"] = maxf(snappedf(float(u["n"]) + way * by, 0.1), 0.0))
+				func(way: int) -> void: u["n"] = maxf(snappedf(float(u["n"]) + way * ControlPanel.step_of(u), 0.1), 0.0))
 
 # ─── Small controls ──────────────────────────────────────────────────────────
 
@@ -380,7 +398,7 @@ func _draw_map() -> void:
 	var hoses: Array[PackedVector2Array] = []
 	for h: Node in get_tree().get_nodes_in_group("ground_hoses"):
 		for end: Array in [[h.get("source_owner"), h.get("target_owner")], [h.get("target_owner"), h.get("source_owner")]]:
-			if is_instance_valid(end[0]) and end[0] is ConnectablePart and is_instance_valid(end[1]) and end[1] is Node2D:
+			if is_instance_valid(end[0]) and (end[0] is ConnectablePart or PanelFilter._kind(end[0]) != "") and is_instance_valid(end[1]) and end[1] is Node2D:
 				hoses.append(h.path_points)
 				if not end[1] is ConnectablePart and not tanks.has(end[1]):
 					tanks.append(end[1])
@@ -395,7 +413,7 @@ func _draw_map() -> void:
 	for t in tanks:
 		var c: Vector2 = at.call((t as Node2D).global_position)
 		_map.draw_style_box(_box(Color(0.24, 0.36, 0.43)), Rect2(c - Vector2(17, 24) * z, Vector2(34, 44) * z))
-		_words(_map, c + Vector2(-15 * z, -6 * z), t.vessel_key.capitalize() if t is Vessel else HeaderRouter.display_name(t), NLStyle.CHALK)
+		_words(_map, c + Vector2(-15 * z, -6 * z), ControlPanel.name_of(t), NLStyle.CHALK)
 	for h in hoses:
 		for i: int in h.size() - 1:
 			_map.draw_line(at.call(h[i]), at.call(h[i + 1]), Color(PIPE, 0.45), 3.0)
@@ -411,6 +429,11 @@ func _draw_map() -> void:
 			_map.draw_circle(c, 5.0, Color("5FD07A") if p.is_open else Color("E0604C"))
 			if p.auto:
 				_words(_map, c + Vector2(9, -7), "V%d" % p.part_id, NLStyle.CHALK)
+		elif p.pump != "":
+			var on: bool = _s["run"].get("pumps", {}).has(str(p.part_id))
+			_map.draw_circle(c, 9.0, NLStyle.GOLD if on or p.part_id == _hot else PIPE)
+			_map.draw_colored_polygon(PackedVector2Array([c + Vector2(-4, -5), c + Vector2(6, 0), c + Vector2(-4, 5)]), NLStyle.INK)
+			_words(_map, c + Vector2(-8, 24), "P%d" % p.part_id, NLStyle.GOLD)
 		elif not p.meters.is_empty():
 			_words(_map, c + Vector2(-14, 20), "P%d" % p.part_id, NLStyle.GOLD)
 			for i: int in p.meters.size():
@@ -436,7 +459,7 @@ const RUNG := 30.0
 static func _ladder_height(p: Dictionary) -> float:
 	var n := 0
 	for c: Dictionary in p["cards"]:
-		n += maxi(c["do"].size(), 1) + 1
+		n += maxi(c["do"].size(), 1) + (0 if c.get("always", false) else 1)
 	return n * RUNG + p["cards"].size() * 14.0 + 20.0
 
 func _draw_ladder(on: Control, p: Dictionary) -> void:
@@ -450,23 +473,28 @@ func _draw_ladder(on: Control, p: Dictionary) -> void:
 		var outs: Array = card["do"].map(func(a: Array) -> String: return ControlPanel.do_words(a))
 		if outs.is_empty():
 			outs = ["(nothing)"]
+		var always: bool = card.get("always", false)
+		var next: int = range(i + 1, p["cards"].size() + 1).filter(func(j: int) -> bool: return j == p["cards"].size() or not p["cards"][j].get("always", false))[0]
 		var first := y
 		for o: String in outs:
 			if y == first:
 				on.draw_line(Vector2(8, y), Vector2(60, y), col, 2.0)
-				_contact(on, Vector2(60, y), "Step %d" % (i + 1), col)
+				_contact(on, Vector2(60, y), ControlPanel.until_words(card["until"]) if always else "Step %d" % (i + 1), col)
 				on.draw_line(Vector2(72, y), Vector2(360, y), col, 2.0)
 			else:
 				on.draw_line(Vector2(340, y - RUNG), Vector2(340, y), col, 2.0)
 				on.draw_line(Vector2(340, y), Vector2(360, y), col, 2.0)
 			_coil(on, Vector2(360, y), right, o, col)
 			y += RUNG
+		if always:
+			y += 14.0
+			continue
 		on.draw_line(Vector2(8, y), Vector2(60, y), col, 2.0)
 		_contact(on, Vector2(60, y), "Step %d" % (i + 1), col)
 		on.draw_line(Vector2(72, y), Vector2(130, y), col, 2.0)
 		_contact(on, Vector2(130, y), ControlPanel.until_words(card["until"]), col)
 		on.draw_line(Vector2(142, y), Vector2(520, y), col, 2.0)
-		_coil(on, Vector2(520, y), right, "Step %d" % (i + 2) if i < p["cards"].size() - 1 else "Done", col)
+		_coil(on, Vector2(520, y), right, "Step %d" % (next + 1) if next < p["cards"].size() else "Done", col)
 		y += RUNG + 14.0
 
 static func _contact(on: Control, at: Vector2, text: String, col: Color) -> void:

@@ -59,9 +59,11 @@ const ITEMS := {
 	"cip_pathway": {"name": "Cleaning pathway (outlet and return)", "price": 500, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
 	"cip_pathway_auto": {"name": "Cleaning pathway with bypass, heater and meters", "price": 2900, "kind": "solid", "foot": Rect2(-42, -18, 92, 38)},
 	"control_panel": {"name": "Control panel (runs your programs)", "price": 900, "kind": "solid", "foot": Rect2(-20, -10, 42, 20)},
+	"yeast_prop_tank": {"name": "Yeast prop tank (grows yeast for 15 BBL)", "price": 1600, "kind": "solid", "foot": Rect2(-22, -22, 44, 44)},
 }
 
 const PANEL := "control_panel"
+const PROP := "yeast_prop_tank"             # its own kind of piece: PropTank
 
 var item: String = ""
 var flipped: bool = false
@@ -109,6 +111,8 @@ static func put(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> Cellar
 	elif id == PANEL:
 		e.append(_last_panel if not _last_panel.is_empty() else _panels().new_state())
 		_last_panel = {}
+	elif id == PROP:
+		e.append(_prop().new_state(_free_prop(tree)))
 	tree.root.get_node("FixtureMover").gear.append(e)
 	var g := _spawn(tree, e)
 	if MALT.has(id):
@@ -119,6 +123,14 @@ static func put(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> Cellar
 static func _free_number(tree: SceneTree) -> int:
 	var n := 1
 	while not tree.root.get_node("TankAutomation").pathway(n).is_empty():
+		n += 1
+	return n
+
+## The lowest prop tank number nobody has yet.
+static func _free_prop(tree: SceneTree) -> int:
+	var used: Array = tree.root.get_node("FixtureMover").gear.filter(func(g: Array) -> bool: return str(g[0]) == PROP and g.size() > 4).map(func(g: Array) -> int: return int(g[4].get("prop", 0)))
+	var n := 1
+	while used.has(n):
 		n += 1
 	return n
 
@@ -235,7 +247,7 @@ static func _spawn(tree: SceneTree, e: Array, main := tree.current_scene) -> Cel
 	var parent := main.get_node_or_null("World/Brewery")
 	if parent == null:
 		return null
-	var g := CellarGear.new()
+	var g: CellarGear = _prop().new() if id == PROP else CellarGear.new()
 	g.item = id
 	g.flipped = bool(e[3])
 	if TANKS.has(id):
@@ -246,6 +258,10 @@ static func _spawn(tree: SceneTree, e: Array, main := tree.current_scene) -> Cel
 		(e[4] as Dictionary).merge(_blank_tank(id))    # older saves miss the newer parts
 	elif id == PANEL and e.size() < 5:
 		e.append(_panels().new_state())
+	elif id == PROP:
+		if e.size() < 5:
+			e.append({})
+		(e[4] as Dictionary).merge(_prop().new_state(_free_prop(tree)))
 	g.entry = e
 	g.name = "Gear_" + id
 	parent.add_child(g, true)
@@ -372,3 +388,6 @@ static func blocked(tree: SceneTree, id: String, pos: Vector2, flip: bool) -> St
 ## Loaded when asked for: control panels reach the whole brewhouse, and this script has to compile without it.
 static func _panels() -> GDScript:
 	return load("res://scripts/automation/control_panel.gd")
+
+static func _prop() -> GDScript:
+	return load("res://scripts/brewing/prop_tank.gd")
