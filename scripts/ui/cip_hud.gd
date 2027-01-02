@@ -153,6 +153,9 @@ func _add_card(c: Dictionary, now_gm: float) -> void:
 	var left: float = maxf(end_gm - now_gm, 0.0)
 	var what: String = "Caustic wash" if phase == "caustic_running" else "Sanitizer"
 	var status: String = "%s · %s left" % [what, _fmt_min(left)] if left > 0.0 else "%s · finishing…" % what
+	var warm_left: float = start_gm + float(c.get("warm", 0.0)) - now_gm
+	if warm_left > 0.0:
+		status = "Warming up · %s, then the wash" % _fmt_min(warm_left)
 	_vbox.add_child(_label(status, 13, C_TEXT))
 
 	var bar := ProgressBar.new()

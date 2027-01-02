@@ -22,7 +22,6 @@ signal cip_complete()
 # Visible-fill time compression (bigger tanks still take visibly longer).
 const FILL_TIME_SCALE: float = 6.0
 const CLEAR_RINSE: float = 0.6       # share of a rinse it takes, if something sees it run clear
-const RETURN_COOLS: float = 6.0      # °F lost on the way round a vessel
 const COLD_F: float = 70.0
 const HOT_F: float = 150.0
 const VESSEL_SIZE_PCT: float = 3.0   # caustic measuring vessel holds a 3% dose of the charge
@@ -137,6 +136,7 @@ func _build_frame() -> void:
 	panel.anchor_top = 0.5; panel.anchor_bottom = 0.5
 	panel.offset_left = -340; panel.offset_right = 340
 	panel.offset_top = -300; panel.offset_bottom = 300
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(panel)
 
 	var root := VBoxContainer.new()
@@ -170,7 +170,7 @@ func _build_frame() -> void:
 
 	# Right: per-stage controls
 	_content = VBoxContainer.new()
-	_content.add_theme_constant_override("separation", 10)
+	_content.add_theme_constant_override("separation", 7)
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(_content)
 
@@ -398,7 +398,7 @@ func _show_fill() -> void:
 			_caustic_oz_poured = 0.0        # paid for when it went into the tank
 			_caustic_dosed = true
 		elif not _caustic_dosed:
-			_caustic_pct = CipSession.standard_pct_for_temp(_temp_f)
+			_caustic_pct = CipSession.standard_pct_for_temp(_wash_f())
 		_stage = Stage.CAUSTIC
 		_show_stage()
 	, _water_gal <= 0.0)
@@ -423,24 +423,33 @@ func _show_caustic_setup() -> void:
 		_pump_on = not _pump_on
 		_show_stage()
 	)
-	_content.add_child(pump_btn)
+	var gear := HBoxContainer.new()          # the pump and the next spray ball, side by side
+	gear.add_theme_constant_override("separation", 8)
+	_content.add_child(gear)
+	pump_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gear.add_child(pump_btn)
 	# Upgrade path: install a faster spray ball on this tank (persists).
 	var nxt: String = CipSession.next_sprayball(_sprayball)
 	if nxt != "":
 		var cost: float = float(CipSession.SPRAYBALL_UPGRADE_COST.get(nxt, 0.0))
-		_add_button("Upgrade → %s  ($%d · ×%.1f speed · %.0f%% water)" % [
+		var up := _add_button("Upgrade → %s  ($%d · ×%.1f speed · %.0f%% water)" % [
 			CipSession.sprayball_display(nxt), int(cost), CipSession.mech_rate(nxt, true),
 			CipSession.sprayball_water_mult(nxt) * 100.0], func():
 			_try_upgrade_sprayball(nxt, cost)
 		)
+		up.add_theme_font_size_override("font_size", 13)
+		up.reparent(gear)
 	if _upgrade_note != "":
 		_add_label(_upgrade_note, 12, Color(1.0, 0.6, 0.4))
 
 	# Temperature — from the water you charged
-	_add_label("Temperature — %.0f°F water  (×%.2f speed)" % [_temp_f, CipSession.temp_rate(_temp_f)], 13, Color(0.95, 0.68, 0.52))
+	var washes := ", washes at about %.0f°F" % _wash_f() if _pathway_has("temperature", "back") else ""
+	_add_label("Temperature — %.0f°F water%s  (×%.2f speed)" % [_temp_f, washes, CipSession.temp_rate(_wash_f())], 13, Color(0.95, 0.68, 0.52))
+	if _path > 0:
+		_add_label(_heat_text(), 12, Color(0.95, 0.78, 0.62))
 
 	# Concentration — the chemical dial (more = faster but costs more)
-	var std: float = CipSession.standard_pct_for_temp(_temp_f)
+	var std: float = CipSession.standard_pct_for_temp(_wash_f())
 	var oz: float = CipSession.target_caustic_oz(_water_gal, _caustic_pct)
 	if _premix_oz > 0.0:
 		_add_label("Chemical — %.2f%% caustic, ready mixed from the caustic tank  (std %.1f%%)" % [_caustic_pct, std], 13, Color(0.95, 0.9, 0.55))
@@ -465,7 +474,8 @@ func _show_caustic_setup() -> void:
 		, not (_pump_on and stock > 0.5))
 
 	# Step B: start the background cycle (only once charged).
-	_add_button("Start Caustic Cycle  (%d min)" % _required_minutes, func():
+	var warm: int = _heat_plan().get("warm", 0)
+	_add_button("Start Caustic Cycle  (%s%d min)" % ["%d min to warm up, then " % warm if warm > 0 else "", _required_minutes], func():
 		if not _caustic_dosed:
 			_show_stage()   # aim changed after measuring — prompt a re-measure
 			return
@@ -475,8 +485,11 @@ func _show_caustic_setup() -> void:
 			# amount, but less of it actually gets billed against stock.
 			var _cip_eff_pct: float = SkillTreeDatabase.max_effect("CellarCIP", "EFFICIENCY", "percent", SkillTreeProgress.unlocked)
 			supplies.consume_caustic(_caustic_oz_poured * (1.0 - _cip_eff_pct / 100.0))
-		_tank.start_cip_caustic(_required_minutes, _collect_inputs())
-		_toast("%s: caustic CIP started at %.2f%% — ~%d min. Runs on the clock; come back to rinse & sanitize." % [_tank.get_display_name(), _caustic_pct, _required_minutes])
+		var inputs := _collect_inputs()
+		inputs["heat"] = _heat_plan()
+		inputs["temp_f"] = _wash_f()
+		_tank.start_cip_caustic(_required_minutes + warm, inputs)
+		_toast("%s: caustic CIP started at %.2f%% — ~%d min. Runs on the clock; come back to rinse & sanitize." % [_tank.get_display_name(), _caustic_pct, _required_minutes + warm])
 		cip_complete.emit()
 		_close()
 	, not (_pump_on and _caustic_dosed))
@@ -667,7 +680,10 @@ func _acid_wash(oz: float, gal: float) -> void:
 func _show_running(phase: String) -> void:
 	var what: String = "Caustic" if phase == "caustic_running" else "Sanitizer"
 	_status_label.text = "%s cycle running in the background" % what
-	_add_label("%s cycle running" % what, 18, Color(0.6, 0.85, 0.95))
+	var warm_left := _warm_left() if phase == "caustic_running" else 0.0
+	_add_label("Warming up" if warm_left > 0.0 else "%s cycle running" % what, 18, Color(0.6, 0.85, 0.95))
+	if warm_left > 0.0:
+		_add_label("The wash clock starts when the return reaches %.0f°F, in about %d min." % [float(_tank.cip_inputs["heat"]["to"]), ceili(warm_left)], 14, Color(0.95, 0.78, 0.62))
 	var pb := ProgressBar.new()
 	pb.min_value = 0.0; pb.max_value = 1.0
 	pb.value = _tank.cip_progress()
@@ -698,12 +714,50 @@ func _coming_back(phase: String) -> String:
 	if caustic and _pathway_has("conductivity", "back"):
 		seen.append("%.2f%% caustic" % float(d.get("caustic_pct_target", 0.0)))
 	if _pathway_has("temperature", "back"):
-		seen.append("%.0f°F" % (maxf(float(d.get("temp_f", COLD_F)) - RETURN_COOLS, COLD_F) if caustic else COLD_F))
+		seen.append("%.0f°F" % (_back_f(d) if caustic else COLD_F))
 	if _pathway_has("flow", "back"):
 		seen.append("%.0f gal/min" % CipSession.spray_flow_gpm(_tank, String(d.get("sprayball", "static"))))
 	if _pathway_has("turbidity", "back"):
 		seen.append("cloudy" if caustic else "clear")
 	return "" if seen.is_empty() else "Coming back on pathway %d: %s." % [_path, ", ".join(seen)]
+
+## What the return reads right now, from the clean's saved inputs.
+func _back_f(d: Dictionary) -> float:
+	if not d.has("heat"):                 # started before washes had a heat plan
+		return float(d.get("temp_f", COLD_F))
+	return CipHeat.back_at(d["heat"], _ran_for())
+
+func _ran_for() -> float:
+	return maxf(float(_supplies().now_gm()) - float(_tank.cip_start_gm), 0.0)
+
+func _warm_left() -> float:
+	return _tank.cip_warm_minutes() - _ran_for()
+
+## How this wash's heat will go on its pathway ({} = the pump cart).
+func _heat_plan() -> Dictionary:
+	var works := get_node_or_null("/root/TankAutomation")
+	if _path <= 0 or works == null:
+		return {}
+	return CipHeat.plan(works.pathway(_path), _water_gal, _temp_f, float(_tank.capacity_bbl))
+
+## How hot the wash is on the whole.
+func _wash_f() -> float:
+	var h := _heat_plan()
+	return _temp_f if h.is_empty() else CipHeat.wash_temp(h)
+
+func _heat_text() -> String:
+	var h := _heat_plan()
+	var p: Dictionary = get_node("/root/TankAutomation").pathway(_path)
+	if float(h["to"]) > 0.0:
+		return "It goes round until the return reads %.0f°F, then the wash clock starts." % float(h["to"])
+	if not CipPathway.has_meter(p, "temperature", "back"):
+		return "The cold tank takes heat out of it. A temperature meter on the return would show how much."
+	var text := "The cold tank takes heat out of it."
+	if CipHeat.is_watched(p):
+		return text + " It can't reach the %.0f°F you set, so the clock starts straight away." % float(p["wash_to"])
+	if CipHeat.back_at(h, CipHeat.TYPICAL_WASH) > CipSession.CAUSTIC_TEMP_HOT_CAP_F:
+		return text + " The heater is left on, and it ends up hot enough to bake dirt on."
+	return text
 
 # ── Stage 5: Result ──
 func _show_result() -> void:
@@ -844,14 +898,14 @@ func _launch_caustic_pour() -> void:
 	# The measuring vessel is sized ONCE per water charge (off a strong 3% dose),
 	# not off your aim — so the line MOVES as you dial more or less instead of the
 	# vessel rescaling. Small charges get a graduated cylinder; bigger tanks a pitcher.
-	var std_pct: float = CipSession.standard_pct_for_temp(_temp_f)
+	var std_pct: float = CipSession.standard_pct_for_temp(_wash_f())
 	var std_oz: float = CipSession.target_caustic_oz(_water_gal, std_pct)
 	var vessel: Dictionary = EnzymePourMinigame.pick_vessel(maxf(target_oz, CipSession.target_caustic_oz(_water_gal, VESSEL_SIZE_PCT)))
 	var cap: float = float(vessel["capacity_oz"])
 	var water: float = _water_gal
 	var ball: String = _sprayball
 	var pump: bool = _pump_on
-	var temp: float = _temp_f
+	var temp: float = _wash_f()
 	# Live readout: what % you've actually made + the cycle time it buys.
 	var readout := func(oz: float) -> String:
 		var pct: float = clampf(CipSession.caustic_pct_from_oz(oz, water), CipSession.CAUSTIC_PCT_MIN, CipSession.CAUSTIC_PCT_MAX)
@@ -918,9 +972,9 @@ func _try_upgrade_sprayball(tier: String, cost: float) -> void:
 
 ## Recompute the required caustic minutes from the three set factors.
 func _recalc_time() -> void:
-	var std: float = CipSession.standard_pct_for_temp(_temp_f)
+	var std: float = CipSession.standard_pct_for_temp(_wash_f())
 	var mech: float = CipSession.mech_rate(_sprayball, _pump_on)
-	var tr: float = CipSession.temp_rate(_temp_f)
+	var tr: float = CipSession.temp_rate(_wash_f())
 	var cr: float = CipSession.conc_rate(_caustic_pct, std)
 	_required_minutes = CipSession.required_minutes_for(mech, tr, cr)
 
@@ -936,9 +990,9 @@ func _update_time_label() -> void:
 func mech_norm() -> float:
 	return clampf(CipSession.mech_rate(_sprayball, _pump_on) / 2.0, 0.0, 1.0)
 func temp_norm() -> float:
-	return clampf(CipSession.temp_rate(_temp_f) / 3.0, 0.0, 1.0)
+	return clampf(CipSession.temp_rate(_wash_f()) / 3.0, 0.0, 1.0)
 func conc_norm() -> float:
-	return clampf(CipSession.conc_rate(_caustic_pct, CipSession.standard_pct_for_temp(_temp_f)) / 2.0, 0.0, 1.0)
+	return clampf(CipSession.conc_rate(_caustic_pct, CipSession.standard_pct_for_temp(_wash_f())) / 2.0, 0.0, 1.0)
 func time_norm() -> float:
 	var span: float = float(CipSession.MAX_CIP_MINUTES - CipSession.MIN_CIP_MINUTES)
 	return clampf(float(CipSession.MAX_CIP_MINUTES - _required_minutes) / maxf(span, 1.0), 0.0, 1.0)
