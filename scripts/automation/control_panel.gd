@@ -7,8 +7,12 @@
 # on to the next. It does exactly what the cards say, every time: nothing here is left to luck,
 # so a bad result is always a mistake on a card. `log` says afterwards what happened.
 #
+# A card marked "always" is a "whenever" card. It isn't a step: for as long as the program runs,
+# it does its job each time its "until" comes true.
+#
 # Only automatic valves listen to it. What the kettle's pump and the cooler do with the wort is
-# PanelKnockout, what comes out of a tank's cone is PanelYeast; what a card waits for is read from the meters (PipeMeters).
+# PanelKnockout, what comes out of a tank's cone is PanelYeast, filtering is
+# PanelFilter; what a card waits for is read from the meters (PipeMeters).
 class_name ControlPanel
 
 const ITEM := "control_panel"
@@ -26,6 +30,11 @@ const DO := {
 	"pitch": {"name": "Pitch the yeast", "with": ""},
 	"cone": {"name": "Run the cone of", "with": "tank", "start": ""},
 	"cone_stop": {"name": "Shut the cone", "with": ""},
+	"filter": {"name": "Start the filter", "with": "filter", "start": ""},
+	"filter_speed": {"name": "Filter speed", "with": "pct", "start": 60, "step": 10, "low": 0, "high": 100},
+	"filter_de": {"name": "Dose DE into the filter", "with": ""},
+	"filter_push": {"name": "Push the filter out", "with": ""},
+	"filter_stop": {"name": "Stop the filter", "with": ""},
 	"alarm": {"name": "Ring the alarm", "with": ""},
 }
 ## What it can wait for. `gal` counts from the start of the card.
@@ -36,11 +45,14 @@ const UNTIL := {
 	"minutes": {"name": "minutes pass", "start": 10, "step": 1},
 	"empty": {"name": "the kettle is empty"},
 	"keg": {"name": "the yeast keg is full"},
+	"filter": {"name": "the filter is done"},
 	"button": {"name": "someone presses Go on"},
 	"now": {"name": "nothing, go straight on"},
 }
+## What only a step can wait for, not a "whenever" card.
+const STEPS_ONLY := ["button", "now"]
 ## A number to start from, and how far one press moves it.
-const METER_N := {"conductivity": [1.0, 0.1], "temperature": [70.0, 1.0], "turbidity": [30.0, 5.0], "level": [90.0, 5.0], "flow": [50.0, 5.0]}
+const METER_N := {"conductivity": [1.0, 0.1], "temperature": [70.0, 1.0], "turbidity": [30.0, 5.0], "level": [90.0, 5.0], "flow": [50.0, 5.0], "pressure": [60.0, 5.0]}
 
 static func _root() -> Node:
 	return (Engine.get_main_loop() as SceneTree).root
@@ -80,14 +92,25 @@ static func dump() -> Dictionary:
 		{"do": [["cone_stop", 0], ["shut_all", 0]], "until": {"is": "now", "meter": "", "n": 0.0}},
 	]}
 
+## The water in the pipe and the filter to the drain, the beer to the bright tank, and DE
+## whenever the pressure climbs (take that card out for another kind of filter).
+static func filtering() -> Dictionary:
+	return {"name": "Filtering", "cards": [
+		{"do": [["open", 0], ["shut", 0], ["filter", ""]], "until": {"is": "above", "meter": "", "n": 1.0}},
+		{"do": [["open", 0], ["shut", 0]], "until": {"is": "filter", "meter": "", "n": 0.0}},
+		{"do": [["filter_push", 0], ["filter_stop", 0], ["shut_all", 0]], "until": {"is": "now", "meter": "", "n": 0.0}},
+		{"do": [["filter_de", 0]], "until": {"is": "above", "meter": "", "n": 60.0}, "always": true},
+	]}
+
 ## A new program of a kind: "" (blank) or one of these, to fill in.
-const STARTERS := [["", "Blank program"], ["knockout", "Knockout"], ["harvest", "Yeast harvest"], ["dump", "Yeast dump"]]
+const STARTERS := [["", "Blank program"], ["knockout", "Knockout"], ["harvest", "Yeast harvest"], ["dump", "Yeast dump"], ["filtering", "Filtering"]]
 
 static func starter(kind: String) -> Dictionary:
 	match kind:
 		"knockout": return knockout()
 		"harvest": return harvest()
 		"dump": return dump()
+		"filtering": return filtering()
 	return {"name": "Program", "cards": [new_card()]}
 
 static func program(s: Dictionary) -> Dictionary:
@@ -134,9 +157,15 @@ static func cones() -> Array[String]:
 	all.sort_custom(func(a: String, b: String) -> bool: return a.naturalnocasecmp_to(b) < 0)
 	return all
 
-static func cone_name(ref: String) -> String:
+static func thing_name(ref: String) -> String:
 	var t := meter_on(ref)
-	return FILL_IN if t == null else HeaderRouter.display_name(t)
+	return FILL_IN if t == null else name_of(t)
+
+## A tank, the kettle or a filter.
+static func name_of(t: Node) -> String:
+	if t is Vessel:
+		return t.vessel_key.capitalize()
+	return PanelFilter.title(t) if PanelFilter._kind(t) != "" else HeaderRouter.display_name(t)
 
 static func _tanks() -> Array[Node]:
 	var all: Array[Node] = []
@@ -153,6 +182,9 @@ static func meters() -> Array[String]:
 	for t in _tanks():
 		for m: Dictionary in t.meters:
 			all.append("%s:%s" % [_tank_key(t), m["type"]])
+	for f in PanelFilter.all():
+		if f is DEFilter:
+			all.append(PanelFilter.ref(f) + ":pressure")
 	return all
 
 static func _tank_key(t: Node) -> String:
@@ -166,14 +198,14 @@ static func meter_on(ref: String) -> Node:
 	for t in _tanks():
 		if at == _tank_key(t):
 			return t
-	return null
+	return PanelFilter.find(at)
 
 static func meter_name(ref: String) -> String:
 	var on := meter_on(ref)
 	if on == null:
 		return FILL_IN
 	var type := ref.get_slice(":", 1)
-	return "%s, %s" % [type.capitalize() if type != "flow" else "Flow", "pipe P%d" % on.part_id if on is ConnectablePart else HeaderRouter.display_name(on)]
+	return "%s, %s" % [type.capitalize() if type != "flow" else "Flow", "pipe P%d" % on.part_id if on is ConnectablePart else name_of(on)]
 
 ## What the meter shows, in the units a card uses (% for cloudiness and level).
 static func read(ref: String) -> float:
@@ -181,8 +213,8 @@ static func read(ref: String) -> float:
 	var type := ref.get_slice(":", 1)
 	if on == null:
 		return NAN
-	var v := PipeMeters.reading(on, type)
-	return v * 100.0 if type in ["turbidity", "level"] else v
+	var v := PanelFilter.pressure(on) if type == "pressure" else PipeMeters.reading(on, type)
+	return v * 100.0 if type in ["turbidity", "level", "pressure"] else v
 
 static func unit(ref: String) -> String:
 	return {"conductivity": " mS", "temperature": "°F", "flow": " gal"}.get(ref.get_slice(":", 1), "%")
@@ -193,7 +225,7 @@ static func do_words(act: Array) -> String:
 	var d: Dictionary = DO[act[0]]
 	match d["with"]:
 		"valve": return "%s %s" % [d["name"], valve_name(valve(int(act[1])))]
-		"tank": return "%s %s" % [d["name"], cone_name(str(act[1]))]
+		"tank", "filter": return "%s %s" % [d["name"], thing_name(str(act[1]))]
 		"pct": return "%s %d%%" % [d["name"], int(act[1])]
 		"temp": return "%s %d°F" % [d["name"], int(act[1])]
 	return d["name"]
@@ -216,8 +248,8 @@ static func hint(s: Dictionary) -> String:
 					return "Card %d: pick the valve to %s." % [i + 1, DO[act[0]]["name"].to_lower()]
 				if not v.auto:
 					return "Card %d: %s has no motor, so it won't listen." % [i + 1, valve_name(v)]
-			elif DO[act[0]]["with"] == "tank" and meter_on(str(act[1])) == null:
-				return "Card %d: pick the tank." % (i + 1)
+			elif DO[act[0]]["with"] in ["tank", "filter"] and meter_on(str(act[1])) == null:
+				return "Card %d: pick the %s." % [i + 1, DO[act[0]]["with"]]
 		var u: Dictionary = cards[i]["until"]
 		if UNTIL[u["is"]].get("meter", false) and meter_on(u["meter"]) == null:
 			return "Card %d: pick the meter to watch." % (i + 1)
@@ -237,6 +269,8 @@ static func start(s: Dictionary) -> void:
 
 static func stop(s: Dictionary, why := "Stopped by hand.") -> void:
 	var ref: String = s["run"].get("cone", "")
+	if running(s):
+		PanelFilter.settle(s)
 	s["run"] = {}
 	PanelYeast.settle(s, ref)
 	note(s, why)
@@ -266,65 +300,104 @@ static func step(s: Dictionary, minutes: float) -> void:
 	var run: Dictionary = s["run"]
 	PanelKnockout.flow(s, run["pump"], run["cool"], minutes)
 	PanelYeast.flow(s, run.get("cone", ""), minutes)
+	PanelFilter.flow(s, minutes)
+	_watch(s)
 	for i: int in program(s)["cards"].size():          # cards that wait for nothing follow at once
-		if not running(s) or not _reached(s):
+		if not running(s) or int(run["card"]) < 0 or not _reached(s, program(s)["cards"][int(run["card"])]["until"], run):
 			return
 		_next(s)
 
-static func _reached(s: Dictionary) -> bool:
+## The "whenever" cards: each does its job every time its moment comes, whatever step it is at.
+static func _watch(s: Dictionary) -> void:
+	var cards: Array = program(s)["cards"]
+	for i: int in cards.size():
+		if not running(s) or not cards[i].get("always", false):
+			continue
+		var run: Dictionary = s["run"]
+		var u: Dictionary = cards[i]["until"]
+		var mine: Dictionary = run.get_or_add("when", {}).get_or_add(str(i), {"since": run["at"], "seen": _seen(u), "was": false})
+		mine["at"] = run["at"]
+		var now := _reached(s, u, mine)
+		if now and not mine["was"]:
+			for act: Array in cards[i]["do"]:
+				_do(s, act, i + 1)
+			mine["since"] = run["at"]
+			mine["seen"] = _seen(u)
+		mine["was"] = now and not u["is"] in ["gal", "minutes"]
+
+static func _seen(u: Dictionary) -> float:
+	var v := read(u["meter"])
+	return 0.0 if is_nan(v) else v
+
+## `mark` is when the wait began: "at" (now), "since" and "seen" (the flow meter then).
+static func _reached(s: Dictionary, u: Dictionary, mark: Dictionary) -> bool:
 	var run: Dictionary = s["run"]
-	var u: Dictionary = program(s)["cards"][int(run["card"])]["until"]
 	match u["is"]:
 		"above": return read(u["meter"]) > float(u["n"])          # NAN is neither
 		"below": return read(u["meter"]) < float(u["n"])
-		"gal": return read(u["meter"]) - float(run["seen"]) >= float(u["n"])
-		"minutes": return float(run["at"]) - float(run["since"]) >= float(u["n"])
+		"gal": return read(u["meter"]) - float(mark["seen"]) >= float(u["n"])
+		"minutes": return float(mark["at"]) - float(mark["since"]) >= float(u["n"])
 		"empty": return PanelKnockout.kettle_gal() <= 0.0
 		"keg": return PanelYeast.keg_full(run.get("cone", ""))
+		"filter": return PanelFilter.done(s)
 		"button": return run["go"]
 	return true
 
-## On to the next card: do everything on it.
+## On to the next step: do everything on its card. A program of only "whenever" cards has no
+## steps (card -1), and runs until it's stopped.
 static func _next(s: Dictionary) -> void:
 	var run: Dictionary = s["run"]
 	var cards: Array = program(s)["cards"]
-	run["card"] = int(run["card"]) + 1
+	var i := int(run["card"]) + 1
+	while i < cards.size() and cards[i].get("always", false):
+		i += 1
 	run["since"] = run["at"]
 	run["go"] = false
-	if int(run["card"]) >= cards.size():
-		stop(s, "%s is done." % program(s)["name"])
+	if i >= cards.size():
+		if int(run["card"]) >= 0 or cards.is_empty():
+			stop(s, "%s is done." % program(s)["name"])
 		return
-	var card: Dictionary = cards[int(run["card"])]
-	for act: Array in card["do"]:
-		match act[0]:
-			"open", "shut":
-				var v := valve(int(act[1]))
-				if v == null or not v.auto:
-					note(s, "Card %d: there was no automatic valve to %s." % [int(run["card"]) + 1, act[0]])
-				elif HardPipe.being_cleaned(v):
-					note(s, "Card %d: %s is being washed, so it stayed as it was." % [int(run["card"]) + 1, valve_name(v)])
-				else:
-					HardPipe.set_open(v, act[0] == "open")
-			"shut_all":
-				for v in valves():
-					HardPipe.set_open(v, false)
-			"pump": run["pump"] = clampf(float(act[1]) / 100.0, 0.0, 1.0)
-			"cool": run["cool"] = float(act[1])
-			"pitch": PanelKnockout.pitch(s)
-			"cone", "cone_stop":
-				var ref: String = act[1] if act[0] == "cone" else ""
-				if run.get("cone", "") != ref:
-					PanelYeast.settle(s, run.get("cone", ""))
-				run["cone"] = ref
-			"alarm":
-				note(s, "Card %d: the alarm rang." % (int(run["card"]) + 1))
-				_root().get_node("GameManager").show_toast("%s: the alarm is ringing on card %d." % [program(s)["name"], int(run["card"]) + 1], 5.0)
-	var seen := read(card["until"]["meter"])
-	run["seen"] = 0.0 if is_nan(seen) else seen
+	run["card"] = i
+	for act: Array in cards[i]["do"]:
+		_do(s, act, i + 1)
+	run["seen"] = _seen(cards[i]["until"])
+
+static func _do(s: Dictionary, act: Array, n: int) -> void:
+	var run: Dictionary = s["run"]
+	match act[0]:
+		"open", "shut":
+			var v := valve(int(act[1]))
+			if v == null or not v.auto:
+				note(s, "Card %d: there was no automatic valve to %s." % [n, act[0]])
+			elif HardPipe.being_cleaned(v):
+				note(s, "Card %d: %s is being washed, so it stayed as it was." % [n, valve_name(v)])
+			else:
+				HardPipe.set_open(v, act[0] == "open")
+		"shut_all":
+			for v in valves():
+				HardPipe.set_open(v, false)
+		"pump": run["pump"] = clampf(float(act[1]) / 100.0, 0.0, 1.0)
+		"cool": run["cool"] = float(act[1])
+		"pitch": PanelKnockout.pitch(s)
+		"cone", "cone_stop":
+			var ref: String = act[1] if act[0] == "cone" else ""
+			if run.get("cone", "") != ref:
+				PanelYeast.settle(s, run.get("cone", ""))
+			run["cone"] = ref
+		"filter": PanelFilter.start(s, act[1])
+		"filter_speed": PanelFilter.set_speed(s, int(act[1]))
+		"filter_de": PanelFilter.dose(s)
+		"filter_push": PanelFilter.push_out(s)
+		"filter_stop": PanelFilter.settle(s)
+		"alarm":
+			note(s, "Card %d: the alarm rang." % n)
+			_root().get_node("GameManager").show_toast("%s: the alarm is ringing on card %d." % [program(s)["name"], n], 5.0)
 
 ## What it is doing now, in words.
 static func status(s: Dictionary) -> String:
 	if not running(s):
 		return "Not running."
 	var i := int(s["run"]["card"])
+	if i < 0:
+		return "Running. Its cards are watching."
 	return "On card %d. Waiting until %s." % [i + 1, until_words(program(s)["cards"][i]["until"])]
